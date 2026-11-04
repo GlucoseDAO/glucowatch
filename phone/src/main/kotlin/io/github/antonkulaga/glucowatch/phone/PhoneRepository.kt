@@ -85,6 +85,7 @@ class PhoneRepository(context: Context) {
     /** Fetches unless the last fetch for this account is younger than [maxAgeMs]. Never throws. */
     suspend fun refresh(maxAgeMs: Long = 0): PhoneState = lock.withLock {
         withContext(Dispatchers.IO) {
+            modelStore.prepareDefault()
             val settings = settingsStore.load()
             val now = System.currentTimeMillis()
             if (cache.getString(ACCOUNT, null) != settings.accountKey) {
@@ -186,10 +187,10 @@ class PhoneRepository(context: Context) {
     fun forecast(state: PhoneState, horizonMinutes: Int): Prediction? {
         val latest = state.latest ?: return null
         if (System.currentTimeMillis() - latest.timeMillis > 15 * 60_000L) return null
-        val predictor = if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor()
+        val predictor = if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor() ?: glucowatch.core.LinearTrendPredictor()
             else Predictors.byId(state.settings.predictorId)
         return predictor?.let { runCatching {
-            val minutes = if (it.id == OnnxPredictor.ID) minOf(horizonMinutes, it.defaultHorizonMinutes) else horizonMinutes
+            val minutes = if (state.settings.predictorId == OnnxPredictor.ID) minOf(horizonMinutes, it.defaultHorizonMinutes) else horizonMinutes
             if (it is GlucoseDaoPredictor) it.predict(state.readings, state.treatments, minutes, state.therapy)
                 else it.predict(state.readings, minutes)
         }
@@ -224,7 +225,7 @@ class PhoneRepository(context: Context) {
     }
 
     fun defaultForecastMinutes(state: PhoneState): Int =
-        if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor()?.defaultHorizonMinutes ?: 120 else 30
+        if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor()?.defaultHorizonMinutes ?: 30 else 30
 
     /** For a watch's sync: fresh data (at most [FRESH_MS] old) and, if asked, a forecast from the phone's model. */
     fun snapshot(horizonMinutes: Int): LinkSnapshot {

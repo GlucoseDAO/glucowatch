@@ -1687,14 +1687,19 @@ class MainActivity : Activity() {
         val settings = saveModelSettings()
         val known = HuggingFaceModel.glucoseDaoChoices()
         showGlucoseDao(known)
-        modelStatus.text = "Choose a model. Nothing is downloaded until you tap its file."
+        modelStatus.text = "With an access token, KronLSTM R.80 is the default. Tap another model to choose it."
         modelLookup?.cancel()
         modelLookup = scope.launch {
             try {
+                val installedDefault = modelStore.ensureDefault()
+                if (installedDefault || (modelStore.available && store.load().predictorId == OnnxPredictor.ID)) {
+                    checkRadio(predictor, store.load().predictorId)
+                    updateModelStatus()
+                    render(repository.state())
+                } else modelStore.defaultProblem?.let { modelStatus.text = it }
                 val live = modelStore.listOrganization("GlucoseDao", settings.huggingFaceToken)
                 if (!isActive || live.isEmpty()) return@launch
-                val seen = live.map { it.repo }.toSet()
-                showGlucoseDao(live + known.filter { it.repo !in seen })
+                showGlucoseDao(known + live.filter { it.repo !in known.map { model -> model.repo }.toSet() })
             } catch (error: Exception) {
                 if (isActive && known.isEmpty()) modelStatus.text = error.message ?: "Could not list GlucoseDao models"
             }
@@ -1762,6 +1767,7 @@ class MainActivity : Activity() {
 
     private suspend fun installModel(action: suspend () -> String) {
         if (modelInstalling) return
+        store.save(store.load().copy(automaticModel = false))
         modelInstalling = true
         val outcome = try {
             runCatching { action() }.onFailure { if (it is CancellationException) throw it }
@@ -1772,7 +1778,7 @@ class MainActivity : Activity() {
                 val radio = predictor.getChildAt(i) as RadioButton
                 if (radio.tag == OnnxPredictor.ID) radio.isChecked = true
             }
-            store.save(store.load().copy(predictorId = OnnxPredictor.ID))
+            store.save(store.load().copy(predictorId = OnnxPredictor.ID, automaticModel = false))
             render(repository.state())
         }
         modelStatus.text = outcome.fold(
@@ -1783,8 +1789,8 @@ class MainActivity : Activity() {
 
     private fun saveModelChoice() {
         val selected = selected(predictor)
-        store.save(store.load().copy(predictorId = selected))
         val imported = selected == OnnxPredictor.ID
+        store.save(store.load().copy(predictorId = selected, automaticModel = imported && !modelStore.available))
         val opening = imported && importCard.visibility != View.VISIBLE
         importCard.visibility = if (imported) View.VISIBLE else View.GONE
         if (!imported) { modelLookup?.cancel(); modelImport?.cancel() }
@@ -1794,14 +1800,14 @@ class MainActivity : Activity() {
 
     private fun updateModelStatus() {
         modelStatus.text = modelStore.origin?.let { "Imported from $it" }
-            ?: "No ONNX model imported. Linear trend is ready to use."
+            ?: modelStore.defaultProblem ?: "No ONNX model imported. With a GlucoseDao access token, KronLSTM R.80 is the default."
         removeButton.visibility = if (modelStore.available) View.VISIBLE else View.GONE
     }
 
     private fun removeModel() {
         modelStore.remove()
         (predictor.getChildAt(0) as RadioButton).isChecked = true
-        store.save(store.load().copy(predictorId = Predictors.all.first().id))
+        store.save(store.load().copy(predictorId = Predictors.all.first().id, automaticModel = false))
         modelFiles.removeAllViews()
         ownFiles.removeAllViews()
         updateModelStatus()
@@ -2091,6 +2097,8 @@ class MainActivity : Activity() {
                     if (model.contract.channels.any { it.contains("carb") }) "Inputs: glucose, basal U/h, bolus U, carbs g"
                     else "Inputs: glucose, basal U/h, bolus U (no carb channel)",
                     model.lastProblem).joinToString(" · ")
+                modelStore.loading -> "Preparing imported model locally · using glucose trend while it loads"
+                modelStore.loadProblem != null -> modelStore.loadProblem.orEmpty()
                 modelStore.available -> "Imported ONNX is ready. Inputs: glucose only; this model has no pump channels."
                 else -> "Imported ONNX stays selected. Choose a GlucoseDao model or your own file."
             }
@@ -2245,6 +2253,7 @@ class MainActivity : Activity() {
                 val imported = read() // Parse and validate the entire document before changing anything.
                 val previous = store.load()
                 var settings = imported.applyTo(previous)
+                if (!imported["HF_MODEL_ADDRESS"].isNullOrBlank()) settings = settings.copy(automaticModel = false)
                 // A different glucose account must not silently inherit another person's pump.
                 if (settings.accountKey != previous.accountKey && imported.alsoFrom == null)
                     settings = settings.copy(alsoFrom = emptySet())
@@ -2260,10 +2269,11 @@ class MainActivity : Activity() {
                 }
                 fillConfigurationFields(settings)
                 var modelOutcome = ""
-                if (!imported["HF_MODEL_ADDRESS"].isNullOrBlank()) {
+                if (!imported["HF_MODEL_ADDRESS"].isNullOrBlank() ||
+                    (settings.automaticModel && settings.huggingFaceToken.isNotBlank() && !modelStore.available)) {
                     configStatus.text = "Settings imported. Downloading and checking prediction model…"
                     try {
-                        val address = settings.modelAddress
+                        val address = imported["HF_MODEL_ADDRESS"]?.takeIf { it.isNotBlank() } ?: HuggingFaceModel.DEFAULT_GLUCOSE_DAO
                         val model = if (HuggingFaceModel.isSearch(address)) {
                             val matches = modelStore.searchHuggingFace(address, settings.huggingFaceToken)
                             require(matches.size == 1) { "Use owner/model when a model name matches multiple repositories" }
@@ -2274,11 +2284,12 @@ class MainActivity : Activity() {
                             listing.files.size == 1 -> listing.files.single()
                             "onnx/model.onnx" in listing.files -> "onnx/model.onnx"
                             "model.onnx" in listing.files -> "model.onnx"
+                            "decode.onnx" in listing.files -> "decode.onnx"
                             else -> error("Repository has multiple ONNX variants; supply a link to the desired file")
                         }
                         modelStore.importHuggingFace(listing.model, file, settings.huggingFaceToken)
                         // Merge with current preferences rather than overwrite changes from another activity.
-                        settings = store.load().copy(predictorId = OnnxPredictor.ID)
+                        settings = store.load().copy(predictorId = OnnxPredictor.ID, modelAddress = address, automaticModel = false)
                         repository.changeSettings(settings, keepGlucoseHistory = false)
                         checkRadio(predictor, settings.predictorId)
                         modelOutcome = " Prediction model downloaded and selected."

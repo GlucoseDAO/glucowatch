@@ -24,6 +24,7 @@ data class PhoneSettings(
     val nightscoutApi: NightscoutApi = runCatching { NightscoutApi.parse(BuildConfig.DEV_NIGHTSCOUT_API) }.getOrDefault(NightscoutApi.V1),
     val unit: GlucoseUnit = runCatching { GlucoseUnit.parse(BuildConfig.DEV_GLUCOWATCH_UNIT) }.getOrDefault(GlucoseUnit.MMOL),
     val predictorId: String = LinearTrendPredictor.ID,
+    val automaticModel: Boolean = true,
     val huggingFaceToken: String = BuildConfig.DEV_HF_TOKEN,
     /** Independently editable token for other models; the same debug HF_TOKEN seeds both pickers. */
     val otherModelToken: String = BuildConfig.DEV_HF_TOKEN,
@@ -104,6 +105,7 @@ class PhoneSettingsStore(context: Context) {
             nightscoutApi = enumOr(prefs.getString("nightscoutApi", null), d.nightscoutApi),
             unit = enumOr(prefs.getString("unit", null), d.unit),
             predictorId = prefs.getString("predictor", d.predictorId)!!,
+            automaticModel = prefs.getBoolean("automaticModel", !prefs.contains("predictor")),
             huggingFaceToken = prefs.getString("huggingFaceToken", d.huggingFaceToken)!!,
             otherModelToken = prefs.getString("otherModelToken", d.otherModelToken).orEmpty(),
             modelAddress = prefs.getString("modelAddress", d.modelAddress)!!,
@@ -151,6 +153,7 @@ class PhoneSettingsStore(context: Context) {
             .putString("nightscoutApi", s.nightscoutApi.name)
             .putString("unit", s.unit.name)
             .putString("predictor", s.predictorId)
+            .putBoolean("automaticModel", s.automaticModel)
             .putString("huggingFaceToken", s.huggingFaceToken)
             .putString("otherModelToken", s.otherModelToken)
             .putString("modelAddress", s.modelAddress)

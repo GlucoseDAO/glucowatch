@@ -4,11 +4,13 @@ import kotlinx.serialization.json.*
 import kotlin.math.ln1p
 import kotlin.math.roundToInt
 
-/** Runtime-independent feature preparation; native runtimes are supplied by debug builds only. */
-data class ForecastTensor(val shape: LongArray, val values: FloatArray)
+/** Runtime-independent feature preparation; host applications supply the local inference engine. */
+data class ForecastTensor(val shape: LongArray, val values: FloatArray, val boolean: Boolean = false)
 
 interface ForecastEngine : AutoCloseable {
     fun run(inputs: Map<String, ForecastTensor>, output: String): FloatArray
+    fun runOutputs(inputs: Map<String, ForecastTensor>, outputs: List<String>): Map<String, FloatArray> =
+        outputs.associateWith { run(inputs, it) }
 }
 
 data class GlucoseDaoContract(
@@ -20,12 +22,18 @@ data class GlucoseDaoContract(
     val outputName: String,
     val gapStart: Int?,
     val scalers: Map<String, FeatureScaler>,
+    val stream: StreamContract? = null,
+    val futureChannels: Set<String> = emptySet(),
+    val bridgeSteps: Int = 288,
+    val basalCarrySteps: Int = 24,
 ) {
     val pastSteps get() = gapStart ?: inputSteps
     val displayName get() = when {
         family == "inpaint_bicitras" && channels.size == 10 -> "CITRAS-FM"
         family == "inpaint_bicitras" -> "INPAINT-CITRAS"
         family == "citras" -> "CITRAS"
+        family == "kronlstm" -> "KronLSTM R.80"
+        family == "timestral" -> "Timestral R.81"
         else -> "NF-TFT"
     }
 
@@ -34,7 +42,8 @@ data class GlucoseDaoContract(
             val root = Json.parseToJsonElement(metadata).jsonObject
             fun number(name: String) = root[name]?.jsonPrimitive?.intOrNull ?: error("Missing model field: $name")
             val family = root["family_kind"]?.jsonPrimitive?.content ?: error("Missing model family")
-            require(family in setOf("inpaint_bicitras", "citras", "nf")) { "Unsupported GlucoseDao model family" }
+            if (family == "kronlstm") return StreamContract.parse(root)
+            require(family in setOf("inpaint_bicitras", "citras", "nf", "timestral")) { "Unsupported GlucoseDao model family" }
             require(number("version") == 2 && number("step_minutes") == 5) { "Use a version 2 five-minute ONNX bundle" }
             val steps = number("input_steps")
             val horizon = number("horizon_steps")
@@ -49,15 +58,23 @@ data class GlucoseDaoContract(
                 else listOf(listOf("glucose", "basal", "bolus", "carbs"))
             val expected = layouts.firstOrNull { it == channels } ?: error("Unsupported model channel order")
             val names = root.getValue("inputs").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
-            require(names == if (inpaint) listOf("x_features") else listOf("x_scaled", "future_scaled")) { "Unsupported model input names" }
+            require(names == when {
+                inpaint -> listOf("x_features")
+                family == "timestral" -> listOf("history", "future")
+                else -> listOf("x_scaled", "future_scaled")
+            }) { "Unsupported model input names" }
             val gap = if (inpaint) number("gap_start") else null
             require(gap == null || gap in 12 until steps && gap + horizon <= steps) { "Invalid inpainting gap" }
-            val scalers = if (inpaint) emptyMap() else {
+            val scalers = if (inpaint || family == "timestral") emptyMap() else {
                 val features = Json.parseToJsonElement(requireNotNull(scalerJson) { "The model needs scalers.json" }).jsonObject.getValue("features").jsonObject
                 expected.associateWith { FeatureScaler.parse(features.getValue(it).jsonObject) }
             }
             return GlucoseDaoContract(family, steps, horizon, channels, names,
-                root.getValue("output").jsonPrimitive.content, gap, scalers)
+                root.getValue("output").jsonPrimitive.content, gap, scalers,
+                futureChannels = root["future_channels"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet().orEmpty().also {
+                    require(it.all { channel -> channel in setOf("basal", "bolus", "carbs") }) { "Unsupported future channel" }
+                }, bridgeSteps = root["history_bridge_steps"]?.jsonPrimitive?.int ?: 288,
+                basalCarrySteps = root["history_basal_carry_steps"]?.jsonPrimitive?.int ?: 24)
         }
     }
 }
@@ -91,7 +108,9 @@ data class FeatureScaler(val factor: Float, val offset: Float) {
  * When the bundle has carbohydrate channels, grams are divided by 100 and a recorded zero
  * sets the meal-known mask without a value. Slots after the origin stay withheld.
  */
-class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: ForecastEngine) : GlucosePredictor, AutoCloseable {
+class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: ForecastEngine,
+    historyEngine: ForecastEngine? = null) : GlucosePredictor, AutoCloseable {
+    private val streaming = contract.stream?.let { StreamForecast(it, requireNotNull(historyEngine), engine) }
     override val id = OnnxPredictor.ID
     override val displayName get() = contract.displayName
     override val defaultHorizonMinutes get() = contract.horizonSteps * 5
@@ -103,7 +122,8 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
     override fun predict(history: List<GlucoseReading>, horizonMinutes: Int): Prediction? = predict(history, emptyList(), horizonMinutes)
 
     @Synchronized
-    fun predict(history: List<GlucoseReading>, treatments: List<Treatment>, horizonMinutes: Int, therapy: ForecastTherapy = ForecastTherapy()): Prediction? {
+    fun predict(history: List<GlucoseReading>, treatments: List<Treatment>, horizonMinutes: Int, therapy: ForecastTherapy = ForecastTherapy(),
+        plan: List<ForecastAnnouncement> = emptyList()): Prediction? {
         val origin = history.lastOrNull()?.timeMillis ?: return null
         if (System.currentTimeMillis() - origin !in -60_000L..900_000L) return null
         val steps = horizonMinutes / 5
@@ -115,20 +135,22 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
         }, therapy.profiles)
         val matchingTreatments = treatments.filter { t -> t.timeMillis in firstGlucose..origin ||
             (t.durationMinutes != null && t.timeMillis <= origin && t.timeMillis + (t.durationMinutes * 60_000).toLong() > firstGlucose) }
-        val key = listOf(history, matchingTreatments, horizonMinutes, overlapping)
+        val key = listOf(history, matchingTreatments, horizonMinutes, overlapping, plan)
         if (key == previous) return previousResult
-        previous = key
+        previous = null
         previousResult = null
         lastProblem = when {
             overlapping.ranges.isNotEmpty() -> null
             matchingTreatments.isNotEmpty() -> "Partial pump history · using available events"
             else -> "Glucose only · pump history unavailable"
         }
-        val raw = engine.run(inputs(history, matchingTreatments, overlapping), contract.outputName)
+        val raw = forecastValues(history, matchingTreatments, overlapping, plan)
+        previous = key
         val offset = contract.gapStart ?: 0
         require(raw.size >= offset + steps) { "Model forecast output is shorter than its metadata" }
         val values = (0 until steps).map { i ->
-            if (contract.gapStart != null) raw[offset + i] else contract.scalers.getValue("glucose").inverse(raw[i])
+            if (contract.gapStart != null || contract.family in setOf("timestral", "kronlstm")) raw[offset + i]
+                else contract.scalers.getValue("glucose").inverse(raw[i])
         }
         if (values.any { !it.isFinite() || it !in 20f..600f }) {
             lastProblem = "Glucose trend · selected model needs more history or pump inputs"
@@ -138,8 +160,11 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
             .also { previousResult = it }
     }
 
-    fun inputs(history: List<GlucoseReading>, treatments: List<Treatment>, therapy: ForecastTherapy = ForecastTherapy()): Map<String, ForecastTensor> {
+    fun inputs(history: List<GlucoseReading>, treatments: List<Treatment>, therapy: ForecastTherapy = ForecastTherapy(),
+        plan: List<ForecastAnnouncement> = emptyList()): Map<String, ForecastTensor> {
         val origin = history.last().timeMillis
+        if (contract.family == "timestral") return mapOf(
+            "history" to maskedHistory(history, treatments, therapy), "future" to future(origin, plan))
         val past = contract.pastSteps
         val first = origin - (past - 1) * STEP
         val glucose = FloatArray(past) { Float.NaN }
@@ -169,12 +194,28 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
         }
         val channels = listOf(glucose, basal, bolus, carbs)
         val data = FloatArray(past * 4) { index -> contract.scalers.getValue(contract.channels[index % 4]).scale(channels[index % 4][index / 4]) }
+        val future = future(origin, plan).values
+        val scaledFuture = FloatArray(future.size) { i -> contract.scalers.getValue(contract.channels[i % 4]).scale(future[i]) }
         return mapOf("x_scaled" to ForecastTensor(longArrayOf(1, past.toLong(), 4), data),
-            "future_scaled" to ForecastTensor(longArrayOf(1, contract.horizonSteps.toLong(), 4), FloatArray(contract.horizonSteps * 4) { Float.NaN }))
+            "future_scaled" to ForecastTensor(longArrayOf(1, contract.horizonSteps.toLong(), 4), scaledFuture))
     }
 
+    fun maskedHistory(history: List<GlucoseReading>, treatments: List<Treatment>, therapy: ForecastTherapy): ForecastTensor =
+        MaskedForecastHistory.prepare(history, treatments, therapy,
+            if (contract.stream != null) null else contract.pastSteps, contract.bridgeSteps, contract.basalCarrySteps)
+
+    private fun future(origin: Long, plan: List<ForecastAnnouncement>): ForecastTensor =
+        ForecastAnnouncement.tensor(origin, contract.horizonSteps, contract.futureChannels, plan)
+
+    /** Raw physical output for bundle validation, before the labelled live fallback. */
     @Synchronized
-    override fun close() = engine.close()
+    fun forecastValues(history: List<GlucoseReading>, treatments: List<Treatment>, therapy: ForecastTherapy,
+        plan: List<ForecastAnnouncement> = emptyList()): FloatArray =
+        if (streaming != null) streaming.run(maskedHistory(history, treatments, therapy), future(history.last().timeMillis, plan), history.last().timeMillis)
+        else engine.run(inputs(history, treatments, therapy, plan), contract.outputName)
+
+    @Synchronized
+    override fun close() { streaming?.close(); engine.close() }
 
     private companion object { const val STEP = 300_000L }
 }

@@ -1,0 +1,458 @@
+{
+  "version": 3,
+  "family_kind": "kronlstm",
+  "serving": "stream",
+  "step_minutes": 5,
+  "channels": [
+    {
+      "name": "glucose",
+      "unit": "mg/dL"
+    },
+    {
+      "name": "basal",
+      "unit": "U/h"
+    },
+    {
+      "name": "bolus",
+      "unit": "U"
+    },
+    {
+      "name": "carbs",
+      "unit": "g"
+    }
+  ],
+  "horizon_steps": 120,
+  "chunk_steps": 12,
+  "tail_steps": 12,
+  "announced_channels": [
+    "carbs"
+  ],
+  "plan_channels": [
+    "bolus"
+  ],
+  "static_features": 0,
+  "static_version": null,
+  "memory": [
+    {
+      "name": "recurrent_state_0",
+      "shape_after_batch": [
+        4,
+        64,
+        64
+      ]
+    },
+    {
+      "name": "conv_state_0",
+      "shape_after_batch": [
+        768,
+        4
+      ]
+    },
+    {
+      "name": "recurrent_state_1",
+      "shape_after_batch": [
+        4,
+        64,
+        64
+      ]
+    },
+    {
+      "name": "conv_state_1",
+      "shape_after_batch": [
+        768,
+        4
+      ]
+    },
+    {
+      "name": "recurrent_state_2",
+      "shape_after_batch": [
+        4,
+        64,
+        64
+      ]
+    },
+    {
+      "name": "conv_state_2",
+      "shape_after_batch": [
+        768,
+        4
+      ]
+    },
+    {
+      "name": "recurrent_state_3",
+      "shape_after_batch": [
+        4,
+        64,
+        64
+      ]
+    },
+    {
+      "name": "conv_state_3",
+      "shape_after_batch": [
+        768,
+        4
+      ]
+    },
+    {
+      "name": "recurrent_state_4",
+      "shape_after_batch": [
+        4,
+        64,
+        64
+      ]
+    },
+    {
+      "name": "conv_state_4",
+      "shape_after_batch": [
+        768,
+        4
+      ]
+    },
+    {
+      "name": "recurrent_state_5",
+      "shape_after_batch": [
+        4,
+        64,
+        64
+      ]
+    },
+    {
+      "name": "conv_state_5",
+      "shape_after_batch": [
+        768,
+        4
+      ]
+    }
+  ],
+  "graphs": {
+    "history": {
+      "inputs": [
+        {
+          "name": "history",
+          "shape": [
+            "batch",
+            12,
+            4
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "valid",
+          "shape": [
+            "batch",
+            12
+          ],
+          "dtype": "tensor(bool)"
+        },
+        {
+          "name": "recurrent_state_0",
+          "shape": [
+            "batch",
+            4,
+            64,
+            64
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "conv_state_0",
+          "shape": [
+            "batch",
+            768,
+            4
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "recurrent_state_1",
+          "shape": [
+            "batch",
+            4,
+            64,
+            64
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "conv_state_1",
+          "shape": [
+            "batch",
+            768,
+            4
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "recurrent_state_2",
+          "shape": [
+            "batch",
+            4,
+            64,
+            64
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "conv_state_2",
+          "shape": [
+            "batch",
+            768,
+            4
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "recurrent_state_3",
+          "shape": [
+            "batch",
+            4,
+            64,
+            64
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "conv_state_3",
+          "shape": [
+            "batch",
+            768,
+            4
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "recurrent_state_4",
+          "shape": [
+            "batch",
+            4,
+            64,
+            64
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "conv_state_4",
+          "shape": [
+            "batch",
+            768,
+            4
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "recurrent_state_5",
+          "shape": [
+            "batch",
+            4,
+            64,
+            64
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "conv_state_5",
+          "shape": [
+            "batch",
+            768,
+            4
+          ],
+          "dtype": "tensor(float)"
+        }
+      ],
+      "outputs": [
+        "recurrent_state_0_next",
+        "conv_state_0_next",
+        "recurrent_state_1_next",
+        "conv_state_1_next",
+        "recurrent_state_2_next",
+        "conv_state_2_next",
+        "recurrent_state_3_next",
+        "conv_state_3_next",
+        "recurrent_state_4_next",
+        "conv_state_4_next",
+        "recurrent_state_5_next",
+        "conv_state_5_next"
+      ]
+    },
+    "decode": {
+      "inputs": [
+        {
+          "name": "glucose_tail",
+          "shape": [
+            "batch",
+            12
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "future",
+          "shape": [
+            "batch",
+            120,
+            4
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "recurrent_state_0",
+          "shape": [
+            "batch",
+            4,
+            64,
+            64
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "conv_state_0",
+          "shape": [
+            "batch",
+            768,
+            4
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "recurrent_state_1",
+          "shape": [
+            "batch",
+            4,
+            64,
+            64
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "conv_state_1",
+          "shape": [
+            "batch",
+            768,
+            4
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "recurrent_state_2",
+          "shape": [
+            "batch",
+            4,
+            64,
+            64
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "conv_state_2",
+          "shape": [
+            "batch",
+            768,
+            4
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "recurrent_state_3",
+          "shape": [
+            "batch",
+            4,
+            64,
+            64
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "conv_state_3",
+          "shape": [
+            "batch",
+            768,
+            4
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "recurrent_state_4",
+          "shape": [
+            "batch",
+            4,
+            64,
+            64
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "conv_state_4",
+          "shape": [
+            "batch",
+            768,
+            4
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "recurrent_state_5",
+          "shape": [
+            "batch",
+            4,
+            64,
+            64
+          ],
+          "dtype": "tensor(float)"
+        },
+        {
+          "name": "conv_state_5",
+          "shape": [
+            "batch",
+            768,
+            4
+          ],
+          "dtype": "tensor(float)"
+        }
+      ],
+      "outputs": [
+        "glucose_mgdl"
+      ]
+    }
+  },
+  "history_rule": {
+    "history_gaps": "masked",
+    "history_bridge_steps": 288,
+    "history_basal_carry_steps": 24,
+    "history_unlogged_events": "missing",
+    "mdi_basal_missing": true,
+    "unsized_meal_grams": 40.0
+  },
+  "opset": 17,
+  "export_route": "torchscript",
+  "onnx_vs_torch_max_abs_diff": 4.57763671875e-05,
+  "verification": [
+    {
+      "stretches": 1,
+      "steps": 300,
+      "cases": [
+        "announced meal"
+      ],
+      "max_abs_diff_mgdl": 3.0517578125e-05,
+      "tolerance_mgdl": 0.1696365966796875
+    },
+    {
+      "stretches": 3,
+      "steps": 700,
+      "cases": [
+        "announced meal",
+        "announcement withheld",
+        "planned dose"
+      ],
+      "max_abs_diff_mgdl": 4.57763671875e-05,
+      "tolerance_mgdl": 0.1884310302734375
+    }
+  ],
+  "kernel_parity": {
+    "device": "NVIDIA A100-PCIE-40GB",
+    "as_served_max_abs_diff_mgdl": 0.12351226806640625,
+    "fp32_max_abs_diff_mgdl": 0.03643798828125,
+    "fp32_limit_mgdl": 1.0
+  },
+  "checkpoint": "best_model.pt",
+  "checkpoint_sha256": "2fec9231958f1c8dc8def4a4c1a0b86d2190d72abd56768133e8276eb39063a8",
+  "source_revision": null
+}

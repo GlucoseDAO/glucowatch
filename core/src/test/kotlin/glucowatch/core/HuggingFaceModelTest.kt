@@ -33,7 +33,7 @@ class HuggingFaceModelTest {
         assertEquals("https://huggingface.co/api/models?author=GlucoseDao&limit=100&full=true",
             HuggingFaceModel.organizationUrl("GlucoseDao"))
         assertEquals(
-            listOf("CITRAS-FM W38.7", "CITRAS-FM W38.2", "CITRAS-FM W34.2", "INPAINT-CITRAS", "NF-TFT", "CITRAS"),
+            listOf("KronLSTM R.80 · 10 h", "Timestral R.81 · 2 h", "CITRAS-FM W38.7", "CITRAS-FM W38.2", "CITRAS-FM W34.2", "INPAINT-CITRAS", "NF-TFT", "CITRAS"),
             HuggingFaceModel.glucoseDaoChoices().map { HuggingFaceModel.choiceLabel(it.repo) },
         )
         val response = """[

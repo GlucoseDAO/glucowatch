@@ -78,7 +78,6 @@ object ForecastFeatures {
             val end = first + i * STEP
             val start = end - STEP
             if (context.ranges.any { it.start <= start && it.end >= end } && end <= origin) { bolus[i] = 0f; carbs[i] = 0f }
-            if (context.ranges.none { start < it.end && end > it.start }) continue
             val boundaries = (listOf(start, end) + temps.flatMap { listOf(it.timeMillis, it.timeMillis + ((it.durationMinutes ?: 0.0) * 60_000).toLong()) } +
                 profiles.flatMap { listOf(it.effective) + it.boundaries(start, end) }).filter { it in start..end }.distinct().sorted()
             var total = 0.0

@@ -1,0 +1,1 @@
+Version aligned with GlucoWatch and GlucoPhone 0.1.18. The watch app can receive the full 10-hour KronLSTM forecast from GlucoPhone. Face layout and complication slot order are unchanged.

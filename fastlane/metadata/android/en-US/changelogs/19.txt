@@ -1,0 +1,1 @@
+Adds KronLSTM R.80 (10-hour forecast) and Timestral R.81 (2-hour forecast). KronLSTM is the default with a GlucoseDao key when no model has been chosen. Available basal, bolus and carbs from selected sensor/pump sources feed supported models. Streamed imports validate both graphs together. The watch can show the full 10-hour phone forecast. Models remain optional and run locally.

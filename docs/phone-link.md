@@ -317,10 +317,10 @@ data; do not publish them.
   `glucowatch_gw6c` Wear OS 6): the Bluetooth bond, the GlucoWatch pairing and syncs over RFCOMM,
   with the watch showing the phone's Nightscout readings. Before the fix described under
   [Two emulators](#two-emulators), one sync in three got through; after it, ten in ten.
-- **Not yet verified: the RFCOMM link between a real watch and a real phone.** The emulators share
-  one virtual radio, which says nothing about range, a Samsung phone's battery limits or Galaxy
-  Wearable. Check pairing, a sync and copying a login on the Galaxy Watch and a phone before
-  tagging a release that ships `phone/`.
+- On 2026-11-04 the owner confirmed that pairing, syncing and copying a login all passed
+  between their physical phone and watch. This is an owner-reported hardware check; the
+  0.1.18 forecast adapter's automated native tests run on the desktop CPU. Emulator results
+  alone do not establish radio range or Samsung background/battery behavior.
 
 ## Two emulators
 

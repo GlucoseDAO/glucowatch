@@ -37,4 +37,10 @@ class ForecastTherapyTest {
         val profiles=ForecastTherapy.profiles("""[{"mills":1,"defaultProfile":"x","store":{"x":{"timezone":"Europe/Bucharest","basal":[{"time":"00:00","value":1},{"time":"03:00","value":2}]}}}]""")
         assertEquals(2f,profiles.single().rate(java.time.Instant.parse("2026-10-03T00:30:00Z").toEpochMilli()))
     }
+    @Test fun `explicit temp basal needs no fetched treatment coverage`() {
+        val data = ForecastFeatures.therapy(origin - step, 2, origin,
+            listOf(Treatment(origin - 2 * step, insulinKind = InsulinKind.BASAL, basalRate = 1.5, durationMinutes = 20.0)), ForecastTherapy())
+        assertContentEquals(floatArrayOf(1.5f, 1.5f), data[0])
+        assertTrue(data[1].all(Float::isNaN)); assertTrue(data[2].all(Float::isNaN))
+    }
 }

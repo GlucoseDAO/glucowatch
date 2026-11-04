@@ -22,7 +22,10 @@ After saving, the app tests the selected sources. A nonempty `HF_MODEL_ADDRESS` 
 `prediction.model` also resolves the repository's ONNX location, downloads the model and
 adjacent metadata/scalers, validates it, and selects it for prediction. Use `owner/repo`,
 a Hugging Face repo/tree/file URL, or a short name that has exactly one search result.
-For multiple files, the app prefers `onnx/model.onnx`, then `model.onnx`; otherwise supply
+With a supplied Hugging Face key and no explicit model or prior forecast choice, the phone
+downloads and selects KronLSTM R.80. The example YAML also selects it explicitly.
+For multiple files, the app prefers `onnx/model.onnx`, then `model.onnx`, then the streamed
+`decode.onnx` entry (whose adjacent `history.onnx` is imported with it); otherwise supply
 the particular file's URL. The previous predictor remains selected if model setup fails;
 source configuration stays saved, and the import status reports that failure. Supported
 models use their maximum forecast horizon. The normal GlucoPhone release supports the large GlucoseDao bundles;

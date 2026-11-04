@@ -5,8 +5,16 @@ import android.net.Uri
 import glucowatch.core.HuggingFaceModel
 import glucowatch.core.HuggingFaceAuth
 import glucowatch.core.GlucosePredictor
+import glucowatch.core.GlucoseDaoContract
+import glucowatch.core.DebugDefaults
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -23,27 +31,54 @@ class PhoneModelStore(context: Context) {
     data class Listing(val model: HuggingFaceModel, val files: List<String>)
     val origin: String? get() = prefs.getString("origin", null)?.takeIf { available }
     val available: Boolean get() = file.isFile
+    val defaultProblem: String? get() = prefs.getString("defaultProblem", null)
+    val loading: Boolean get() = loadingVersion != null
+    val loadProblem: String? get() = lastLoadProblem
+    private fun version() = listOf(file, folder.resolve("history.onnx"), folder.resolve("onnx_meta.json"), folder.resolve("scalers.json"))
+        .joinToString { "${it.absolutePath}:${it.lastModified()}:${it.length()}" }
 
     fun predictor(): GlucosePredictor? = synchronized(PhoneModelStore::class.java) {
         if (!available) return null
-        val version = "${file.absolutePath}:${file.lastModified()}:${file.length()}"
+        val version = version()
         cached?.takeIf { it.first == version }?.let { return it.second }
-        val loaded = runCatching { PhoneModelRuntime.load(file, folder.resolve("onnx_meta.json"), folder.resolve("scalers.json")) }.getOrNull() ?: return null
-        (cached?.second as? AutoCloseable)?.close()
-        cached = version to loaded
-        loaded
+        if (loadingVersion != version && failedVersion != version) {
+            loadingVersion = version
+            val graph = file
+            defaultScope.launch {
+                val loaded = runCatching { PhoneModelRuntime.load(graph, folder.resolve("onnx_meta.json"), folder.resolve("scalers.json")) }.getOrNull()
+                synchronized(PhoneModelStore::class.java) {
+                    if (available && version() == version) {
+                        if (loaded != null) {
+                            (cached?.second as? AutoCloseable)?.close()
+                            cached = version to loaded
+                            failedVersion = null; lastLoadProblem = null
+                        } else {
+                            failedVersion = version
+                            lastLoadProblem = "Could not load the imported model. Reimport it on the Model tab."
+                        }
+                    } else (loaded as? AutoCloseable)?.close()
+                    if (loadingVersion == version) loadingVersion = null
+                }
+            }
+        }
+        null
     }
 
     suspend fun importFile(uri: Uri): String = withContext(Dispatchers.IO) {
         val stream = app.contentResolver.openInputStream(uri) ?: error("Could not open model file")
-        stream.use { install(readBounded(it), null, null, uri.lastPathSegment?.substringAfterLast('/') ?: "local .onnx file") }
+        stream.use { input -> install(uri.lastPathSegment?.substringAfterLast('/') ?: "local .onnx file") { temp ->
+            copyBounded(input, temp.resolve("model.onnx"))
+        } }
     }
 
     suspend fun listHuggingFace(input: String, token: String = ""): Listing = withContext(Dispatchers.IO) {
         val model = HuggingFaceModel.parse(input)
         model.file?.let { return@withContext Listing(model, listOf(it)) }
         val body = read(URL(model.listingUrl), token).toString(Charsets.UTF_8)
-        val files = model.filesInDirectory(HuggingFaceModel.parseFileList(body))
+        val listed = model.filesInDirectory(HuggingFaceModel.parseFileList(body))
+        // A stream is one import: decode plus its adjacent history graph, never two models.
+        val files = listed.filterNot { it.substringAfterLast('/') == "history.onnx" && it.substringBeforeLast('/', "").let { dir ->
+            (if (dir.isEmpty()) "decode.onnx" else "$dir/decode.onnx") in listed } }
         require(files.isNotEmpty()) { "${model.label} has no .onnx file. Check its files at ${model.pageUrl}" }
         Listing(model, files)
     }
@@ -56,7 +91,8 @@ class PhoneModelStore(context: Context) {
         HuggingFaceModel.parseOrganization(read(URL(HuggingFaceModel.organizationUrl(owner)), token).toString(Charsets.UTF_8))
     }
 
-    suspend fun importHuggingFace(model: HuggingFaceModel, file: String, token: String = ""): String = withContext(Dispatchers.IO) {
+    suspend fun importHuggingFace(model: HuggingFaceModel, file: String, token: String = "",
+        eligible: (() -> Boolean)? = null): String = withContext(Dispatchers.IO) {
         // Pin model and preprocessing files to one commit, even if main moves during the download.
         val info = read(URL(model.listingUrl), token).toString(Charsets.UTF_8)
         val revision = JSONObject(info).optString("sha").takeIf { it.isNotEmpty() }
@@ -65,22 +101,74 @@ class PhoneModelStore(context: Context) {
         val artifacts = HuggingFaceModel.parseFileList(info)
         val directory = file.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
         fun sidecar(name: String): ByteArray? = if (PhoneModelRuntime.supportsBundles && directory + name in artifacts)
-            read(URL(pinned.artifactUrl(directory + name)), token) else null
+            read(URL(pinned.artifactUrl(directory + name)), token, 1024L * 1024) else null
         val metadata = sidecar("onnx_meta.json")
         val scalers = sidecar("scalers.json")
-        install(read(URL(pinned.downloadUrl(file)), token), metadata, scalers, "${model.repo} · $file · ${revision.take(8)}")
+        val contract = metadata?.let { GlucoseDaoContract.parse(it.toString(Charsets.UTF_8), scalers?.toString(Charsets.UTF_8)) }
+        if (contract?.stream != null) {
+            require(file == directory + "decode.onnx" || file == directory + "history.onnx") { "Choose the streamed decode graph" }
+            require(directory + "history.onnx" in artifacts && directory + "decode.onnx" in artifacts) { "The streamed model needs both graphs" }
+        }
+        val graph = if (contract?.stream != null) directory + "decode.onnx" else file
+        install("${model.repo} · $graph · ${revision.take(8)}", eligible) { temp ->
+            metadata?.let { temp.resolve("onnx_meta.json").writeBytes(it) }
+            scalers?.let { temp.resolve("scalers.json").writeBytes(it) }
+            download(URL(pinned.downloadUrl(graph)), token) { copyBounded(it, temp.resolve("model.onnx")) }
+            if (contract?.stream != null) download(URL(pinned.downloadUrl(directory + "history.onnx")), token) {
+                copyBounded(it, temp.resolve("history.onnx"))
+            }
+        }
+    }
+
+    /** A supplied organization key enables the default once; explicit choices always win.
+     * Failed access/downloads retain the working predictor and are retried at most hourly. */
+    fun prepareDefault() = synchronized(PhoneModelStore::class.java) {
+        // Graph resolution must never delay glucose refreshes, warnings or a watch sync.
+        if (defaultJob?.isActive != true) defaultJob = defaultScope.launch { ensureDefault() }
+    }
+
+    suspend fun ensureDefault(): Boolean = defaultLock.withLock {
+        fun eligible(): Boolean = PhoneSettingsStore(app).load().let { settings ->
+            settings.automaticModel && settings.huggingFaceToken.isNotBlank() && !available &&
+                settings.modelAddress.let { it.isBlank() || it == HuggingFaceModel.DEFAULT_GLUCOSE_DAO }
+        }
+        if (!eligible()) return@withLock false
+        val settings = PhoneSettingsStore(app).load()
+        val now = System.currentTimeMillis()
+        val fingerprint = DebugDefaults.fingerprint(settings.huggingFaceToken)
+        if (prefs.getString("defaultKey", null) == fingerprint && now - prefs.getLong("defaultAttempt", 0) < 3_600_000) return@withLock false
+        prefs.edit().putString("defaultKey", fingerprint).putLong("defaultAttempt", now).apply()
+        try {
+            importHuggingFace(HuggingFaceModel(HuggingFaceModel.DEFAULT_GLUCOSE_DAO), "decode.onnx", settings.huggingFaceToken) {
+                eligible() && PhoneSettingsStore(app).load().huggingFaceToken == settings.huggingFaceToken
+            }
+            prefs.edit().remove("defaultProblem").apply()
+            val current = PhoneSettingsStore(app).load()
+            if (current.automaticModel) PhoneSettingsStore(app).save(current.copy(predictorId = glucowatch.core.OnnxPredictor.ID,
+                modelAddress = HuggingFaceModel.DEFAULT_GLUCOSE_DAO, automaticModel = false))
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) {
+            prefs.edit().putString("defaultProblem", "KronLSTM setup failed. Check model access/token or choose a model on the Model tab.").apply()
+            false
+        }
     }
 
     /** A private bundle supplied by screenshot automation, using the same validation/install path. */
     fun importDebugBundle(): String {
         require(PhoneModelRuntime.supportsBundles) { "Development bundle imports are disabled" }
         val input = app.filesDir.resolve("debug-model")
-        return install(input.resolve("model.onnx").inputStream().use(::readBounded),
-            input.resolve("onnx_meta.json").takeIf(File::isFile)?.readBytes(),
-            input.resolve("scalers.json").takeIf(File::isFile)?.readBytes(), "private emulator bundle")
+        return install("private emulator bundle") { temp ->
+            listOf("model.onnx", "history.onnx", "onnx_meta.json", "scalers.json").forEach { name ->
+                input.resolve(name).takeIf(File::isFile)?.inputStream()?.use { copyBounded(it, temp.resolve(name)) }
+            }
+        }
     }
 
-    private fun read(start: URL, token: String): ByteArray {
+    private fun read(start: URL, token: String, limit: Long = PhoneModelRuntime.MAX_BYTES): ByteArray =
+        download(start, token, limit) { readBounded(it, limit) }
+
+    private fun <T> download(start: URL, token: String, limit: Long = PhoneModelRuntime.MAX_BYTES, consume: (InputStream) -> T): T {
         var url = start
         var redirects = 0
         while (true) {
@@ -102,42 +190,64 @@ class PhoneModelStore(context: Context) {
                 require(status != 401 && status != 403) { "Hugging Face denied access. Check your token and model access." }
                 require(status != 404) { "Hugging Face has no such repo, revision or file" }
                 require(status == 200) { "Hugging Face returned HTTP $status" }
-                require(connection.contentLengthLong <= PhoneModelRuntime.MAX_BYTES) { "Model exceeds the import size limit" }
-                return connection.inputStream.use(::readBounded)
+                require(connection.contentLengthLong <= limit) { "Model exceeds the import size limit" }
+                return connection.inputStream.use(consume)
             } finally { connection.disconnect() }
         }
     }
 
-    private fun readBounded(stream: InputStream): ByteArray {
+    private fun readBounded(stream: InputStream, limit: Long): ByteArray {
         val bytes = ByteArrayOutputStream()
         val chunk = ByteArray(8192)
         while (true) {
             val count = stream.read(chunk)
             if (count < 0) break
-            require(bytes.size() + count <= PhoneModelRuntime.MAX_BYTES) { "Model exceeds the import size limit" }
+            require(bytes.size().toLong() + count <= limit) { "Model exceeds the import size limit" }
             bytes.write(chunk, 0, count)
         }
         return bytes.toByteArray()
     }
 
-    private fun install(bytes: ByteArray, metadata: ByteArray?, scalers: ByteArray?, source: String): String = synchronized(PhoneModelStore::class.java) {
+    private fun copyBounded(stream: InputStream, target: File) {
+        target.outputStream().use { output ->
+            val chunk = ByteArray(8192)
+            var bytes = 0L
+            while (true) {
+                val count = stream.read(chunk)
+                if (count < 0) break
+                bytes += count
+                require(bytes <= PhoneModelRuntime.MAX_BYTES) { "Model exceeds the import size limit" }
+                output.write(chunk, 0, count)
+            }
+        }
+    }
+
+    private fun install(source: String, eligible: (() -> Boolean)? = null, write: (File) -> Unit): String {
         val temp = File.createTempFile("forecast-", "", app.filesDir).apply { delete(); mkdir() }
-        val backup = app.filesDir.resolve("forecast-backup")
+        var checked: GlucosePredictor? = null
         try {
-            temp.resolve("model.onnx").writeBytes(bytes)
-            metadata?.let { require(it.size <= 1024 * 1024); temp.resolve("onnx_meta.json").writeBytes(it) }
-            scalers?.let { require(it.size <= 1024 * 1024); temp.resolve("scalers.json").writeBytes(it) }
-            val checked = PhoneModelRuntime.load(temp.resolve("model.onnx"), temp.resolve("onnx_meta.json"), temp.resolve("scalers.json"))
-            (checked as? AutoCloseable)?.close()
-            backup.deleteRecursively()
-            if (folder.exists()) require(folder.renameTo(backup)) { "Could not preserve previous model" }
-            if (!temp.renameTo(folder)) { backup.renameTo(folder); error("Could not save model") }
-            (cached?.second as? AutoCloseable)?.close(); cached = null
-            app.filesDir.resolve("glucose-predictor.onnx").delete()
-            backup.deleteRecursively()
-            prefs.edit().putString("origin", source).apply()
-        } finally { temp.deleteRecursively() }
-        source
+            write(temp)
+            require(temp.resolve("model.onnx").length() + temp.resolve("history.onnx").length() <= PhoneModelRuntime.MAX_BYTES) { "Model bundle exceeds the import size limit" }
+            listOf("onnx_meta.json", "scalers.json").forEach { require(temp.resolve(it).length() <= 1024 * 1024) }
+            checked = PhoneModelRuntime.load(temp.resolve("model.onnx"), temp.resolve("onnx_meta.json"), temp.resolve("scalers.json"))
+            // Validation may resolve a large graph. Only the final swap takes the store lock,
+            // so the UI can continue using the old model (or no model) during an import.
+            synchronized(PhoneModelStore::class.java) {
+                require(eligible?.invoke() != false) { "Model selection changed during download" }
+                val backup = app.filesDir.resolve("forecast-backup")
+                backup.deleteRecursively()
+                if (folder.exists()) require(folder.renameTo(backup)) { "Could not preserve previous model" }
+                if (!temp.renameTo(folder)) { backup.renameTo(folder); error("Could not save model") }
+                (cached?.second as? AutoCloseable)?.close()
+                cached = version() to requireNotNull(checked)
+                failedVersion = null; lastLoadProblem = null
+                checked = null // The installed cache now owns the validated sessions.
+                app.filesDir.resolve("glucose-predictor.onnx").delete()
+                backup.deleteRecursively()
+                prefs.edit().putString("origin", source).apply()
+            }
+        } finally { (checked as? AutoCloseable)?.close(); temp.deleteRecursively() }
+        return source
     }
 
     fun remove() = synchronized(PhoneModelStore::class.java) {
@@ -146,5 +256,13 @@ class PhoneModelStore(context: Context) {
         prefs.edit().clear().apply()
     }
 
-    private companion object { private var cached: Pair<String, GlucosePredictor>? = null }
+    private companion object {
+        private var cached: Pair<String, GlucosePredictor>? = null
+        private val defaultLock = Mutex()
+        private val defaultScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private var defaultJob: Job? = null
+        @Volatile private var loadingVersion: String? = null
+        private var failedVersion: String? = null
+        @Volatile private var lastLoadProblem: String? = null
+    }
 }

@@ -58,7 +58,7 @@ data class Settings(
     val phoneId: String = "",
 ) {
     // Ask for the largest supported bundle; the phone/local engine limits this to its metadata.
-    val forecastHorizonMinutes get() = if (predictorId in setOf("onnx", PhoneLink.MODEL_ID)) 240 else horizonMinutes
+    val forecastHorizonMinutes get() = if (predictorId in setOf("onnx", PhoneLink.MODEL_ID)) 600 else horizonMinutes
     val hasCredentials get() = username.isNotBlank() && password.isNotBlank()
 
     /**

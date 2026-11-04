@@ -49,6 +49,8 @@ data class HuggingFaceModel(
     companion object {
         const val HOST = "https://huggingface.co"
         const val DEFAULT_REVISION = "main"
+        const val DEFAULT_GLUCOSE_DAO = "GlucoseDao/WHAT_IF_FORECAST-KronLSTM-R.80-10h-planned_bolus-physio_consistency"
+        const val TIMESTRAL = "GlucoseDao/WHAT_IF_FORECAST-Timestral_28M-R.81-2h-announced_meals-physio_consistency"
 
         private val NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,95}")
         private val REVISION = Regex("[A-Za-z0-9][A-Za-z0-9._/-]{0,127}")
@@ -70,6 +72,8 @@ data class HuggingFaceModel(
          * as choices and the address is filled in when one is tapped.
          */
         fun glucoseDaoChoices(): List<HuggingFaceModel> = listOf(
+            DEFAULT_GLUCOSE_DAO,
+            TIMESTRAL,
             "GlucoseDao/DUAL_MODE-CITRAS-FM-W38.7-120h_past-116h_post-threemodes-hybridrefiner-ilet10-s43",
             "GlucoseDao/DUAL_MODE-CITRAS-FM-W38.2-120h_past-116h_post-threemodes-threesource-ilet3-s42",
             "GlucoseDao/DUAL_MODE-CITRAS-FM-W34.2-120h_past-116h_post-jointmask-carbgrams-s42",
@@ -90,6 +94,8 @@ data class HuggingFaceModel(
          */
         fun choiceLabel(repo: String): String {
             val name = repo.substringAfter('/')
+            if (name.startsWith("WHAT_IF_FORECAST-KronLSTM-R.80-")) return "KronLSTM R.80 · 10 h"
+            if (name.startsWith("WHAT_IF_FORECAST-Timestral_28M-R.81-")) return "Timestral R.81 · 2 h"
             val dual = Regex("""DUAL_MODE-CITRAS-FM-(W\d+(?:\.\d+)?)""").find(name)
             if (dual != null) return "CITRAS-FM ${dual.groupValues[1]}"
             if (name.startsWith("INPAINT-CITRAS")) return "INPAINT-CITRAS"

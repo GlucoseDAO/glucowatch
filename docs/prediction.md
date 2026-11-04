@@ -2,7 +2,7 @@
 
 The phone’s Model tab keeps **Imported ONNX** selected once you choose it. That opens two
 paths you can switch between at any time, including after a repository’s files are listed:
-**GlucoseDao models** (short names, newest first; tap a name, then tap its file) and
+**GlucoseDao models** (KronLSTM first; tap a name, then tap its file) and
 **My own model** (the full `owner/repo` or link, plus the access token). The repos are private,
 so an access token is saved once on that screen and sent only to huggingface.co. The written list below
 is what each short name is. Imports pin the graph and its adjacent
@@ -20,10 +20,23 @@ The normal GlucoPhone release APK includes ONNX Runtime Android 1.28.0 (MIT lice
 from Maven Central. It runs the GlucoseDao exports below locally, including on x86_64
 emulators. Import your private configuration on Connect; no separate development APK
 is needed. Imports allow up to 128 MiB and fetch preprocessing sidecars automatically.
+Graphs stream into private temporary files using a small buffer, including the 114 MB
+Timestral graph, rather than being duplicated in the Java heap during download.
 The shared adapter is in `onnx-inference/`; feature preparation and predictors are
 Kotlin source in core. No runtime or model binary is committed. Model weights are
-downloaded only after the user chooses a model. The phone APK includes the runtime's
+downloaded after the user chooses a model or supplies a key for the default KronLSTM. The phone APK includes the runtime's
 MIT licence and third-party notices under `assets/licenses/`.
+
+The first import can take time to resolve KronLSTM's large unrolled decoder. Validation runs
+outside the model-store lock so the existing model remains usable. The validated sessions
+stay independent of source refreshes: automatic setup runs in the background, allowing
+glucose fetching, warnings and watch syncs to continue with the current predictor. The sessions
+stay open after installation. The runtime saves a prepared ORT graph in the same private
+import directory for subsequent launches, keyed by model size, timestamp and runtime version;
+a missing or unreadable cache is regenerated from the imported ONNX file. These generated
+files are never part of the repository, APK or phone link.
+Startup loading also runs in the background: a labelled 30-minute glucose trend is available
+while an imported graph is being prepared. Even a cached graph may take time to initialize.
 
 Version 1.28's Android package has no telemetry initializer or transport classes. The
 adapter also disables telemetry before creating sessions. Later runtime versions must
@@ -45,6 +58,8 @@ has been made. Developer screenshot/configuration extras stay out of release bui
 | Export | Past context | Inputs |
 |---|---|---|
 | Linear trend | 20 min | Glucose only. Built in; no download |
+| KronLSTM R.80 (default with a key) | Current stretch, up to retained history | Glucose, basal, bolus and carbs in physical units; recurrent memory; 10 h forecast |
+| Timestral R.81 | 72 h | Glucose, basal, bolus and carbs in physical units; 2 h forecast |
 | CITRAS upper bound | 72 h | Glucose, basal, bolus, carbs, persisted scalers |
 | INPAINT-CITRAS | 120 h | Eight glucose/basal/bolus value and availability features; **no carb channel** |
 | NF-TFT | 48 h | Glucose, basal, bolus, carbs, persisted min-max scalers |
@@ -53,13 +68,20 @@ has been made. Developer screenshot/configuration extras stay out of release bui
 The display uses **the model's maximum horizon** on both phone and watch, including the
 forecast metric and complications. CITRAS and NF-TFT export 24 five-minute future steps
 (120 minutes). INPAINT-CITRAS and CITRAS-FM declare a 48-step gap, so the app shows all 48 steps
-(240 minutes). Small dense imports use their output length up to 120 minutes; the built-in
+(240 minutes). KronLSTM returns 120 steps (600 minutes), and Timestral returns 24 (120 minutes).
+The watch requests up to 600 minutes and receives the selected model's available horizon without changing the phone-link layout.
+Small dense imports use their output length up to 120 minutes; the built-in
 linear trend keeps its 30-minute phone default. The comparison below evaluates the common
 first 120 minutes; its scores do not establish accuracy at 240 minutes.
 
 ## Accessible models
 
-The watch and phone open on **Linear trend** (`linear`) until another forecast is chosen.
+With no key or imported model, the watch and phone use **Linear trend** (`linear`).
+Supplying a GlucoseDao key enables automatic download, validation and selection of **KronLSTM R.80**
+when there is no installed model or explicit previous forecast choice. Choosing Linear, another
+model, or removing an import disables that automatic selection. Failed default setup keeps the
+working predictor, shows an access/setup message on Model, and retries no more than hourly
+(a changed key allows an immediate retry). Explicit model addresses in configuration take precedence.
 A GlucoseDao import is selected on the phone's Model tab, or by `prediction.model` in a
 configuration import. The phone pins whatever commit `main` names at download time.
 Revisions below are the `main` commits read on 2026-10-12. Pasting `owner/repo@revision`
@@ -67,10 +89,12 @@ keeps that commit. W38.2 and W34.2 use the same ten-channel contract as W38.7, s
 GlucoseDao list offers all three.
 
 - **Linear trend** — id `linear`. Least-squares line through the last 20 minutes. This is the forecast that runs with no imported model.
+- **KronLSTM R.80** — `GlucoseDao/WHAT_IF_FORECAST-KronLSTM-R.80-10h-planned_bolus-physio_consistency`, verified revision `dce2aea195aedd6cd750d813ca3506a1e35ecdc6` on 2026-11-04. The version 3 bundle imports `history.onnx` and `decode.onnx` together, with metadata from the same commit. All memory outputs are read in one history call. New readings append to memory; corrected inputs or a different history stretch replay it from zero. `config.example.yaml` selects this model.
+- **Timestral R.81** — `GlucoseDao/WHAT_IF_FORECAST-Timestral_28M-R.81-2h-announced_meals-physio_consistency`, verified revision `13bded1cc868e8e64009c36c0340fd1dd851ce8f` on 2026-11-04. Its `history`/`future` tensors and `glucose_mgdl` output use physical units. Persisted scalers must not be applied a second time.
 - **CITRAS** — `GlucoseDao/CITRAS-full-1e-4-cov-lossmard-ctx864-futureallchannels-fdrop0-upperbound-mv1-s42`, revision `267db866277860b81d9f53229de7547c9557d0eb`. Published 2026-09-19, files last updated 2026-10-03. Forecast export with persisted scalers. The live app withholds future glucose, insulin and carbs. Shortcut name: CITRAS.
 - **INPAINT-CITRAS** — `GlucoseDao/INPAINT-CITRAS-120h_past-116h_post-one_sensor_wear-bidirectional_attention-full_finetune-s42`, revision `f3a164774eff5c49f6743e410de0ef32a72502d5`. Published 2026-09-29, files last updated 2026-10-03. Eight-channel gap model, no carbohydrate input. The phone runs it forward: nothing after the latest reading is shown to the graph. This was the model named in `config.example.yaml` before W38.7. Shortcut name: INPAINT-CITRAS.
 - **NF-TFT** — `GlucoseDao/NF-TFT-lossmard-ctx576-futurecarbs-fdrop0-refit-mv1-s42`, revision `2934223c9ff80c06f18e858de81a143597e3e3ad`. Published 2026-09-29, files last updated 2026-10-03. Refit TFT with persisted min-max scalers. Missing pump channels stay missing. Shortcut name: NF-TFT.
-- **CITRAS-FM W38.7** — `GlucoseDao/DUAL_MODE-CITRAS-FM-W38.7-120h_past-116h_post-threemodes-hybridrefiner-ilet10-s43`, revision `063cd7d6236e0a57bb72d3eb8d7f0e67a074b9e2`. Published 2026-10-08 22:13:37 UTC, files last updated 22:23:50 UTC. Continued from W37.3b (CITRAS-FM plus a trained refiner head) at seed 43 on 65% MetaboNet, 10% iLet and 25% AI-READI, backbone learning rate 1e-5 and head learning rate 3e-4, early stopping off for 24,000 updates. Same weights do inpainting, strict forward forecasting, and forward forecasting with announced carbohydrates. The phone uses strict forward: past glucose and pump events, including carbohydrate grams, and no observations after the origin. `config.example.yaml` selects this repo, and it is the newest row in GlucoseDao models. On the corrected iLet pair its strict-forward MARD is 18.55 and its announced-carb MARD is 18.41, the best forecast of the three siblings, with inpainting MARD 7.35. Those figures are internal single-seed readings, not a live-board score, and the iLet people were seen in other periods.
+- **CITRAS-FM W38.7** — `GlucoseDao/DUAL_MODE-CITRAS-FM-W38.7-120h_past-116h_post-threemodes-hybridrefiner-ilet10-s43`, revision `063cd7d6236e0a57bb72d3eb8d7f0e67a074b9e2`. Published 2026-10-08 22:13:37 UTC, files last updated 22:23:50 UTC. Continued from W37.3b (CITRAS-FM plus a trained refiner head) at seed 43 on 65% MetaboNet, 10% iLet and 25% AI-READI, backbone learning rate 1e-5 and head learning rate 3e-4, early stopping off for 24,000 updates. Same weights do inpainting, strict forward forecasting, and forward forecasting with announced carbohydrates. The phone uses strict forward: past glucose and pump events, including carbohydrate grams, and no observations after the origin. Earlier example configurations selected this repo; it remains available in GlucoseDao models. On the corrected iLet pair its strict-forward MARD is 18.55 and its announced-carb MARD is 18.41, the best forecast of the three siblings, with inpainting MARD 7.35. Those figures are internal single-seed readings, not a live-board score, and the iLet people were seen in other periods.
 - **CITRAS-FM W38.2** — `GlucoseDao/DUAL_MODE-CITRAS-FM-W38.2-120h_past-116h_post-threemodes-threesource-ilet3-s42`, revision `9e91079d4ffde483c33e392f009ac6a274fef717`. Published 2026-10-08 22:13:36 UTC, one second before W38.7; files last updated 22:22:59 UTC. Continued from W37.2, a plain CITRAS-FM, at seed 42 on 72% MetaboNet, 3% iLet and 25% AI-READI, learning rate 1e-5. Best inpainting of the three (MARD 7.21) and within noise of W38.7 when both jobs are weighted equally. It appears in GlucoseDao models as CITRAS-FM W38.2. Sugar Sugar's scoring registers this bundle next to W38.7.
 - **CITRAS-FM W34.2** — `GlucoseDao/DUAL_MODE-CITRAS-FM-W34.2-120h_past-116h_post-jointmask-carbgrams-s42`, revision `3b151c5d8d0b78221dede6ba2875333c50d6815b`. Published 2026-10-08 22:13:35 UTC; files last updated 22:24:38 UTC. MetaboNet only, so its iLet score is the unseen-person reading (strict-forward MARD 18.86, inpainting 8.71). Same ten-channel ONNX contract. It appears in GlucoseDao models as CITRAS-FM W34.2.
 
@@ -82,6 +106,19 @@ not fabricated into a historical delivery schedule. Missing channels remain NaN 
 an observation mask of zero; empty bins within a fetched treatment log mean recorded zero
 bolus/carbs. Pump inputs outside the glucose interval are ignored. Different people’s
 sources must never be paired.
+
+Both new models use all available historical therapy from the selected glucose source and
+additional pump sources, with matching events merged once. Their masked-history rule keeps
+missing glucose as NaN, starts again after more than 288 missing five-minute steps, carries
+basal forward for at most 24 steps, and leaves bolus/carbs missing until that channel first
+logs an event in the stretch; subsequent empty bins are zero. A recorded basal rate or temp
+does not require a separate coverage record to be used.
+
+Future input is capability-gated: the core adapter accepts explicit meal announcements for
+both models and planned extra bolus for KronLSTM only. An announcement must already be known
+at the forecast origin. Source treatment logs describe delivered/history events and are never
+reinterpreted as a planned extra dose. There is currently no what-if editor in the app, so
+live future channels remain NaN. Unknown future glucose and basal are always withheld.
 
 When pump history is unavailable, the live app continues with glucose and shows a small
 “Glucose only” note in Model. If an export cannot return a finite, plausible forecast from
