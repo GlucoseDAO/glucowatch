@@ -3,8 +3,10 @@
 The phone’s Model tab keeps **Imported ONNX** selected once you choose it. That opens two
 paths you can switch between at any time, including after a repository’s files are listed:
 **GlucoseDao models** (KronLSTM first; tap a name, then tap its file) and
-**My own model** (the full `owner/repo` or link, plus the access token). The repos are private,
-so an access token is saved once on that screen and sent only to huggingface.co. The written list below
+**My own model** (the full `owner/repo` or link, plus the access token). KronLSTM R.80,
+Timestral R.81 and CITRAS-FM W34.2 are public, so they import with a blank token. The other
+GlucoseDao repos are private; their access token is saved once on that screen and sent only to
+huggingface.co. The written list below
 is what each short name is. Imports pin the graph and its adjacent
 `onnx_meta.json` / `scalers.json` to the same Hub commit. Validation runs before replacing
 the previous model. Tokens authenticate HTTPS requests to huggingface.co only; they never
@@ -78,7 +80,10 @@ first 120 minutes; its scores do not establish accuracy at 240 minutes.
 
 With no key or imported model, the watch and phone use **Linear trend** (`linear`).
 Supplying a GlucoseDao key enables automatic download, validation and selection of **KronLSTM R.80**
-when there is no installed model or explicit previous forecast choice. Choosing Linear, another
+when there is no installed model or explicit previous forecast choice. KronLSTM R.80 itself is
+public: without a key it is not selected automatically, but it can be chosen by hand from
+GlucoseDao models. Public on the Hub (checked 2026-11-19): KronLSTM R.80, Timestral R.81 and
+CITRAS-FM W34.2. Private: CITRAS, INPAINT-CITRAS, NF-TFT, CITRAS-FM W38.7 and W38.2. Choosing Linear, another
 model, or removing an import disables that automatic selection. Failed default setup keeps the
 working predictor, shows an access/setup message on Model, and retries no more than hourly
 (a changed key allows an immediate retry). Explicit model addresses in configuration take precedence.
