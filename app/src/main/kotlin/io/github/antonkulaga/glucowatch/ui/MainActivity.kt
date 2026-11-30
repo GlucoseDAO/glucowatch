@@ -109,14 +109,14 @@ class MainActivity : Activity() {
         column.addView(chips, wrap(8))
         column.addView(therapy, wrap(8))
         column.addView(source, wrap(8))
+        column.addView(Button(this).apply {
+            text = "Alarms"; Brand.style(this, primary = false)
+            setOnClickListener { startActivity(Intent(this@MainActivity, AlarmsActivity::class.java)) }
+        }, wrap(10))
         column.addView(refresh, wrap(14))
         column.addView(check, wrap(6))
         column.addView(history, wrap(6))
         column.addView(graphs, wrap(6))
-        column.addView(Button(this).apply {
-            text = "Alarms & notifications"; Brand.style(this, primary = false)
-            setOnClickListener { startActivity(Intent(this@MainActivity, GlucoseAlertsActivity::class.java)) }
-        }, wrap(6))
         column.addView(settings, wrap(6))
         scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(column); attachRotary() }
         setContentView(scroll)
