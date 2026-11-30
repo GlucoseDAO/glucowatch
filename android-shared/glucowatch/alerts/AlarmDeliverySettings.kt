@@ -41,38 +41,55 @@ data class AlarmDeliverySettings(
     val snoozeMinutes: Int = 10,
 )
 
-class AlarmDeliveryPreferences(context: Context) {
+class AlarmDeliveryPreferences(private val context: Context, private val alarmPattern: AlarmPattern? = null) {
     private val prefs = context.getSharedPreferences("predictive-alarm-draft", Context.MODE_PRIVATE)
+    private val prefix = alarmPattern?.let { "pattern.${it.key}." }.orEmpty()
+    val usesDefault get() = alarmPattern != null && !prefs.getBoolean(prefix + "custom", false)
+    fun useDefault(value: Boolean) {
+        check(alarmPattern != null)
+        if (!value && !prefs.getBoolean(prefix + "configured", false)) save(AlarmDeliveryPreferences(context).load())
+        else prefs.edit().putBoolean(prefix + "custom", !value).apply()
+    }
+    /** A persisted document grant belongs to the app, so keep it while any style references it. */
+    fun hasAudioReference(uri: String) = prefs.all.any { (key, value) ->
+        value == uri && (key.endsWith("delivery.customUri") || key.endsWith("delivery.systemUri"))
+    }
     private inline fun <reified T : Enum<T>> choice(key: String, default: T): T =
-        enumValues<T>().firstOrNull { it.name == prefs.getString(key, null) } ?: default
+        enumValues<T>().firstOrNull { it.name == prefs.getString(prefix + key, null) } ?: default
 
-    fun load() = AlarmDeliverySettings(
-        sound = prefs.getBoolean("sound", true), vibration = prefs.getBoolean("vibration", true),
+    fun load(): AlarmDeliverySettings {
+        if (usesDefault) return AlarmDeliveryPreferences(context).load()
+        return AlarmDeliverySettings(
+        sound = prefs.getBoolean(prefix + "sound", true), vibration = prefs.getBoolean(prefix + "vibration", true),
         tone = choice("delivery.tone", AlarmSound.BEEP),
-        systemUri = prefs.getString("delivery.systemUri", null), systemName = prefs.getString("delivery.systemName", null),
-        customUri = prefs.getString("delivery.customUri", null), customName = prefs.getString("delivery.customName", null),
-        volume = prefs.getInt("delivery.volume", 75).coerceIn(1, 100),
-        fadeSeconds = prefs.getInt("delivery.fade", 0).coerceIn(0, 30),
-        beepEverySeconds = prefs.getInt("delivery.beepEvery", 5).coerceIn(0, 300),
-        loopTune = prefs.getBoolean("delivery.loop", true),
-        durationSeconds = prefs.getInt("delivery.duration", 15).coerceIn(5, 120),
+        systemUri = prefs.getString(prefix + "delivery.systemUri", null), systemName = prefs.getString(prefix + "delivery.systemName", null),
+        customUri = prefs.getString(prefix + "delivery.customUri", null), customName = prefs.getString(prefix + "delivery.customName", null),
+        volume = prefs.getInt(prefix + "delivery.volume", 75).coerceIn(1, 100),
+        fadeSeconds = prefs.getInt(prefix + "delivery.fade", 0).coerceIn(0, 30),
+        beepEverySeconds = prefs.getInt(prefix + "delivery.beepEvery", 5).coerceIn(0, 300),
+        loopTune = prefs.getBoolean(prefix + "delivery.loop", true),
+        durationSeconds = prefs.getInt(prefix + "delivery.duration", 15).coerceIn(5, 120),
         pattern = choice("delivery.pattern", AlarmVibration.DOUBLE), strength = choice("delivery.strength", AlarmStrength.DEVICE),
-        vibrateEverySeconds = prefs.getInt("delivery.vibrateEvery", 5).coerceIn(0, 300),
-        repeatMinutes = prefs.getString("repeat", null)?.toDoubleOrNull()?.takeIf { it.isFinite() && it in 1.0..1440.0 }?.toInt() ?: 0,
-        reminderLimit = prefs.getInt("delivery.limit", 3).coerceIn(0, 10),
-        snoozeMinutes = prefs.getInt("delivery.snooze", 10).coerceIn(1, 60),
+        vibrateEverySeconds = prefs.getInt(prefix + "delivery.vibrateEvery", 5).coerceIn(0, 300),
+        repeatMinutes = prefs.getString(prefix + "repeat", null)?.toDoubleOrNull()?.takeIf { it.isFinite() && it in 1.0..1440.0 }?.toInt() ?: 0,
+        reminderLimit = prefs.getInt(prefix + "delivery.limit", 3).coerceIn(0, 10),
+        snoozeMinutes = prefs.getInt(prefix + "delivery.snooze", 10).coerceIn(1, 60),
     )
+    }
 
     fun save(s: AlarmDeliverySettings) {
-        val edit = prefs.edit().putBoolean("sound", s.sound).putBoolean("vibration", s.vibration)
-            .putString("delivery.tone", s.tone.name).putString("delivery.systemUri", s.systemUri).putString("delivery.systemName", s.systemName)
-            .putString("delivery.customUri", s.customUri).putString("delivery.customName", s.customName)
-            .putInt("delivery.volume", s.volume).putInt("delivery.fade", s.fadeSeconds)
-            .putInt("delivery.beepEvery", s.beepEverySeconds).putBoolean("delivery.loop", s.loopTune)
-            .putInt("delivery.duration", s.durationSeconds).putString("delivery.pattern", s.pattern.name)
-            .putString("delivery.strength", s.strength.name).putInt("delivery.vibrateEvery", s.vibrateEverySeconds)
-            .putInt("delivery.limit", s.reminderLimit).putInt("delivery.snooze", s.snoozeMinutes)
-        if (s.repeatMinutes == 0) edit.remove("repeat") else edit.putString("repeat", s.repeatMinutes.toString())
+        val edit = prefs.edit()
+        // Write only this profile's keys; existing device defaults remain untouched.
+        if (alarmPattern != null) edit.putBoolean(prefix + "custom", true).putBoolean(prefix + "configured", true)
+        edit.putBoolean(prefix + "sound", s.sound).putBoolean(prefix + "vibration", s.vibration)
+            .putString(prefix + "delivery.tone", s.tone.name).putString(prefix + "delivery.systemUri", s.systemUri).putString(prefix + "delivery.systemName", s.systemName)
+            .putString(prefix + "delivery.customUri", s.customUri).putString(prefix + "delivery.customName", s.customName)
+            .putInt(prefix + "delivery.volume", s.volume).putInt(prefix + "delivery.fade", s.fadeSeconds)
+            .putInt(prefix + "delivery.beepEvery", s.beepEverySeconds).putBoolean(prefix + "delivery.loop", s.loopTune)
+            .putInt(prefix + "delivery.duration", s.durationSeconds).putString(prefix + "delivery.pattern", s.pattern.name)
+            .putString(prefix + "delivery.strength", s.strength.name).putInt(prefix + "delivery.vibrateEvery", s.vibrateEverySeconds)
+            .putInt(prefix + "delivery.limit", s.reminderLimit).putInt(prefix + "delivery.snooze", s.snoozeMinutes)
+        if (s.repeatMinutes == 0) edit.remove(prefix + "repeat") else edit.putString(prefix + "repeat", s.repeatMinutes.toString())
         edit.apply()
     }
 }

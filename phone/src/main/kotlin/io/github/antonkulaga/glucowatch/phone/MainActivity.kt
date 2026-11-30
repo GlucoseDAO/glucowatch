@@ -262,9 +262,10 @@ class MainActivity : Activity() {
         buildConnect(connect, s)
         buildModel(model, s)
         buildWatch(watch)
-        alarmsPanel = PredictiveAlarmsPanel(this, ::alarmModel, { showSection(2) },
+        alarmsPanel = PredictiveAlarmsPanel(this, ::alarmModel,
             { startActivity(Intent(this, GlucoseAlertsActivity::class.java)) },
-            { startActivity(Intent(this, AlarmCustomizationActivity::class.java)) }, "phone")
+            { pattern -> startActivity(Intent(this, AlarmCustomizationActivity::class.java)
+                .putExtra(glucowatch.alerts.AlarmDeliveryActivity.EXTRA_PATTERN, pattern?.key)) }, "phone")
         alarms.addView(alarmsPanel)
 
         val column = LinearLayout(this).apply {
@@ -433,6 +434,7 @@ class MainActivity : Activity() {
         menu.add(0, MENU_EXERCISE, 2, "Exercise")
         menu.add(0, MENU_WORKOUT, 3, "Workout imports & reports")
         menu.add(0, MENU_ALERTS, 4, "Alarms")
+        menu.add(0, MENU_CURRENT_WARNINGS, 5, "Current glucose warnings")
         menu.add(0, MENU_INSULIN_ANALYSIS, 3, "Insulin analysis")
         menu.add(0, MENU_CHECK, 2, "Check prediction")
         menu.add(0, MENU_HISTORY, 3, "Prediction history")
@@ -444,6 +446,7 @@ class MainActivity : Activity() {
                 MENU_EXPORT -> exportData()
                 MENU_EXERCISE -> startActivity(Intent(this@MainActivity, ExerciseActivity::class.java))
                 MENU_ALERTS -> showSection(4)
+                MENU_CURRENT_WARNINGS -> startActivity(Intent(this@MainActivity, GlucoseAlertsActivity::class.java))
                 MENU_INSULIN_ANALYSIS -> showInsulinAnalysis()
                 MENU_WORKOUT -> startActivityForResult(Intent(this@MainActivity, WorkoutImportActivity::class.java), REQUEST_WORKOUT)
                 MENU_CHECK -> checkPrediction()
@@ -2563,6 +2566,7 @@ class MainActivity : Activity() {
         const val MENU_INSULIN_ANALYSIS = 8
         const val MENU_EXERCISE = 9
         const val MENU_ALERTS = 10
+        const val MENU_CURRENT_WARNINGS = 11
         const val MENU_CHECK = 2
         const val MENU_HISTORY = 3
         const val MENU_PRIVACY = 4

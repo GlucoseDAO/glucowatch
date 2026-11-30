@@ -26,9 +26,9 @@ class AlarmsActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         panel = PredictiveAlarmsPanel(this, ::selectedModel,
-            { startActivity(Intent(this, SettingsActivity::class.java)) },
             { startActivity(Intent(this, GlucoseAlertsActivity::class.java)) },
-            { startActivity(Intent(this, AlarmCustomizationActivity::class.java)) }, "watch")
+            { pattern -> startActivity(Intent(this, AlarmCustomizationActivity::class.java)
+                .putExtra(glucowatch.alerts.AlarmDeliveryActivity.EXTRA_PATTERN, pattern?.key)) }, "watch")
         val side = (resources.displayMetrics.widthPixels * .12).toInt()
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

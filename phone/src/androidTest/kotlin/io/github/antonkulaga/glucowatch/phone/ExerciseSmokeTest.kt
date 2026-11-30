@@ -16,6 +16,12 @@ class ExerciseSmokeTest : Instrumentation() {
     override fun onStart() {
         val result = Bundle()
         try {
+            if (options.getString("mode") == "alarm-styles") {
+                verifyAlarmStyles()
+                result.putString("result", "Independent low/high styles, live default inheritance, retained own styles, shared audio references and existing repeat preference migration passed. Test preferences isolated and cleared.")
+                finish(Activity.RESULT_OK, result)
+                return
+            }
             if (options.getString("mode") == "alerts") {
                 verifyAlerts()
                 result.putString("result", "Android background network job scheduling, notification posting, duplicate suppression, urgent escalation, demo suppression and historical staleness passed. Test preferences isolated; notifications cleared.")
@@ -47,6 +53,37 @@ class ExerciseSmokeTest : Instrumentation() {
             finish(Activity.RESULT_CANCELED, result)
         }
     }
+    private fun verifyAlarmStyles() {
+        val isolated = object : android.content.ContextWrapper(targetContext) {
+            override fun getSharedPreferences(name: String, mode: Int) = super.getSharedPreferences("alarm-styles-test-$name", mode)
+        }
+        val prefs = isolated.getSharedPreferences("predictive-alarm-draft", 0)
+        prefs.edit().clear().commit()
+        try {
+            val defaults = glucowatch.alerts.AlarmDeliveryPreferences(isolated)
+            val low = glucowatch.alerts.AlarmDeliveryPreferences(isolated, glucowatch.alerts.AlarmPattern.LOW)
+            val high = glucowatch.alerts.AlarmDeliveryPreferences(isolated, glucowatch.alerts.AlarmPattern.HIGH)
+            val shared = "content://alarm-style-test/shared-audio"
+            defaults.save(glucowatch.alerts.AlarmDeliverySettings(tone = glucowatch.alerts.AlarmSound.CHIME, customUri = shared))
+            check(low.usesDefault && high.usesDefault && high.load().tone == glucowatch.alerts.AlarmSound.CHIME)
+            low.useDefault(false)
+            check(low.load().customUri == shared)
+            low.save(low.load().copy(tone = glucowatch.alerts.AlarmSound.DOUBLE_BEEP, beepEverySeconds = 2))
+            defaults.save(defaults.load().copy(tone = glucowatch.alerts.AlarmSound.BEEP, customUri = null))
+            check(low.load().tone == glucowatch.alerts.AlarmSound.DOUBLE_BEEP && low.load().beepEverySeconds == 2)
+            check(high.load().tone == glucowatch.alerts.AlarmSound.BEEP && defaults.load().beepEverySeconds == 5)
+            check(defaults.hasAudioReference(shared)) { "Forgetting default audio must retain a custom pattern's grant" }
+            low.useDefault(true)
+            check(low.load().tone == glucowatch.alerts.AlarmSound.BEEP)
+            low.useDefault(false)
+            check(low.load().tone == glucowatch.alerts.AlarmSound.DOUBLE_BEEP)
+            low.save(low.load().copy(customUri = null))
+            check(!defaults.hasAudioReference(shared))
+            prefs.edit().putString("repeat", "15.0").commit()
+            check(defaults.load().repeatMinutes == 15 && low.load().repeatMinutes == 0)
+        } finally { prefs.edit().clear().commit() }
+    }
+
     private fun verifyAlerts() {
         // The app's actual warning settings and warning history remain untouched.
         val isolated = object : android.content.ContextWrapper(targetContext) {

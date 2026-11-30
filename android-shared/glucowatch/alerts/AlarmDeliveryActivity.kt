@@ -28,13 +28,15 @@ import android.widget.Switch
 import android.widget.TextView
 import glucowatch.core.GlucosePalette
 
-/** Phone exposes the full editor; Wear keeps a compact set of delivery controls. */
+/** A default style or an independent pattern style, with progressive disclosure. */
 abstract class AlarmDeliveryActivity : Activity() {
     protected open val detailed = false
-    private val store by lazy { AlarmDeliveryPreferences(this) }
+    private val alarmPattern by lazy { AlarmPattern.fromKey(intent.getStringExtra(EXTRA_PATTERN)) }
+    private val store by lazy { AlarmDeliveryPreferences(this, alarmPattern) }
     private val preview by lazy { AlarmDeliveryPreview(this) }
     private var settings = AlarmDeliverySettings()
     private val refreshers = mutableListOf<() -> Unit>()
+    private val sections = mutableListOf<AlarmSection>()
     private lateinit var status: TextView
     private lateinit var stop: Button
     private var syncing = false
@@ -51,79 +53,104 @@ abstract class AlarmDeliveryActivity : Activity() {
         body.addView(button("Back") { finish() }.apply {
             if (round) { minHeight = dp(32); minimumHeight = dp(32); setPadding(0, 0, 0, 0) }
         }, LinearLayout.LayoutParams(-1, if (round) dp(32) else -2))
-        body.addView(label(if (detailed) "Sound, vibration & repeats" else "Alarm style", if (round) 22f else 28f, bold = true))
-        if (detailed) {
-            body.addView(label("Make alarms recognizable. Changes save automatically on this phone.", 13f, muted = true))
-            body.addView(label("Setup only · predictive triggers are still pending.", 13f, muted = true))
+        body.addView(label(alarmPattern?.styleTitle ?: "Default alert style", if (round) 24f else 30f, bold = true))
+        body.addView(label(if (!detailed) "Saved on this watch." else if (alarmPattern == null) "Shared by patterns that use the default style." else
+            "Choose a separate sound, vibration or tempo for ${alarmPattern!!.title.lowercase()}.", if (round) 13f else 16f, muted = true))
+        val inherited = label("", if (round) 14f else 16f, muted = true)
+        if (alarmPattern != null) {
+            toggle(body, "Use default alert style", { store.usesDefault }) {
+                preview.stop(); store.useDefault(it); settings = store.load(); refresh()
+                previewStatus(if (it) "Using the default style." else "This pattern has its own style.")
+            }
+            body.addView(inherited)
+        }
+        val edit = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also(body::addView)
+        refreshers.add {
+            edit.visibility = if (store.usesDefault) View.GONE else View.VISIBLE
+            inherited.visibility = if (store.usesDefault) View.VISIBLE else View.GONE
+            inherited.text = if (!detailed) "Using default style." else "Default: ${settings.styleSummary()}\nTurn off default style to customize only this pattern."
         }
 
-        val sound = card(body, "Sound")
+        val soundSection = section(edit, "Sound")
+        val sound = soundSection.body
         toggle(sound, "Play sound", { settings.sound }) { save(settings.copy(sound = it)) }
-        row(sound, "Sound style", { soundName() }, { settings.sound }) { chooseSound() }
+        val soundOptions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also(sound::addView)
+        refreshers.add { soundOptions.visibility = if (settings.sound) View.VISIBLE else View.GONE }
+        row(soundOptions, "Sound style", { settings.tone.label }) { chooseSound() }
         if (detailed) {
-            row(sound, "Favorite tune", { settings.customName ?: "Choose an audio file" }, { settings.sound }) { pickFavorite() }
-            val forget = button("Forget favorite tune") { forgetFavorite() }.also(sound::addView)
-            refreshers.add { forget.visibility = if (settings.customUri == null) View.GONE else View.VISIBLE }
-            sound.addView(label("Choose your own audio from Files. If you move or delete it, choose it again.", 13f, muted = true))
-            row(sound, "Volume", { "${settings.volume}% of device alarm volume" }, { settings.sound }) { volume() }
-            row(sound, "Gradually increase volume", { if (settings.fadeSeconds == 0) "Off" else "Over ${settings.fadeSeconds} seconds" }, { settings.sound }) {
-                select("Gradually increase volume", listOf(0, 5, 10, 20, 30), settings.fadeSeconds,
-                    { if (it == 0) "Off" else "$it seconds" }) { save(settings.copy(fadeSeconds = it)) }
-            }
+            row(soundOptions, "Device tone", { settings.systemName ?: "Default alarm tone" }, visible = { settings.tone == AlarmSound.SYSTEM }) { pickSystemTone() }
+            val favorite = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also(soundOptions::addView)
+            row(favorite, "Audio file", { settings.customName ?: "Choose a file" }) { pickFavorite() }
+            favorite.addView(button("Forget favorite tune") { forgetFavorite() })
+            favorite.addView(label("If the file is moved or removed, choose it again.", 14f, muted = true))
+            refreshers.add { favorite.visibility = if (settings.tone == AlarmSound.CUSTOM) View.VISIBLE else View.GONE }
+            row(soundOptions, "Volume", { "${settings.volume}% of device alarm volume" }) { volume() }
         } else {
-            row(sound, "Volume", { "${settings.volume}%" }, { settings.sound }) {
+            row(soundOptions, "Volume", { "${settings.volume}%" }) {
                 select("Volume", listOf(25, 75, 100), settings.volume,
                     { when (it) { 25 -> "Low · 25%"; 75 -> "Medium · 75%"; else -> "High · 100%" } }) { save(settings.copy(volume = it)) }
             }
         }
-        val synthetic = { settings.sound && settings.tone !in setOf(AlarmSound.SYSTEM, AlarmSound.CUSTOM) }
-        interval(sound, "Repeat beep", { settings.beepEverySeconds }, "seconds", if (detailed) listOf(0, 1, 2, 3, 5, 10, 30) else listOf(0, 5, 10), 300, synthetic) {
+        val synthetic = { settings.tone !in setOf(AlarmSound.SYSTEM, AlarmSound.CUSTOM) }
+        interval(soundOptions, "Beep tempo", { settings.beepEverySeconds }, "seconds",
+            if (detailed) listOf(0, 1, 2, 3, 5, 10, 30) else listOf(0, 5, 10), 300, visible = synthetic) {
             save(settings.copy(beepEverySeconds = it))
         }
+        val tempoHint = label("Shorter interval = faster beeps. Each pattern can use a different tempo.", if (round) 13f else 14f, muted = true).also(soundOptions::addView)
+        refreshers.add { tempoHint.visibility = if (synthetic()) View.VISIBLE else View.GONE }
         if (detailed) {
-            toggle(sound, "Loop alarm tone / tune", { settings.loopTune }, { settings.sound && !synthetic() }) { save(settings.copy(loopTune = it)) }
-            row(sound, "Sound duration", { "${settings.durationSeconds} seconds per alarm" }, { settings.sound }) {
+            toggle(soundOptions, "Loop the tone / tune", { settings.loopTune }, visible = { !synthetic() }) { save(settings.copy(loopTune = it)) }
+            val advanced = AlarmSection(this, "More sound options") {}
+            soundOptions.addView(advanced, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            row(advanced.body, "Gradually increase volume", { if (settings.fadeSeconds == 0) "Off" else "Over ${settings.fadeSeconds} seconds" }) {
+                select("Gradually increase volume", listOf(0, 5, 10, 20, 30), settings.fadeSeconds,
+                    { if (it == 0) "Off" else "$it seconds" }) { save(settings.copy(fadeSeconds = it)) }
+            }
+            row(advanced.body, "Sound duration", { "${settings.durationSeconds} seconds per alarm" }) {
                 select("Sound duration", listOf(5, 10, 15, 30, 60, 120), settings.durationSeconds, { "$it seconds" }) { save(settings.copy(durationSeconds = it)) }
             }
-            sound.addView(label("Volume is relative to the device's alarm volume. Silent mode and device sound policies still apply.", 13f, muted = true))
+            advanced.body.addView(label("Volume follows the device's alarm volume and sound policies.", 14f, muted = true))
+            refreshers.add { advanced.summary("Fade ${if (settings.fadeSeconds == 0) "off" else "${settings.fadeSeconds}s"} · duration ${settings.durationSeconds}s") }
         }
+        refreshers.add { soundSection.summary(if (!settings.sound) "Off" else settings.tone.label + " · ${settings.volume}%") }
 
-        val vibration = card(body, "Vibration")
+        val vibrationSection = section(edit, "Vibration")
+        val vibration = vibrationSection.body
         toggle(vibration, "Vibrate", { settings.vibration }, { preview.hasVibrator }) { save(settings.copy(vibration = it)) }
-        row(vibration, "Pattern", { settings.pattern.label }, { settings.vibration && preview.hasVibrator }) {
-            val options = if (detailed) AlarmVibration.entries.toList() else listOf(AlarmVibration.SINGLE, AlarmVibration.DOUBLE, AlarmVibration.LONG)
-            select("Vibration pattern", options, settings.pattern, { it.label }) { save(settings.copy(pattern = it)) }
+        if (!preview.hasVibrator) vibration.addView(label("Vibration is unavailable on this device.", 14f, muted = true))
+        val vibrationOptions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also(vibration::addView)
+        refreshers.add { vibrationOptions.visibility = if (settings.vibration && preview.hasVibrator) View.VISIBLE else View.GONE }
+        row(vibrationOptions, "Pattern", { settings.pattern.label }) {
+            select("Vibration pattern", if (detailed) AlarmVibration.entries.toList() else listOf(AlarmVibration.SINGLE, AlarmVibration.DOUBLE, AlarmVibration.LONG), settings.pattern,
+                { it.label }) { save(settings.copy(pattern = it)) }
         }
-        row(vibration, "Intensity", { if (preview.hasStrengthControl) settings.strength.label else "Device default" },
-            { settings.vibration && preview.hasStrengthControl }) {
+        row(vibrationOptions, "Intensity", { if (preview.hasStrengthControl) settings.strength.label else "Device default" }, { preview.hasStrengthControl }) {
             select("Vibration intensity", AlarmStrength.entries.toList(), settings.strength, { it.label }) { save(settings.copy(strength = it)) }
         }
-        vibration.addView(label(when {
-            !preview.hasVibrator -> "This device has no vibration motor."
-            !preview.hasStrengthControl -> "This motor uses the device's fixed intensity. You can still change its pattern and frequency."
-            else -> "Intensity depends on this device's vibration motor."
-        }, 13f, muted = true))
-        interval(vibration, "Repeat vibration", { settings.vibrateEverySeconds }, "seconds", listOf(0, 2, 5, 10, 30), 300,
-            { settings.vibration && preview.hasVibrator }) { save(settings.copy(vibrateEverySeconds = it)) }
+        if (!preview.hasStrengthControl) vibrationOptions.addView(label("This motor has a fixed intensity; pattern and frequency are still adjustable.", if (round) 13f else 14f, muted = true))
+        interval(vibrationOptions, "Repeat vibration", { settings.vibrateEverySeconds }, "seconds", listOf(0, 2, 5, 10, 30), 300) { save(settings.copy(vibrateEverySeconds = it)) }
+        refreshers.add { vibrationSection.summary(if (!settings.vibration || !preview.hasVibrator) "Off" else settings.pattern.label +
+            if (settings.vibrateEverySeconds == 0) " · once" else " · every ${settings.vibrateEverySeconds}s") }
 
-        val repeats = card(body, "Repeat & snooze")
+        val repeatsSection = section(edit, "Reminders & snooze")
+        val repeats = repeatsSection.body
         interval(repeats, "Remind again", { settings.repeatMinutes }, "minutes", listOf(0, 5, 10, 15, 30, 60), 1440) { save(settings.copy(repeatMinutes = it)) }
-        if (detailed) {
-            row(repeats, "Extra reminders", { if (settings.reminderLimit == 0) "Until acknowledged" else "Up to ${settings.reminderLimit}" }, { settings.repeatMinutes > 0 }) {
-                select("Extra reminders", listOf(1, 3, 5, 10, 0), settings.reminderLimit,
-                    { if (it == 0) "Until acknowledged" else "Up to $it" }) { save(settings.copy(reminderLimit = it)) }
-            }
+        if (detailed) row(repeats, "Extra reminders", { if (settings.reminderLimit == 0) "Until acknowledged" else "Up to ${settings.reminderLimit}" }, visible = { settings.repeatMinutes > 0 }) {
+            select("Extra reminders", listOf(1, 3, 5, 10, 0), settings.reminderLimit,
+                { if (it == 0) "Until acknowledged" else "Up to $it" }) { save(settings.copy(reminderLimit = it)) }
         }
         row(repeats, "Snooze for", { "${settings.snoozeMinutes} minutes" }) {
             select("Snooze duration", if (detailed) listOf(5, 10, 15, 20, 30, 60) else listOf(5, 10, 15), settings.snoozeMinutes,
                 { "$it minutes" }) { save(settings.copy(snoozeMinutes = it)) }
         }
-        repeats.addView(label("Reminders repeat an alarm later. Beep and vibration repeats happen inside one alarm.", 13f, muted = true))
+        repeats.addView(label("Reminders repeat the whole alarm later. Beep tempo and vibration frequency apply inside one alarm.", if (round) 13f else 14f, muted = true))
+        refreshers.add { repeatsSection.summary((if (settings.repeatMinutes == 0) "No reminders" else "Every ${settings.repeatMinutes} min") + " · snooze ${settings.snoozeMinutes} min") }
 
-        val test = card(body, "Try your alarm")
-        test.addView(button("Preview for 5 seconds") { preview.start(settings, ::previewStatus) })
-        stop = button("Stop preview") { preview.stop(); previewStatus("Preview stopped.") }.also { it.isEnabled = false; it.alpha = .45f; test.addView(it) }
-        status = label("Preview plays only when you tap it. Actual predictive alarms are not active yet.", 13f, muted = true).also(test::addView)
+        val test = card(body, "Try this style")
+        val start = button("Preview for 5 seconds") { preview.start(settings, ::previewStatus) }.also(test::addView)
+        refreshers.add { start.isEnabled = settings.sound || settings.vibration && preview.hasVibrator; start.alpha = if (start.isEnabled) 1f else .45f }
+        stop = button("Stop preview") { preview.stop(); previewStatus("Preview stopped.") }.also { it.visibility = View.GONE; test.addView(it) }
+        status = label("Setup only · automatic predictive alerts are not active yet.", if (round) 13f else 14f, muted = true).also(test::addView)
         val scroll = ScrollView(this).apply {
             addView(body); isVerticalScrollBarEnabled = false
             if (round) {
@@ -144,15 +171,9 @@ abstract class AlarmDeliveryActivity : Activity() {
                 insets
             }
         }
-        setContentView(scroll)
-        refresh()
+        setContentView(scroll); refresh()
+        if (detailed) soundSection.setExpanded(true)
         if (round) scroll.requestFocus()
-    }
-
-    private fun soundName() = when (settings.tone) {
-        AlarmSound.CUSTOM -> "Favorite tune · ${settings.customName ?: "Choose a file"}"
-        AlarmSound.SYSTEM -> settings.systemName ?: "Device alarm tone"
-        else -> settings.tone.label
     }
 
     private fun chooseSound() {
@@ -204,11 +225,11 @@ abstract class AlarmDeliveryActivity : Activity() {
                 } ?: "My audio file"
                 val previous = settings.customUri
                 save(settings.copy(tone = AlarmSound.CUSTOM, customUri = uri.toString(), customName = name))
-                if (previous != null && previous != uri.toString() && previous != settings.systemUri) runCatching {
+                if (previous != null && previous != uri.toString() && !store.hasAudioReference(previous)) runCatching {
                     contentResolver.releasePersistableUriPermission(Uri.parse(previous), Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
             } catch (_: Exception) {
-                if (uri.toString() != settings.customUri && uri.toString() != settings.systemUri) runCatching {
+                if (!store.hasAudioReference(uri.toString())) runCatching {
                     contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 previewStatus("Could not keep access to this audio file. Choose a local audio file from Files.")
@@ -224,25 +245,25 @@ abstract class AlarmDeliveryActivity : Activity() {
     private fun forgetFavorite() {
         val uri = settings.customUri
         save(settings.copy(customUri = null, customName = null, tone = if (settings.tone == AlarmSound.CUSTOM) AlarmSound.BEEP else settings.tone))
-        if (uri != null && uri != settings.systemUri) runCatching {
+        if (uri != null && !store.hasAudioReference(uri)) runCatching {
             contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
 
     private fun refresh() { syncing = true; refreshers.forEach { it() }; syncing = false }
-    private fun previewStatus(message: String) { status.text = message; stop.isEnabled = preview.isActive; stop.alpha = if (preview.isActive) 1f else .45f }
+    private fun previewStatus(message: String) { status.text = message; stop.visibility = if (preview.isActive) View.VISIBLE else View.GONE }
     override fun onStop() {
         val wasPlaying = preview.isActive
         preview.stop()
-        if (::stop.isInitialized) { stop.isEnabled = false; stop.alpha = .45f; if (wasPlaying) status.text = "Preview stopped." }
+        if (::stop.isInitialized) { stop.visibility = View.GONE; if (wasPlaying) status.text = "Preview stopped." }
         super.onStop()
     }
     override fun onDestroy() { preview.stop(); super.onDestroy() }
 
     private fun interval(parent: LinearLayout, title: String, get: () -> Int, unit: String, presets: List<Int>, maximum: Int,
-                         enabled: () -> Boolean = { true }, set: (Int) -> Unit) {
-        fun name(value: Int) = if (value == 0) "Once only" else "Every $value $unit"
-        row(parent, title, { name(get()) }, enabled) {
+                         enabled: () -> Boolean = { true }, visible: () -> Boolean = { true }, set: (Int) -> Unit) {
+        fun name(value: Int) = if (value == 0) "Once only" else "Every $value ${if (value == 1) unit.removeSuffix("s") else unit}"
+        row(parent, title, { name(get()) }, enabled, visible) {
             val options = presets.map(::name) + if (detailed) listOf("Custom interval…") else emptyList()
             menu(title, options, presets.indexOf(get())) { index ->
                 if (index < presets.size) set(presets[index]) else customInterval(title, unit, maximum, get(), set)
@@ -321,22 +342,28 @@ abstract class AlarmDeliveryActivity : Activity() {
             .setNegativeButton("Cancel", null).create().apply { setOnShowListener { styleDialog(this) }; show() }
     }
 
-    private fun row(parent: LinearLayout, title: String, value: () -> String, enabled: () -> Boolean = { true }, action: () -> Unit) {
-        parent.addView(label(title, 13f, muted = true))
-        val control = button("") { action() }.also(parent::addView)
+    private fun row(parent: LinearLayout, title: String, value: () -> String, enabled: () -> Boolean = { true }, visible: () -> Boolean = { true }, action: () -> Unit) {
+        val group = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also(parent::addView)
+        group.addView(label(title, if (round) 14f else 16f, bold = true))
+        val control = button("") { action() }.also(group::addView)
+        refreshers.add { group.visibility = if (visible()) View.VISIBLE else View.GONE }
         refreshers.add { control.text = value() + "  ›"; control.contentDescription = "$title: ${value()}"; control.isEnabled = enabled(); control.alpha = if (enabled()) 1f else .45f }
     }
 
-    private fun toggle(parent: LinearLayout, title: String, get: () -> Boolean, enabled: () -> Boolean = { true }, set: (Boolean) -> Unit) {
+    private fun toggle(parent: LinearLayout, title: String, get: () -> Boolean, enabled: () -> Boolean = { true }, visible: () -> Boolean = { true }, set: (Boolean) -> Unit) {
         val control = Switch(this).apply {
-            text = title; textSize = if (round) 14f else 16f; setTextColor(GlucosePalette.WHITE); minHeight = dp(48); switchPadding = dp(8)
+            text = title; textSize = if (round) 15f else 18f; setTextColor(GlucosePalette.WHITE); minHeight = dp(52); switchPadding = dp(8)
             thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(GlucosePalette.WHITE, GlucosePalette.GREY))
             trackTintList = ColorStateList.valueOf(GlucosePalette.GREY)
             setOnCheckedChangeListener { _, checked -> if (!syncing) set(checked) }
         }
         parent.addView(control)
-        refreshers.add { control.isChecked = get(); control.isEnabled = enabled(); control.alpha = if (enabled()) 1f else .45f }
+        refreshers.add { control.isChecked = get(); control.isEnabled = enabled(); control.alpha = if (enabled()) 1f else .45f; control.visibility = if (visible()) View.VISIBLE else View.GONE }
     }
+
+    private fun section(parent: LinearLayout, title: String) = AlarmSection(this, title) { opened ->
+        sections.filter { it !== opened }.forEach { it.setExpanded(false) }
+    }.also { sections.add(it); parent.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }) }
 
     private fun card(parent: LinearLayout, title: String) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; val padding = dp(if (round) 10 else 16); setPadding(padding, dp(12), padding, dp(14))
@@ -346,18 +373,22 @@ abstract class AlarmDeliveryActivity : Activity() {
     }
 
     private fun button(title: String, action: () -> Unit) = Button(this).apply {
-        text = title; isAllCaps = false; textSize = if (round) 13f else 15f; minHeight = dp(48)
+        text = title; isAllCaps = false; textSize = if (round) 15f else 18f; minHeight = dp(52)
         setTextColor(GlucosePalette.WHITE); gravity = Gravity.START or Gravity.CENTER_VERTICAL
         backgroundTintList = ColorStateList.valueOf(0xff242424.toInt()); setOnClickListener { action() }
     }
 
     private fun label(value: String, size: Float, muted: Boolean = false, bold: Boolean = false) = TextView(this).apply {
         text = value; textSize = size; setTextColor(if (muted) GlucosePalette.GREY else GlucosePalette.WHITE)
-        if (bold) typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(4), 0, dp(4))
+        if (bold) typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(4), 0, dp(4)); setLineSpacing(dp(2).toFloat(), 1f)
     }
     private fun styleDialog(dialog: AlertDialog) {
         listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL).forEach { dialog.getButton(it)?.setTextColor(GlucosePalette.WHITE) }
     }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-    private companion object { const val REQUEST_TONE = 41; const val REQUEST_AUDIO = 42 }
+    companion object {
+        const val EXTRA_PATTERN = "alarmPattern"
+        private const val REQUEST_TONE = 41
+        private const val REQUEST_AUDIO = 42
+    }
 }

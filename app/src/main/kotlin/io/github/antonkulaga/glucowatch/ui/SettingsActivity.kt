@@ -279,6 +279,10 @@ class SettingsActivity : Activity() {
         listOf(
             label("Units"), unit, label("Forecast"), prediction, predictor, forecastHint,
             label("Old reading alert (after 10 min)"), staleAlert, alertPermission,
+            Button(this).apply {
+                text = "Current glucose warnings"; Brand.style(this, primary = false)
+                setOnClickListener { startActivity(android.content.Intent(this@SettingsActivity, GlucoseAlertsActivity::class.java)) }
+            },
             label("Heart rate"), heartButton, heartStatus, save, result,
             Button(this).apply {
                 text = "Connection check"; Brand.style(this, primary = false)
