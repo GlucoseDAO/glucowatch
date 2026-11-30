@@ -31,6 +31,8 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.FileProvider
+import glucowatch.alerts.AlarmModel
+import glucowatch.alerts.PredictiveAlarmsPanel
 import glucowatch.core.ExportCollection
 import glucowatch.core.ExportContent
 import glucowatch.core.ExportNames
@@ -144,6 +146,7 @@ class MainActivity : Activity() {
     private lateinit var sections: List<LinearLayout>
     private lateinit var tabs: List<LinearLayout>
     private lateinit var scroller: ScrollView
+    private lateinit var alarmsPanel: PredictiveAlarmsPanel
     private lateinit var source: RadioGroup
     private lateinit var username: EditText
     private lateinit var password: EditText
@@ -252,12 +255,17 @@ class MainActivity : Activity() {
         val connect = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val model = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val watch = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        sections = listOf(today, connect, model, watch)
+        val alarms = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sections = listOf(today, connect, model, watch, alarms)
 
         buildToday(today)
         buildConnect(connect, s)
         buildModel(model, s)
         buildWatch(watch)
+        alarmsPanel = PredictiveAlarmsPanel(this, ::alarmModel, { showSection(2) },
+            { startActivity(Intent(this, GlucoseAlertsActivity::class.java)) },
+            { startActivity(Intent(this, AlarmCustomizationActivity::class.java)) }, "phone")
+        alarms.addView(alarmsPanel)
 
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -424,7 +432,7 @@ class MainActivity : Activity() {
         menu.add(0, MENU_EXPORT, 1, "Export data")
         menu.add(0, MENU_EXERCISE, 2, "Exercise")
         menu.add(0, MENU_WORKOUT, 3, "Workout imports & reports")
-        menu.add(0, MENU_ALERTS, 4, "Alarms & notifications")
+        menu.add(0, MENU_ALERTS, 4, "Alarms")
         menu.add(0, MENU_INSULIN_ANALYSIS, 3, "Insulin analysis")
         menu.add(0, MENU_CHECK, 2, "Check prediction")
         menu.add(0, MENU_HISTORY, 3, "Prediction history")
@@ -435,7 +443,7 @@ class MainActivity : Activity() {
                 MENU_REFRESH -> scope.launch { render(repository.refresh()) }
                 MENU_EXPORT -> exportData()
                 MENU_EXERCISE -> startActivity(Intent(this@MainActivity, ExerciseActivity::class.java))
-                MENU_ALERTS -> startActivity(Intent(this@MainActivity, GlucoseAlertsActivity::class.java))
+                MENU_ALERTS -> showSection(4)
                 MENU_INSULIN_ANALYSIS -> showInsulinAnalysis()
                 MENU_WORKOUT -> startActivityForResult(Intent(this@MainActivity, WorkoutImportActivity::class.java), REQUEST_WORKOUT)
                 MENU_CHECK -> checkPrediction()
@@ -1115,6 +1123,7 @@ class MainActivity : Activity() {
             "Connect" to R.drawable.ic_connect,
             "Model" to R.drawable.ic_model,
             "Watch" to R.drawable.ic_watch,
+            "Alarms" to R.drawable.ic_alarms,
         )
         tabs = items.mapIndexed { index, (text, drawable) ->
             LinearLayout(this).apply {
@@ -1135,6 +1144,7 @@ class MainActivity : Activity() {
     }
 
     private fun showSection(index: Int) {
+        if (index == 4) alarmsPanel.refresh()
         sections.forEachIndexed { i, section -> section.visibility = if (i == index) View.VISIBLE else View.GONE }
         tabs.forEachIndexed { i, tab ->
             val color = if (i == index) Brand.TEXT else Brand.MUTED
@@ -1145,6 +1155,20 @@ class MainActivity : Activity() {
             }
         }
         scroller.scrollTo(0, 0)
+    }
+
+    private fun alarmModel(): AlarmModel {
+        val settings = store.load()
+        val id = settings.predictorId.takeIf { selected ->
+            Predictors.all.any { it.id == selected } || selected == OnnxPredictor.ID && modelStore.available
+        }
+        val name = when (id) {
+            null -> "No prediction model selected"
+            OnnxPredictor.ID -> modelStore.origin?.substringBefore(" ·")?.takeIf { '/' in it }
+                ?.let(HuggingFaceModel::choiceLabel) ?: "Imported model"
+            else -> Predictors.all.first { it.id == id }.displayName
+        }
+        return AlarmModel(id, name, settings.unit)
     }
 
     // ---------------------------------------------------------------- today
@@ -1818,6 +1842,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        alarmsPanel.refresh()
         PhoneAlertReceiver.schedule(this)
         updateVisibility()
         foregroundRefresh = scope.launch {
