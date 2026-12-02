@@ -14,7 +14,7 @@ import java.time.ZoneId
 
 /** Persistent, local, unbacked originals. The small index is queried before any FIT is decoded. */
 class WorkoutStore(private val context: Context) {
-    data class Entry(val id: String, val name: String, val file: String, val start: Long, val end: Long, val zone: String, val uri: String?, val sport: String = "") {
+    data class Entry(override val id: String, val name: String, val file: String, override val start: Long, override val end: Long, val zone: String, val uri: String?, override val sport: String = "") : WorkoutCalendar.Entry {
         fun overlaps(start: Long, endExclusive: Long) = this.start < endExclusive && end > start
     }
     private val folder = context.filesDir.resolve("workouts/strava")
@@ -26,6 +26,27 @@ class WorkoutStore(private val context: Context) {
             Entry(o.getString("id"), o.getString("name"), o.getString("file"), o.getLong("start"), o.getLong("end"), o.getString("zone"), o.optString("uri").takeIf { it.isNotBlank() }, o.optString("sport"))
         } }.onEach { require(it.id.matches(Regex("[0-9a-f]{64}")) && it.file == java.io.File(it.file).name) }
             .sortedByDescending { it.start }
+    }
+    /** One-time enrichment of older indices; derived JSON supplies sport without decoding samples. */
+    fun catalog(): List<Entry> = synchronized(lock) {
+        val old = entries()
+        val next = old.map { entry ->
+            if (entry.sport.isNotBlank()) entry else runCatching {
+                val metadata = folder.resolve("${entry.id}.json")
+                val sport = if (metadata.isFile) android.util.JsonReader(metadata.reader()).use { reader ->
+                    reader.beginObject()
+                    var value: String? = null
+                    while (reader.hasNext() && value == null) {
+                        if (reader.nextName() == "sport") value = reader.nextString() else reader.skipValue()
+                    }
+                    value
+                } else null
+                val native = if (sport == null) load(entry.id).also { write(metadata, WorkoutJson.encode(it).toByteArray()) }.sport else sport
+                entry.copy(sport = native.ifBlank { "Other" })
+            }.getOrDefault(entry)
+        }
+        if (next != old) saveIndex(next)
+        next
     }
     fun load(id: String): Workout {
         val entry = entries().single { it.id == id }
@@ -112,6 +133,7 @@ class WorkoutStore(private val context: Context) {
         entries.forEach { e->array.put(JSONObject().put("id",e.id).put("name",e.name).put("file",e.file)
             .put("start",e.start).put("end",e.end).put("zone",e.zone).put("uri",e.uri.orEmpty()).put("sport", e.sport)) }
         write(index,array.toString().toByteArray())
+        WorkoutUpdates.changed()
     }
     private fun publish(name: String, bytes: ByteArray): Uri {
         val values = ContentValues().apply {

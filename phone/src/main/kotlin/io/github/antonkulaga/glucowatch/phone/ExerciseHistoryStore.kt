@@ -9,23 +9,24 @@ import java.time.ZoneId
 /** Durable account-bound provider rows, separate from the short live cache and pending exports. */
 class ExerciseHistoryStore(private val context: Context) {
     private val folder = context.filesDir.resolve("exercise-history")
-    private fun key(s: PhoneSettings) = DebugDefaults.fingerprint("${s.configurationKey}|${s.keyOf(LinkSource.CARELINK)}|${s.carelinkCountry}")
+    internal fun accountKey(s: PhoneSettings) = DebugDefaults.fingerprint("${s.configurationKey}|${s.keyOf(LinkSource.CARELINK)}|${s.carelinkCountry}")
     fun save(rows: List<ExportRow>, settings: PhoneSettings) = synchronized(lock) {
-        check(PhoneSettingsStore(context).load().configurationKey == settings.configurationKey) { "Source changed during import." }
+        check(accountKey(PhoneSettingsStore(context).load()) == accountKey(settings)) { "Source changed during import." }
         if (rows.isEmpty()) return@synchronized
         folder.mkdirs()
         val groups = rows.groupBy { java.time.Instant.ofEpochMilli(it.timeMillis).atZone(ZoneId.of("UTC")).toLocalDate() }
         groups.forEach { (day, values) ->
-            val file = folder.resolve("${key(settings)}-$day.json")
+            val file = folder.resolve("${accountKey(settings)}-$day.json")
             val previous = if (file.isFile) ExportLog.decode(file.readText()) else emptyList()
             val combined = (previous + values).distinctBy { it.source + it.identity() }.sortedBy { it.timeMillis }
             val atomic = AtomicFile(file); val stream = atomic.startWrite()
             try { stream.write(ExportLog.encode(combined).toByteArray()); atomic.finishWrite(stream) }
             catch (e: Exception) { atomic.failWrite(stream); throw e }
         }
+        WorkoutUpdates.changed()
     }
     fun load(settings: PhoneSettings, from: Long, until: Long): List<ExportRow> = synchronized(lock) {
-        val prefix = key(settings) + "-"
+        val prefix = accountKey(settings) + "-"
         // Date filenames allow years of history without decoding unrelated days.
         val first = java.time.Instant.ofEpochMilli(from).atZone(ZoneId.of("UTC")).toLocalDate().toString()
         val last = java.time.Instant.ofEpochMilli(until).atZone(ZoneId.of("UTC")).toLocalDate().toString()

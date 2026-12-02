@@ -256,7 +256,8 @@ class MainActivity : Activity() {
         val model = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val watch = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val alarms = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        sections = listOf(today, connect, model, watch, alarms)
+        val workouts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(WorkoutHomePanel(this@MainActivity)) }
+        sections = listOf(today, connect, model, watch, alarms, workouts)
 
         buildToday(today)
         buildConnect(connect, s)
@@ -431,8 +432,7 @@ class MainActivity : Activity() {
     private fun showOverflow(anchor: View) = PopupMenu(this, anchor).apply {
         menu.add(0, MENU_REFRESH, 0, "Refresh now")
         menu.add(0, MENU_EXPORT, 1, "Export data")
-        menu.add(0, MENU_EXERCISE, 2, "Exercise")
-        menu.add(0, MENU_WORKOUT, 3, "Workout imports & reports")
+        menu.add(0, MENU_WORKOUT, 3, "Workouts")
         menu.add(0, MENU_ALERTS, 4, "Alarms")
         menu.add(0, MENU_CURRENT_WARNINGS, 5, "Current glucose warnings")
         menu.add(0, MENU_INSULIN_ANALYSIS, 3, "Insulin analysis")
@@ -444,11 +444,11 @@ class MainActivity : Activity() {
             when (item.itemId) {
                 MENU_REFRESH -> scope.launch { render(repository.refresh()) }
                 MENU_EXPORT -> exportData()
-                MENU_EXERCISE -> startActivity(Intent(this@MainActivity, ExerciseActivity::class.java))
+                MENU_EXERCISE -> showSection(5)
                 MENU_ALERTS -> showSection(4)
                 MENU_CURRENT_WARNINGS -> startActivity(Intent(this@MainActivity, GlucoseAlertsActivity::class.java))
                 MENU_INSULIN_ANALYSIS -> showInsulinAnalysis()
-                MENU_WORKOUT -> startActivityForResult(Intent(this@MainActivity, WorkoutImportActivity::class.java), REQUEST_WORKOUT)
+                MENU_WORKOUT -> showSection(5)
                 MENU_CHECK -> checkPrediction()
                 MENU_HISTORY -> startActivity(Intent(this@MainActivity, PredictionHistoryActivity::class.java))
                 MENU_PRIVACY -> startActivity(Intent(this@MainActivity, HealthPrivacyActivity::class.java))
@@ -624,7 +624,10 @@ class MainActivity : Activity() {
                 require(end <= ExportNames.lastCompletedDay(LocalDate.now())) { "CareLink exports completed days only. Import today’s FIT now and generate its combined report tomorrow." }
                 val window = ExportWindow(LatestDevice.MINIMED_PUMP, start, start, end, start,
                     ExportContent.SENSOR_AND_PUMP, allowIncomplete = true)
-                beginHistoryExport(window, true, includeActivities = true, eventWorkoutIds = ids)
+                val pdf = request.getBooleanExtra("exportPdf", true)
+                val csv = request.getBooleanExtra("exportCsv", true)
+                require(pdf || csv) { "Choose PDF, CSV or both." }
+                beginHistoryExport(window, pdf, includeActivities = true, eventWorkoutIds = ids, csv = csv)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { exportError(e.message ?: "Could not open selected activities.") }
         }
@@ -1127,6 +1130,7 @@ class MainActivity : Activity() {
             "Model" to R.drawable.ic_model,
             "Watch" to R.drawable.ic_watch,
             "Alarms" to R.drawable.ic_alarms,
+            "Workouts" to R.drawable.ic_workouts,
         )
         tabs = items.mapIndexed { index, (text, drawable) ->
             LinearLayout(this).apply {

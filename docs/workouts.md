@@ -1,19 +1,47 @@
 # Workout imports
 
-Use **More → Exercise** on the phone for the activity library. **Import Strava ZIP**
+The phone's **Workouts** tab (also available under More) opens four destinations:
+
+- **Settings**: existing heart-rate/pace zones, user-reported swimming pump context and
+  the preference to generate a report after a Strava download. Valid edits save automatically.
+- **Import**: Strava ZIP, individual FIT/GPX/TCX, historical glucose/pump CSV and the
+  Chrome/download-folder workflow. Importing a recording does not require an export.
+- **Generate & export**: select up to 50 saved activities, including across pages, and
+  choose PDF, CSV or both. Search by activity/date, then confirm or extend the covering
+  dates before the existing sensor/pump workflow starts. Activities are reused by ID.
+- **Viewer**: a month calendar with exercise counts, all types initially shown and an
+  exercise-type filter. It starts at the newest saved activity's month. The month title
+  opens a date picker; arrows navigate months. Today and Refresh are explicit actions.
+
+In **Import**, **Import Strava ZIP**
 opens Android's document picker, including Downloads and connected cloud providers. It
 accepts the complete account export without extracting it first. **Add activity** accepts
 an individual FIT, GPX or TCX recording, including gzip-compressed recordings. Open/Share
 of a ZIP also opens Exercise. No Strava account or network connection is needed to import.
 
-The library combines earlier imports with new activities, supports name/date search and
-sport filters, and displays 40 activities per page. An activity opens an interactive
-comparison with whole-day context, heart rate, pace/speed, glucose, recorded boluses and
-calculated basal on the same clock. Tap to inspect, drag to pan, pinch to zoom and double
-tap to reset. HR and estimated GAP zones and before/during/after summaries follow the
-charts. Missing measurements remain unavailable. Glucose percentages describe observed
-samples, not coverage of gaps. The baseline comparison range is one hour before, the
-activity itself and one hour after.
+Selecting a calendar day expands its activity cards below the calendar; selecting the
+same day folds it away. Only one activity comparison is expanded and decoded at a time.
+Days with many activities paginate at 40. A day with a single activity opens it directly.
+The comparison includes whole-day context, heart rate, pace/speed, glucose, recorded
+boluses and calculated basal on the same clock. Tap to inspect, drag to pan, pinch to
+zoom and double tap to reset. HR/estimated GAP zones, recorded metrics and before/during/
+after comparisons have secondary foldable sections. Missing measurements remain unavailable.
+Glucose percentages describe observed samples, not coverage of gaps. Baselines use the
+hour before and after the native session, while the activity interval is clipped to the
+selected local day. Today's context stops at refresh time instead of estimating future basal.
+
+The viewer refreshes on return and when local imports, workout preferences, account settings
+or the live cache change. It does not request historical data from a provider or schedule a
+new background fetch. Import the matching CSVs for older days. Chart zoom is retained across
+data updates. Account changes clear the preceding account's visible comparison before loading.
+
+Calendar marks come from the existing small archive index, without decoding every recording.
+Older index entries missing a sport are enriched once from derived metadata (or the validated
+native recording when metadata is absent); original bytes and IDs are unchanged. Exact IDs
+are counted once. Different recordings at the same time are retained, as in the existing import
+contract. A midnight end is exclusive; a zero-duration summary still marks its start day but
+does not invent during-activity observations. Local dates and DST use the phone's time zone.
+Blank calendar days mean no saved recording, rather than evidence of no exercise.
 
 **Import historical glucose / pump CSV** accepts the existing English Clarity and CareLink
 formats, asking for day/month order when necessary. These account-bound rows persist in
@@ -44,17 +72,23 @@ to Downloads occurs for a bulk import. The selected ZIP stays at its original lo
 the temporary private staging copy is removed when import ends. Removing Downloads copies
 does not remove the private archive; uninstalling the app removes private history.
 
-Use **More → Workout imports & reports** for the existing PDF workflow. Pace and heart-rate zones are editable directly on
-this page, one boundary per field; valid edits save automatically. Existing values are
+Use **Workouts → Settings** for pace and heart-rate zones, one boundary per field;
+valid edits save automatically. Existing values are
 preserved. Four HR boundaries define five zones (clear all four to omit HR zones), and
 five min:sec/km pace boundaries define six zones.
 
-**Generate report per activity** applies to **Import workout from Strava**. Chrome is
+**Generate a report after a Strava download** applies to **Import workout from Strava** under
+**Import → Strava downloads & download folder**. Chrome is
 checked before opening Strava; if it is missing or disabled, the app offers its official
 Play Store installation page. Authentication stays in Chrome. Choose an activity and
 **Export Original**. GlucoPhone does not collect Google/Strava passwords or script the site.
 
-**Generate report from downloaded FIT files** opens a multi-select Android file picker. Select up to 50 files; exact duplicates are reused. The app asks you to confirm or extend the covering calendar dates before opening either portal. The range must include every selected activity and remain within 90 days. One PDF contains day context once per date, followed by each selected activity. Invalid files are reported individually; you can continue with the valid imports. Open/Share FIT with GlucoPhone also
+**Choose downloaded FIT files** under Import opens a multi-select Android file picker.
+Select up to 50 files; exact duplicates are reused and invalid files are reported individually.
+Then use **Generate & export** to select saved recordings and their output formats. The app
+asks you to confirm or extend the covering calendar dates before opening either portal.
+The range includes every selected activity and stays within 90 days. One PDF contains
+day context once per date, followed by each selected activity. Open/Share FIT with GlucoPhone also
 works. **Select download folder** grants access to a browser download folder or
 **Download/GlucoPhone/Raw**, including its category subfolders. On Android 12+, completed
 FITs are collected while the user-started Strava import is active. Original copies go to
@@ -102,7 +136,7 @@ an independent local inspection tool; it is not a project runtime dependency.
 
 ## Reports
 
-**Generate report per activity** saves the workout, then starts the existing
+**Generate a report after a Strava download** saves the workout, then starts the existing
 sensor-and-pump historical download flow for its calendar dates. The PDF starts with
 whole-day context, followed by the exact workout interval. Downloaded day data is retained
 so the activity can use the preceding basal setting. Both sensor and pump data are required.
@@ -161,6 +195,14 @@ local smoke test reads `GLUCOWATCH_WORKOUT_FIXTURE`; no personal workout is comm
 speed recovery, stationary time, real gaps, and basal conflicts/temporary rates/suspension
 including changes crossing midnight. A selected private FIT can be cross-checked against
 the reviewed calculation without adding it to the repository.
+
+`WorkoutCalendarTest` covers ID reuse, distinct recordings, type filters, midnight bounds,
+zero-duration summaries, local dates and DST. `ExerciseComparisonTest` covers clipped
+calendar intervals, native baseline bounds, missing channels and refresh-time limits.
+The `ExerciseSmokeTest` instrumentation mode `workout-viewer` uses an isolated private
+directory and preferences for synthetic recording round-trips, index enrichment, history
+deduplication, comparison joins, invalidation and account isolation; it clears them afterward.
+No second workout/history store or persisted comparison cache is introduced.
 
 The debug-only `ReportPreviewActivity --ez workouts true` produces
 `cache/workout-synthetic.pdf` and `cache/workout-in-daily-synthetic.pdf`. Render and

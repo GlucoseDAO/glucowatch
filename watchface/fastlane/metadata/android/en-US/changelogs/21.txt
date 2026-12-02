@@ -1,0 +1,1 @@
+Version aligned with GlucoWatch and GlucoPhone 0.1.20, which improve alarm setup and add the phone's workout calendar and interactive comparisons. Face layout and complication slot order are unchanged.

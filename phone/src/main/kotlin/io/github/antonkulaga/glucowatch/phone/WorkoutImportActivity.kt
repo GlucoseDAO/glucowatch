@@ -14,13 +14,11 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.EditText
 import android.widget.CheckBox
-import android.text.InputType
 import android.text.TextWatcher
 import android.text.Editable
 import kotlinx.coroutines.*
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /** Browser-owned Google sign-in. Only a user-downloaded file is imported; no site scripts. */
 class WorkoutImportActivity : Activity() {
@@ -34,12 +32,13 @@ class WorkoutImportActivity : Activity() {
     private var busy = false
     private var restored = false
     private var renderGeneration = 0
-    private val heartInputs = mutableListOf<EditText>()
-    private val paceInputs = mutableListOf<EditText>()
-    private lateinit var generateReport: CheckBox
+    private var section = "home"
+    private var settingsPanel: WorkoutSettingsPanel? = null
+    private val selectedExports = linkedSetOf<String>()
+    private var exportPage = 0
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 24, 24, 24); setBackgroundColor(Brand.BACKGROUND) }
+        column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(12), dp(18), dp(24)); setBackgroundColor(Brand.BACKGROUND) }
         setContentView(ScrollView(this).apply {
             addView(column)
             setOnApplyWindowInsetsListener { view, insets ->
@@ -53,6 +52,8 @@ class WorkoutImportActivity : Activity() {
                 insets
             }
         })
+        section = state?.getString("section") ?: intent.getStringExtra("section") ?: "home"
+        selectedExports.addAll(state?.getStringArrayList("selectedExports").orEmpty())
         render()
         scope.launch {
             try { withContext(Dispatchers.IO) { ReportFiles.ensureLayout(this@WorkoutImportActivity) } }
@@ -65,104 +66,108 @@ class WorkoutImportActivity : Activity() {
         text = label; Brand.style(this, false); setOnClickListener { if (!busy) action() }
     }) }
     private fun text(label: String, parent: LinearLayout = column) = TextView(this).apply { text = label; textSize = 15f; setTextColor(Brand.TEXT); setPadding(4, 12, 4, 12) }.also(parent::addView)
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun render() {
         val generation = ++renderGeneration
-        column.removeAllViews()
-        text("Workouts").textSize = 24f
-        text("Pace zones · estimated grade-adjusted pace (min:sec/km)").textSize = 18f
-        paceInputs.clear(); heartInputs.clear()
-        val pace = WorkoutZones.pace(this)
-        pace.forEachIndexed { index, value -> zoneField("Zone ${6 - index} · ${if (index == 0) "faster than" else "up to"}",
-            "${value / 60}:${(value % 60).toString().padStart(2, '0')}", paceInputs, pace = true) }
-        text("Zone 1 · slower than the last pace boundary")
-        text("Heart-rate zones · bpm").textSize = 18f
-        val heart = WorkoutZones.read(this)
-        repeat(4) { index -> zoneField("Zone ${index + 1} · below", heart.getOrNull(index)?.toString().orEmpty(), heartInputs, pace = false) }
-        text("Zone 5 · at or above the last heart-rate boundary. Clear all heart-rate fields to omit HR zones.")
-        text("Zone edits are saved automatically when all boundaries are valid.")
-        column.addView(CheckBox(this).apply {
-            text="Pump disconnected during swimming";setTextColor(Brand.TEXT);isChecked=store.swimPumpDisconnected()
-            setOnCheckedChangeListener { _,checked->store.setSwimPumpDisconnected(checked) }
-        })
-        text("Disconnection is user-reported. Reports use the swim's FIT session bounds as approximate timing and retain raw pump records.")
-        generateReport = CheckBox(this).apply {
-            text = "Generate report per activity"; setTextColor(Brand.TEXT)
-            isChecked = pending.getBoolean("generateReport", false)
-            setOnCheckedChangeListener { _, checked -> pending.edit().putBoolean("generateReport", checked).apply() }
+        column.removeAllViews(); settingsPanel = null
+        button("Back") { back() }
+        if (section == "home") {
+            column.addView(WorkoutHomePanel(this)); status = text(""); return
         }
-        column.addView(generateReport)
-        button("Import workout from Strava") { if (saveZones(showErrors = true)) openStrava(generateReport.isChecked) }
-        button("Generate report from downloaded FIT files") {
-            if (saveZones(showErrors = true)) {
-                pending.edit().putBoolean("report", true).apply(); chooseFit()
-            }
+        text(when (section) { "settings" -> "Workout settings"; "exports" -> "Generate & export"; else -> "Strava downloads" }).apply {
+            textSize = 30f; typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
+        status = text("")
+        when (section) {
+            "settings" -> settingsPanel = WorkoutSettingsPanel(this).also(column::addView)
+            "exports" -> exports(generation)
+            else -> downloads()
+        }
+    }
+    private fun back() {
+        if (settingsPanel?.validate() == false) return
+        if (section == "home" || intent.hasExtra("section")) finish()
+        else { section = "home"; render() }
+    }
+    @Deprecated("Platform back navigation")
+    override fun onBackPressed() = back()
+    override fun onSaveInstanceState(out: Bundle) {
+        out.putString("section", section); out.putStringArrayList("selectedExports", ArrayList(selectedExports))
+        super.onSaveInstanceState(out)
+    }
+    private fun downloads() {
+        text("Sign in using Chrome, choose an activity and Export Original. Login stays in your browser.")
+        button("Import workout from Strava") { openStrava(pending.getBoolean("generateReport", false)) }
+        button("Choose downloaded FIT files") { pending.edit().putBoolean("report", false).apply(); chooseFit() }
         if (Build.VERSION.SDK_INT >= 31) button("Select download folder") {
             AlertDialog.Builder(this).setTitle("Workout download folder")
-                .setMessage("Select GlucoPhone/Raw to include its Dexcom, Medtronic and Strava subfolders, or choose a browser download folder. Untouched downloads keep their names in Downloads/GlucoPhone/Raw/Strava/Unedited. Dated, arranged copies are in Raw/Strava.")
+                .setMessage("Choose GlucoPhone/Raw to include its category subfolders, or your browser download folder. Existing files keep their original names.")
                 .setPositiveButton("Choose folder") { _, _ -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                     .putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2FGlucoPhone%2FRaw")), FOLDER) }
                 .setNegativeButton("Cancel", null).show()
         }
-        val savedColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also(column::addView)
-        status = text("Archived copies use the workout start date and time, not the download date.")
         button("Stop waiting for workout") {
-            pending.edit().remove("since").remove("report").apply(); watch?.cancel(); ExportDownloadService.stop(this); status.text = "Import cancelled. Downloaded files are kept."
+            pending.edit().remove("since").remove("report").apply(); watch?.cancel(); ExportDownloadService.stop(this)
+            status.text = "Import cancelled. Downloaded files are kept."
         }
+    }
+    private fun exports(generation: Int) {
+        text("Choose saved activities and export PDF, CSV or both. All selected activities share one confirmed calendar range; day context appears once per day.")
+        val pdf = CheckBox(this).apply { text = "PDF exercise report"; setTextColor(Brand.TEXT); isChecked = pending.getBoolean("exportPdf", true) }
+        val csv = CheckBox(this).apply { text = "CSV with activity observations"; setTextColor(Brand.TEXT); isChecked = pending.getBoolean("exportCsv", true) }
+        column.addView(pdf); column.addView(csv)
+        fun formats() { pending.edit().putBoolean("exportPdf", pdf.isChecked).putBoolean("exportCsv", csv.isChecked).apply() }
+        pdf.setOnCheckedChangeListener { _, _ -> formats() }; csv.setOnCheckedChangeListener { _, _ -> formats() }
+        val count = text("")
+        val generate = Button(this).apply { text = "Generate selected exports"; Brand.style(this, true)
+            setOnClickListener { if (pdf.isChecked || csv.isChecked) report(selectedExports.toList()) else status.text = "Choose PDF, CSV or both." }
+        }.also(column::addView)
+        val search = EditText(this).apply { hint = "Search activity or date"; setTextColor(Brand.TEXT); setHintTextColor(Brand.MUTED); setSingleLine() }.also(column::addView)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also(column::addView)
         scope.launch {
             try {
-                val entries = withContext(Dispatchers.IO) { store.entries() }
+                val entries = withContext(Dispatchers.IO) { store.catalog() }
                 if (generation != renderGeneration) return@launch
-                if (entries.isNotEmpty()) text("Saved workouts", savedColumn)
-                val format = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
-                entries.forEach { e -> button("${format.format(Instant.ofEpochMilli(e.start))} · ${e.name}", savedColumn) {
-                    AlertDialog.Builder(this@WorkoutImportActivity).setTitle(e.name).setMessage("Saved as ${e.file}\n\nGenerate a PDF for this workout using sensor and pump data?")
-                        .setPositiveButton("Event report") { _, _ -> report(e.id) }.setNegativeButton("Close", null).show()
-                } }
-            } catch (e: Exception) { status.text = e.message ?: "Could not read workout archive." }
+                selectedExports.retainAll(entries.map { it.id }.toSet())
+                fun selection() { count.text = "${selectedExports.size} selected · choose up to 50"; generate.isEnabled = selectedExports.isNotEmpty() }
+                fun show() {
+                    list.removeAllViews()
+                    val query = search.text.toString().trim()
+                    val matches = entries.filter { query.isEmpty() || (it.name + " " + Instant.ofEpochMilli(it.start).atZone(ZoneId.systemDefault()).toLocalDate()).contains(query, true) }
+                    val pages = ((matches.size + 39) / 40).coerceAtLeast(1); exportPage = exportPage.coerceIn(0, pages - 1)
+                    text("${matches.size} saved activities · page ${exportPage + 1}/$pages", list)
+                    matches.drop(exportPage * 40).take(40).forEach { entry ->
+                        list.addView(CheckBox(this@WorkoutImportActivity).apply {
+                            text = "${entry.name}\n${Instant.ofEpochMilli(entry.start).atZone(ZoneId.systemDefault()).toLocalDate()} · ${entry.sport.ifBlank { "Other" }}"
+                            textSize = 17f; setTextColor(Brand.TEXT); isChecked = entry.id in selectedExports
+                            setOnCheckedChangeListener { _, checked ->
+                                if (checked && selectedExports.size >= 50) { isChecked = false; status.text = "Select at most 50 activities." }
+                                else { if (checked) selectedExports.add(entry.id) else selectedExports.remove(entry.id); selection() }
+                            }
+                        })
+                    }
+                    if (exportPage > 0) button("Previous activities", list) { exportPage--; show() }
+                    if (exportPage + 1 < pages) button("Next activities", list) { exportPage++; show() }
+                    if (matches.isEmpty()) text("No matching saved activities. Use Import to add recordings first.", list)
+                    selection()
+                }
+                search.addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun afterTextChanged(s: Editable?) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { exportPage = 0; show() }
+                })
+                show()
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { status.text = "Could not read saved activities: ${e.message}" }
         }
-    }
-    private fun zoneField(label: String, value: String, fields: MutableList<EditText>, pace: Boolean) {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-        row.addView(TextView(this).apply { text = label; setTextColor(Brand.TEXT) }, LinearLayout.LayoutParams(0, -2, 1f))
-        val field = EditText(this).apply {
-            setText(value); setTextColor(Brand.TEXT); setSingleLine()
-            inputType = if (pace) InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_TIME else InputType.TYPE_CLASS_NUMBER
-            contentDescription = "${if (pace) "Pace" else "Heart rate"} $label"
-        }
-        fields += field; row.addView(field, LinearLayout.LayoutParams(180, -2)); column.addView(row)
-        field.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { saveZones(showErrors = false) }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-    }
-    private fun saveZones(showErrors: Boolean): Boolean {
-        if (paceInputs.size != 5 || heartInputs.size != 4) return false
-        val pace = paceInputs.map { input ->
-            val parts = input.text.toString().trim().split(':')
-            val minutes = parts.getOrNull(0)?.toIntOrNull(); val seconds = parts.getOrNull(1)?.toIntOrNull()
-            if (parts.size == 2 && minutes != null && minutes in 0..120 && seconds != null && seconds in 0..59) minutes * 60 + seconds else null
-        }
-        val heart = heartInputs.map { it.text.toString().trim().toIntOrNull() }
-        val heartEmpty = heartInputs.all { it.text.isBlank() }
-        val paceValues = pace.filterNotNull(); val heartValues = heart.filterNotNull()
-        val paceValid = paceValues.size == 5 && paceValues.first() > 0 && paceValues == paceValues.sorted().distinct()
-        val heartValid = heartEmpty || (heartValues.size == 4 && heartValues.all { it in 1..250 } && heartValues == heartValues.sorted().distinct())
-        if (paceValid) WorkoutZones.savePace(this, paceValues)
-        if (heartValid) WorkoutZones.save(this, if (heartEmpty) emptyList() else heartValues)
-        if (showErrors) {
-            paceInputs.forEach { it.error = if (paceValid) null else "Use five increasing min:sec boundaries" }
-            heartInputs.forEach { it.error = if (heartValid) null else "Use four increasing bpm boundaries, or clear all four" }
-        }
-        return paceValid && heartValid
     }
     override fun onNewIntent(next: Intent) {
         super.onNewIntent(next); setIntent(next); consumeReady(next)
     }
     private fun consumeReady(next: Intent) {
         if (next.action != READY) return
+        section = "downloads"; render()
         val id = next.getStringExtra("workoutId") ?: return
         scope.launch {
             try {
@@ -274,7 +279,7 @@ class WorkoutImportActivity : Activity() {
     }
     private fun report(id: String) = report(listOf(id))
     private fun report(ids: List<String>) {
-        if (!saveZones(showErrors = true)) return
+        if (!pending.getBoolean("exportPdf", true) && !pending.getBoolean("exportCsv", true)) { status.text = "Choose PDF, CSV or both in Generate & export."; return }
         scope.launch {
             try {
                 val workouts = withContext(Dispatchers.IO) { ids.distinct().map(store::load) }
@@ -307,6 +312,7 @@ class WorkoutImportActivity : Activity() {
                         require(end < java.time.LocalDate.now()) { "CareLink exports completed days only. Today’s activity is saved; generate its combined report tomorrow." }
                         val result = Intent().putStringArrayListExtra("workoutIds", ArrayList(ids.distinct()))
                             .putExtra("reportStart", start.toString()).putExtra("reportEnd", end.toString())
+                            .putExtra("exportPdf", pending.getBoolean("exportPdf", true)).putExtra("exportCsv", pending.getBoolean("exportCsv", true))
                         if (callingActivity != null) setResult(RESULT_OK, result)
                         else startActivity(Intent(this@WorkoutImportActivity, MainActivity::class.java).setAction(ACTION_REPORT)
                             .putExtras(result).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
@@ -321,7 +327,6 @@ class WorkoutImportActivity : Activity() {
     private fun importSelection(uris: List<Uri>) {
         if (busy) return
         if (uris.size !in 1..50) { status.text = "Select 1 to 50 FIT files."; return }
-        if (!saveZones(showErrors = true)) return
         busy = true; watch?.cancel(); status.text = "Validating ${uris.size} FIT files…"
         scope.launch {
             val entries = mutableListOf<WorkoutStore.Entry>()
@@ -333,9 +338,13 @@ class WorkoutImportActivity : Activity() {
                     catch (failure: CancellationException) { throw failure }
                     catch (failure: Exception) { failures += "File ${index + 1}: ${failure.message ?: "Could not import FIT"}" }
                 }
+                val generate = pending.getBoolean("report", false)
                 pending.edit().remove("since").remove("report").apply(); ExportDownloadService.stop(this@WorkoutImportActivity)
                 val ids = entries.map { it.id }.distinct()
-                if (failures.isNotEmpty()) {
+                if (!generate) {
+                    status.text = "${ids.size} activities saved; ${failures.size} files could not be imported. Open Viewer or Generate & export from Workouts."
+                    if (failures.isNotEmpty()) AlertDialog.Builder(this@WorkoutImportActivity).setTitle("Import notes").setMessage(failures.joinToString("\n")).setPositiveButton("Close", null).show()
+                } else if (failures.isNotEmpty()) {
                     status.text = "${ids.size} activities imported; ${failures.size} files could not be imported."
                     AlertDialog.Builder(this@WorkoutImportActivity).setTitle("FIT import results").setMessage(failures.joinToString("\n"))
                         .setPositiveButton(if (ids.isEmpty()) "Close" else "Report valid activities") { _, _ -> if (ids.isNotEmpty()) report(ids) }
@@ -367,21 +376,5 @@ class WorkoutImportActivity : Activity() {
         private const val FOLDER = 2
         private const val BROWSER = 3
         private const val READY = "io.github.antonkulaga.glucowatch.phone.WORKOUT_IMPORTED"
-    }
-}
-
-object WorkoutZones {
-    fun read(context: android.content.Context): List<Int> = context.getSharedPreferences("workout-zones", android.content.Context.MODE_PRIVATE)
-        .getString("boundaries", glucowatch.core.WorkoutAnalysis.defaultHeartBoundaries.joinToString(",")).orEmpty().split(',').mapNotNull(String::toIntOrNull)
-        .takeIf { it.size == 4 && it == it.sorted().distinct() && it.all { b -> b in 1..250 } } ?: emptyList()
-    fun save(context: android.content.Context, values: List<Int>) {
-        context.getSharedPreferences("workout-zones", android.content.Context.MODE_PRIVATE).edit().putString("boundaries", values.joinToString(",")).apply()
-    }
-    fun pace(context: android.content.Context): List<Int> = context.getSharedPreferences("workout-zones",android.content.Context.MODE_PRIVATE)
-        .getString("paceBoundaries",null)?.split(',')?.mapNotNull(String::toIntOrNull)
-        ?.takeIf { it.size==5&&it==it.sorted().distinct()&&it.all { b->b>0 } }
-        ?: glucowatch.core.WorkoutAnalysis.defaultPaceBoundaries
-    fun savePace(context: android.content.Context,values: List<Int>) {
-        context.getSharedPreferences("workout-zones",android.content.Context.MODE_PRIVATE).edit().putString("paceBoundaries",values.joinToString(",")).apply()
     }
 }

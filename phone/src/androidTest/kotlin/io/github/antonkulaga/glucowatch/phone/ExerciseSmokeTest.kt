@@ -16,6 +16,12 @@ class ExerciseSmokeTest : Instrumentation() {
     override fun onStart() {
         val result = Bundle()
         try {
+            if (options.getString("mode") == "workout-viewer") {
+                verifyWorkoutViewer()
+                result.putString("result", "Workout archive round-trip and duplicate reuse, historical-row deduplication, comparison join, source isolation and live invalidation passed. Synthetic test data isolated and cleared.")
+                finish(Activity.RESULT_OK, result)
+                return
+            }
             if (options.getString("mode") == "alarm-styles") {
                 verifyAlarmStyles()
                 result.putString("result", "Independent low/high styles, live default inheritance, retained own styles, shared audio references and existing repeat preference migration passed. Test preferences isolated and cleared.")
@@ -53,6 +59,55 @@ class ExerciseSmokeTest : Instrumentation() {
             finish(Activity.RESULT_CANCELED, result)
         }
     }
+    private fun verifyWorkoutViewer() = kotlinx.coroutines.runBlocking {
+        val folder = targetContext.cacheDir.resolve("workout-viewer-regression").apply { mkdirs() }
+        val names = mutableSetOf<String>()
+        val isolated = object : android.content.ContextWrapper(targetContext) {
+            override fun getApplicationContext(): android.content.Context = this
+            override fun getFilesDir() = folder
+            override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
+                names += name
+                return super.getSharedPreferences("workout-viewer-test-$name", mode)
+            }
+        }
+        try {
+            val settingsStore = PhoneSettingsStore(isolated)
+            val settings = settingsStore.load().copy(source = glucowatch.core.link.LinkSource.DEMO, username = "synthetic", password = "", carelinkAccount = "", alsoFrom = emptySet())
+            settingsStore.save(settings)
+            val date = java.time.LocalDate.of(2026, 11, 3)
+            val zone = java.time.ZoneId.systemDefault()
+            val start = date.atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+            val bytes = """<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Synthetic calendar run</name><trkseg><trkpt lat="45" lon="25"><time>${java.time.Instant.ofEpochMilli(start)}</time></trkpt><trkpt lat="45.001" lon="25.001"><time>${java.time.Instant.ofEpochMilli(start + 600_000)}</time></trkpt></trkseg></trk></gpx>""".toByteArray()
+            val recording = StravaArchive.Recording(WorkoutRecording.read(bytes, "synthetic.gpx"), bytes, "synthetic.gpx")
+            val store = WorkoutStore(isolated)
+            val revision = WorkoutUpdates.changes.value
+            val (entry, fresh) = store.import(recording)
+            check(fresh && !store.import(recording).second && store.entries().size == 1)
+            check(WorkoutUpdates.changes.value > revision)
+            check(store.load(entry.id).samples == recording.workout.samples)
+            val index = folder.resolve("workouts/strava/index.json")
+            val legacy = org.json.JSONArray(index.readText())
+            legacy.getJSONObject(0).remove("sport"); index.writeText(legacy.toString())
+            check(store.catalog().single().sport == recording.workout.sport)
+            check(store.entries().single().id == entry.id)
+            val history = ExerciseHistoryStore(isolated)
+            val rows = listOf(ExportRow.fromReading(GlucoseReading(start + 60_000, 120, Trend.None), "synthetic"))
+            history.save(rows, settings); history.save(rows, settings)
+            check(history.load(settings, start, start + 600_000).size == 1)
+            val data = WorkoutComparisonRepository(isolated).load(entry.id, date)
+            check(data.comparison.during.mean == 120.0 && data.comparison.during.readings.size == 1)
+            check(data.comparison.during.bolus == null && data.comparison.during.basal.units == null)
+            val switched = settings.copy(source = glucowatch.core.link.LinkSource.SHARE, username = "different-synthetic-account")
+            settingsStore.save(switched)
+            check(history.load(switched, start, start + 600_000).isEmpty())
+            check(WorkoutComparisonRepository(isolated).load(entry.id, date).comparison.during.readings.isEmpty())
+        } finally {
+            names.forEach { isolated.getSharedPreferences(it, 0).edit().clear().commit() }
+            check(folder.parentFile == targetContext.cacheDir)
+            folder.deleteRecursively()
+        }
+    }
+
     private fun verifyAlarmStyles() {
         val isolated = object : android.content.ContextWrapper(targetContext) {
             override fun getSharedPreferences(name: String, mode: Int) = super.getSharedPreferences("alarm-styles-test-$name", mode)

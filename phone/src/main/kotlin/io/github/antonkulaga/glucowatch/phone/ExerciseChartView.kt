@@ -16,15 +16,19 @@ import kotlin.math.abs
 /** Shared clock for every panel. Pan, pinch and inspect without joining missing observations. */
 internal class ExerciseChartView(context: Context, private val workout: Workout, private val analysis: WorkoutAnalysis.Result,
     private val glucose: List<GlucoseReading>, private val rows: List<ExportRow>, private val from: Long, private val until: Long,
+    private val unit: GlucoseUnit = GlucoseUnit.MGDL, private val zone: ZoneId = ZoneId.systemDefault(),
     private val inspect: (String) -> Unit) : View(context) {
     private var leftTime = from.toDouble(); private var span = (until - from).toDouble(); private var cursor: Long? = null
     private val density = resources.displayMetrics.density
     private val left get() = 43 * density
     private val right get() = width - 10 * density
     private val plotWidth get() = (right - left).coerceAtLeast(1f)
-    private val basal = ReportBasalEstimate.build(rows, ZoneId.systemDefault(), from, until)
+    private val basal = ReportBasalEstimate.build(rows, zone, from, until)
     private val bolus = BolusLedger.records(rows).filter { it.insulinU != null }
-    private val clock = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
+    private val clock = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
+    data class Viewport(val left: Double, val span: Double, val cursor: Long?)
+    fun viewport() = Viewport(leftTime, span, cursor)
+    fun restore(viewport: Viewport) { leftTime = viewport.left; span = viewport.span; cursor = viewport.cursor; clamp(); cursor?.let(::describe); invalidate() }
     private fun x(t: Long) = left + ((t - leftTime) / span * plotWidth).toFloat()
     private fun at(x: Float) = (leftTime + ((x - left) / plotWidth).coerceIn(0f, 1f) * span).toLong()
     private fun clamp() { span = span.coerceIn(minOf(5 * 60_000.0, (until - from).toDouble()), (until - from).toDouble()); leftTime = leftTime.coerceIn(from.toDouble(), until - span) }
@@ -55,7 +59,7 @@ internal class ExerciseChartView(context: Context, private val workout: Workout,
         val g = glucose.minByOrNull { abs(it.timeMillis - t) }?.takeIf { abs(it.timeMillis - t) <= GlucoseHistory.SAMPLE_MS / 2 }
         val b = basal.intervals.firstOrNull { t in it.start until it.end }
         val doses = bolus.filter { abs(it.timeMillis - t) <= 150_000L }.sumOf { it.insulinU ?: 0.0 }
-        val message = "${clock.format(Instant.ofEpochMilli(t))}\nHR ${value(analysis.heart)} bpm · ${analysis.motionTitle} ${value(analysis.motion)} ${analysis.motionUnit}\nGlucose ${g?.mgdl ?: "unavailable"} mg/dL\nRecorded bolus nearby: ${if (doses > 0) "%.2f U".format(Locale.US, doses) else "no recorded dose"}\nBasal setting: ${b?.let { "%.2f U/h".format(Locale.US, it.programmedRate) } ?: "unavailable"}"
+        val message = "${clock.format(Instant.ofEpochMilli(t))}\nHR ${value(analysis.heart)} bpm · ${analysis.motionTitle} ${value(analysis.motion)} ${analysis.motionUnit}\nGlucose ${g?.let { unit.format(it.mgdl.toDouble()) } ?: "unavailable"} ${unit.label}\nRecorded bolus nearby: ${if (doses > 0) "%.2f U".format(Locale.US, doses) else "no recorded dose"}\nBasal setting: ${b?.let { "%.2f U/h".format(Locale.US, it.programmedRate) } ?: "unavailable"}"
         inspect(message); contentDescription = message
     }
     private fun paint(color: Int = Brand.TEXT, size: Float = 11f) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; textSize = size * density; strokeWidth = 1.5f * density }
@@ -81,11 +85,11 @@ internal class ExerciseChartView(context: Context, private val workout: Workout,
                 val offset = ((v - minimum) / (maximum - minimum) * (bottom - top)).toFloat()
                 return if (index == 1 && analysis.motionUnit.startsWith("min/")) top + offset else bottom - offset
             }
-            val title = when (index) { 0 -> "Heart rate · bpm"; 1 -> "${analysis.motionTitle} · ${analysis.motionUnit}"; 2 -> "Glucose · mg/dL"; 3 -> "Recorded bolus · U"; else -> "Basal setting · U/h (calculated)" }
+            val title = when (index) { 0 -> "Heart rate · bpm"; 1 -> "${analysis.motionTitle} · ${analysis.motionUnit}"; 2 -> "Glucose · ${unit.label}"; 3 -> "Recorded bolus · U"; else -> "Basal setting · U/h (calculated)" }
             canvas.drawText(title, 0f, top - 10 * density, paint())
             repeat(3) { line -> val v = minimum + (maximum - minimum) * line / 2
                 canvas.drawLine(left, y(v), right, y(v), paint(Brand.SURFACE))
-                canvas.drawText(if (maximum <= 10) "%.1f".format(Locale.US, v) else "%.0f".format(Locale.US, v), 0f, y(v) + 3 * density, paint(Brand.MUTED, 9f))
+                canvas.drawText(if (index == 2) unit.format(v) else if (maximum <= 10) "%.1f".format(Locale.US, v) else "%.0f".format(Locale.US, v), 0f, y(v) + 3 * density, paint(Brand.MUTED, 9f))
             }
             canvas.save(); canvas.clipRect(left, top, right, bottom)
             if (index <= 2) {
