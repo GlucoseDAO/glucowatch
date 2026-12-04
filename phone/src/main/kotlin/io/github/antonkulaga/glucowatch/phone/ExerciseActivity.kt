@@ -14,7 +14,7 @@ import java.time.ZoneId
 import kotlin.coroutines.resume
 
 /** Import tools and interactive viewer share the original archive and account-bound history. */
-class ExerciseActivity : Activity() {
+class ExerciseActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
     private val scope = MainScope()
     private val store by lazy { WorkoutStore(this) }
     private lateinit var body: LinearLayout
@@ -29,7 +29,6 @@ class ExerciseActivity : Activity() {
         section = state?.getString("section") ?: intent.getStringExtra("section") ?: "viewer"
         if (state == null && intent.action in listOf(Intent.ACTION_SEND, Intent.ACTION_VIEW)) section = "import"
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Brand.BACKGROUND) }
-        root.addView(Button(this).apply { text = "Back to Workouts"; Brand.style(this, false); setOnClickListener { finish() } })
         status = TextView(this).apply { setTextColor(Brand.MUTED); textSize = 15f; setPadding(0, dp(6), 0, dp(6)); visibility = if (section == "import") android.view.View.VISIBLE else android.view.View.GONE }.also(root::addView)
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(24)) }
         root.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -66,6 +65,13 @@ class ExerciseActivity : Activity() {
         button("Import historical glucose / pump CSV") { picker(HISTORY) }
         button("Strava downloads & download folder") { startActivity(Intent(this, WorkoutImportActivity::class.java).putExtra("section", "downloads")) }
         text("ZIP imports accept the complete account export. Individual recordings can be gzip-compressed. Glucose and pump imports remain associated with the current source/account.")
+        button("Organize stored activities in GlucoPhone folders") {
+            work = scope.launch {
+                try { val job = currentCoroutineContext(); val n = withContext(Dispatchers.IO) { store.organize { i,total -> job.ensureActive(); if (i % 20 == 0) runOnUiThread { status.text = "Organizing saved activities: $i / $total" } } }; status.text = "$n activities available in GlucoPhone/Raw/Strava. Existing identical files were reused." }
+                catch(e: CancellationException) { throw e }
+                catch(e: Exception) { status.text = "Could not organize saved activities: ${e.message}" }
+            }
+        }
         button("Open Viewer") { startActivity(Intent(this, ExerciseActivity::class.java).putExtra("section", "viewer")) }
     }
     private fun importActivities(uri: Uri, zip: Boolean) {
@@ -89,14 +95,14 @@ class ExerciseActivity : Activity() {
                                 while (true) { job.ensureActive(); val n = input.read(buffer); if (n < 0) break; total += n
                                     require(total <= StravaArchive.MAX_ARCHIVE_BYTES) { "ZIP exceeds 2 GB." }; output.write(buffer, 0, n) }
                             } } ?: error("Could not open the ZIP.")
+                            val original = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Strava.zip"
+                            ReportFiles.archiveStravaZip(this@ExerciseActivity, temporary, original)
                             StravaArchive.read(temporary, ::accept).issues
                         } finally { temporary.delete() }
                     } else {
                         val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: error("Missing activity filename.")
                         val bytes = contentResolver.openInputStream(uri)?.let { StravaArchive.bounded(it, FitWorkoutReader.MAX_BYTES) } ?: error("Could not open activity.")
-                        val unpacked = if (name.endsWith(".gz", true)) StravaArchive.bounded(java.util.zip.GZIPInputStream(bytes.inputStream()), FitWorkoutReader.MAX_BYTES) else bytes
-                        val filename = if (name.endsWith(".gz", true)) name.dropLast(3) else name
-                        accept(StravaArchive.Recording(WorkoutRecording.read(unpacked, filename), unpacked, filename))
+                        if (store.import(bytes, name).second) fresh++ else reused++
                         emptyList()
                     }
                 }
@@ -115,7 +121,6 @@ class ExerciseActivity : Activity() {
             try {
                 val settings = PhoneSettingsStore(this@ExerciseActivity).load()
                 val raw = withContext(Dispatchers.IO) { contentResolver.openInputStream(uri)?.let { StravaArchive.bounded(it, HistoricalCsv.MAX_BYTES).toString(Charsets.UTF_8) } ?: error("Could not open CSV.") }
-                val source = HistoricalCsv.source(raw)
                 val inferred = HistoricalCsv.inferDateOrder(raw)
                 val order = inferred ?: suspendCancellableCoroutine<HistoricalCsv.DateOrder> { continuation ->
                     val dialog = AlertDialog.Builder(this@ExerciseActivity).setTitle("CSV date format")
@@ -124,9 +129,9 @@ class ExerciseActivity : Activity() {
                     continuation.invokeOnCancellation { dialog.dismiss() }
                 }
                 val rows = withContext(Dispatchers.IO) {
-                    HistoricalCsv.parse(raw, source, zone, order).also { require(it.isNotEmpty()) { "No usable events in CSV." }; ExerciseHistoryStore(this@ExerciseActivity).save(it, settings) }
+                    SavedHealthArchive.importRaw(this@ExerciseActivity, raw, settings, zone, order)
                 }
-                status.text = "Saved ${rows.size} historical events for exercise comparisons."
+                status.text = "Saved $rows historical events for exercise comparisons."
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { status.text = "Historical import failed: ${e.message}" }
         }

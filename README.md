@@ -84,6 +84,11 @@ There is no GlucoWatch server and no Google Play Services dependency.
 - **Exports and PDF reports:** save 1 to 90 completed days of sensor and pump history as CSV, PDF, or both.
   Reports include glucose and insulin by time of day, daily overlays, and imported workouts.
   See [export files](docs/export.md).
+- **Workout history:** browse a calendar of saved activities and interactive PDF-style heart-rate,
+  pace, glucose and insulin charts. Imports reuse the existing folders and compressed local history.
+  See [workouts](docs/workouts.md).
+- **Scrollable navigation:** Home, Connect, Model, Analysis, Alarms, Workouts, Export and About
+  stay available along the bottom of internal screens. Connect groups Sensor, Pump and Watch.
 
 <table>
   <tr>
@@ -421,6 +426,8 @@ Before a release tag, test and build inside each module, as F-Droid does:
 
 Keep all three app version codes/names together. Signing, reproducibility, store requirements
 and metadata are covered in [store publishing](docs/store-publishing.md).
+Small revisions append a two-digit suffix, starting with `0.1.20.01`, then `0.1.20.02`.
+Each release still increases the integer Android `versionCode` across all three modules.
 F-Droid submissions: [watch app](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/49882)
 and [watch face](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/49898).
 

@@ -26,6 +26,7 @@ internal class WorkoutViewerPanel(context: Context, private val scope: Coroutine
     private var sport = state?.getString("sport")
     private var openId = state?.getString("openId") ?: initialId
     private var page = 0
+    private var zoneId = state?.getString("zone")
     private var active: WorkoutComparisonPanel? = null
     private var loadJob: Job? = null; private var updates: Job? = null; private var debounce: Job? = null
     private val watched = listOf("cache", "settings").map { context.applicationContext.getSharedPreferences(it, Context.MODE_PRIVATE) }
@@ -34,7 +35,7 @@ internal class WorkoutViewerPanel(context: Context, private val scope: Coroutine
         active?.refresh(); schedule()
     }
     init { orientation = VERTICAL }
-    fun save(out: Bundle) { out.putString("month", month?.toString()); out.putString("date", date?.toString()); out.putString("sport", sport); out.putString("openId", openId) }
+    fun save(out: Bundle) { out.putString("month", month?.toString()); out.putString("date", date?.toString()); out.putString("sport", sport); out.putString("openId", openId); out.putString("zone", zoneId) }
     fun start() {
         active?.refresh()
         watched.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
@@ -49,10 +50,17 @@ internal class WorkoutViewerPanel(context: Context, private val scope: Coroutine
         loadJob?.cancel()
         loadJob = scope.launch {
             try {
-                val next = withContext(Dispatchers.IO) { store.catalog() }
+                val loading = if (childCount == 0) label("Loading saved activities…") else null
+                val work = currentCoroutineContext()
+                val next = withContext(Dispatchers.IO) { store.catalog { n, total ->
+                    work.ensureActive()
+                    if (n % 25 == 0 && loading != null) post { loading.text = "Indexing stored activities: $n / $total" }
+                } }
                 val first = month == null
                 if (first) {
-                    val initial = next.firstOrNull { it.id == initialId } ?: next.firstOrNull()
+                    val initial = next.firstOrNull { it.id == initialId || initialId in it.aliases } ?: next.firstOrNull()
+                    zoneId = zoneId ?: initial?.zone
+                    if (initialId != null) openId = initial?.id
                     month = initial?.let { YearMonth.from(Instant.ofEpochMilli(it.start).atZone(zone)) } ?: YearMonth.now(zone)
                     if (initialId != null && initial != null) date = Instant.ofEpochMilli(initial.start).atZone(zone).toLocalDate()
                 }
@@ -61,11 +69,15 @@ internal class WorkoutViewerPanel(context: Context, private val scope: Coroutine
             catch (e: Exception) { removeAllViews(); label("Could not read workout calendar: ${e.message}"); action("Try again") { reload() } }
         }
     }
-    private val zone get() = ZoneId.systemDefault()
+    private val zone get() = zoneId?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
     private fun render() {
         active?.close(); active = null; removeAllViews()
         label("Viewer", 30f)
         label("Saved exercise history · ${zone.id}. Select a marked day to expand its activities.", muted = true)
+        action("Time zone: ${zone.id}") {
+            val zones = (listOfNotNull(entries.firstOrNull()?.zone) + ZoneId.systemDefault().id + "UTC").distinct()
+            android.app.AlertDialog.Builder(context).setTitle("Report time zone").setItems(zones.toTypedArray()) { _, i -> zoneId = zones[i]; date = null; openId = null; render() }.show()
+        }
         val options = listOf("All exercise types") + WorkoutCalendar.sports(entries)
         if (sport !in options.drop(1)) sport = null
         val filter = Spinner(context).apply {
@@ -135,6 +147,7 @@ internal class WorkoutViewerPanel(context: Context, private val scope: Coroutine
                 else { date = null; openId = null; active?.close(); active = null }
             }
         }
+        day.body.setPadding(0, 0, 0, dp(8))
         addView(day, LayoutParams(-1, -2).apply { topMargin = dp(14) }); day.setOpen(true)
         initializing = false
         if (matches.isEmpty()) { label("No saved exercises match this day and filter.", parent = day.body); return }
@@ -148,12 +161,13 @@ internal class WorkoutViewerPanel(context: Context, private val scope: Coroutine
                 if (open) {
                     disclosures.filter { it !== card }.forEach { it.setOpen(false) }
                     active?.close(); openId = entry.id
-                    active = WorkoutComparisonPanel(context, scope, entry.id, selected).also { card.body.addView(it); it.refresh() }
+                    active = WorkoutComparisonPanel(context, scope, entry.id, selected, zone).also { card.body.addView(it); it.refresh() }
                 } else {
                     card.body.removeAllViews()
                     if (openId == entry.id) { openId = null; active?.close(); active = null }
                 }
             }
+            card.body.setPadding(0, 0, 0, 0)
             disclosures += card; day.body.addView(card, LayoutParams(-1, -2).apply { topMargin = dp(12) })
             if (entry.id == openId) card.setOpen(true)
         }

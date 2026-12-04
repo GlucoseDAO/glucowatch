@@ -15,7 +15,7 @@ import kotlinx.coroutines.*
 import java.io.File
 
 /** Offline PDF viewer: only the selected page is rendered, keeping long reports bounded. */
-class PdfViewerActivity : Activity() {
+class PdfViewerActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
     private val scope = MainScope()
     private var renderer: PdfRenderer? = null
     private var cachedFile: File? = null

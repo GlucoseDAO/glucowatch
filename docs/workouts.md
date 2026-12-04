@@ -1,6 +1,6 @@
 # Workout imports
 
-The phone's **Workouts** tab (also available under More) opens four destinations:
+The phone's **Workouts** tab opens four destinations:
 
 - **Settings**: existing heart-rate/pace zones, user-reported swimming pump context and
   the preference to generate a report after a Strava download. Valid edits save automatically.
@@ -22,31 +22,38 @@ of a ZIP also opens Exercise. No Strava account or network connection is needed 
 Selecting a calendar day expands its activity cards below the calendar; selecting the
 same day folds it away. Only one activity comparison is expanded and decoded at a time.
 Days with many activities paginate at 40. A day with a single activity opens it directly.
-The comparison includes whole-day context, heart rate, pace/speed, glucose, recorded
-boluses and calculated basal on the same clock. Tap to inspect, drag to pan, pinch to
-zoom and double tap to reset. HR/estimated GAP zones, recorded metrics and before/during/
-after comparisons have secondary foldable sections. Missing measurements remain unavailable.
+The comparison uses the reviewed PDF painter: red filled heart rate, blue pace/GAP,
+recorded elevation behind the traces, black glucose with threshold badges, and one
+combined red bolus / blue basal plot. Summary values and zone bars use the same report
+calculations. Tap to inspect, drag to pan, pinch to zoom and double tap to reset.
+Recorded metrics and before/during/after comparisons have secondary foldable sections.
+Missing measurements remain unavailable. Sport filters contain only stored activity types.
 Glucose percentages describe observed samples, not coverage of gaps. Baselines use the
 hour before and after the native session, while the activity interval is clipped to the
 selected local day. Today's context stops at refresh time instead of estimating future basal.
 
 The viewer refreshes on return and when local imports, workout preferences, account settings
 or the live cache change. It does not request historical data from a provider or schedule a
-new background fetch. Import the matching CSVs for older days. Chart zoom is retained across
+new background fetch. **Use saved glucose / pump files** lists accessible provider originals
+from the existing Raw folders. The user selects files and links them to the current profile
+before they enter its account-bound history. A selected download-folder grant can also reach
+retained files from an earlier installation. Chart zoom is retained across
 data updates. Account changes clear the preceding account's visible comparison before loading.
 
 Calendar marks come from the existing small archive index, without decoding every recording.
 Older index entries missing a sport are enriched once from derived metadata (or the validated
-native recording when metadata is absent); original bytes and IDs are unchanged. Exact IDs
-are counted once. Different recordings at the same time are retained, as in the existing import
-contract. A midnight end is exclusive; a zero-duration summary still marks its start day but
-does not invent during-activity observations. Local dates and DST use the phone's time zone.
+native recording when metadata is absent). A one-time upgrade also identifies exact duplicates;
+aliases keep earlier IDs usable and native originals remain intact. Distinct overlapping
+observations remain separate. A midnight end is exclusive; a zero-duration summary still marks
+its start day but does not invent observations. The viewer starts in the activity's stored import
+time zone, with an explicit switch to the current phone zone or UTC. Local dates respect DST.
 Blank calendar days mean no saved recording, rather than evidence of no exercise.
 
 **Import historical glucose / pump CSV** accepts the existing English Clarity and CareLink
 formats, asking for day/month order when necessary. These account-bound rows persist in
-private `files/exercise-history/` by UTC day. Future CSV imports in the export workflow
-also populate this history. Previously downloaded CSVs can be selected here again. Live
+private `files/exercise-history/` as lossless gzip JSON by UTC day. CSV imports in the export
+workflow retain the complete source history, including rows outside that report's dates.
+Legacy plain JSON migrates on read and atomic backups remain recoverable. Live
 cache data is joined when present; changing source/account hides history associated with
 the previous configuration. These retrospective imports never enter live alert evaluation.
 
@@ -66,10 +73,13 @@ still contributes its CSV summary, with missing traces explicitly unavailable. Z
 activities are retained without inventing an elapsed interval. Summary-only records cannot
 provide detailed heart-rate or motion comparisons.
 
-ZIP imports keep decompressed native recordings and versioned derived JSON privately in
-`files/workouts/strava/`, indexed alongside earlier FITs. No hundreds-of-files publication
-to Downloads occurs for a bulk import. The selected ZIP stays at its original location;
-the temporary private staging copy is removed when import ends. Removing Downloads copies
+ZIP imports keep native recordings and lossless gzip derived JSON privately in
+`files/workouts/strava/`, indexed alongside earlier FITs. The complete original ZIP is
+archived once under `Downloads/GlucoPhone/Raw/Strava/Unedited`; repeated identical ZIPs
+reuse that copy. Bulk imports do not publish hundreds of unpacked files automatically.
+**Organize stored activities in GlucoPhone folders** restores arranged copies under
+`Raw/Strava`, reusing identical public files regardless of their names. The browser's
+original stays at its original location; temporary staging is removed at import end. Removing Downloads copies
 does not remove the private archive; uninstalling the app removes private history.
 
 Use **Workouts → Settings** for pace and heart-rate zones, one boundary per field;
@@ -117,8 +127,10 @@ published through MediaStore in **Downloads/GlucoPhone/Raw/Strava**. Its name is
 before publication: `yyyy-MM-dd_HHmmss±HHmm_name_sha256-prefix.fit`, using the actual
 workout start in the phone's time zone at import. Existing browser downloads are
 never renamed or deleted. If Downloads publication fails, the private archive is
-still available and the import screen says so. Exact SHA-256 duplicates are reused.
-Other encodings of the same workout are not automatically deduplicated.
+still available and can be restored with the organize action. Exact SHA-256 duplicates are
+reused. Re-encoded copies with identical native bounds, sport, fields and observations also
+reuse one canonical activity. A stable Strava ID at the same native start links a summary
+to a richer recording. Approximate overlaps never establish identity. Earlier IDs remain aliases.
 
 A small private index records ID, start/end instants, archive name, display name,
 import time zone and optional published URI. Export queries this index for interval
@@ -200,8 +212,9 @@ the reviewed calculation without adding it to the repository.
 zero-duration summaries, local dates and DST. `ExerciseComparisonTest` covers clipped
 calendar intervals, native baseline bounds, missing channels and refresh-time limits.
 The `ExerciseSmokeTest` instrumentation mode `workout-viewer` uses an isolated private
-directory and preferences for synthetic recording round-trips, index enrichment, history
-deduplication, comparison joins, invalidation and account isolation; it clears them afterward.
+directory and preferences for synthetic recording round-trips, re-encoded duplicate reuse,
+summary replacement, index enrichment, gzip/legacy/atomic recovery, public-folder reuse,
+history deduplication, comparison joins, invalidation and account isolation; it clears them afterward.
 No second workout/history store or persisted comparison cache is introduced.
 
 The debug-only `ReportPreviewActivity --ez workouts true` produces
@@ -239,7 +252,11 @@ to cache. These files are never included in release APKs.
 
 ## Native originals, date bounds and page order
 
-The importer keeps incoming names and bytes in `Raw/Strava/Unedited`, and publishes arranged FIT copies alongside that folder. Browser suffixes such as `(1)` and `(2)` are not duplicate indicators. Native session bounds are decoded for every distinct checksum, and arranged names include both bounds and sport. Equal bytes under another name reuse the activity but preserve the incoming alias; different bytes are retained even at the same time rather than risking a false duplicate decision.
+Individual imports keep incoming bytes in `Raw/Strava/Unedited` and publish arranged copies
+alongside that folder. Browser suffixes such as `(1)` and `(2)` are not duplicate indicators.
+Full content hashes reuse identical originals even under another name. Native session bounds
+are decoded for every distinct checksum, and arranged names include both bounds and sport.
+Only a source identity or exact observation identity can coalesce different encodings.
 
 Combined reports require completed dates, ending no later than yesterday. Activities imported today remain available for later export. The whole-day context is immediately followed by the detail pages for its activities, including clipped cross-midnight intervals. This ordering applies to both general and dedicated multi-activity exports. Daily insulin shares one red bolus / blue basal panel; summary distributions remain separate.
 
@@ -248,3 +265,19 @@ Combined reports require completed dates, ending no later than yesterday. Activi
 Recorded altitude is shaded behind the time graphs, normalized within each activity; no terrain lookup or invented swim elevation is used. The saved `Pump disconnected during swimming` checkbox adds user-reported disconnection to reports/CSV, with FIT session bounds as timing approximation. Original FIT and pump rows stay unchanged. Dedicated activity reports are newest-first and place each activity immediately after its whole-day context.
 
 The download folder tree is created on app/workout/export opening. Strava Google sign-in still belongs to Chrome; importing or sharing a downloaded FIT archives an exact copy into Raw/Strava/Unedited even when Chrome left its own original in Downloads.
+
+## Phone navigation and watch status
+
+The persistent, horizontally scrollable phone menu contains Home, Connect, Model, Analysis,
+Alarms, Workouts, Export and About. A left-arrow button handles back navigation. Home contains
+Refresh now. Connect groups Sensor, Pump and Watch; Analysis groups Predictions and Insulin
+analysis. About contains privacy and heart-rate access. Current glucose warnings are within
+Alarms and remain available when predictive setup is off or no model is selected.
+
+The retrospective workout archive and interactive viewer currently run on the phone only.
+The watch does not receive workout files or provide this calendar/report browser. Its existing
+live glucose/insulin views and phone link are unchanged.
+
+For visual QA, the debug-only `WorkoutUiPreviewActivity` shows the production summary and
+interactive plots with synthetic data and saves `cache/workout-ui-synthetic.pdf`. No real
+account, public download or private workout index is changed by that fixture.

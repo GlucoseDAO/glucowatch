@@ -17,6 +17,8 @@ internal object ReportStyle {
     const val LOW_RULE = 0xFFFF514B.toInt()
     const val BOLUS = 0xFFD52B35.toInt()
     const val BASAL = 0xFF168BD3.toInt()
+    const val HEART = 0xFFC96767.toInt()
+    const val PACE = 0xFF7298C6.toInt()
     const val LAYER_ALPHA = 64 // 25%, rounded to an 8-bit alpha.
     const val INTERSECTION_ALPHA = 28 // Normalizes two 25% layers to a visible 50% intersection.
     const val RADIUS = 2f

@@ -221,9 +221,12 @@ Sources: [FAQ](https://izzyondroid.org/faq/),
 Obtainium follows the GitHub releases. Add the repo separately for each installed package and
 set "Filter APKs by regular expression" to its exact filename pattern:
 
-- Watch app: `^glucowatch-[0-9]+\.[0-9]+\.[0-9]+\.apk$`
-- Watch face: `^glucowatch-watchface-[0-9]+\.[0-9]+\.[0-9]+\.apk$`
-- Optional phone app: `^glucowatch-phone-[0-9]+\.[0-9]+\.[0-9]+\.apk$`
+- Watch app: `^glucowatch-[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?\.apk$`
+- Watch face: `^glucowatch-watchface-[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?\.apk$`
+- Optional phone app: `^glucowatch-phone-[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?\.apk$`
+
+These match both base releases such as `0.1.20` and small revisions such as `0.1.20.01`.
+Android update ordering uses the increasing integer `versionCode`, not the displayed version.
 
 Obtainium installs only on the device it runs on and cannot push an APK to a paired watch.
 

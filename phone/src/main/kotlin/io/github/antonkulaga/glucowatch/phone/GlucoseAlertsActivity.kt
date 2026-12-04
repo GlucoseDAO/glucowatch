@@ -16,6 +16,8 @@ import glucowatch.core.link.LinkSource
 import kotlinx.coroutines.*
 
 class GlucoseAlertsActivity : AlertsActivity() {
+    override val showBackButton = false
+    override fun setContentView(view: android.view.View) { super.setContentView(PhoneChrome.wrap(this, view, PhoneDestination.ALARMS)) }
     private val scope = MainScope()
     override fun warningAccount() = PhoneSettingsStore(this).load().configurationKey
     override fun changed() {

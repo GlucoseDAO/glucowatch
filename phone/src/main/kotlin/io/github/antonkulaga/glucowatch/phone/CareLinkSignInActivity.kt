@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Medtronic's page owns the captcha. A debug build can fill the username and password from `.env`. */
-class CareLinkSignInActivity : Activity() {
+class CareLinkSignInActivity : PhoneScreenActivity(PhoneDestination.CONNECT) {
     private val scope = MainScope()
     private val handler = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("carelink-sign-in", MODE_PRIVATE) }

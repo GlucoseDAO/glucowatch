@@ -15,7 +15,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** Each stored forecast drawn over the readings that arrived in its window. */
-class PredictionHistoryActivity : Activity() {
+class PredictionHistoryActivity : PhoneScreenActivity(PhoneDestination.ANALYSIS) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val column = LinearLayout(this).apply {

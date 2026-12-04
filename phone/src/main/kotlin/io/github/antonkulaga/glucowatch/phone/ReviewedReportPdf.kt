@@ -55,11 +55,11 @@ internal object ReviewedReportPdf {
         return if(b<=a)emptyList()else listOf { c -> Painter(c,zone).activity(w,glucose,rows,boundaries,a,b,paceBoundaries) }
     }
 
-    private class Painter(val c: Canvas,val zone: ZoneId) {
+    internal class Painter(val c: Canvas,val zone: ZoneId, val fontScale: Float = 1f, val displayUnit: GlucoseUnit = GlucoseUnit.MGDL) {
         val grey=ReportStyle.GREY;val blue=ReportStyle.BASAL;val red=ReportStyle.BOLUS
         val elevation=Color.rgb(229,229,229);val heart=Color.rgb(201,103,103);val pace=Color.rgb(114,152,198)
         fun paint(size: Float=8f,bold: Boolean=false,color: Int=Color.BLACK,alpha: Int=255)=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize=size;this.color=color;this.alpha=alpha;typeface=Typeface.create("sans-serif",if(bold)Typeface.BOLD else Typeface.NORMAL)
+            textSize=size*fontScale;this.color=color;this.alpha=alpha;typeface=Typeface.create("sans-serif",if(bold)Typeface.BOLD else Typeface.NORMAL)
         }
         fun text(x: Float,y: Float,value: String,size: Float=9f,bold: Boolean=false,color: Int=Color.BLACK,right: Boolean=false) {
             val p=paint(size,bold,color);c.drawText(value,if(right)x-p.measureText(value)else x,y,p)
@@ -148,6 +148,10 @@ internal object ReviewedReportPdf {
                 line(left,top,right,top,grey);line(left,bottom,right,bottom,grey)
             }
             fun labels(unit: String="") {
+                if (fontScale > 1f) {
+                    (0..2).forEach { i -> val t=from+(until-from)*i/2; text(x(t),bottom+25,clock(t),7f,color=grey,right=i==2) }
+                    return
+                }
                 val step=if(until-from>12*3_600_000L)3 else 1
                 var t=Instant.ofEpochMilli(from).atZone(zone).withMinute(0).withSecond(0).withNano(0).toInstant().toEpochMilli()
                 while(t<=until){if(t>=from)text(x(t)-10,bottom+14,clock(t),7f,color=grey);t+=step*3_600_000}
@@ -160,7 +164,7 @@ internal object ReviewedReportPdf {
                     val path=Path();path.moveTo(x(points.first().time),if(fill)bottom else y(points.first().value))
                     points.forEach { path.lineTo(x(it.time),y(it.value)) }
                     if(fill){path.lineTo(x(points.last().time),bottom);path.close()}
-                    c.drawPath(path,paint(color=color,alpha=alpha).apply { style=if(fill)Paint.Style.FILL else Paint.Style.STROKE;strokeWidth=.8f })
+                    c.drawPath(path,paint(color=color,alpha=alpha).apply { style=if(fill)Paint.Style.FILL else Paint.Style.STROKE;strokeWidth=.8f*fontScale })
                 };c.restoreToCount(saved)
             }
             fun elevation(groups: List<List<WorkoutPoint>>) {
@@ -169,25 +173,30 @@ internal object ReviewedReportPdf {
             }
         }
 
-        fun glucose(from: Long,until: Long,top: Float,height: Float,readings: List<GlucoseReading>,activities: List<Workout>,right: Float=490f) {
+        fun glucose(from: Long,until: Long,top: Float,height: Float,readings: List<GlucoseReading>,activities: List<Workout>,right: Float=490f,
+                    background: List<List<WorkoutPoint>>? = null) {
             text(22f,top-13,"Glucose",10f,true);val p=Plot(from,until,top,height,40.0,400.0,right)
-            activities.forEach { w->
+            if (background != null) p.elevation(background)
+            else activities.forEach { w->
                 val background=WorkoutAnalysis.analyse(w).elevation
                 if(background.isNotEmpty())p.elevation(background)
                 else if(w.overlaps(from,until))c.drawRect(p.x(maxOf(from,w.startMillis)),top,p.x(minOf(until,w.endMillis)),p.bottom,paint(color=elevation,alpha=110))
             }
-            p.grid(if(height>=80)(50..400 step 50).map(Int::toDouble)else listOf(70.0,180.0,300.0,400.0))
+            p.grid(if(height>=80 && fontScale == 1f)(50..400 step 50).map(Int::toDouble)else listOf(70.0,180.0,300.0,400.0), format = { displayUnit.format(it) })
             if(right==490f)activities.forEach { w->
                 val a=p.x(maxOf(from,w.startMillis));val b=p.x(minOf(until,w.endMillis));c.drawRect(a,top,b,p.bottom,paint(color=grey,alpha=22));line(a,top,a,p.bottom,grey,dash=true);line(b,top,b,p.bottom,grey,dash=true)
             }
             listOf(70.0 to ReportStyle.LOW_RULE,180.0 to ReportStyle.HIGH_RULE).forEach { (v,color)->
-                line(60f,p.y(v),right,p.y(v),color,1f);rounded(RectF(30f,p.y(v)-5,59f,p.y(v)+5),color,radius=5f);text(37f,p.y(v)+2.5f,fmt(v,0),7f,true,Color.WHITE)
+                val h=5f*fontScale
+                line(60f,p.y(v),right,p.y(v),color,1f);rounded(RectF(if(fontScale>1)12f else 30f,p.y(v)-h,59f,p.y(v)+h),color,radius=h)
+                text(if(fontScale>1)17f else 37f,p.y(v)+2.5f*fontScale,displayUnit.format(v),7f,true,Color.WHITE)
             }
             val groups=mutableListOf<MutableList<WorkoutPoint>>()
             readings.filter { it.timeMillis in from..until }.sortedBy { it.timeMillis }.forEach { r->
                 if(groups.isEmpty()||r.timeMillis-groups.last().last().time>900_000)groups.add(mutableListOf())
                 groups.last()+=WorkoutPoint(r.timeMillis,r.mgdl.toDouble())
-            };p.trace(groups);p.labels("mg/dL")
+            };p.trace(groups);p.labels(displayUnit.label)
+            if(fontScale>1)text(right+4,top-18,displayUnit.label,7f,color=grey)
         }
 
         fun insulin(from: Long,until: Long,top: Float,height: Float,rows: List<ExportRow>,estimate: ReportBasalEstimate,right: Float=490f,activities: List<Workout> = emptyList()) {
@@ -208,8 +217,8 @@ internal object ReviewedReportPdf {
             paragraph(22f,729f,if(activities.any {it.pumpDisconnected})"Pump disconnected during swimming (user-reported). FIT session bounds approximate timing; calculated basal reaching the user is zero during that interval. Original pump records are retained." else fit(estimate.assumptions.joinToString(" ").ifBlank { "No basal rates supplied; recorded doses remain separate." },1050f,7f),size=7f)
         }
 
-        fun profile(from: Long,until: Long,top: Float,title: String,groups: List<List<WorkoutPoint>>,background: List<List<WorkoutPoint>>,low: Double,high: Double,ticks: List<Double>,color: Int,unit: String): Plot {
-            text(22f,top-13,title,10f,true);val p=Plot(from,until,top,63f,low,high,389f)
+        fun profile(from: Long,until: Long,top: Float,title: String,groups: List<List<WorkoutPoint>>,background: List<List<WorkoutPoint>>,low: Double,high: Double,ticks: List<Double>,color: Int,unit: String,height: Float=63f): Plot {
+            text(22f,top-13,title,10f,true);val p=Plot(from,until,top,height,low,high,389f)
             p.elevation(background);p.trace(groups,color,96,true);p.trace(groups,color,210)
             p.grid(ticks,color){if(unit.startsWith("min/"))if(it==30.0)"30+"else paceText(it)else fmt(it,0)}
             text(393f,top-5,unit,7f,color=color);p.labels();return p

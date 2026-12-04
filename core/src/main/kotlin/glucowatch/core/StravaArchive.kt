@@ -53,7 +53,8 @@ object StravaArchive {
                     distanceM = summaryDistance ?: w.distanceM ?: meta?.workout?.distanceM, ascentM = w.ascentM ?: meta?.workout?.ascentM,
                     descentM = w.descentM ?: meta?.workout?.descentM,
                     summaryHeartRateMean = meta?.workout?.summaryHeartRateMean,
-                    summaryHeartRateMax = meta?.workout?.summaryHeartRateMax), bytes, name)
+                    summaryHeartRateMax = meta?.workout?.summaryHeartRateMax,
+                    sourceActivityId = meta?.workout?.sourceActivityId), bytes, name)
             }
             if (expanded > MAX_ARCHIVE_BYTES) error("Expanded activities exceed 2 GB. Earlier activities were saved; import a smaller archive.")
             if (meta != null) seen += meta.workout.id
@@ -102,7 +103,8 @@ object StravaArchive {
                 sport(field("Activity Type")), start, start + (elapsed * 1000).toLong(), elapsed, number("Moving Time"),
                 distance, number("Elevation Gain"), number("Elevation Loss"), emptyList(),
                 summaryHeartRateMean = number("Average Heart Rate")?.takeIf { it in 1.0..250.0 },
-                summaryHeartRateMax = number("Max Heart Rate")?.takeIf { it in 1.0..250.0 }), field("Filename"))
+                summaryHeartRateMax = number("Max Heart Rate")?.takeIf { it in 1.0..250.0 },
+                sourceActivityId = field("Activity ID").takeIf { it.matches(Regex("[0-9]{1,24}")) }), field("Filename"))
         }
     }
     internal fun sport(value: String) = when (value.lowercase()) {

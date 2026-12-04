@@ -8,6 +8,7 @@ import org.json.JSONObject
 internal object WorkoutJson {
     fun encode(w: Workout) = JSONObject().apply {
         put("version", 1); put("id", w.id); put("name", w.name); put("sport", w.sport)
+        put("sourceActivityId", w.sourceActivityId)
         put("start", w.startMillis); put("end", w.endMillis)
         put("elapsed", w.elapsedSeconds); put("timer", w.timerSeconds); put("distance", w.distanceM)
         put("ascent", w.ascentM); put("descent", w.descentM); put("pool", w.poolLengthM); put("excluded", w.excludedSampleCount)
@@ -27,6 +28,7 @@ internal object WorkoutJson {
         } } }
         return Workout(o.getString("id"), o.getString("name"), o.getString("sport"), o.getLong("start"), o.getLong("end"),
             n("elapsed"), n("timer"), n("distance"), n("ascent"), n("descent"), samples, n("pool"), lengths, o.optInt("excluded"),
-            summaryHeartRateMean = n("heartMean"), summaryHeartRateMax = n("heartMax"))
+            summaryHeartRateMean = n("heartMean"), summaryHeartRateMax = n("heartMax"),
+            sourceActivityId = o.optString("sourceActivityId").takeIf { it.isNotBlank() })
     }
 }

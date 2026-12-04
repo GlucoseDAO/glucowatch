@@ -21,7 +21,7 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 /** One stored forecast. A tap or a drag along the chart chooses the time to compare. */
-class PredictionDetailActivity : Activity() {
+class PredictionDetailActivity : PhoneScreenActivity(PhoneDestination.ANALYSIS) {
     private lateinit var check: PredictionCheck
     private lateinit var review: ForecastReview
     private lateinit var readings: List<GlucoseReading>

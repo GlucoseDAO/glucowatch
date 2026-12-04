@@ -30,7 +30,7 @@ import kotlinx.coroutines.*
 import kotlin.coroutines.CoroutineContext
 
 /** A manual portal with CSV capture. Sign-in and date selection stay manual. */
-open class ExportPortalActivity : Activity() {
+open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
     private val scope = MainScope()
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var web: WebView
@@ -78,9 +78,6 @@ open class ExportPortalActivity : Activity() {
         webContainer = FrameLayout(this)
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(Button(this@ExportPortalActivity).apply {
-                text = "Back to export"; Brand.style(this, false); setOnClickListener { finish() }
-            })
             addView(TextView(this@ExportPortalActivity).apply {
                 text = "Target interval: ${targetDates()} · both dates included" +
                     if (intent.getIntExtra("downloadCount", 1) > 1) "\nDownload ${intent.getIntExtra("downloadNumber", 1)} of ${intent.getIntExtra("downloadCount", 1)} for this source" else ""

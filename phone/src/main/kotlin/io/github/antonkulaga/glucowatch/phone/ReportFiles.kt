@@ -84,6 +84,9 @@ object ReportFiles {
     }
 
     fun publish(context: Context, name: String, mime: String, bytes: ByteArray, folder: String): Uri {
+        return publishStream(context, name, mime, folder) { it.write(bytes) }
+    }
+    private fun publishStream(context: Context, name: String, mime: String, folder: String, writer: (java.io.OutputStream) -> Unit): Uri {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.MIME_TYPE, mime)
@@ -99,7 +102,7 @@ object ReportFiles {
             require(actual == "${Environment.DIRECTORY_DOWNLOADS}/$folder".trimEnd('/')) {
                 "Android did not create the requested download folder: $folder"
             }
-            resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("Could not write download")
+            resolver.openOutputStream(uri)?.use(writer) ?: error("Could not write download")
             require(resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null) == 1) {
                 "Could not publish download"
             }
@@ -133,8 +136,8 @@ object ReportFiles {
         val resolver = context.contentResolver
         resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
             arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.DISPLAY_NAME),
-            "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.DISPLAY_NAME} LIKE ? AND ${MediaStore.Downloads.OWNER_PACKAGE_NAME} = ?",
-            arrayOf("${Environment.DIRECTORY_DOWNLOADS}/${raw(portal)}/", "%${digest.take(12)}%.csv", context.packageName), null)?.use { cursor ->
+            "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.SIZE} = ? AND ${MediaStore.Downloads.OWNER_PACKAGE_NAME} = ?",
+            arrayOf("${Environment.DIRECTORY_DOWNLOADS}/${raw(portal)}/", bytes.size.toString(), context.packageName), null)?.use { cursor ->
             while (cursor.moveToNext()) {
                 if (cursor.getString(1).startsWith("synthetic-") != synthetic) continue
                 val uri = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cursor.getLong(0))
@@ -160,15 +163,45 @@ object ReportFiles {
         val name = originalName.substringAfterLast('/').substringAfterLast('\\').replace('\u0000', '_')
             .take(180).ifBlank { "Workout.fit" }
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-        // Preserve aliases too: same bytes downloaded under another name still have an original copy.
-        val key = "strava-original:$name:$digest"
+        val key = "strava-original:$digest"
         val prefs = context.getSharedPreferences("raw-downloads", Context.MODE_PRIVATE)
         prefs.getString(key, null)?.let { saved ->
             val uri = Uri.parse(saved)
-            if (runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { true } == true }.getOrDefault(false)) return uri
+            if (runCatching { context.contentResolver.openInputStream(uri)?.use { hash(it, FitLimit) == digest } == true }.getOrDefault(false)) return uri
         }
+        identical(context, STRAVA_UNEDITED, bytes.size.toLong(), digest)?.let { prefs.edit().putString(key, it.toString()).apply(); return it }
         return publish(context, name, "application/octet-stream", bytes, STRAVA_UNEDITED).also {
             prefs.edit().putString(key, it.toString()).apply()
         }
+    }
+    private const val FitLimit = 32L * 1024 * 1024
+    private fun hash(input: java.io.InputStream, limit: Long): String {
+        val hash=MessageDigest.getInstance("SHA-256");val buffer=ByteArray(65536);var count=0L
+        while(true){val n=input.read(buffer);if(n<0)break;count+=n;require(count<=limit){"Source file exceeds its limit."};hash.update(buffer,0,n)}
+        return hash.digest().joinToString(""){"%02x".format(it)}
+    }
+    private fun identical(context: Context, folder: String, size: Long, digest: String): Uri? {
+        val resolver=context.contentResolver
+        resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,arrayOf(MediaStore.Downloads._ID),
+            "${MediaStore.Downloads.RELATIVE_PATH} = ? AND ${MediaStore.Downloads.SIZE} = ? AND ${MediaStore.Downloads.OWNER_PACKAGE_NAME} = ? AND ${MediaStore.Downloads.IS_PENDING} = 0",
+            arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$folder/",size.toString(),context.packageName),null)?.use { c ->
+            while(c.moveToNext()){
+                val uri=android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI,c.getLong(0))
+                if(runCatching {resolver.openInputStream(uri)?.use {hash(it,size)==digest}==true}.getOrDefault(false))return uri
+            }
+        };return null
+    }
+    @Synchronized
+    fun publishRecording(context: Context, name: String, bytes: ByteArray): Uri =
+        identical(context,STRAVA,bytes.size.toLong(),glucowatch.core.Workout.digest(bytes))
+            ?: publish(context,name,"application/octet-stream",bytes,STRAVA)
+
+    @Synchronized
+    fun archiveStravaZip(context: Context, file: java.io.File, originalName: String): Uri {
+        require(file.length() in 1..glucowatch.core.StravaArchive.MAX_ARCHIVE_BYTES)
+        val digest=file.inputStream().use {hash(it,glucowatch.core.StravaArchive.MAX_ARCHIVE_BYTES)}
+        identical(context,STRAVA_UNEDITED,file.length(),digest)?.let {return it}
+        val name=originalName.substringAfterLast('/').substringAfterLast('\\').replace('\u0000','_').take(180).ifBlank {"Strava.zip"}
+        return publishStream(context,name,"application/zip",STRAVA_UNEDITED){ out -> file.inputStream().use {it.copyTo(out,65536)} }
     }
 }

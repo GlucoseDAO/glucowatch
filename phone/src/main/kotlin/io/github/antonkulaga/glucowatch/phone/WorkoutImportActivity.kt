@@ -21,7 +21,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 /** Browser-owned Google sign-in. Only a user-downloaded file is imported; no site scripts. */
-class WorkoutImportActivity : Activity() {
+class WorkoutImportActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
     private val scope = MainScope()
     private val store by lazy { WorkoutStore(this) }
     private val folder by lazy { ExportDownloadFolder(this) }
@@ -70,7 +70,6 @@ class WorkoutImportActivity : Activity() {
     private fun render() {
         val generation = ++renderGeneration
         column.removeAllViews(); settingsPanel = null
-        button("Back") { back() }
         if (section == "home") {
             column.addView(WorkoutHomePanel(this)); status = text(""); return
         }

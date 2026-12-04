@@ -36,6 +36,7 @@ data class Workout(
     val pumpDisconnected: Boolean = false,
     val summaryHeartRateMean: Double? = null,
     val summaryHeartRateMax: Double? = null,
+    val sourceActivityId: String? = null,
 ) {
     val isSwim get() = sport == "Swim"
     val usesRunningGap get() = sport in setOf("Run", "Walk", "Hike")

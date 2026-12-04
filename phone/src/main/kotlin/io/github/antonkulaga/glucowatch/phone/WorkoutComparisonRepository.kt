@@ -26,10 +26,9 @@ internal data class WorkoutComparisonData(val workout: Workout, val rows: List<E
 internal class WorkoutComparisonRepository(private val context: Context) {
     private val history = ExerciseHistoryStore(context)
     fun account() = history.accountKey(PhoneSettingsStore(context).load())
-    suspend fun load(id: String, date: LocalDate): WorkoutComparisonData = withContext(Dispatchers.IO) {
+    suspend fun load(id: String, date: LocalDate, zone: ZoneId = ZoneId.systemDefault()): WorkoutComparisonData = withContext(Dispatchers.IO) {
         val settings = PhoneSettingsStore(context).load()
         val account = history.accountKey(settings)
-        val zone = ZoneId.systemDefault()
         val workout = WorkoutStore(context).load(id)
         val first = Instant.ofEpochMilli(workout.startMillis).atZone(zone).toLocalDate()
         val last = Instant.ofEpochMilli(workout.endMillis).atZone(zone).toLocalDate()

@@ -16,6 +16,7 @@ import org.json.JSONArray
 
 /** Shared phone/watch controls. Android owns sound, vibration and permission preferences. */
 abstract class AlertsActivity : Activity() {
+    protected open val showBackButton = true
     protected abstract fun changed()
     protected abstract fun warningAccount(): String
     private lateinit var status: TextView
@@ -30,7 +31,8 @@ abstract class AlertsActivity : Activity() {
             backgroundTintList = android.content.res.ColorStateList.valueOf(0xff141414.toInt())
             setOnClickListener { action() }
         }) }
-        button("Back") { finish() }; text("Alarms & notifications", if (round) 20f else 26f)
+        if (showBackButton) button("Back") { finish() }
+        text("Current glucose warnings", if (round) 20f else 26f)
         fun toggle(value: String, selected: Boolean) = CheckBox(this).apply { text = value; setTextColor(GlucosePalette.WHITE); isChecked = selected
             buttonTintList = android.content.res.ColorStateList.valueOf(GlucosePalette.GREY) }.also(body::addView)
         val enabled = toggle("Enable glucose warnings on this device", s.enabled)

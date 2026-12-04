@@ -10,11 +10,11 @@ import kotlin.math.*
 /** Shared event-level daily/activity view; hourly distributions belong only to summaries. */
 internal object ReportInsulinPdf {
     fun draw(c: Canvas, zone: ZoneId, from: Long, until: Long, top: Float, height: Float,
-             rows: List<ExportRow>, estimate: ReportBasalEstimate, right: Float = 490f, workouts: List<Workout> = emptyList()) {
+             rows: List<ExportRow>, estimate: ReportBasalEstimate, right: Float = 490f, workouts: List<Workout> = emptyList(), fontScale: Float = 1f) {
         val left = 60f; val bottom = top + height; val width = right - left
         val red = ReportStyle.BOLUS; val blue = ReportStyle.BASAL; val compact = right < 490f
         fun p(color: Int, alpha: Int = 255) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color=color; this.alpha=alpha }
-        fun text(x: Float,y: Float,s: String,color: Int=Color.BLACK,size: Float=6.5f) = c.drawText(s,x,y,p(color).apply { textSize=size; typeface=Typeface.create("sans-serif",Typeface.NORMAL) })
+        fun text(x: Float,y: Float,s: String,color: Int=Color.BLACK,size: Float=6.5f) = c.drawText(s,x,y,p(color).apply { textSize=size*fontScale; typeface=Typeface.create("sans-serif",Typeface.NORMAL) })
         fun line(x1: Float,y1: Float,x2: Float,y2: Float,color: Int,width: Float=.5f) = c.drawLine(x1,y1,x2,y2,p(color).apply { strokeWidth=width })
         fun x(t: Long) = left + width*((t-from).toDouble()/(until-from)).toFloat()
         fun round(box: RectF,alpha: Int=64) { if(box.width()>0&&box.height()>0)c.drawRoundRect(box,min(2f,box.width()/2),2f,p(blue,alpha)) }
@@ -23,13 +23,14 @@ internal object ReportInsulinPdf {
         val blueMax = if(measured)max(.1,ceil(pulses.maxOf { it.insulinU!! }*10)/10) else ceil(max(2.5,estimate.intervals.maxOfOrNull { max(it.scheduledRate,it.programmedRate) }?:0.0)*2)/2
         fun by(v: Double)=bottom-(v/blueMax).toFloat()*height
         val headingY=top-if(compact)17 else 30
-        text(22f,headingY,"Insulin",size=10f)
-        text(85f,headingY,"Bolus U (red, left) / Basal ${if(measured)"U"else"U/h"} (blue, right)",size=if(compact)6.4f else 7.5f)
+        text(22f,if(fontScale>1)top-28 else headingY,"Insulin",size=10f)
+        if(fontScale>1)text(left,top-10,"Bolus U (red) / Basal ${if(measured)"U"else"U/h"} (blue)",size=6.5f)
+        else text(85f,headingY,"Bolus U (red, left) / Basal ${if(measured)"U"else"U/h"} (blue, right)",size=if(compact)6.4f else 7.5f)
         if(!compact)text(left,top-17,"Blue: scheduled/held 25% + temporary 25% = overlap 50%; hatch = suspension",blue)
-        text(left,top-7,"Red spike = immediate U; rising ramp = cumulative total (dashed: unconfirmed); grey = elevation",red,if(compact)5.2f else 6.1f)
+        if(fontScale==1f)text(left,top-7,"Red spike = immediate U; rising ramp = cumulative total (dashed: unconfirmed); grey = elevation",red,if(compact)5.2f else 6.1f)
         ReportElevationPdf.draw(c,workouts,from,until,RectF(left,top,right,bottom))
         (0..4).forEach { i->val yy=by(blueMax*i/4);line(left,yy,right,yy,ReportStyle.GRID);text(right+4,yy+2,String.format(Locale.US,"%.1f",blueMax*i/4),blue) }
-        text(right+4,top-7,if(measured)"U"else"U/h",blue)
+        text(right+4,top-if(fontScale>1)16 else 7,if(measured)"U"else"U/h",blue)
         val saved=c.save();c.clipRect(left,top,right,bottom)
         rows.filter { it.kind=="pump_disconnected"&&it.durationMin!=null&&it.timeMillis<until&&it.timeMillis+(it.durationMin!!*60_000).toLong()>from }.forEach {
             val a=maxOf(from,it.timeMillis);val b=minOf(until,it.timeMillis+(it.durationMin!!*60_000).toLong())
@@ -73,11 +74,12 @@ internal object ReportInsulinPdf {
             }
         }
         c.restoreToCount(saved)
-        (0..3).forEach { i->val label=String.format(Locale.US,"%.1f",redMax*i/3);text(left-7-label.length*3.5f,bottom-height*i/3+2,label,red) }
-        text(43f,top-7,"U",red)
+        (0..3).forEach { i->val label=String.format(Locale.US,"%.1f",redMax*i/3);text(left-7-label.length*3.5f*fontScale,bottom-height*i/3+2,label,red) }
+        text(43f,top-if(fontScale>1)16 else 7,"U",red)
         if(estimate.intervals.isEmpty()&&!measured)text(left+8,top+12,"Basal unavailable",ReportStyle.GREY)
         val clock=java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
-        (0..8).forEach { i->val t=from+(until-from)*i/8;text(x(t)-8,bottom+13,clock.format(Instant.ofEpochMilli(t)),ReportStyle.GREY) }
+        val ticks=if(fontScale>1)2 else 8
+        (0..ticks).forEach { i->val t=from+(until-from)*i/ticks;text(x(t)-(if(fontScale>1&&i==ticks)36 else 8),bottom+(if(fontScale>1)25 else 13),clock.format(Instant.ofEpochMilli(t)),ReportStyle.GREY) }
     }
 }
 

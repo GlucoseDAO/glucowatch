@@ -15,7 +15,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Recomputes from this account's live caches, not the last imported report or pump settings. */
-open class InsulinAnalysisActivity : Activity() {
+open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYSIS) {
     protected data class Sample(val response: InsulinResponse.Result, val sensorTime: Long?, val source: String)
     private val scope=MainScope()
     private var updates: Job?=null
@@ -24,7 +24,6 @@ open class InsulinAnalysisActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Brand.BACKGROUND) }
-        root.addView(Button(this).apply { text="Back"; Brand.style(this,false); setOnClickListener { finish() } })
         status=TextView(this).apply { setTextColor(Brand.MUTED); setPadding(24,12,24,12); text="Reading live sensor and pump history..." }
         root.addView(status)
         root.addView(Button(this).apply { text="Refresh response points"; Brand.style(this,true); setOnClickListener { startUpdates() } })

@@ -73,7 +73,7 @@ class PredictiveAlarmsPanel(
         configuration.addView(text("Open one pattern to choose when it applies and how it should sound.", bodySize, muted = true), spaced(0, 10))
         AlarmPattern.entries.forEach(::pattern)
 
-        val other = section(configuration, "Existing glucose warnings")
+        val other = section(this, "Current glucose warnings")
         other.summary("Current-reading warnings are separate")
         other.body.addView(text("These are the existing warnings for current glucose readings. Their settings are separate from predictive alarm setup.", bodySize, muted = true))
         other.body.addView(action("Open current glucose warnings") { openCurrentWarnings() })

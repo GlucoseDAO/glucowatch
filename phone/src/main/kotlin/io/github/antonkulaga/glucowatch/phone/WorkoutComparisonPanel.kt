@@ -11,21 +11,21 @@ import java.util.Locale
 
 /** Reuses report calculations and sparse traces; only the current expanded activity is decoded. */
 internal class WorkoutComparisonPanel(context: Context, private val scope: CoroutineScope, private val id: String,
-    private val date: LocalDate) : LinearLayout(context) {
+    private val date: LocalDate, private val zone: java.time.ZoneId = java.time.ZoneId.systemDefault()) : LinearLayout(context) {
     private val repository = WorkoutComparisonRepository(context)
     private var job: Job? = null
     private var data: WorkoutComparisonData? = null
     private var wholeDay = false
     private var chart: ExerciseChartView? = null
     private var detailOpen = false; private var comparisonOpen = false
-    init { orientation = VERTICAL }
+    init { orientation = VERTICAL; setBackgroundColor(android.graphics.Color.WHITE); setPadding(dp(10), dp(10), dp(10), dp(12)) }
     fun close() { job?.cancel() }
     fun refresh() {
         job?.cancel()
         if (data?.account != repository.account()) { data = null; removeAllViews(); text("Loading comparison…") }
         job = scope.launch {
             try {
-                val result = repository.load(id, date)
+                val result = repository.load(id, date, zone)
                 check(result.account == repository.account()) { "Source changed. Refresh the selected day." }
                 data = result; render(result)
             } catch (e: CancellationException) { throw e }
@@ -39,18 +39,30 @@ internal class WorkoutComparisonPanel(context: Context, private val scope: Corou
         text("${date.format(DateTimeFormatter.ofPattern("EEEE d MMM yyyy"))} · ${d.zone.id}", muted = true)
         if (w.startMillis == w.endMillis) text("Summary only: no elapsed interval was supplied. Detailed duration comparisons are unavailable.")
         text(if (wholeDay) "Whole-day context" else "During activity", 22f)
-        summary(if (wholeDay) c.day else c.during, d.unit)
+        addView(WorkoutSummaryView(context, if (wholeDay) c.day else c.during, d.unit))
+        if (c.day.readings.isEmpty() || c.day.pumpEvents == 0) {
+            text("Matching glucose or pump history is not loaded for this day. Reuse the files already saved in GlucoPhone/Raw.", 14f)
+            addView(Button(context).apply {
+                text = "Use saved glucose / pump files"; isAllCaps = false; setTextColor(ReportStyle.INK)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(0xffeeeeee.toInt())
+                setOnClickListener { scope.launch {
+                    try { SavedHealthArchive.recover(context as android.app.Activity, d.zone); refresh() }
+                    catch (e: CancellationException) { }
+                    catch (e: Exception) { android.app.AlertDialog.Builder(context).setMessage(e.message).setPositiveButton("Close", null).show() }
+                } }
+            })
+        }
         addView(Button(context).apply {
-            text = if (wholeDay) "Show activity interval" else "Show whole-day context"; Brand.style(this, false)
+            text = if (wholeDay) "Show activity interval" else "Show whole-day context"; isAllCaps = false; setTextColor(ReportStyle.INK); backgroundTintList = android.content.res.ColorStateList.valueOf(0xffeeeeee.toInt())
             setOnClickListener { wholeDay = !wholeDay; chart = null; render(d) }
         })
         val inspect = text("Tap to inspect · drag to pan · pinch to zoom · double tap to reset", muted = true)
         val p = if (wholeDay) c.day else c.during
         chart = ExerciseChartView(context, w, a, d.glucose, d.rows, p.from, p.until, d.unit, d.zone) { inspect.text = it }.also {
             if (viewport != null) it.restore(viewport)
-            addView(it, LayoutParams(-1, dp(680)))
+            addView(it, LayoutParams(-1, -2))
         }
-        val details = WorkoutDisclosure(context, "Activity & zones", "Recorded metrics, heart-rate zones and pace or speed.") { detailOpen = it }
+        val details = WorkoutDisclosure(context, "Activity & zones", "Recorded session metrics and source notes.", light = true) { detailOpen = it }
         addView(details, space()); details.setOpen(detailOpen)
         fun metric(value: String) { text(value, parent = details.body) }
         metric("Full session: ${w.distanceM?.let { "%.2f km".format(Locale.US, it / 1000) } ?: "distance unavailable"} · ${(w.endMillis - w.startMillis) / 60_000} min")
@@ -64,11 +76,7 @@ internal class WorkoutComparisonPanel(context: Context, private val scope: Corou
         if (w.samples.isEmpty()) metric("No timestamped observations supplied. Missing traces remain unavailable.")
         if (w.excludedSampleCount > 0) metric("${w.excludedSampleCount} observations outside the native session omitted.")
         if (w.pumpDisconnected) metric("Pump disconnected during swimming: user-reported, with session bounds as approximate timing.")
-        zones(details.body, "Heart-rate zones", a.heartZones, WorkoutZones.read(context).map(Int::toString), "bpm")
-        if (w.usesRunningGap && a.gap.isNotEmpty()) zones(details.body, "Estimated GAP zones", a.gapZones,
-            WorkoutZones.pace(context).map { "${it / 60}:${(it % 60).toString().padStart(2, '0')}" }, "min/km", true)
-        metric("${a.motionTitle}: ${a.motionMean?.let { "%.2f".format(Locale.US, it) } ?: "unavailable"} ${a.motionUnit}")
-        val comparisons = WorkoutDisclosure(context, "Before / during / after", "One hour before the native session, this day's activity segment, and one hour after the session.") { comparisonOpen = it }
+        val comparisons = WorkoutDisclosure(context, "Before / during / after", "One hour before the native session, this day's activity segment, and one hour after the session.", light = true) { comparisonOpen = it }
         addView(comparisons, space()); comparisons.setOpen(comparisonOpen)
         listOf("Hour before activity" to c.before, "During activity on this day" to c.during, "Hour after activity" to c.after).forEach { (title, period) ->
             text(title, 19f, parent = comparisons.body); summary(period, d.unit, comparisons.body)
@@ -87,18 +95,8 @@ internal class WorkoutComparisonPanel(context: Context, private val scope: Corou
         if (p.recordedBasal != null) text("Recorded basal: ${units(p.recordedBasal)} · used in the total instead of the rate estimate", parent = parent)
         text("${if (p.recordedBasal != null) "Recorded" else "Calculated"} total insulin: ${units(p.totalInsulin)}", parent = parent)
     }
-    private fun zones(parent: LinearLayout, title: String, seconds: List<Double>, boundaries: List<String>, unit: String, reverse: Boolean = false) {
-        text(title, 19f, parent = parent)
-        val total = seconds.sum()
-        if (total == 0.0 || boundaries.isEmpty()) { text("Zone observations unavailable.", parent = parent); return }
-        seconds.forEachIndexed { i, value ->
-            val range = if (reverse) when (i) { 0 -> "${boundaries.last()}+"; boundaries.size -> "<${boundaries.first()}"; else -> "${boundaries[boundaries.lastIndex - i]}–${boundaries[boundaries.size - i]}" }
-                else when (i) { 0 -> "<${boundaries.first()}"; boundaries.size -> "${boundaries.last()}+"; else -> "${boundaries[i - 1]}–${boundaries[i]}" }
-            text("Z${i + 1}: ${"%.1f".format(Locale.US, value / total * 100)}% · ${(value / 60).toInt()} min · $range $unit", parent = parent)
-        }
-    }
     private fun text(value: String, size: Float = 16f, muted: Boolean = false, parent: LinearLayout = this) = TextView(context).apply {
-        text = value; textSize = size; setTextColor(if (muted) Brand.MUTED else Brand.TEXT)
+        text = value; textSize = size; setTextColor(if (muted) ReportStyle.GREY else ReportStyle.INK)
         if (size > 18) typeface = Typeface.DEFAULT_BOLD
         setPadding(0, dp(7), 0, dp(7))
     }.also(parent::addView)

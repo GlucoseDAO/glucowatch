@@ -30,6 +30,7 @@ import glucowatch.core.GlucosePalette
 
 /** A default style or an independent pattern style, with progressive disclosure. */
 abstract class AlarmDeliveryActivity : Activity() {
+    protected open val showBackButton = true
     protected open val detailed = false
     private val alarmPattern by lazy { AlarmPattern.fromKey(intent.getStringExtra(EXTRA_PATTERN)) }
     private val store by lazy { AlarmDeliveryPreferences(this, alarmPattern) }
@@ -50,7 +51,7 @@ abstract class AlarmDeliveryActivity : Activity() {
             orientation = LinearLayout.VERTICAL; setBackgroundColor(GlucosePalette.BLACK)
             setPadding(side, dp(if (round) 28 else 12), side, dp(if (round) 70 else 24))
         }
-        body.addView(button("Back") { finish() }.apply {
+        if (showBackButton) body.addView(button("Back") { finish() }.apply {
             if (round) { minHeight = dp(32); minimumHeight = dp(32); setPadding(0, 0, 0, 0) }
         }, LinearLayout.LayoutParams(-1, if (round) dp(32) else -2))
         body.addView(label(alarmPattern?.styleTitle ?: "Default alert style", if (round) 24f else 30f, bold = true))

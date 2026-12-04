@@ -24,8 +24,8 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.ImageButton
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
@@ -144,7 +144,14 @@ class MainActivity : Activity() {
     private lateinit var ownPanel: LinearLayout
     private lateinit var removeButton: Button
     private lateinit var sections: List<LinearLayout>
-    private lateinit var tabs: List<LinearLayout>
+    private lateinit var navigationBar: PhoneNavigationBar
+    private lateinit var mainBack: ImageButton
+    private var currentSection = 0
+    private var connectPage = "menu"
+    private var analysisPage = "menu"
+    private lateinit var connectMenu: LinearLayout
+    private lateinit var connectSensor: LinearLayout
+    private lateinit var connectPump: LinearLayout
     private lateinit var scroller: ScrollView
     private lateinit var alarmsPanel: PredictiveAlarmsPanel
     private lateinit var source: RadioGroup
@@ -257,9 +264,16 @@ class MainActivity : Activity() {
         val watch = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val alarms = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val workouts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(WorkoutHomePanel(this@MainActivity)) }
-        sections = listOf(today, connect, model, watch, alarms, workouts)
+        val analysis = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val exports = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val about = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sections = listOf(today, connect, model, watch, alarms, workouts, analysis, exports, about)
 
         buildToday(today)
+        today.addView(Button(this).apply { text = "Refresh now"; Brand.style(this, false); setOnClickListener { scope.launch { render(repository.refresh()) } } }, 0)
+        buildAnalysis(analysis)
+        buildExportHub(exports)
+        buildAbout(about)
         buildConnect(connect, s)
         buildModel(model, s)
         buildWatch(watch)
@@ -299,9 +313,9 @@ class MainActivity : Activity() {
         setContentView(root)
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-            android.window.OnBackInvokedCallback { if (!navigateModelBack()) finish() },
+            android.window.OnBackInvokedCallback { if (!navigateUp()) finish() },
         )
-        showSection(0)
+        showSection(PhoneDestination.from(intent)?.section ?: savedInstanceState?.getInt("section", 0) ?: 0)
         updateModelStatus()
 
         source.setOnCheckedChangeListener { _, _ -> updateVisibility() }
@@ -343,6 +357,7 @@ class MainActivity : Activity() {
                 .putExtra("fixtureBase", intent.getStringExtra("fixtureBase"))
         }
         setIntent(next)
+        PhoneDestination.from(next)?.let { if (it == PhoneDestination.CONNECT) showConnectPage("menu") else showSection(it.section) }
         if (next.action == WorkoutImportActivity.ACTION_REPORT) {
             beginWorkoutReport(next)
             setIntent(Intent(next).setAction(Intent.ACTION_MAIN))
@@ -406,67 +421,45 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- chrome
 
     private fun header() = LinearLayout(this).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(10), dp(10), dp(4), dp(6))
-        addView(ImageView(this@MainActivity).apply {
-            setImageResource(R.drawable.ic_launcher)
-            contentDescription = getString(R.string.app_name)
-        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { rightMargin = dp(10) })
+        gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), dp(6), dp(10), dp(6))
+        mainBack = PhoneChrome.back(this@MainActivity) { if (!navigateUp()) finish() }
+        addView(mainBack, LinearLayout.LayoutParams(dp(48), dp(48)))
+        addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_launcher) }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(10) })
         addView(TextView(this@MainActivity).apply {
-            text = getString(R.string.app_name); textSize = 24f
-            setTextColor(Brand.TEXT); typeface = Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        addView(Button(this@MainActivity).apply {
-            text = "Downloads"; textSize = 12f; contentDescription = "Open Downloads folder"
-            Brand.style(this, false); setOnClickListener { openDownloads() }
-        }, LinearLayout.LayoutParams(-2, dp(44)))
-        addView(ImageView(this@MainActivity).apply {
-            setImageResource(R.drawable.ic_more)
-            imageTintList = android.content.res.ColorStateList.valueOf(Brand.MUTED)
-            setPadding(dp(11), dp(11), dp(11), dp(11))
-            contentDescription = "More"
-            setOnClickListener(::showOverflow)
-        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+            text = getString(R.string.app_name); textSize = 24f; setTextColor(Brand.TEXT); typeface = Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(0, -2, 1f))
     }
 
-    private fun showOverflow(anchor: View) = PopupMenu(this, anchor).apply {
-        menu.add(0, MENU_REFRESH, 0, "Refresh now")
-        menu.add(0, MENU_EXPORT, 1, "Export data")
-        menu.add(0, MENU_WORKOUT, 3, "Workouts")
-        menu.add(0, MENU_ALERTS, 4, "Alarms")
-        menu.add(0, MENU_CURRENT_WARNINGS, 5, "Current glucose warnings")
-        menu.add(0, MENU_INSULIN_ANALYSIS, 3, "Insulin analysis")
-        menu.add(0, MENU_CHECK, 2, "Check prediction")
-        menu.add(0, MENU_HISTORY, 3, "Prediction history")
-        menu.add(0, MENU_PRIVACY, 4, "Heart-rate privacy")
-        menu.add(0, MENU_ABOUT, 5, "About ${getString(R.string.app_name)}")
-        setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                MENU_REFRESH -> scope.launch { render(repository.refresh()) }
-                MENU_EXPORT -> exportData()
-                MENU_EXERCISE -> showSection(5)
-                MENU_ALERTS -> showSection(4)
-                MENU_CURRENT_WARNINGS -> startActivity(Intent(this@MainActivity, GlucoseAlertsActivity::class.java))
-                MENU_INSULIN_ANALYSIS -> showInsulinAnalysis()
-                MENU_WORKOUT -> showSection(5)
-                MENU_CHECK -> checkPrediction()
-                MENU_HISTORY -> startActivity(Intent(this@MainActivity, PredictionHistoryActivity::class.java))
-                MENU_PRIVACY -> startActivity(Intent(this@MainActivity, HealthPrivacyActivity::class.java))
-                else -> AlertDialog.Builder(this@MainActivity)
-                    .setTitle("About ${getString(R.string.app_name)}")
-                    .setMessage(
-                        "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n\n" +
-                        "GlucoPhone combines Dexcom Share, Nightscout and CareLink data, or shows demo data, and relays it to a " +
-                            "paired GlucoWatch over Bluetooth. Your login, your meal photos and any model you " +
-                            "import stay in this app's private storage.\n\n" +
-                            "This is not a medical device. Keep using your CGM's official alerts."
-                    )
-                    .setPositiveButton("Close", null)
-                    .show()
-            }
-            true
+    private fun menuChoice(parent: LinearLayout, title: String, description: String, action: () -> Unit) {
+        parent.addView(card().apply {
+            addView(cardTitle("$title  ›")); addView(hint(description))
+            isClickable = true; isFocusable = true; contentDescription = title; setOnClickListener { action() }
+        })
+    }
+    private fun buildAnalysis(parent: LinearLayout, predictions: Boolean = false) {
+        parent.removeAllViews(); analysisPage = if (predictions) "predictions" else "menu"
+        parent.addView(sectionTitle(if (predictions) "Predictions" else "Analysis"))
+        if (predictions) {
+            menuChoice(parent, "Check prediction", "Compare the selected model's forecast with observed glucose.") { checkPrediction() }
+            menuChoice(parent, "Prediction history", "Saved forecasts and their results.") { startActivity(Intent(this, PredictionHistoryActivity::class.java)) }
+        } else {
+            menuChoice(parent, "Predictions", "Check forecasts and browse prediction history.") { buildAnalysis(parent, true); scroller.scrollTo(0, 0) }
+            menuChoice(parent, "Insulin analysis", "Recorded insulin and retrospective response analysis.") { showInsulinAnalysis() }
         }
-    }.show()
+    }
+    private fun buildExportHub(parent: LinearLayout) {
+        parent.addView(sectionTitle("Export"))
+        menuChoice(parent, "Glucose & pump data", "Choose dates and generate PDF reports, CSV data or both.") { exportData() }
+        menuChoice(parent, "Exercise exports", "Generate reports from your saved activities.") { startActivity(Intent(this, WorkoutImportActivity::class.java).putExtra("section", "exports")) }
+        menuChoice(parent, "Saved downloads", "Open the existing GlucoPhone folder structure.") { openDownloads() }
+    }
+    private fun buildAbout(parent: LinearLayout) {
+        parent.addView(sectionTitle("About GlucoPhone"))
+        parent.addView(hint("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
+        parent.addView(hint("GlucoPhone combines your chosen glucose and pump sources and links to GlucoWatch over paired Bluetooth. Credentials and models stay in private app storage. Imported history stays on this phone, with originals and exports also saved in the GlucoPhone download folders. This is not a medical device; keep using your CGM's official alerts."))
+        menuChoice(parent, "Privacy & heart-rate access", "How heart-rate and other health data are used, stored and controlled.") { startActivity(Intent(this, HealthPrivacyActivity::class.java)) }
+    }
+    private fun sectionTitle(title: String) = TextView(this).apply { text = title; textSize = 30f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT); setPadding(0, dp(10), 0, dp(16)) }
 
     private fun showInsulinAnalysis() {
         startActivity(Intent(this, InsulinAnalysisActivity::class.java))
@@ -917,7 +910,7 @@ class MainActivity : Activity() {
                         synthetic = BuildConfig.DEBUG && intent.getBooleanExtra("exportPortalPreview", false), order = order)
                     historyStore.record(portal, text, order, index)
                     if (!(BuildConfig.DEBUG && intent.getBooleanExtra("exportPortalPreview", false)))
-                        ExerciseHistoryStore(this@MainActivity).save(rows, plan.settings)
+                        ExerciseHistoryStore(this@MainActivity).save(HistoricalCsv.parse(text, portal.source, zone, order), plan.settings)
                 }
                 if (!validPlan(plan)) return@launch
                 val merged = (previous + rows).distinctBy { it.identity() }.sortedBy { it.timeMillis }
@@ -1118,51 +1111,34 @@ class MainActivity : Activity() {
 
     private data class ExportChoice(val name: String, val type: String, val bytes: ByteArray, val note: String)
 
-    private fun bottomNavigation(): View {
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Brand.BACKGROUND)
-            setPadding(0, dp(5), 0, dp(4))
-        }
-        val items = listOf(
-            "Today" to R.drawable.ic_today,
-            "Connect" to R.drawable.ic_connect,
-            "Model" to R.drawable.ic_model,
-            "Watch" to R.drawable.ic_watch,
-            "Alarms" to R.drawable.ic_alarms,
-            "Workouts" to R.drawable.ic_workouts,
-        )
-        tabs = items.mapIndexed { index, (text, drawable) ->
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(0, dp(6), 0, dp(4))
-                addView(icon(drawable, Brand.MUTED, 22))
-                addView(TextView(this@MainActivity).apply {
-                    this.text = text; textSize = 11f; setTextColor(Brand.MUTED)
-                    gravity = Gravity.CENTER; setPadding(0, dp(3), 0, 0)
-                })
-                contentDescription = text
-                setOnClickListener { showSection(index) }
-                bar.addView(this, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            }
-        }
-        return bar
-    }
+    private fun bottomNavigation(): View = PhoneNavigationBar(this, PhoneDestination.HOME) { destination ->
+        if (destination == PhoneDestination.CONNECT) showConnectPage("menu") else showSection(destination.section)
+    }.also { navigationBar = it }
 
     private fun showSection(index: Int) {
-        if (index == 4) alarmsPanel.refresh()
-        sections.forEachIndexed { i, section -> section.visibility = if (i == index) View.VISIBLE else View.GONE }
-        tabs.forEachIndexed { i, tab ->
-            val color = if (i == index) Brand.TEXT else Brand.MUTED
-            (tab.getChildAt(0) as ImageView).imageTintList = android.content.res.ColorStateList.valueOf(color)
-            (tab.getChildAt(1) as TextView).apply {
-                setTextColor(color)
-                typeface = if (i == index) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            }
-        }
+        val target = index.takeIf { it in sections.indices } ?: 0
+        currentSection = target
+        if (target == 4) alarmsPanel.refresh()
+        sections.forEachIndexed { i, section -> section.visibility = if (i == target) View.VISIBLE else View.GONE }
+        navigationBar.select(PhoneDestination.forSection(target))
+        mainBack.visibility = if (target == 0) View.GONE else View.VISIBLE
         scroller.scrollTo(0, 0)
     }
+    private fun showConnectPage(page: String) {
+        connectPage = page
+        connectMenu.visibility = if (page == "menu") View.VISIBLE else View.GONE
+        connectSensor.visibility = if (page == "sensor") View.VISIBLE else View.GONE
+        connectPump.visibility = if (page == "pump") View.VISIBLE else View.GONE
+        showSection(1)
+    }
+    private fun navigateUp(): Boolean {
+        if (navigateModelBack()) return true
+        if (currentSection == 3 || currentSection == 1 && connectPage != "menu") { showConnectPage("menu"); return true }
+        if (currentSection == 6 && analysisPage != "menu") { buildAnalysis(sections[6]); scroller.scrollTo(0, 0); return true }
+        if (currentSection != 0) { showSection(0); return true }
+        return false
+    }
+    override fun onSaveInstanceState(out: Bundle) { out.putInt("section", currentSection); super.onSaveInstanceState(out) }
 
     private fun alarmModel(): AlarmModel {
         val settings = store.load()
@@ -1429,6 +1405,13 @@ class MainActivity : Activity() {
     // ---------------------------------------------------------------- connect, model, watch
 
     private fun buildConnect(connect: LinearLayout, s: PhoneSettings) {
+        connect.addView(sectionTitle("Connect"))
+        connectMenu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also(connect::addView)
+        connectSensor = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }.also(connect::addView)
+        connectPump = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }.also(connect::addView)
+        menuChoice(connectMenu, "Sensor", "Choose and configure the glucose source.") { showConnectPage("sensor") }
+        menuChoice(connectMenu, "Pump", "Insulin sources, pump sign-in and device dates.") { showConnectPage("pump") }
+        menuChoice(connectMenu, "Watch", "Pair, sync and manage communication with GlucoWatch.") { showSection(3) }
         source = radios(LinkSource.entries.map { it.name to if (it == LinkSource.SHARE) "Dexcom" else PhoneSettings(source = it).sourceLabel }, s.source.name)
         dexcomNotifications = CheckBox(this).apply {
             text = "Use G6 notifications instead of Dexcom Share"
@@ -1495,7 +1478,7 @@ class MainActivity : Activity() {
         configUrl = field("https://your-site.example/config.yaml", "", InputType.TYPE_TEXT_VARIATION_URI)
         configUrl.isSaveEnabled = false
         configStatus = hint("")
-        connect.addView(card().apply {
+        connectMenu.addView(card().apply {
             addView(cardTitle("Import configuration"))
             addView(hint("Set up sources and prediction from a .env or YAML file. A model address downloads and selects its ONNX model automatically. Omitted settings keep their current values."))
             addView(Button(this@MainActivity).apply {
@@ -1517,26 +1500,31 @@ class MainActivity : Activity() {
             })
             addView(configStatus)
         })
-        connect.addView(card().apply {
+        connectSensor.addView(card().apply {
             addView(cardTitle("Glucose source"))
             addView(hint("Choose a source. Your login stays in private app storage."))
             addView(source)
             addView(dexcomNotifications)
             notificationFields.forEach(::addView)
+            shareFields.forEach(::addView)
+            nightscoutFields.forEach(::addView)
+            addView(label("Units")); addView(unit)
+            addView(Button(this@MainActivity).apply { text = "Save & test"; Brand.style(this, true); setOnClickListener { saveAndTest() } })
+        })
+        connectPump.addView(card().apply {
+            addView(cardTitle("Pump connection"))
             addView(label("Additional insulin sources"))
             addView(hint("For example: Dexcom for glucose, CareLink for pump insulin. Basal, bolus and carbs appear on the same timeline."))
             therapySources.values.forEach(::addView)
-            shareFields.forEach(::addView)
-            nightscoutFields.forEach(::addView)
             carelinkFields.forEach(::addView)
-            addView(label("Units")); addView(unit)
             addView(label("Latest device"))
             addView(hint("Combined exports start on this day unless you allow incomplete data. Sensor-only or pump-only exports can use earlier dates."))
             addView(latestDevice)
             addView(label("Device start date")); addView(deviceSince)
             addView(Button(this@MainActivity).apply { text = "Save & test"; Brand.style(this, true); setOnClickListener { saveAndTest() } })
-            addView(result)
+            addView(Button(this@MainActivity).apply { text = "Shared Nightscout connection settings"; Brand.style(this, false); setOnClickListener { showConnectPage("sensor") } })
         })
+        connect.addView(result)
     }
 
     private fun buildModel(model: LinearLayout, s: PhoneSettings) {
@@ -1567,7 +1555,6 @@ class MainActivity : Activity() {
         catalogPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            addView(modelBackRow())
             addView(label("GlucoseDao access token (optional)"))
             addView(modelToken)
             addView(hint("Uses your existing HF token. Leave blank for public models. Change it, then refresh the list."))
@@ -1580,7 +1567,6 @@ class MainActivity : Activity() {
         ownPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            addView(modelBackRow())
             addView(label("Model address")); addView(modelInput)
             addView(label("Repository access token (optional)")); addView(otherModelToken)
             addView(hint("Separate from your GlucoseDao token. Leave blank for public repositories. Tokens stay in private phone storage and are sent only to huggingface.co."))
@@ -1661,11 +1647,6 @@ class MainActivity : Activity() {
         modelStatus.text = modelStore.origin?.let { "Current model: $it" }.orEmpty()
     }
 
-    private fun modelBackRow() = actionRow(R.drawable.ic_chevron, "Back to model sources", Brand.TEXT) { showModelMenu() }.apply {
-        getChildAt(0).rotation = 180f
-        getChildAt(childCount - 1).visibility = View.GONE
-    }
-
     private fun navigateModelBack(): Boolean {
         if (modelInstalling) return true
         if (sections[2].visibility != View.VISIBLE || modelPage == "menu") return false
@@ -1676,7 +1657,7 @@ class MainActivity : Activity() {
     @Deprecated("Legacy dispatch for Android 10-12; Android 13+ uses OnBackInvokedDispatcher")
     @android.annotation.SuppressLint("GestureBackNavigation") // Modern callback is registered in onCreate.
     override fun onBackPressed() {
-        if (!navigateModelBack()) super.onBackPressed()
+        if (!navigateUp()) super.onBackPressed()
     }
 
     private fun findModels() {
@@ -2564,17 +2545,6 @@ class MainActivity : Activity() {
         /** How much heart rate to load: enough for the widest window the chart can be pinched to. */
         const val HEART_HOURS = 48
 
-        const val MENU_REFRESH = 1
-        const val MENU_EXPORT = 6
-        const val MENU_WORKOUT = 7
-        const val MENU_INSULIN_ANALYSIS = 8
-        const val MENU_EXERCISE = 9
-        const val MENU_ALERTS = 10
-        const val MENU_CURRENT_WARNINGS = 11
-        const val MENU_CHECK = 2
-        const val MENU_HISTORY = 3
-        const val MENU_PRIVACY = 4
-        const val MENU_ABOUT = 5
 
         /** A repo can hold dozens of exports; more than this is noise in a phone-sized list. */
         const val MAX_LISTED_FILES = 12

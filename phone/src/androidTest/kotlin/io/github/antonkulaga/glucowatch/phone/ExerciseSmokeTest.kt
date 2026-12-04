@@ -18,7 +18,7 @@ class ExerciseSmokeTest : Instrumentation() {
         try {
             if (options.getString("mode") == "workout-viewer") {
                 verifyWorkoutViewer()
-                result.putString("result", "Workout archive round-trip and duplicate reuse, historical-row deduplication, comparison join, source isolation and live invalidation passed. Synthetic test data isolated and cleared.")
+                result.putString("result", "Native and re-encoded duplicate reuse, richer Strava recording replacement, lossless gzip and legacy/atomic recovery, public-folder reuse, history deduplication, comparison join and account isolation passed. Synthetic test data cleared.")
                 finish(Activity.RESULT_OK, result)
                 return
             }
@@ -39,15 +39,18 @@ class ExerciseSmokeTest : Instrumentation() {
             val ids = mutableSetOf<String>(); var fresh = 0; var detailed = 0
             val parsed = StravaArchive.read(file) { recording ->
                 val (entry, added) = store.import(recording)
-                check(entry.id == recording.workout.id)
+                check(entry.id == recording.workout.id || recording.workout.id in entry.aliases)
                 val saved = store.load(entry.id)
-                check(saved.samples == recording.workout.samples && saved.lengths == recording.workout.lengths)
-                check(saved.startMillis == recording.workout.startMillis && saved.endMillis == recording.workout.endMillis)
+                check(saved.startMillis == recording.workout.startMillis)
+                if (added) {
+                    check(saved.samples == recording.workout.samples && saved.lengths == recording.workout.lengths)
+                    check(saved.endMillis == recording.workout.endMillis)
+                }
                 if (added) fresh++
                 if (saved.samples.isNotEmpty()) detailed++
                 ids += entry.id
             }
-            check(ids.size == parsed.imported) { "Recording IDs collided." }
+            check(ids.size <= parsed.imported && store.entries().map { it.id }.containsAll(ids)) { "Canonical activity count is inconsistent." }
             // Verify archive-level duplicate reuse, rather than checking only a digest function.
             StravaArchive.read(file) { check(!store.import(it).second) }
             val chosen = store.entries().firstOrNull { it.sport == "Run" && it.end > it.start } ?: store.entries().first()
@@ -62,6 +65,7 @@ class ExerciseSmokeTest : Instrumentation() {
     private fun verifyWorkoutViewer() = kotlinx.coroutines.runBlocking {
         val folder = targetContext.cacheDir.resolve("workout-viewer-regression").apply { mkdirs() }
         val names = mutableSetOf<String>()
+        val publicFiles = mutableSetOf<android.net.Uri>()
         val isolated = object : android.content.ContextWrapper(targetContext) {
             override fun getApplicationContext(): android.content.Context = this
             override fun getFilesDir() = folder
@@ -85,15 +89,56 @@ class ExerciseSmokeTest : Instrumentation() {
             check(fresh && !store.import(recording).second && store.entries().size == 1)
             check(WorkoutUpdates.changes.value > revision)
             check(store.load(entry.id).samples == recording.workout.samples)
+            check(store.import(recording.copy(workout=recording.workout.copy(sourceActivityId="9999999"))).first.sourceKey=="strava:9999999:$start")
+            val metadata = folder.resolve("workouts/strava/${entry.id}.json")
+            val compressed = File(metadata.path + ".gz")
+            check(compressed.isFile && !metadata.exists())
+            val decoded = CompressedText.decode(compressed.readBytes(), PrivateHistoryFile.MAX_BYTES)
+            check(WorkoutJson.decode(decoded).samples == recording.workout.samples)
+            metadata.writeText(decoded); check(compressed.delete())
+            check(store.load(entry.id).samples == recording.workout.samples && compressed.isFile && !metadata.exists())
+            val renamed = bytes.toString(Charsets.UTF_8).replace("Synthetic calendar run", "Another title").toByteArray()
+            val reencoded = StravaArchive.Recording(WorkoutRecording.read(renamed,"renamed.gpx"),renamed,"renamed.gpx")
+            check(!store.import(reencoded).second && store.entries().size == 1)
+            check(store.load(reencoded.workout.id).id == entry.id)
+            val laterBytes = bytes.toString(Charsets.UTF_8)
+                .replace(java.time.Instant.ofEpochMilli(start).toString(),java.time.Instant.ofEpochMilli(start+3_600_000).toString())
+                .replace(java.time.Instant.ofEpochMilli(start+600_000).toString(),java.time.Instant.ofEpochMilli(start+4_200_000).toString()).toByteArray()
+            val detailed = WorkoutRecording.read(laterBytes,"1234567.gpx").copy(sourceActivityId="1234567")
+            val summaryBytes = "Synthetic Strava summary".toByteArray()
+            val onlySummary = detailed.copy(id=Workout.digest(summaryBytes),samples=emptyList())
+            val (summaryEntry,_) = store.import(StravaArchive.Recording(onlySummary,summaryBytes,"1234567.strava"))
+            val (richer,added) = store.import(StravaArchive.Recording(detailed,laterBytes,"1234567.gpx"))
+            check(!added && richer.id == summaryEntry.id && store.entries().size == 2)
+            check(store.load(detailed.id).samples == detailed.samples)
+            val publicBytes=bytes.toString(Charsets.UTF_8).replace("Synthetic calendar run","Synthetic ${java.util.UUID.randomUUID()}").toByteArray()
+            val raw=ReportFiles.archiveStravaOriginal(isolated,"synthetic-original.gpx",publicBytes).also(publicFiles::add)
+            check(ReportFiles.archiveStravaOriginal(isolated,"another-name.gpx",publicBytes)==raw)
+            val arranged=ReportFiles.publishRecording(isolated,"synthetic-arranged.gpx",publicBytes).also(publicFiles::add)
+            check(ReportFiles.publishRecording(isolated,"another-arranged-name.gpx",publicBytes)==arranged)
+            fun path(uri:android.net.Uri)=isolated.contentResolver.query(uri,arrayOf(android.provider.MediaStore.Downloads.RELATIVE_PATH),null,null,null)!!.use {it.moveToFirst();it.getString(0)}
+            check(path(raw)=="Download/${ReportFiles.STRAVA_UNEDITED}/" && path(arranged)=="Download/${ReportFiles.STRAVA}/")
             val index = folder.resolve("workouts/strava/index.json")
             val legacy = org.json.JSONArray(index.readText())
             legacy.getJSONObject(0).remove("sport"); index.writeText(legacy.toString())
-            check(store.catalog().single().sport == recording.workout.sport)
-            check(store.entries().single().id == entry.id)
+            check(store.catalog().single { it.id==entry.id }.sport == recording.workout.sport)
+            check(store.entries().size == 2)
             val history = ExerciseHistoryStore(isolated)
             val rows = listOf(ExportRow.fromReading(GlucoseReading(start + 60_000, 120, Trend.None), "synthetic"))
             history.save(rows, settings); history.save(rows, settings)
             check(history.load(settings, start, start + 600_000).size == 1)
+            fun stamp(t:Long)=java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss").format(java.time.Instant.ofEpochMilli(t).atZone(zone))
+            val csv="Timestamp (YYYY-MM-DDThh:mm:ss),Glucose Value (mg/dL),Note\n${stamp(start+60_000)},120,Synthetic ${java.util.UUID.randomUUID()}\n${stamp(start+86_400_000)},125,Synthetic\n"
+            val csvUri=ReportFiles.archiveCsv(isolated,ExportPortal.CLARITY,csv.toByteArray()).also(publicFiles::add)
+            isolated.contentResolver.update(csvUri,android.content.ContentValues().apply {put(android.provider.MediaStore.Downloads.DISPLAY_NAME,"regression-provider.csv")},null,null)
+            check(ReportFiles.archiveCsv(isolated,ExportPortal.CLARITY,csv.toByteArray())==csvUri)
+            check(SavedHealthArchive.importRaw(isolated,csv,settings,zone,HistoricalCsv.DateOrder.DAY_FIRST)==2)
+            check(history.load(settings,start+86_400_000,start+86_460_000).single().glucoseMgdl==125)
+            val utcDay=java.time.Instant.ofEpochMilli(start).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()
+            val historyFile=folder.resolve("exercise-history").listFiles()!!.first { it.name.contains(utcDay) }
+            check(historyFile.name.endsWith(".json.gz"))
+            val backup=File(historyFile.path+".bak");check(historyFile.renameTo(backup))
+            check(history.load(settings,start,start+600_000).size==2 && historyFile.exists() && !backup.exists())
             val data = WorkoutComparisonRepository(isolated).load(entry.id, date)
             check(data.comparison.during.mean == 120.0 && data.comparison.during.readings.size == 1)
             check(data.comparison.during.bolus == null && data.comparison.during.basal.units == null)
@@ -102,6 +147,7 @@ class ExerciseSmokeTest : Instrumentation() {
             check(history.load(switched, start, start + 600_000).isEmpty())
             check(WorkoutComparisonRepository(isolated).load(entry.id, date).comparison.during.readings.isEmpty())
         } finally {
+            publicFiles.forEach { isolated.contentResolver.delete(it,null,null) }
             names.forEach { isolated.getSharedPreferences(it, 0).edit().clear().commit() }
             check(folder.parentFile == targetContext.cacheDir)
             folder.deleteRecursively()
