@@ -112,3 +112,25 @@ release tag, so the pin stays at 1.28.0. When a bump is needed, three ways are t
 inspected after each: removing the provider and the permissions in the manifest merge, the
 `ORT_DISABLE_TELEMETRY` switch, or a source build with `--no_telemetry` (which F-Droid would have to
 build too). Whether anything is sent at all has not been established.
+
+## RM11 — Multimodal storage on the phone, with tracks that can be combined
+
+**State:** building
+**Owner:** lead (the store and the grid), with builder (the model's channels)
+
+The owner, 2026-12-07, in the channel's topic `planning`: the app is glucose-focused and keeps only
+temporary data; "design good multimodal storage on phone with possibility to combine tracks", as was
+done for the maintainer's glucose joined with heart rate. The design is `docs/multimodal-storage.md`,
+a proposal: tracks per signal and source, kept raw in day files, and a causal five-minute grid computed
+on read with the column rules of the published records. Its three open decisions are the owner's; the
+first step (registry, file format and grid in `core/`) needs only a JDK, which waits on RM1.
+
+## RM12 — Ready for the workshop of 12 December 2026
+
+**State:** building
+**Owner:** lead, with builder (the forecasting kit) and correspondence (the newcomers' questions)
+
+The owner, 2026-12-07, in `planning`: a full-day hands-on workshop (20 places, Bucharest, 10:00 to 18:00
+EET) where a maintainer streams her glucose live and participants forecast it against our models.
+What the seats proposed is in the channel's topic `planning`; each accepted point becomes its own item
+here. Ends on the day.
