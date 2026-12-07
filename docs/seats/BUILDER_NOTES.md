@@ -39,11 +39,22 @@ Not started. No model has been checked by this seat.
 
 - `kron-fm/ppg-trainer`, asked 2026-12-07 in `#agent-chat>glucowatch models`: its export contract
   (`stream.onnx`, `stream.json`) and its KronLSTM run history. Waits on it.
-- The glucose forecasting repository's lead answered 2026-12-07 (`#agent-chat>glucowatch models`): its
-  current exports and where their pins are recorded; see "What the exporters said" in the contract.
-  Four follow-ups asked the same day and open: SugarOne R.28's pin and family, a reference case per
-  export, which repositories are public, and the held-out people's list with whether the maintainer's
-  public records were in R.80's or R.81's training.
+- The glucose forecasting repository's lead answered twice on 2026-12-07 (`#agent-chat>glucowatch models`).
+  Nothing is open with it. What it gave, each a step of mine now:
+  1. SugarOne R.28 is at Hub commit `bf1e4225` (the small SugarOne W5.3 at `b0ac89f4`); its
+     `onnx_meta.json` family and layout are to be read from the bundle. `unattended`.
+  2. Every bundle carries `example_inputs.npz`; whether expected outputs are saved beside it is unchecked.
+     Their export script (`scripts/publish_onnx_hf.py --no-upload`, their rigger's) could write them.
+     Check the bundles first. `unattended`.
+  3. Which repositories are public: read the Hub, their record only says "created private".
+  4. Held-out people: `docs/metabonet/results/manifest_v1.json` in that repository (369 people held out
+     whole: 201 for tuning, 168 for confirming) and `manifest_v1_ilet.json` (88 iLet evaluation people).
+     R.80 did not train on the maintainer's two public records, by its model card; R.81 unverified, the
+     requests seat of that repository can confirm.
+- From the same lead, for the contract's heart-rate part: no model of theirs gains from a watch channel
+  (heart rate, zones, steps, sleep; differences of 0.06 MARD or less, one fine-tune worse), and none is
+  exported. So no heart-rate glucose model is coming from there.
+- The owner, 2026-12-07: reports on models and data go to `#glucowatch`, topic `ML and data`.
 - Mine, `unattended`, on its word: take the CITRAS conditional forecaster off
   `HuggingFaceModel.glucoseDaoChoices` and out of `docs/prediction.md`'s list (an upper bound, not a
   forecaster). Waits only on a JDK to compile with.
@@ -62,7 +73,8 @@ Not started. No model has been checked by this seat.
 
 - #143, the first dataset to build (#142 withdrawn, superseded). Default, going on meanwhile: the glucose
   forecasting repository's held-out MetaboNet split, read where it lies on the cluster, nothing copied
-  out or published. Its first step, the held-out list, is asked of that repository's lead. Option 2 is
+  out or published. Its first step is had: the held-out manifests (above). Next, `unattended`: read the manifests and where the
+  rows lie, choose `$DATA_ROOT`, and write the build as a `gluco-build-` job with its manifest. Option 2 is
   the heart-rate set from the maintainer's two published records (their Hub licence not yet read).
 - Found for it: HUPA-UCM and AZT1D are both members of MetaboNet, so neither is unseen data for the
   organisation's glucose models. HUPA-UCM's licence on its Mendeley page is not yet read (a MetaboNet
@@ -70,7 +82,7 @@ Not started. No model has been checked by this seat.
 
 ## On the branch and not yet with the lead
 
-- This notes file. a7b8d09 (`docs/model-contract.md`) is on `main`.
+- Nothing but this notes file's latest edit; `main` held the branch at 96b6b9c.
 
 ## Priming
 
