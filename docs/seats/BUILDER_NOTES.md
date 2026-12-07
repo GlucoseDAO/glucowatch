@@ -169,3 +169,15 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
 - 2026-12-07: `send` and `reply` refuse to run from the seat's worktree (kit issue 1012); the
   fallback's bootstrap stops where the machine pins an older tag (kit issue 1013). Until the first is
   fixed, messenger commands run from the main clone.
+
+## The multimodal store (RM11), the builder's since 2026-12-08
+
+- Code: `core/src/main/kotlin/glucowatch/core/store/`, tests beside it; what is built is said in
+  `docs/multimodal-storage.md`, "Built: ...". Step 1 (`d412f93`) and step 2 (`00c13bf`) are on `builder`.
+- Kotlin can be built here now: the JDK 21 and the Android SDK are under the data folder, `android/`
+  (the lead's install). Tests run as a job: `$DATA_ROOT/jobs/store-test.sbatch WORKTREE GRADLE-ARGS`,
+  with its own Gradle home (`.gradle-builder` beside the data folder); 46 s warm for `:core:test`.
+- The lead checks each step that adds a dependency or app code on its emulator before landing.
+- Next: step 3, the adapter over `ExerciseHistoryStore` day files and the workout JSON; then step 4.
+- Owed on the dependency: the jars of commons-codec, commons-io and commons-lang3 not looked into, and
+  the licences of Avro's tree against `core/src/main/resources/licenses`.
