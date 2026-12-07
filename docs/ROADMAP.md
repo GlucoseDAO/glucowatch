@@ -51,14 +51,15 @@ parsed value on a real phone; the emulator can only replay a recorded notificati
 takes only the G6 packages and a test refuses `com.dexcom.g7` (the correspondence seat's reading). On
 silence the default is to ask the reporter for recorded notifications and build nothing.
 
-## RM5 — F-Droid: the two open merge requests, and the question in issue #6
+## RM5 — F-Droid: the watch face's open request, and the question in issue #6
 
-**State:** unattended
+**State:** blocked: desk #146
 **Owner:** correspondence
 
-The app (`fdroiddata` !49882) and the watch face (!49898) are requested and not merged. Issue #6 asks
-whether the Wear OS app is on F-Droid on purpose and how to install it on a watch without adb; it has
-no answer from the project yet.
+F-Droid merged the app's request (`fdroiddata` !49882) on 2026-10-31. The watch face's (!49898) is open
+and has not moved since 2026-10-08; reading its reviewers' comments needs a login, asked on desk #147.
+Issue #6 asks whether the Wear OS app is on F-Droid on purpose and how to install it on a watch without
+adb; the answer's text waits on a maintainer's word, desk #146.
 
 ## RM6 — Give the watch face its own store page text and images
 
