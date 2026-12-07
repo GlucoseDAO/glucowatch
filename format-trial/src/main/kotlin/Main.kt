@@ -113,6 +113,7 @@ fun ms(nanos: Long) = "%.1f".format(nanos / 1e6)
 fun main(args: Array<String>) {
     if (args.getOrNull(0) == "real") return real(File(args[1]), File(args[2]))
     if (args.getOrNull(0) == "late") return late(File(args[1]), File(args[2]))
+    if (args.getOrNull(0) == "batch") return batch(File(args[1]))
     val out = File(args.getOrElse(0) { "build/trial" }); out.deleteRecursively(); out.mkdirs()
     val days = args.getOrElse(1) { "365" }.toInt()
     val start = 1_767_225_600_000L // 2026-01-01T00:00Z
