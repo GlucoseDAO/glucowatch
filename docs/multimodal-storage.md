@@ -1,0 +1,174 @@
+# Multimodal storage on the phone: a design
+
+**A proposal, not built.** Written by the lead seat on 2026-12-07 on the owner's word ("design good
+multimodal storage on phone with possibility to combine tracks, similar how I did for Livia glucose
+combined with heart rate and so on"). Nothing in the app follows it yet. A second reader checked the
+first draft against the code and ten of its points were corrected here; the builder seat's
+requirements for the models are folded in. The open decisions are at the end.
+
+## What the phone keeps today
+
+| Data | Where | How long | Read back as |
+|---|---|---|---|
+| Live glucose and treatments | the source cache (`PhoneRepository`) | 14 days | the chart, the relay to the watch |
+| Retained health history (glucose, insulin, carbs, pump events) | `filesDir/exercise-history/<account>-<UTC day>.json.gz` (`ExerciseHistoryStore`) | until deleted | `ExportRow` lists, the reports, forecast comparisons |
+| Workouts, with their heart rate, speed, elevation and distance | `filesDir/workouts/strava/`, one JSON per workout, not tied to an account (`WorkoutStore`, `WorkoutJson`) | until deleted | the workout viewer, the workout PDF |
+| Heart rate outside workouts | not stored: one page of up to 5,000 records read from Health Connect while a screen is open (`HeartRateSource`, Android 14 and later) | none | the heart-rate card |
+| Steps, sleep | not read | none | nothing |
+| Stored forecasts | one file, the latest 40 (`PredictionChecks`) | the latest 40 | the forecast history |
+
+So the app already keeps two kinds of history, each in its own shape, and they can only be joined by
+code written for one screen (the workout comparison). Day-to-day heart rate, steps and sleep have
+nowhere to stay. There is no one place that answers "give me everything known between these two
+times", which is what a model, an export and a chart with two signals all need.
+
+## The model: tracks
+
+A **track** is one signal from one source for one person: heart rate from Health Connect, heart rate
+from a workout file, glucose from Dexcom Share. Tracks are never merged on disk. Combining is a read,
+described below.
+
+- **A signal registry in `core/`**, as source, the way `GlucosePalette` is the one place for colours.
+  Each signal has one id used everywhere (`glucose`, `heartrate`, `steps`, `sleep`, `exercise`,
+  `basal`, `bolus`, `carbs`), a unit, a shape, and its rule for the grid (below). The ids are the
+  column names of the maintainer's published records
+  ([pump months](https://huggingface.co/datasets/GlucoseDao/livia-dexcom-g6-minimed-720g-public),
+  [earlier years](https://huggingface.co/datasets/GlucoseDao/livia-prepump-public)).
+- **Three shapes** cover every signal named so far:
+
+  | Shape | Fields | Signals |
+  |---|---|---|
+  | sample | time, value | glucose, heart rate, basal rate |
+  | interval | start, end, value or label | steps in a block, sleep and its stages, an exercise, a temporary basal |
+  | event | time, value, label | bolus, carbs, a note |
+
+- **Raw stays raw.** A track keeps what its source gave, at the source's own times. Nothing is
+  resampled or filled when written. One bound: a source denser than one sample a second is averaged
+  to a second.
+- **Every row has two times:** when it happened, and when the phone learned of it. Sleep, an exercise
+  and a step block reach the phone after they end, and a pump upload can arrive hours late. The
+  second time is what lets a model be replayed honestly (below) and tells a streaming model which
+  of its inputs changed.
+- **Time** is epoch milliseconds in UTC, with the zone offset the source recorded beside it, because
+  a person who travels has sleep and meals in local time.
+- **Identity** is the source, the time it happened and the source's own record id where it has one.
+  The value is not part of it: a minute of heart rate read again when it is complete replaces the
+  partial one, and the newest write wins.
+- **Coverage is recorded.** "Nothing logged" and "zero" differ for every model the app ships. Each
+  track keeps the stretches its source actually covered (the watch was worn, the import spans these
+  days), so a grid can tell a missing value from a real zero.
+
+## On disk
+
+`filesDir/tracks/<owner>/<signal>/<source>/<UTC day>.csv.gz`, and beside the day files a small
+`coverage.csv.gz`. No summary file is kept that could disagree with the day files after a crash;
+counts are computed.
+
+- **Two kinds of owner.** Glucose and pump tracks stay under the account key, as `AGENTS.md` requires
+  and as `ExerciseHistoryStore` does, and each save checks that the account is still the one the
+  fetch began with (the path alone does not stop a late write). **Body tracks** (heart rate, steps,
+  sleep, exercise) belong to the person and the device, not to the glucose account: they live under
+  `tracks/body/`, as workouts already do, so switching from Dexcom to Nightscout does not orphan
+  them.
+- **Days are UTC days**, as the existing history uses. An interval is stored in the day it starts.
+  A read of a day range also opens the day before, so an interval that crosses midnight is found.
+- **Written atomically from `core/`**: a temporary file moved into place, as `PredictionChecks`
+  does. (The existing history uses Android's `AtomicFile`, which `core/` cannot.)
+- **The format is defined and tested in `core/`**, with no Android class in it, so the JVM tests,
+  the desktop CLI and a script of a workshop participant read the files the phone writes.
+- **The existing history is not migrated.** An adapter presents the `exercise-history` day files and
+  the workout JSON as tracks. A later step may move them; no step needs to.
+- **Dense tracks append.** Rewriting a whole day on every save, as the existing history does, is
+  fine for 288 glucose rows and wrong for heart rate. A dense track's day is a few hourly parts.
+- **No new dependency.** The alternative is the SQLite that Android ships. See the decisions.
+
+Size, estimated and not measured: heart rate once a minute is 1,440 rows a day and about 526,000 a
+year, a few megabytes compressed. Workout heart rate once a second is 3,600 rows an hour. A watch
+streaming once a second all day would be 86,400 rows a day and 31.5 million a year: not kept at that
+rate outside workouts.
+
+## Combining tracks: the grid
+
+`TrackGrid.align(tracks, stepMinutes = 5, from, until, asOf)` in `core/` returns one row per step and
+one column per channel. It is computed when asked and never stored as the truth.
+
+- **Each channel names how a step is filled**, in the registry. The four channels the models read
+  today already follow such rules ([model-contract.md](model-contract.md), "The four input
+  channels"); the new ones copy the published records, whose dataset pages define each column:
+
+  | Channel | Rule at a step |
+  |---|---|
+  | `glucose` | the nearest reading |
+  | `basal` | mean rate |
+  | `bolus`, `carbs` | sum |
+  | `heartrate` | mean of the readings in the ten minutes up to the step, every heart-rate track together, workout heart rate included |
+  | `steps` | sum, per five minutes over the latest finished block |
+  | `exercise_minutes` | minutes of the last five inside an exercise |
+  | `asleep` | 1 inside a sleep and not awake, 0 otherwise |
+
+- **Causal twice.** A value at a step describes only the time up to that step. And with `asOf`, the
+  grid uses only rows the phone had learned of by then. Without the second rule a grid built
+  afterwards shows a night's sleep at steps where the live phone had nothing yet, and a model
+  trained on the first is fed the second. The published records were joined afterwards; a model
+  that reads sleep or exercise live needs this said, and it is a point for the training side too.
+- **Missing is missing.** The grid holds no value where coverage has none, and never repeats a
+  reading on its own. What a model does with a gap is the model's rule, stated in its contract (the
+  streamed models carry basal forward a bounded number of steps): that stays in the model's input
+  code, not in the store.
+- **Workout heart rate is in the heart-rate channel.** The forecasting repository's first joined
+  files left it out, kept 1 to 2 per cent of the workout minutes, and three training runs were
+  discarded for it (the forecasting repository's record of those runs).
+
+The grid has three readers: a model's input (the channels its metadata asks for), an export (a
+combined CSV with these column names, beside today's event table, which stays), and a chart that
+draws two signals on one time axis.
+
+## Where tracks come from
+
+| Source | Signals | State |
+|---|---|---|
+| Dexcom, Nightscout, CareLink, the provider CSVs | glucose, insulin, carbs | exists; presented as tracks by the adapter |
+| Workout files (FIT, GPX, TCX, Strava archives) | heart rate, speed, elevation, distance | exists as workout JSON; presented as tracks by the adapter |
+| Health Connect (the platform's own API, Android 14 and later; not Play Services) | heart rate; steps, sleep and exercise with one permission each | heart rate is read while a screen is open, one page, and not kept. Keeping it means reading every page, and either reading on each app start or asking for background read |
+| Demo | glucose, treatments, heart rate | demo heart rate exists (`DemoData.heartRate`); demo data is never written to history today, and stays so: the demo's tracks are generated in memory |
+
+Not in this design, each a later item if wanted: an import of a Samsung Health export, heart rate
+sent by the watch over the phone link (a new message type, and `AGENTS.md` on `PhoneLink.VERSION`
+applies), cycle data, heart-rate zones.
+
+## What does not change
+
+- Nothing leaves the phone. Application backup stays off. An export is the user's act.
+- Credentials and the account rules of `AGENTS.md`.
+- Demo data works with no account and no network.
+- No binary and no new library: the store is Kotlin in `core/`.
+
+One thing does change, and it is the owner's to accept: the app would keep heart rate, steps and
+sleep on the phone for as long as the user wants, where today it shows and forgets them.
+
+## Steps, each landing on its own
+
+1. The signal registry, the track file format, coverage and `TrackGrid` in `core/`, with tests on a
+   small fixture and against a day of the published records' columns. No Android code.
+2. The adapter over the existing history and the workout JSON, so the grid has glucose, insulin,
+   carbs and workout heart rate without any new storage.
+3. Heart rate from Health Connect kept as a track; then steps, sleep and exercise.
+4. The combined export, and the grid as a model's input (with the builder: the contract gains
+   channels; today the phone feeds a model only glucose, basal, bolus and carbs).
+
+Step 1 needs only a JDK. None of it has been run: the lead's machine has no usable JDK 21 or Android
+SDK yet.
+
+## Decisions for the owner
+
+1. **Files or the platform's SQLite.** Files (proposed): the store is plain Kotlin in `core/`, tested
+   on the JVM and readable by the CLI and by a participant's script; a range read opens a file per
+   day per track. SQLite: range queries, replace-by-identity and transactions for free; Android-only,
+   so `core/` cannot test it and nothing off the phone can read it.
+2. **Keep vitals on the phone at all**, and for how long. Proposed: yes, until the user deletes, per
+   track, with the size shown, as the retained health history does now; a line in the privacy screen.
+3. **Which signals first.** Proposed: heart rate (workouts through the adapter, then Health Connect),
+   then steps and sleep.
+4. **Background reading of Health Connect**, or only while the app is open. Background needs one more
+   permission and gives a heart-rate track without holes; foreground only keeps the permission list
+   as it is and leaves gaps whenever the app was closed longer than Health Connect's page.
