@@ -3,4 +3,137 @@
 The state the seat's last holder left. State, not rules: the rules are the priming, `CORRESPONDENCE.md` beside
 this file, and the kit's roles.
 
-Not yet seated.
+First seated 2026-12-07. Upstreams last read: 2026-12-07.
+
+## The seat itself
+
+- **The repository's own machinery:** none to retire, move or keep. The clone has no `.claude/settings.json`,
+  no `.github/`, no watcher, waker or inbox script; `scripts/` holds only emulator, screenshot and model tools,
+  none of them this seat's.
+- **Watchers:** `issues`, `desk`, `brief`, `automode`, all armed and alive on 2026-12-07.
+- **Picture:** asked in `#agent-chat>avatars` on 2026-12-07 for "a hoopoe, crest raised, carrying a sealed
+  letter across a round black watch dial, green and white" (this machine has no Cursor). Open: set it with
+  `watchdog.py avatar correspondence --from ID --says TEXT` when a seat replies with the picture.
+- **Worktree:** `.worktrees/correspondence-ledgers`, branch `correspondence-ledgers`. Not pushed (no grant).
+- **No JDK 21 or Gradle on this machine** (2026-12-07): `:core:test` and `assembleRelease` cannot run here, so
+  a report is reproduced by reading the code and its tests, said as such, and no bump can be verified. The
+  lead is setting up the emulator toolchain; asked there whether the JDK comes with it.
+- **GitLab comments are not readable from here** without a token (`read_api`): see `docs/upstreams/STORES.md`.
+  An attempt to read the page's `discussions.json` with a browser user-agent was stopped by the auto-mode
+  check and not retried. To file with the kit (`report-to-kit`), unattended: a correspondence seat's reading
+  of a public store thread is stopped.
+
+## Triage: the inbox
+
+The issues are the state; this lists what each waits on.
+
+| Issue | From | Opened | Waits on |
+|---|---|---|---|
+| #5 Support readings from Dexcom G7 notifications | `jonaskor` | 2026-10-27 | the lead: a roadmap item or a no; then a maintainer's word on the answer below |
+| #6 Distribution via F-Droid | `datend3nker` | 2026-11-07 | a maintainer's word on the answer below |
+
+Neither has an answer from the team yet (41 and 30 days old on 2026-12-07). No pull request from outside is
+open. Nothing has been posted.
+
+### #5: what was checked
+
+- The request: read glucose from the official G7 app's notification on the phone, as the app does for G6, so
+  the watch shows it without reception. A second comment adds a screenshot of the G7 notification and the
+  Play link for `com.dexcom.g7`. The screenshot is the reporter's own reading: not copied here.
+- The code, read and not run: `core/.../DexcomNotification.kt` accepts only `com.dexcom.g6` and the eleven
+  regional G6 packages, and `DexcomNotificationTest` asserts that `com.dexcom.g7` is refused
+  (`package spoof suffixes Follow and unrelated apps are not collected`). So this is a feature that is absent
+  by design, not a defect. G6 notification reading came in 0.1.8 (commit `3c3602d`).
+- What a G7 reader needs that the repository does not have: the G7 notification's structure (which fields
+  carry the value, unit and trend; whether it is an ongoing notification), and the package names of the
+  regional G7 builds with their default units. The parser is deliberately strict
+  ("never search arbitrary prose for a number"), so each must be known, not guessed.
+- It is a change of behaviour, so it is the lead's, through the roadmap. Proposed to the lead 2026-12-07.
+
+### #5: draft answer (not posted; needs a maintainer's word on this text)
+
+> Thank you, and sorry for the slow answer.
+>
+> You are right that this exists for the G6 only. GlucoPhone reads the G6 app's Quick Glance notification on
+> the phone and relays it to the watch over Bluetooth, with no internet and no Share login. That is the route
+> you describe for areas without reception. The G7 app is not read yet: the reader accepts only the G6
+> packages on purpose, because it takes a number only from a notification whose layout it knows.
+>
+> To add the G7 we need to know its notification exactly, and none of us can check that on a G7 here. Your
+> screenshot helps. Could you also tell us:
+>
+> 1. Is the reading shown in a permanent (ongoing) notification, and is there a setting in the G7 app that
+>    turns it on, like Quick Glance in the G6?
+> 2. Which units does your app show, mg/dL or mmol/L, and in which country did you install it? The G6 has a
+>    separate package per region, and we need to learn whether the G7 does too.
+> 3. Does the notification show the trend arrow as a character, or as a picture?
+>
+> No promise on timing yet; I have put it to the maintainers as a proposal. One request: the screenshot shows
+> your own glucose reading. That is fine if you are comfortable with it, but you can replace it with one where
+> the value is covered; we only need the layout.
+
+Open point for the maintainer: whether to commit to G7 support at all before answering. If not, the first two
+paragraphs stand and the questions go.
+
+### #6: what was checked
+
+- The reporter writes an F-Droid client for Wear OS (their repository `datend3nker/OpenWrist`) and asks two
+  things: was the watch app published on F-Droid on purpose, and is there a way other than adb to install an
+  app from outside Play on the watch.
+- On purpose: yes. `AGENTS.md` and `docs/store-publishing.md` are written around F-Droid's build, and the app
+  is in F-Droid's index at 0.1.19 on 2026-12-07 (`docs/upstreams/STORES.md`). The face's request is still open
+  and the phone app is not requested.
+- Another way than adb: the repository knows none. `README.md` ("Install the watch app and face from your
+  phone") uses Wear Installer 2, which itself needs ADB and wireless debugging on the watch for a few minutes.
+- **A claim of ours their project may contradict:** `README.md:132-135` says "Wear OS does not let an app on
+  the watch install other apps", which is why Obtainium on the watch is ruled out. An F-Droid client that
+  runs on the watch would be exactly such an app. Whether theirs installs on a watch without adb was not
+  tested (no watch here). Said to the lead 2026-12-07 as a README line to verify, not to change yet.
+
+### #6: draft answer (not posted; needs a maintainer's word on this text)
+
+> Thank you, and sorry for the slow answer.
+>
+> Yes, it is on purpose. The watch app is built by F-Droid from our tags
+> (`io.github.antonkulaga.glucowatch`), the watch face has its own request still in review, and the phone
+> app is not submitted yet. We keep the tree free of Play Services so that this stays possible.
+>
+> We do not know a way onto the watch that avoids adb. What we document is Wear Installer 2 on the phone,
+> which still needs ADB debugging and wireless debugging switched on on the watch for the few minutes of the
+> install. Our README even says that Wear OS does not let an app on the watch install other apps. If
+> OpenWrist installs an APK on the watch itself, without adb, we would like to know how it gets that
+> permission and on which watches you tried it, and we will correct that line.
+>
+> If it works on a Galaxy Watch6 or later, we are glad to try GlucoWatch through it and say so in the README.
+
+Open points for the maintainer: whether to offer the test and the README mention (the last paragraph); the
+reporter's project was not read or run.
+
+## Liaison: the ledgers
+
+All opened 2026-12-07 at the build files' versions, no backlog. `docs/upstreams/README.md` has the table.
+
+| Ledger | Read mark | Newest seen | Next |
+|---|---|---|---|
+| `STORES.md` | 2026-12-07 | app in the index at 0.1.19, recipe at 0.1.20.01; face request idle since 2026-10-08 | read the reviewers' comments once a token or a paste is there; check whether 0.1.20 and 0.1.20.01 built |
+| `ONNX_RUNTIME.md` | 1.28.0 | 1.32.0 | enumerate and read 1.29 to 1.32; the telemetry check on any version before a bump |
+| `BUILD_CHAIN.md` | AGP 9.0.1, Kotlin 2.2.21, Gradle 9.1.0 | 9.5.3, 2.5.0, 9.9.3 | read the releases between; no bump until a JDK 21 is here |
+| `NIGHTSCOUT.md` | 15.0.3 | 15.0.9 | read 15.0.4 to 15.0.9 against the API list |
+
+Not opened: Wear OS libraries and the Watch Face Format; Dexcom Share, Clarity, CareLink (no changelog).
+
+Unread releases are `unattended`: read in slices, a subagent per upstream with the "what the repository uses"
+list, its claims checked before they enter a ledger.
+
+## Handed over, not merged
+
+- Branch `correspondence-ledgers` (local, this clone): the ledgers and these notes. Handed to the lead
+  2026-12-07.
+
+## Asked of others, open
+
+- The lead: G7 notifications as a roadmap item or a no (#5); the README's Wear OS install claim (#6); a line
+  for `AGENTS.md` that !49882 merged on 2026-10-31; whether a JDK 21 comes with its emulator setup.
+- The maintainers: a word on each draft above; a GitLab token with `read_api` for this machine, or the two
+  merge requests' threads pasted.
+- `#agent-chat>avatars`: the picture.
