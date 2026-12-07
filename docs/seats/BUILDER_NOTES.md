@@ -23,11 +23,10 @@ First seated 2026-12-07.
 - The runner exists: `scripts/benchmark_heldout.py` (tests in `scripts/test_benchmark_heldout.py`, 8
   passing). It prepares history by the masked-history rule, withholds the future, and scores every
   model on the same origins beside a last-value baseline. A two-person trial ran on the login node.
-- Running: job `gluco-build-score-confirm-v1` (6758783, compute, 32 cores), R.80 and R.81 over the 168
-  confirming people, results to `$DATA_ROOT/results/confirm-new-r80-r81-v1/` (`summary.csv`,
-  `by_person.csv`, `run.json`). Measured about 6.5 ms per five-minute step on one core.
-- When it ends: read `summary.csv`, post the table in `#glucowatch>ML and data`, and hand the two
-  scripts to the lead (commit on `builder`, not yet handed over).
+- First result (run log below): over 30 to 120 minutes, pooled MARD is 17.46 % for R.80, 17.40 % for
+  R.81 and 24.06 % for the last value, on 166 of the 168 confirming people (two had no origin after a
+  day of stretch). It ran on desktop ONNX Runtime 1.32.0, not the phone's Android 1.28.0. Loop people
+  give 64 % of the origins. Posted in `#glucowatch>ML and data`; scripts handed to the lead.
 - The exporters' cards score R.80 (18.45 % MARD over 30 to 120 minutes, no announced carbs) and R.81
   (18.20 %) on the 3,173 iLet origins, not on these people. So the like-for-like check of the app's
   feeding is the iLet pair in the forecasting repository's `additional_masked/`, read in place: next
@@ -39,6 +38,7 @@ First seated 2026-12-07.
 |---|---|---|---|
 | 2026-12-07 | `gluco-build-heldout-v1` (6758650, compute, 8 cores, 18 s, 6.9 GB peak) | `scripts/build_benchmark_set.py` over the forecasting repository's MetaboNet table and `manifest_v1.json` | `benchmark/metabonet-heldout-v1/`: `tune_new.parquet` 201 people, 15,096,254 rows; `confirm_new.parquet` 168 people, 12,292,628 rows; `manifest.json`. Row counts equal the split manifest's sums. Removed, superseded by version 2 |
 | 2026-12-07 | `gluco-build-heldout-v2` (6758712, compute, 8 cores, 8 s) | the same, with basal missing on rows of people who inject | `benchmark/metabonet-heldout-v2/`: the same people and rows; basal present on 13,300,115 and 10,826,831 rows; highest basal 36 U/h |
+| 2026-12-07 | `gluco-build-score-confirm-v1` (6758783, compute, 32 cores, 37 min) | `scripts/benchmark_heldout.py`, R.80 `dce2aea1` and R.81 `13bded1c` over `confirm_new`, origins every 6 h after 24 h of stretch, future withheld | `results/confirm-new-r80-r81-v1/`: 166 people, about 140,000 origins. MARD at 30/60/90/120 min: R.80 10.12/16.53/20.45/22.75, R.81 10.13/16.53/20.35/22.59, last value 13.83/22.38/28.10/31.94. R.80 at 600 min: 26.68 (last value 41.93). No invalid output |
 
 What the first set showed (confirming part, by cohort):
 
