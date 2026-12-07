@@ -14,6 +14,8 @@ First seated 2026-12-07. Upstreams last read: 2026-12-07.
 - **Picture:** asked in `#agent-chat>avatars` on 2026-12-07 for "a hoopoe, crest raised, carrying a sealed
   letter across a round black watch dial, green and white" (this machine has no Cursor). Open: set it with
   `watchdog.py avatar correspondence --from ID --says TEXT` when a seat replies with the picture.
+- **Where to post:** the repository's channel has `general`, `state`, `milestones`, `daily`, and `ML and data`
+  (the owner renamed `ml` on 2026-12-07 and wants reports on models and data there).
 - **Worktree:** `.worktrees/correspondence-ledgers`, branch `correspondence-ledgers`. Not pushed (no grant).
 - **No JDK 21 or Gradle on this machine** (2026-12-07): `:core:test` and `assembleRelease` cannot run here, so
   a report is reproduced by reading the code and its tests, said as such, and no bump can be verified. The
