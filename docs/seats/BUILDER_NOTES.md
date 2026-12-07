@@ -48,7 +48,9 @@ First seated 2026-12-07.
   appends to a CSV) and `scripts/workshop_score.py` (scores every forecast file beside the last value);
   `scripts/test_workshop.py`, 7 passing; run end to end on a made-up day. Not tried against a live
   site: the lent settings file has no Nightscout address. Open, the owner's: where forecasts are
-  collected on the day. Not built yet: our two models writing forecasts in the same CSV form.
+  collected on the day. `scripts/workshop_models.py` (tests: `scripts/test_workshop_models.py`, 3 passing) lets R.80 and R.81
+  forecast into the same CSV form, glucose only, bundles fetched at pinned commits; tried on a made-up
+  record, with local bundles and with its own download. Still to try on the day's real site.
 - Other public models (the owner asked, 2026-12-07): `GlucoseDao/kron-ppg-age` (`1902b940`, AGPL-3.0,
   raw PPG to age, `stream.onnx`) and `GlucoseDao/glumind-global-h12` (Apache-2.0, glucose with heart
   rate and steps, PyTorch only). What each would need is in `docs/model-contract.md`, "The published
