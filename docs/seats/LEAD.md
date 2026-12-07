@@ -28,7 +28,8 @@ jobs for heavy work, the proxy). The UI is looked at through a headless emulator
   written either.
 - The code and its tests in `core/`, `app/`, `watchface/`, `phone/`, `android-shared/` and `scripts/`,
   and the documents under `docs/` that describe them, kept true in the same commit, as is `AGENTS.md`.
-  The model side (below) is the builder's.
+  The model side (below) and the large builds the roadmap gives the builder (first the multimodal
+  store, RM11) are the builder's.
 - **The headless emulator and the screenshots on its machine**: the Android SDK, the emulator images
   and the capture runs of `scripts/screenshots.py` and `scripts/phone_screenshots.py`, with no window.
   Where they are installed, and how they are started, is in `LEAD_NOTES.md`, never in a tracked file.
@@ -126,7 +127,11 @@ repository, and the repository's material sent to an outside service.
 
 - **The correspondence seat** reads the issues, the outside pull requests, the stores' reviewers and the
   upstreams; the lead builds what they turn into.
-- **The builder** builds the model side and talks to the seats that train models.
+- **The builder** builds the model side and the large builds the roadmap names it owner of, and talks
+  to the seats that train models. The lead does not build those itself: it writes the item with
+  `builder` as owner, hands over what it knows (`bin/hand.sh`), checks each step on the emulator and
+  lands it. The owner, 2026-12-08: "builder overall does building complex stuff"; the store's first
+  step had waited a night with the lead as owner and the builder idle. Agreed: nothing checks it.
 - **The desk's secretary** asks the maintainers; this seat files its questions there (`ask-desk`) when
   they are away. A gap in the kit's tools goes to the organisation's tooling seat.
 
