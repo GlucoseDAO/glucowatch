@@ -84,13 +84,13 @@ each on their word for that text; a merge; a new dependency.
 - Posts anything public without a maintainer's word on that text.
 - Adapts the app's code to an upstream's new behaviour past the bump's mechanical fix: that is the
   lead's, through the roadmap.
-- Edits `docs/ROADMAP.md`, `AGENTS.md`, or the model builder's files.
+- Edits `docs/ROADMAP.md`, `AGENTS.md`, or the builder's files.
 - Writes a version, a store rule or an upstream's behaviour from memory: each is read from the release,
   the policy page or the build files, with the date it was read.
 
 ## Not this seat
 
-The lead owns the plan and builds; the model builder owns the model side and talks to the seats that
+The lead owns the plan and builds; the builder owns the model side and talks to the seats that
 train models. A gap in the kit's tools goes to the organisation's tooling seat. Questions for the
 maintainers go to the desk (`ask-desk`) when they are away.
 

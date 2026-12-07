@@ -28,7 +28,7 @@ jobs for heavy work, the proxy). The UI is looked at through a headless emulator
   written either.
 - The code and its tests in `core/`, `app/`, `watchface/`, `phone/`, `android-shared/` and `scripts/`,
   and the documents under `docs/` that describe them, kept true in the same commit, as is `AGENTS.md`.
-  The model side (below) is the model builder's.
+  The model side (below) is the builder's.
 - **The headless emulator and the screenshots on its machine**: the Android SDK, the emulator images
   and the capture runs of `scripts/screenshots.py` and `scripts/phone_screenshots.py`, with no window.
   Where they are installed, and how they are started, is in `LEAD_NOTES.md`, never in a tracked file.
@@ -49,7 +49,7 @@ reads the plan and never assumes the trunk is as it left it.
 - **The correspondence seat**: an issue or an outside pull request too large for a patch, and an
   upstream change whose adoption changes the app's behaviour, each as a roadmap item it proposes. Its
   dependency bumps and patches arrive as a branch for the lead to verify.
-- **The model builder**: its branch, ready to land, with what it tested; and a change it needs outside
+- **The builder**: its branch, ready to land, with what it tested; and a change it needs outside
   the model side (a screen, the phone link, a permission).
 
 ## Starting
@@ -80,7 +80,7 @@ The role's steps, with this repository's facts:
 - **A release is the maintainers'.** F-Droid builds the tag (`AGENTS.md`, "What F-Droid builds"): the
   seat prepares a release (the three `versionCode`/`versionName` pairs, the checks before a tag, the
   list of `AGENTS.md`, "Keep these out of a release tag" read against the diff) and hands it over.
-- **The model side is the model builder's**: `onnx-inference/`, the predictor and model-import files of
+- **The model side is the builder's**: `onnx-inference/`, the predictor and model-import files of
   `core/` and `phone/`, `docs/prediction.md`, `scripts/benchmark_predictions.py`. A change the lead needs
   there is asked of that seat; its branch reaches `main` through the lead, who reads it against the
   release rules first.
@@ -115,7 +115,7 @@ repository, and the repository's material sent to an outside service.
 
 - **The correspondence seat** reads the issues, the outside pull requests, the stores' reviewers and the
   upstreams; the lead builds what they turn into.
-- **The model builder** builds the model side and talks to the seats that train models.
+- **The builder** builds the model side and talks to the seats that train models.
 - **The desk's secretary** asks the maintainers; this seat files its questions there (`ask-desk`) when
   they are away. A gap in the kit's tools goes to the organisation's tooling seat.
 

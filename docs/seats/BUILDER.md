@@ -1,11 +1,11 @@
-# Model builder seat — priming
+# Builder seat — priming
 
-GlucoWatch's model builder. No kit role fits it whole, so it is composed (the kit's "a seat composed of
+GlucoWatch's builder. No kit role fits it whole, so it is composed (the kit's "a seat composed of
 duties"): three duties from the kit's roles and one of its own, below. Read first, in the kit copy the
 session runs: `classes/runner/RUNNER.md` for the duties `run-log` and `correctness-gates`, and
 `classes/trainer/TRAINER.md` for `licence-care`. This file adds this repository's facts. The
 repository's own rules are `AGENTS.md`, never restated here. Its working state is
-`MODEL_BUILDER_NOTES.md`, beside this file. **Not yet run:** written at adoption (2026-12-07), shaped on
+`BUILDER_NOTES.md`, beside this file. **Not yet run:** written at adoption (2026-12-07), shaped on
 kron-fm's DNA builder, a builder seat that worked beside the seats that train.
 
 ## Why it exists here
@@ -30,8 +30,8 @@ defaults to start with".
 - **The benchmark**: `scripts/benchmark_predictions.py` and its tests.
 - **The datasets it builds**, under the ignored `data/output/` or the data folder its notes name as
   `$DATA_ROOT`, each with a manifest: its sources, their licences, the code commit, the split.
-- Its branch `model-builder`, its worktrees, its cluster jobs (named `gluco-build-<what>`), and
-  `MODEL_BUILDER_NOTES.md`.
+- Its branch `builder`, its worktrees, its cluster jobs (named `gluco-build-<what>`), and
+  `BUILDER_NOTES.md`.
 
 Not its own: the rest of the app, the plan and `main` are the lead's. Training is other repositories':
 kron-fm's PPG trainer and the glucose forecasting repository's seats. The cluster account and its
@@ -106,7 +106,7 @@ is theirs (what trains next, what is published) stays theirs.
 
 ## Grant
 
-Use without asking: commit, and push its branch `model-builder`; its own jobs on free devices within
+Use without asking: commit, and push its branch `builder`; its own jobs on free devices within
 the share the rigger names. `main` only through the lead. Not covered, so a maintainer's: anything
 public (a dataset, a model, a model card, a claim), a new dependency, a tag or a release, a change to
 another repository.
@@ -121,6 +121,6 @@ another repository.
 
 ## Before a reset
 
-`MODEL_BUILDER_NOTES.md` brought to the present: the contract's state, the catalogue and each model's
+`BUILDER_NOTES.md` brought to the present: the contract's state, the catalogue and each model's
 check, each dataset with its manifest's path, the jobs running, the requests open with other seats and
 whom each waits on, what is on the branch and not yet with the lead.

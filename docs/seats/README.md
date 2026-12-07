@@ -13,8 +13,8 @@ sessions work as `AGENTS.md` says.
 |---|---|---|---|---|
 | `lead` | `lead` | `docs/ROADMAP.md`, `docs/DECISIONS.md`, the app's code, its tests and their docs | [LEAD.md](LEAD.md) | [LEAD_NOTES.md](LEAD_NOTES.md) |
 | `correspondence` | `correspondence` (triage and liaison) | `docs/upstreams/`, the issues and outside pull requests, the stores' threads, dependency bumps | [CORRESPONDENCE.md](CORRESPONDENCE.md) | [CORRESPONDENCE_NOTES.md](CORRESPONDENCE_NOTES.md) |
-| `model-builder` | composed: `run-log`, `correctness-gates`, `licence-care`, and its own `model-suite` | the model side (`onnx-inference/`, the predictors, `docs/prediction.md`), the benchmark, the datasets | [MODEL_BUILDER.md](MODEL_BUILDER.md) | [MODEL_BUILDER_NOTES.md](MODEL_BUILDER_NOTES.md) |
+| `builder` | composed: `run-log`, `correctness-gates`, `licence-care`, and its own `model-suite` | the model side (`onnx-inference/`, the predictors, `docs/prediction.md`), the benchmark, the datasets | [BUILDER.md](BUILDER.md) | [BUILDER_NOTES.md](BUILDER_NOTES.md) |
 
-The lead pushes its `build/` branches and opens pull requests; the model builder pushes its branch
-`model-builder`; the correspondence seat commits and hands its branches to the lead. Nobody but a
+The lead pushes its `build/` branches and opens pull requests; the builder pushes its branch
+`builder`; the correspondence seat commits and hands its branches to the lead. Nobody but a
 maintainer pushes `main`, tags or releases.
