@@ -157,3 +157,6 @@ dependencies F-Droid does not block, and accepts Parquet's `parquet-hadoop` modu
 - **Next build, under the formats default if he stays silent:** the segment-and-commit layer on Avro in a
   trial branch, with a crash test (kill between writing a segment and its commit; kill during a commit),
   then the PPG day on the emulator, then Android 10.
+- 21:50 CET: the owner accepted the review's suggestions ("Accept where you agree"); the formats decision is
+  marked fixed in `human decisions` (Avro sparse and records, TsFile dense, Parquet export). Still open
+  there: the extended build's home, raw-signal retention, the CI run, G7.

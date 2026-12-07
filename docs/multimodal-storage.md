@@ -323,7 +323,12 @@ file" and "rewrite the month" above, and removes both weak points measured in th
 **What it does to the format choice.** With finished segments nothing is appended in place, so Avro,
 which ran on Android first time and held the six-year record in 10 MB, can carry every sparse channel
 and all records. TsFile stays the candidate for dense series (raw pulse signal), where its much smaller
-files matter, to be added when a measurement on a device asks for it. The owner has not chosen.
+files matter, to be added when a measurement on a device asks for it. **Accepted by the owner on
+2026-12-07** ("I think overall suggestions are ok. Accept where you agree"), with all twelve changes.
+
+On the fifth: a saved forecast is always kept whole, with the time it was made, and can be inspected
+and scored without anything else. The commit it read is needed only to replay a different model on the
+same moment fairly, from the inputs as the phone had them then.
 
 ## Decisions for the owner
 
