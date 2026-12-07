@@ -29,7 +29,7 @@ The issues are the state; this lists what each waits on.
 
 | Issue | From | Opened | Waits on |
 |---|---|---|---|
-| #5 Support readings from Dexcom G7 notifications | `jonaskor` | 2026-10-27 | the lead: a roadmap item or a no; then a maintainer's word on the answer below |
+| #5 Support readings from Dexcom G7 notifications | `jonaskor` | 2026-10-27 | the owner's yes on RM4 (the lead's roadmap draft); a maintainer's word on the answer below |
 | #6 Distribution via F-Droid | `datend3nker` | 2026-11-07 | a maintainer's word on the answer below |
 
 Neither has an answer from the team yet (41 and 30 days old on 2026-12-07). No pull request from outside is
@@ -127,13 +127,15 @@ list, its claims checked before they enter a ledger.
 
 ## Handed over, not merged
 
-- Branch `correspondence-ledgers` (local, this clone): the ledgers and these notes. Handed to the lead
-  2026-12-07.
+Nothing. The ledgers and the first notes landed on `main` as `eb8828c` (the lead, 2026-12-07); the worktree's
+branch `correspondence-ledgers` follows `origin/main` and carries only note updates since.
 
 ## Asked of others, open
 
-- The lead: G7 notifications as a roadmap item or a no (#5); the README's Wear OS install claim (#6); a line
-  for `AGENTS.md` that !49882 merged on 2026-10-31; whether a JDK 21 comes with its emulator setup.
+- The lead, answered 2026-12-07: #5 is RM4 in its roadmap draft, waiting on the owner's yes; #6's README line
+  is part of RM5, left until someone tries it on a watch; `AGENTS.md` now says !49882 merged (`f574b5c`).
+  Still open: the `JAVA_HOME` of the JDK 21 it downloads (its install is stopped by the permission check, kit
+  issue 1007); it posts the path in `#glucowatch>general`. Builds are batch jobs, never on the login node.
 - The maintainers: a word on each draft above; a GitLab token with `read_api` for this machine, or the two
   merge requests' threads pasted.
 - `#agent-chat>avatars`: the picture.
