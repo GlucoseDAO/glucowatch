@@ -1,0 +1,29 @@
+package trial
+
+import java.io.File
+
+val FORMAT: Format? = AvroFormat
+
+object AvroFormat : Format {
+    override val name = "Avro (avro-android 1.12.2, deflate)"; override val ext = "avro"
+    private val schema = org.apache.avro.Schema.Parser().parse(
+        """{"type":"record","name":"Sample","fields":[{"name":"t","type":"long"},{"name":"v","type":"int"}]}""")
+    private fun writer() = org.apache.avro.file.DataFileWriter(org.apache.avro.generic.GenericDatumWriter<org.apache.avro.generic.GenericRecord>(schema))
+    override fun write(file: File, t: LongArray, v: IntArray) {
+        writer().setCodec(org.apache.avro.file.CodecFactory.deflateCodec(6)).create(schema, file).use { w ->
+            val r = org.apache.avro.generic.GenericData.Record(schema)
+            for (i in t.indices) { r.put(0, t[i]); r.put(1, v[i]); w.append(r) }
+        }
+    }
+    override fun read(file: File): Pair<Int, Long> {
+        var n = 0; var sum = 0L
+        org.apache.avro.file.DataFileReader(file, org.apache.avro.generic.GenericDatumReader<org.apache.avro.generic.GenericRecord>()).use { rd ->
+            var r: org.apache.avro.generic.GenericRecord? = null
+            while (rd.hasNext()) { r = rd.next(r); n++; sum += (r.get(1) as Int) + (r.get(0) as Long) % 1000 }
+        }
+        return n to sum
+    }
+    override fun append(file: File, t: Long, v: Int) {
+        writer().appendTo(file).use { w -> val r = org.apache.avro.generic.GenericData.Record(schema); r.put(0, t); r.put(1, v); w.append(r) }
+    }
+}

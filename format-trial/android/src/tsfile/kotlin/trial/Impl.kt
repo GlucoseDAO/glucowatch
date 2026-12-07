@@ -1,0 +1,47 @@
+package trial
+
+import java.io.File
+
+val FORMAT: Format? = TsFileFormat
+
+object TsFileFormat : Format {
+    override val name = "TsFile 2.5.0 (TS_2DIFF)"; override val ext = "tsfile"
+    private const val DEVICE = "body"; private const val M = "v"
+    private fun schema() = org.apache.tsfile.write.schema.MeasurementSchema(M, org.apache.tsfile.enums.TSDataType.INT32,
+        org.apache.tsfile.file.metadata.enums.TSEncoding.TS_2DIFF)
+    override fun write(file: File, t: LongArray, v: IntArray) {
+        org.apache.tsfile.write.TsFileWriter(file).use { w ->
+            val schemas = listOf<org.apache.tsfile.write.schema.IMeasurementSchema>(schema())
+            w.registerTimeseries(org.apache.tsfile.read.common.Path(DEVICE), schemas)
+            val tablet = org.apache.tsfile.write.record.Tablet(DEVICE, schemas)
+            for (i in t.indices) {
+                val row = tablet.rowSize
+                tablet.addTimestamp(row, t[i]); tablet.addValue(M, row, v[i])
+                if (tablet.rowSize == tablet.maxRowNumber) { w.writeTree(tablet); tablet.reset() }
+            }
+            if (tablet.rowSize != 0) { w.writeTree(tablet); tablet.reset() }
+        }
+    }
+    override fun read(file: File): Pair<Int, Long> {
+        var n = 0; var sum = 0L
+        org.apache.tsfile.read.TsFileSequenceReader(file.path).use { seq ->
+            org.apache.tsfile.read.TsFileReader(seq).use { rd ->
+                val paths = arrayListOf(org.apache.tsfile.read.common.Path(DEVICE, M, true))
+                val data = rd.query(org.apache.tsfile.read.expression.QueryExpression.create(paths, null))
+                while (data.hasNext()) { val r = data.next(); n++; sum += r.fields[0].intV + r.timestamp % 1000 }
+            }
+        }
+        return n to sum
+    }
+    override fun append(file: File, t: Long, v: Int) {
+        org.apache.tsfile.write.writer.ForceAppendTsFileWriter(file).use { fw ->
+            fw.doTruncate()
+            org.apache.tsfile.write.TsFileWriter(fw).use { w ->
+                w.registerTimeseries(org.apache.tsfile.read.common.Path(DEVICE), schema())
+                val r = org.apache.tsfile.write.record.TSRecord(DEVICE, t)
+                r.addTuple(org.apache.tsfile.write.record.datapoint.IntDataPoint(M, v))
+                w.writeRecord(r)
+            }
+        }
+    }
+}

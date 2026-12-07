@@ -111,6 +111,8 @@ const val DAY = 86_400_000L
 fun ms(nanos: Long) = "%.1f".format(nanos / 1e6)
 
 fun main(args: Array<String>) {
+    if (args.getOrNull(0) == "real") return real(File(args[1]), File(args[2]))
+    if (args.getOrNull(0) == "late") return late(File(args[1]), File(args[2]))
     val out = File(args.getOrElse(0) { "build/trial" }); out.deleteRecursively(); out.mkdirs()
     val days = args.getOrElse(1) { "365" }.toInt()
     val start = 1_767_225_600_000L // 2026-01-01T00:00Z
@@ -127,6 +129,27 @@ fun main(args: Array<String>) {
     )
     val data = tracks.associate { tr -> tr.id to (0 until days).mapNotNull { d -> tr.perDay(d)?.let { d to it } } }
     val formats = listOf(AvroFormat, TsFileFormat, ParquetFormat)
+    // One file per track for the whole year: separates a format's cost per file from its cost per row.
+    println("format\ttrack\trows\tbytes\tbytes_per_row\twrite_ms\tread_ms\tappend_one_row_ms\tcheck   (one file per track)")
+    for (f in formats) for ((id, dayRows) in data) {
+        val t = dayRows.flatMap { it.second.first.asList() }.toLongArray(); val v = dayRows.flatMap { it.second.second.asList() }.toIntArray()
+        val file = File(out, "single/$id.${f.ext}").apply { parentFile.mkdirs() }
+        try {
+            val warm = File(out, "single/warm.${f.ext}"); f.write(warm, t.copyOf(2000), v.copyOf(2000)); f.read(warm); warm.delete()
+            val write = measureNanoTime { f.write(file, t, v) }
+            var r = 0 to 0L; val read = measureNanoTime { r = f.read(file) }
+            val bytes = file.length()
+            val append = measureNanoTime { f.append(file, t.last() + 1000, 77) }
+            println("${f.name}\t$id\t${t.size}\t$bytes\t${"%.2f".format(bytes.toDouble() / t.size)}\t${ms(write)}\t${ms(read)}\t${ms(append)}\t${if (r.first == t.size && f.read(file).first == t.size + 1) "ok" else "MISMATCH"}")
+        } catch (e: Throwable) { println("${f.name}\t$id\tFAILED: ${e::class.simpleName}: ${e.message?.take(200)}") }
+    }
+    // Where a day file's time goes: open-and-close with one row, against a full day.
+    for (f in formats) {
+        val file = File(out, "single/one.${f.ext}"); val t1 = longArrayOf(start); val v1 = intArrayOf(60)
+        repeat(20) { f.write(file, t1, v1) }
+        val one = measureNanoTime { repeat(100) { f.write(file, t1, v1) } } / 100
+        println("${f.name}\twrite a file holding one row\t${ms(one)} ms")
+    }
     println("format\ttrack\tfiles\trows\tbytes\tbytes_per_row\twrite_ms\tread_all_ms\tread_one_day_ms\tread_30_days_ms\tappend_one_row_ms\tcheck")
     for (f in formats) for ((id, dayRows) in data) {
         val dir = File(out, "${f.ext}/$id").apply { mkdirs() }
