@@ -251,6 +251,47 @@ is not yet checked.
 | Weight and body composition, blood pressure | event | when measured |
 | Cycle: period days, daily temperature | event | per day |
 
+## After the reviews of 2026-12-07 (the owner's, and two by the builder seat)
+
+These correct the sections above where they differ; the visual page already carries them.
+
+- **Channels are separate, and their rates span five orders of magnitude.** Up to about one value a
+  second a channel is a track of rows. A continuous signal at 25 Hz or more (raw pulse signal, an
+  accelerometer) is a **dense track**: hourly files, read by time, kept only while a recording is on.
+  A short recording at a high rate taken by hand (an ECG) is a blob with one event row. Continuous
+  pulse signal is never a blob.
+- **Raw pulse signal (PPG)** is stored as the sensor gave it: its own counts at its own rate, the rate
+  in the file, one channel per light colour. Filtering, resampling and scaling belong to a model's
+  manifest and are never stored. It is recorded together with the accelerometer at the same clock and
+  with worn-or-not. A Galaxy watch gives it only through the maker's closed kit. Its size is an
+  estimate (megabytes a day if always on) until one day has been written and read back on the emulator.
+- **Heart-rate variability is three things, never mixed:** the maker's SDNN and RMSSD in 30-second
+  bins (two channels, the maker as source); beat-to-beat intervals with a confidence (the raw
+  material, which the watch keeps for sleep and about a week only); and what we compute, a column
+  computed on read for the window asked or a track named after its method. **The grid never averages
+  variability**: its rule is "recompute from the intervals, or take the bin as it is".
+- **A forecast is its own kind of track**: each value has the time the forecast was made and the time
+  it is for, and the model's commit. Forecasts made five minutes apart overlap, and without "made at"
+  none can be scored. One number or class about a stretch of time (an age from a recording) is an
+  evaluation, not a track.
+- **Fill rules: the registry holds only the default.** A model's manifest may name its own fill per
+  channel, and that wins for that model. The current glucose forecasters start a new stretch after 288
+  missing steps, carry basal at most 24 steps, and read bolus and carbs as missing until the stretch
+  logs one, then 0. For this the store must offer: **an event channel reads 0 inside a covered stretch
+  and missing outside it.**
+- **Pump basal rate and a long-acting injection are different channels**: a rate in U/h is a sample, an
+  injection is an event. A file that mixed them gave a "basal" of 768 U/h.
+- **A manifest also names** its preprocessing, the chunk it reads with a mask of valid samples, and
+  when carried state is reset after a gap. The worked example is in `docs/model-contract.md`.
+- **Two builds.** The store is the same in both; only the collectors differ. The build F-Droid makes
+  collects what free software can and takes the rest by import (a Samsung Health export, a recording
+  from an open device). An extended build adds a maker's closed sensor kit and records raw pulse signal
+  and beat-to-beat intervals live. F-Droid's reviewers read the whole tagged tree, so that kit cannot
+  be on `main` even behind a switch: a separate repository that adds one collector module, or a branch
+  never tagged for F-Droid. The owner has not chosen.
+- **Open for the owner:** how many days raw dense signals are kept (one way: the raw signal for some
+  days, the values computed from it for good).
+
 ## Decisions for the owner
 
 1. **(Superseded by the section above.)** Files or the platform's SQLite. Files (proposed): the store is plain Kotlin in `core/`, tested
