@@ -9,8 +9,29 @@ First seated 2026-12-07.
 
 - The seat works in the worktree `.worktrees/builder`, on the branch `builder`, pushed to `origin/builder`.
   Messenger commands (`watchdog.py send`, `reply`) run from the main clone: the worktree has no seat table.
-- `$DATA_ROOT`: not chosen yet. No dataset is built.
-- Cluster jobs: none submitted. Run log: empty.
+- `$DATA_ROOT` is the folder `glucowatch-data` in this account's large-file area on the cluster (outside
+  the repository; `benchmark/`, `jobs/`, `logs/` under it). Nothing in it is committed.
+- Runtime to plan on: ONNX Runtime Android 1.28.0. Every later Android package carries telemetry (the
+  correspondence seat's finding, 2026-12-07, `docs/upstreams/ONNX_RUNTIME.md`, roadmap RM10).
+
+## Run log
+
+| Date | Job | What | Result |
+|---|---|---|---|
+| 2026-12-07 | `gluco-build-heldout-v1` (6758650, compute, 8 cores, 18 s, 6.9 GB peak) | `scripts/build_benchmark_set.py` over the forecasting repository's MetaboNet table and `manifest_v1.json` | `benchmark/metabonet-heldout-v1/`: `tune_new.parquet` 201 people, 15,096,254 rows; `confirm_new.parquet` 168 people, 12,292,628 rows; `manifest.json`. Row counts equal the split manifest's sums |
+
+What the first set showed (confirming part, by cohort):
+
+- Heart rate is on under 1 % of rows, and only in BrisT1D and HUPA-UCM. This set does not test a
+  heart-rate model.
+- T1D-UOM's basal reads about 768 U/h after the table-to-U/h conversion: a unit oddity in that cohort,
+  to ask the forecasting lead how they treat it. BrisT1D and CTR3 carry no basal; Flair's basal is 0 with
+  a bolus on most rows (automated delivery).
+- `manifest_v1_ilet.json` marks all 90 iLet people as fitted, not held out; the 88 iLet evaluation
+  people the forecasting lead named are elsewhere (their table folder has an `ilet_eval_excluded_pool`).
+  To ask.
+- Not written: a unit test for the build script. Its check is the people and row counts against the
+  split manifest, which the script refuses to pass when the people differ.
 
 ## The contract
 
@@ -73,8 +94,8 @@ Not started. No model has been checked by this seat.
 
 - #143, the first dataset to build (#142 withdrawn, superseded). Default, going on meanwhile: the glucose
   forecasting repository's held-out MetaboNet split, read where it lies on the cluster, nothing copied
-  out or published. Its first step is had: the held-out manifests (above). Next, `unattended`: read the manifests and where the
-  rows lie, choose `$DATA_ROOT`, and write the build as a `gluco-build-` job with its manifest. Option 2 is
+  out or published. The set is built (run log above). Next, `unattended`: cut forecast cases from it (origins, history,
+  truth) in the form `scripts/benchmark_predictions.py` reads, and run the listed bundles over them. Option 2 is
   the heart-rate set from the maintainer's two published records (their Hub licence not yet read).
 - Found for it: HUPA-UCM and AZT1D are both members of MetaboNet, so neither is unseen data for the
   organisation's glucose models. HUPA-UCM's licence on its Mendeley page is not yet read (a MetaboNet
@@ -82,7 +103,7 @@ Not started. No model has been checked by this seat.
 
 ## On the branch and not yet with the lead
 
-- Nothing but this notes file's latest edit; `main` held the branch at 96b6b9c.
+- `scripts/build_benchmark_set.py` and these notes, handed over in `#glucowatch>general` on 2026-12-07.
 
 ## Priming
 
