@@ -382,6 +382,49 @@ Not in step 1: reading by time range across segments, the signal registry, cover
 retired segments (they stay on disk until a snapshot drops their commits), and records other than
 track rows.
 
+## Built: the signal registry, coverage and the grid (step 2, 2026-12-08)
+
+`Signals.kt` and `TrackGrid.kt`, beside the commit layer. Nothing in the apps calls them yet.
+
+- **The registry** (`Signals`) holds 13 signals, each with its id, unit, shape and default fill:
+  glucose, basal, bolus, carbs, long_acting, heartrate, steps, hrv_sdnn, hrv_rmssd, beat_interval,
+  sleep_stage, exercise, worn. The table is `docs/model-contract.md`, "Input channels, one by one".
+  Dense signals (raw pulse, accelerometer) are not in it: they wait for step 7.
+- **Coverage** is a second kind of segment for the same signal, source and owner: rows of exact
+  intervals in which the source was recording. It is published in the same commit as the readings it
+  vouches for, so the two cannot disagree after a crash.
+- **A range read** (`TrackGrid.read`) returns the rows of one signal between two times, the covered
+  stretches, and the stretches a damaged segment hides. One record is the source with its record id,
+  or with its time where it has none; the newest arrival of a record wins. A retired batch is not
+  read at all, which is what removes the ten minutes cut from a workout imported again.
+- **The grid** (`TrackGrid.align`) takes a list of channels, each with its own step, and returns one
+  column per channel. A step is the time after the step before it up to and including its own time.
+
+  | Fill | A step's value |
+  |---|---|
+  | latest | the latest sample inside the step |
+  | mean | the mean of the samples in a window ending at the step (the step itself unless named) |
+  | sum | events inside the step; an interval's value by the share of the interval inside the step |
+  | carried | the latest sample within a limit the reader names |
+  | share | the part of the step inside an interval, 0 to 1, leaving out labels the reader excludes |
+
+- **Missing and zero.** A sample channel with no sample is missing. A sum or a share with nothing in
+  the step is 0 only if coverage holds the whole step, and missing otherwise. A step whose window
+  touches a damaged segment is missing for that channel.
+- **As of a time**, rows and coverage that arrived later are left out.
+
+Differences from the text above, to be settled when a reader needs them: glucose is "the latest
+reading inside the step", not the nearest on either side, because a step must not look ahead; a sum
+that has events but only partial coverage returns the events it has; basal is the plain mean of the
+samples in the step, which is right only once the adapter (step 3) writes basal as regular samples.
+
+Tested on the JVM (`TrackGridTest`, ten cases): two channels at two steps, a gap kept missing, the mean
+over two sources, zero against missing with and without coverage, steps shared out by time, time
+asleep without the awake stage, "as of" hiding a late sleep and a late upload, the newest arrival and
+a retired batch, a damaged segment, and owners kept apart. Not tested: speed. The grid reads every
+overlapping segment whole and scans the rows once per step, which is fine for a day and too slow for a
+year at one second; the segment index and compaction are later steps.
+
 ## Decisions for the owner
 
 1. **(Superseded by the section above.)** Files or the platform's SQLite. Files (proposed): the store is plain Kotlin in `core/`, tested

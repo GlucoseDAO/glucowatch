@@ -1,0 +1,46 @@
+package glucowatch.core.store
+
+/** How one step of a grid is filled from a track. Every rule looks only at the time up to the step. */
+enum class Fill {
+    /** The latest sample inside the step. */
+    LATEST,
+    /** The mean of the samples in the window that ends at the step. */
+    MEAN,
+    /** The sum of the events in the step, and of each interval's value by the share of it inside the step. */
+    SUM,
+    /** The latest sample at or before the step, however old, up to the carry limit the reader names. */
+    CARRIED,
+    /** The share of the step, 0 to 1, that lies inside an interval. */
+    SHARE,
+    /** Not for a grid: read as stored. */
+    AS_STORED,
+}
+
+/** One signal: its id everywhere, its unit, its shape, and the rule a grid uses unless the reader names another. */
+data class Signal(val id: String, val unit: String, val shape: Shape, val fill: Fill)
+
+/**
+ * The signal registry: the one place for a channel's id, unit and shape, as `GlucosePalette` is for
+ * colours. The table is docs/model-contract.md, "Input channels, one by one". A fill here is a default;
+ * a reader (a model's manifest) may name its own.
+ */
+object Signals {
+    val all: Map<String, Signal> = listOf(
+        Signal("glucose", "mg/dL", Shape.SAMPLE, Fill.LATEST),
+        Signal("basal", "U/h", Shape.SAMPLE, Fill.MEAN),
+        Signal("bolus", "U", Shape.EVENT, Fill.SUM),
+        Signal("carbs", "g", Shape.EVENT, Fill.SUM),
+        Signal("long_acting", "U", Shape.EVENT, Fill.SUM),
+        Signal("heartrate", "bpm", Shape.SAMPLE, Fill.MEAN),
+        Signal("steps", "count", Shape.INTERVAL, Fill.SUM),
+        // Variability is never averaged: a longer step is not the mean of its bins.
+        Signal("hrv_sdnn", "ms", Shape.SAMPLE, Fill.LATEST),
+        Signal("hrv_rmssd", "ms", Shape.SAMPLE, Fill.LATEST),
+        Signal("beat_interval", "ms", Shape.SAMPLE, Fill.AS_STORED),
+        Signal("sleep_stage", "stage", Shape.INTERVAL, Fill.SHARE),
+        Signal("exercise", "sport", Shape.INTERVAL, Fill.SHARE),
+        Signal("worn", "worn", Shape.INTERVAL, Fill.SHARE),
+    ).associateBy { it.id }
+
+    operator fun get(id: String): Signal = all[id] ?: throw IllegalArgumentException("No signal named $id in the registry")
+}

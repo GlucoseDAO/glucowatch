@@ -48,7 +48,11 @@ data class SegmentSpec(
     val unit: String,
     val shape: Shape,
     val batch: String,
+    val kind: Kind = Kind.ROWS,
 )
+
+/** What a segment's rows are: the readings themselves, or the stretches in which the source was recording. */
+enum class Kind { ROWS, COVERAGE }
 
 /** A finished segment file. It is visible to readers only once a commit names it. */
 data class Segment(
@@ -127,6 +131,7 @@ class TrackStore private constructor(private val root: Path) {
             writer.setMeta(META + "unit", spec.unit)
             writer.setMeta(META + "shape", spec.shape.name)
             writer.setMeta(META + "batch", spec.batch)
+            writer.setMeta(META + "kind", spec.kind.name)
             writer.setMeta(META + "schema", ROW_SCHEMA_VERSION.toString())
             writer.create(ROW_SCHEMA, out)
             val record = GenericData.Record(ROW_SCHEMA)

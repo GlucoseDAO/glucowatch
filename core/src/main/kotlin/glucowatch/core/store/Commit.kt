@@ -31,7 +31,7 @@ internal data class Commit(
         put(sequence); put(parent); put(time); put(note); put(snapshot)
         for (s in adds) {
             put(s.file); put(s.sha256); put(s.bytes); put(s.rows); put(s.schema); put(s.from); put(s.until)
-            put(s.spec.owner); put(s.spec.signal); put(s.spec.source); put(s.spec.unit); put(s.spec.shape); put(s.spec.batch)
+            put(s.spec.owner); put(s.spec.signal); put(s.spec.source); put(s.spec.unit); put(s.spec.shape); put(s.spec.batch); put(s.spec.kind)
         }
         put("retires"); retires.forEach(::put)
     }.toByteArray())
@@ -48,7 +48,7 @@ internal data class Commit(
                 put("file", s.file); put("sha256", s.sha256); put("bytes", s.bytes); put("rows", s.rows)
                 put("schema", s.schema); put("from", s.from); put("until", s.until)
                 put("owner", s.spec.owner); put("signal", s.spec.signal); put("source", s.spec.source)
-                put("unit", s.spec.unit); put("shape", s.spec.shape.name); put("batch", s.spec.batch)
+                put("unit", s.spec.unit); put("shape", s.spec.shape.name); put("batch", s.spec.batch); put("kind", s.spec.kind.name)
             }
         })
         record.put("retires", retires)
@@ -71,7 +71,7 @@ internal data class Commit(
               {"name":"bytes","type":"long"},{"name":"rows","type":"long"},{"name":"schema","type":"int"},
               {"name":"from","type":"long"},{"name":"until","type":"long"},
               {"name":"owner","type":"string"},{"name":"signal","type":"string"},{"name":"source","type":"string"},
-              {"name":"unit","type":"string"},{"name":"shape","type":"string"},{"name":"batch","type":"string"}]}}},
+              {"name":"unit","type":"string"},{"name":"shape","type":"string"},{"name":"batch","type":"string"},{"name":"kind","type":"string"}]}}},
             {"name":"retires","type":{"type":"array","items":"string"}},
             {"name":"check","type":"string"}]}""",
         )
@@ -97,6 +97,7 @@ internal data class Commit(
                             owner = s.get("owner").toString(), signal = s.get("signal").toString(),
                             source = s.get("source").toString(), unit = s.get("unit").toString(),
                             shape = Shape.valueOf(s.get("shape").toString()), batch = s.get("batch").toString(),
+                            kind = Kind.valueOf(s.get("kind").toString()),
                         ),
                         schema = s.get("schema") as Int, from = s.get("from") as Long, until = s.get("until") as Long,
                     )
