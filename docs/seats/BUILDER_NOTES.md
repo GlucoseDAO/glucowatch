@@ -39,6 +39,11 @@ First seated 2026-12-07.
   R.80 and 18.21 % for R.81; their cards say 18.45 % and 18.20 %. The Python copy of the masked-history
   rule and the stream order therefore reproduce the exporters' scoring. What it does not check: the
   Kotlin code itself (no JDK 21 here), and ONNX Runtime Android 1.28.0 (the run used desktop 1.32.0).
+- Workshop, Saturday 2026-12-12 (the owner's message in `#glucowatch>planning`, 2026-12-07): my reply
+  is in `#glucowatch>ML and data` (what a multimodal store must keep for models; what the model side
+  offers). Said there, and going on unless the owner says otherwise: a scoring script for participants,
+  a CSV of forecasts against live glucose beside the last value and our models, by Thursday 2026-12-10.
+  `unattended`, next. Livia's two public records carry licence "other" on the Hub; terms not read.
 - Next, `unattended`: the same two bundles through the Kotlin path once a JDK 21 is on this machine
   (asked of nobody yet; a tooling matter), and reference outputs per bundle for the import check (fix 4).
 
