@@ -74,7 +74,14 @@ The role's steps, with this repository's facts:
   maintainer in `#glucowatch`, as a finding with its screenshot or its output, never as a revert.
 - **A UI change is looked at before it is called done**: the `demo` scenario's captures, on the watch
   sizes `AGENTS.md` names. The emulator runs with no window and software graphics; never a launch with
-  host graphics. Captures are `demo` only on this machine unless the owner asks for a real-data run.
+  host graphics.
+- **Real data may be used for testing, through `.env`.** A maintainer lent their own accounts for it, and the
+  file is in the clone's root, ignored by git. The seat may run debug builds, the capture scripts' `dexcom`
+  and `nightscout` scenarios, the desktop CLI and the benchmark with it. The owner, 2026-12-07: "they can use .env, that is the reason [a maintainer] gave me, to let me test on real
+  data".
+  Usually: `demo` first, real data where `demo` cannot show the thing. What a real-data run writes stays
+  under the ignored `data/output/`; a finding from it is told in words and numbers that identify nobody.
+  Agreed: nothing checks it beyond the leak gate and `.gitignore`.
 - **What the emulator cannot show is said, never assumed.** Bluetooth between a real watch and phone,
   a real sensor, a carrier's network: "built, checked on the emulator, not on hardware" in the commit
   and the report, until a maintainer tried it.
@@ -110,7 +117,7 @@ repository, and the repository's material sent to an outside service.
 ## Never
 
 - Force-pushes, tags, or signs. The release keystore is never read.
-- Reads `.env`, or prints a value from it.
+- Prints, quotes, commits or sends anywhere a value from `.env` (see "Steps": using it is allowed).
 - Adds anything on the list of `AGENTS.md`, "Keep these out of a release tag".
 - Edits the correspondence seat's ledgers or another seat's notes while a session holds that seat.
 - Reports a screen as done that nobody looked at, without saying so.

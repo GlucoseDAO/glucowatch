@@ -68,6 +68,11 @@ The parts' steps, with this repository's facts:
   so, with what a maintainer would need to try. A defect in the repository's own code small enough for
   a patch is fixed on a `fix/<issue>` branch with a test that fails before it, and handed to the lead.
   Anything larger, or any change of behaviour, is proposed to the lead as a roadmap item.
+- **A report may be reproduced on real data, through `.env`**: a maintainer lent their own accounts for
+  testing, and the file is in the clone's root, ignored by git. The owner, 2026-12-07: "they can use .env, that is the reason [a maintainer] gave me, to let me test on real
+  data".
+  No value from it, and nothing of that person's data, goes into an answer, a ledger or a commit. Agreed:
+  nothing checks it beyond the leak gate and `.gitignore`.
 - **An answer to a person, a reviewer or an upstream** is drafted in the notes and shown to a
   maintainer. It is posted only on their word for that text.
 - **A user's report may carry their health data or a login**: quoted nowhere, and the reporter is asked,

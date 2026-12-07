@@ -136,8 +136,9 @@ is in the tagged commit, treat it as part of the pipeline.
 
 The recipe is not in this repo. It is a merge request in `fdroiddata`, one package per request:
 
-- app: https://gitlab.com/fdroid/fdroiddata/-/merge_requests/49882
-- watch face: https://gitlab.com/fdroid/fdroiddata/-/merge_requests/49898
+- app: https://gitlab.com/fdroid/fdroiddata/-/merge_requests/49882 (merged 2026-10-31; the recipe is now
+  `metadata/io.github.antonkulaga.glucowatch.yml` in `fdroiddata`)
+- watch face: https://gitlab.com/fdroid/fdroiddata/-/merge_requests/49898 (open, no activity since 2026-10-08)
 - phone app: not requested yet. It needs its own merge request with `subdir: phone` and the same
   `NonFreeNet` anti-feature as the app, because it reads Dexcom Share too. Open it only after the
   link is checked on real hardware (`docs/phone-link.md`).

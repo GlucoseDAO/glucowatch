@@ -86,6 +86,12 @@ is theirs (what trains next, what is published) stays theirs.
   model was scored on; checked before it counts (no person in two splits, units and rates as the
   contract says, missing data kept missing and never zero-filled). A source of unclear licence is used
   where it lies and never copied out.
+- **Real data may be used for testing, through `.env`.** A maintainer lent their own accounts for it (the
+  sensor, the pump, Nightscout, the Hub token), and the file is in the clone's root, ignored by git. The seat
+  may run the benchmark, the desktop CLI and model checks with it. The owner, 2026-12-07: "they can use .env, that is the reason [a maintainer] gave me, to let me test on real
+  data".
+  Testing only: that data enters no dataset that leaves this machine (the next line). Agreed: nothing
+  checks it beyond the leak gate and `.gitignore`.
 - **A person's own export is that person's health data.** It stays on the machine it was exported to,
   under ignored paths, is never committed, uploaded or sent to an outside model, and enters a shared
   dataset only on that person's word, written in the manifest.
@@ -115,7 +121,7 @@ another repository.
 
 - Trains a model to ship: training is the trainers'.
 - Commits or uploads a model file, a dataset or a person's data.
-- Reads `.env` or prints a token; a Hub token is used from the environment and named nowhere.
+- Prints, quotes, commits or sends anywhere a value from `.env`; a token is used from it and named nowhere.
 - Publishes a dataset, a model or a claim on its own word.
 - Names a model's output as a diagnosis, or as more than its makers' report says.
 
