@@ -49,7 +49,21 @@ data class SegmentSpec(
     val shape: Shape,
     val batch: String,
     val kind: Kind = Kind.ROWS,
+    /** The unit of an import that is replaced as a whole: a workout's id within its archive. Empty for a plain arrival. */
+    val member: String = "",
+    /** The checksum of the input the member was read from, so the same input imported again is recognised. */
+    val input: String = "",
 )
+
+/**
+ * A deletion the person asked for: the rows of [owner] between [from] (included) and [until] (not), of one
+ * [signal] or of every signal when it is empty. It stays in the commit chain so that an import cannot bring
+ * the rows back.
+ */
+data class Tombstone(val owner: String, val signal: String, val from: Long, val until: Long, val time: Long) {
+    fun hides(owner: String, signal: String, time: Long) =
+        owner == this.owner && (this.signal.isEmpty() || signal == this.signal) && time >= from && time < until
+}
 
 /** What a segment's rows are: the readings themselves, or the stretches in which the source was recording. */
 enum class Kind { ROWS, COVERAGE }
@@ -67,7 +81,7 @@ data class Segment(
 )
 
 /** One committed state of the store: the segments a reader may see, and those known to be damaged. */
-data class Generation(val sequence: Long, val segments: List<Segment>, val unavailable: Set<String>)
+data class Generation(val sequence: Long, val segments: List<Segment>, val unavailable: Set<String>, val tombstones: List<Tombstone> = emptyList())
 
 /** Something the start-up check found. The store never turns one of these into an empty answer. */
 data class Problem(val file: String, val what: String)
@@ -132,6 +146,8 @@ class TrackStore private constructor(private val root: Path) {
             writer.setMeta(META + "shape", spec.shape.name)
             writer.setMeta(META + "batch", spec.batch)
             writer.setMeta(META + "kind", spec.kind.name)
+            writer.setMeta(META + "member", spec.member)
+            writer.setMeta(META + "input", spec.input)
             writer.setMeta(META + "schema", ROW_SCHEMA_VERSION.toString())
             writer.create(ROW_SCHEMA, out)
             val record = GenericData.Record(ROW_SCHEMA)
@@ -170,6 +186,7 @@ class TrackStore private constructor(private val root: Path) {
         note: String = "",
         expected: Long? = null,
         snapshot: Boolean = false,
+        tombstones: List<Tombstone> = emptyList(),
         guard: () -> Boolean = { true },
     ): Generation = locked {
         if (!writable) throw IOException("The store's commit chain is damaged; it can be read, not written")
@@ -188,7 +205,8 @@ class TrackStore private constructor(private val root: Path) {
         val sequence = current.sequence + 1
         val kept = if (snapshot) emptyList() else current.segments.filter { it.file !in retires }
         val named = if (snapshot) current.segments.filter { it.file !in retires } + adds else adds
-        val commit = Commit(sequence, headHash, System.currentTimeMillis(), note, snapshot, named, if (snapshot) emptyList() else retires.toList())
+        val buried = if (snapshot) current.tombstones + tombstones else tombstones
+        val commit = Commit(sequence, headHash, System.currentTimeMillis(), note, snapshot, named, if (snapshot) emptyList() else retires.toList(), buried)
         val staged = staging.resolve("commit-$sequence-${UUID.randomUUID()}.tmp")
         val bytes = commit.encode()
         FileOutputStream(staged.toFile()).use { it.write(bytes); it.fd.sync() }
@@ -202,7 +220,12 @@ class TrackStore private constructor(private val root: Path) {
 
         headHash = sha256(bytes)
         verified.addAll(adds.map { it.file })
-        current = Generation(sequence, kept + named, current.unavailable)
+        current = Generation(sequence, kept + named, current.unavailable, current.tombstones + tombstones)
+        // What a deletion covers is removed from the disk at once; a start-up after a crash here finishes it.
+        if (tombstones.isNotEmpty()) {
+            checkpoint("deletion-committed")
+            load(clean = true)
+        }
         current
     }
 
@@ -235,6 +258,9 @@ class TrackStore private constructor(private val root: Path) {
         return rows
     }
 
+    /** The bytes free for new segments, to budget an import before it starts. */
+    fun room(): Long = Files.getFileStore(root).usableSpace
+
     /** Loads commits another process made since this instance last looked. */
     fun refresh(): Generation = locked { current }
 
@@ -266,6 +292,8 @@ class TrackStore private constructor(private val root: Path) {
         }
         val start = chain.indexOfLast { it.third?.snapshot == true }.coerceAtLeast(0)
         val live = LinkedHashMap<String, Segment>()
+        val buried = ArrayList<Tombstone>()
+
         var sequence = 0L
         var hash: String? = null
         var broken = false
@@ -287,7 +315,8 @@ class TrackStore private constructor(private val root: Path) {
                 break
             }
             commit!!
-            if (commit.snapshot) live.clear()
+            if (commit.snapshot) { live.clear(); buried.clear() }
+            buried += commit.tombstones
             commit.retires.forEach { live.remove(it) }
             commit.adds.forEach { live[it.file] = it }
             sequence = commit.sequence
@@ -300,11 +329,19 @@ class TrackStore private constructor(private val root: Path) {
         missing.forEach { problems += Problem(it.file, "named by a commit and missing or of the wrong size: unavailable") }
         if (clean && !broken) {
             val named = chain.flatMap { it.third?.adds.orEmpty() }.mapTo(HashSet()) { it.file }
-            Files.list(segments).use { s -> s.filter { it.fileName.toString() !in named }.toList() }.forEach { Files.delete(it) }
+            // A deletion reaches every file that still holds the rows: also segments retired earlier and not yet reclaimed.
+            val deleted = chain.flatMap { it.third?.adds.orEmpty() }.filter { segment ->
+                segment.file !in live && segment.rows > 0 && buried.any { t ->
+                    t.owner == segment.spec.owner && segment.from < t.until && segment.until >= t.from &&
+                        (t.signal.isEmpty() || t.signal == segment.spec.signal || segment.spec.source.startsWith(DERIVED))
+                }
+            }.mapTo(HashSet()) { it.file }
+            Files.list(segments).use { s -> s.filter { it.fileName.toString().let { name -> name !in named || name in deleted } }.toList() }
+                .forEach { Files.delete(it) }
             val old = System.currentTimeMillis() - STAGING_KEPT_MS
             Files.list(staging).use { s -> s.filter { Files.getLastModifiedTime(it).toMillis() < old }.toList() }.forEach { Files.delete(it) }
         }
-        current = Generation(sequence, live.values.toList(), missing.mapTo(HashSet()) { it.file })
+        current = Generation(sequence, live.values.toList(), missing.mapTo(HashSet()) { it.file }, buried)
         headHash = hash
         writable = !broken
         found = problems
@@ -312,6 +349,9 @@ class TrackStore private constructor(private val root: Path) {
 
     companion object {
         const val ROW_SCHEMA_VERSION = 1
+
+        /** A track whose source begins with this was computed by a model from other tracks. */
+        const val DERIVED = "model."
         private const val META = "glucowatch."
         private const val STAGING_KEPT_MS = 24L * 60 * 60 * 1000
         private val LOCKS = ConcurrentHashMap<String, ReentrantLock>()

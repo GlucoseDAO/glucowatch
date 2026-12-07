@@ -1,0 +1,105 @@
+package glucowatch.core.store
+
+import java.io.IOException
+
+/** The rows of one signal that an import brings, with the stretches its source vouches for. */
+class ImportedTrack(val signal: String, val rows: List<TrackRow>, val covered: List<Span> = emptyList())
+
+/**
+ * Imports by batch, and deletion (docs/multimodal-storage.md, "A re-import replaces by batch").
+ *
+ * An import is made of members: the units that are replaced as a whole, such as one workout of an
+ * archive. Each member is one commit, so an import that is killed has lost at most the member it was
+ * on, and running it again skips every member whose input is unchanged. That is the whole of resuming.
+ */
+class TrackImports(private val store: TrackStore) {
+    /**
+     * Brings in one member, retiring the older import of the same member in the same commit, so rows the
+     * new one no longer has do not stay behind. Returns false, having written nothing, when the member is
+     * already there from the same [input]. Rows the person deleted are left out.
+     */
+    fun member(owner: String, source: String, member: String, input: String, batch: String, tracks: List<ImportedTrack>): Boolean {
+        require(member.isNotEmpty()) { "A member needs an id that is stable within its archive" }
+        while (true) {
+            val generation = store.refresh()
+            val older = generation.segments.filter { it.spec.owner == owner && it.spec.source == source && it.spec.member == member }
+            if (older.isNotEmpty() && older.all { it.spec.input == input }) return false
+            val adds = ArrayList<Segment>()
+            for (track in tracks) {
+                val signal = Signals[track.signal]
+                val spec = SegmentSpec(owner, signal.id, source, signal.unit, signal.shape, batch, Kind.ROWS, member, input)
+                val rows = track.rows.filter { row -> generation.tombstones.none { it.hides(owner, signal.id, row.time) } }
+                if (rows.isNotEmpty()) adds += store.writeSegment(spec, rows)
+                val covered = track.covered.map { TrackRow(it.from, System.currentTimeMillis(), end = it.until) }
+                if (covered.isNotEmpty()) adds += store.writeSegment(spec.copy(kind = Kind.COVERAGE), covered)
+            }
+            // A member with nothing left still needs a commit when it replaces an older import.
+            if (adds.isEmpty() && older.isEmpty()) return false
+            try {
+                store.publish(adds, older.map { it.file }, note = "import $source $member", expected = generation.sequence)
+                return true
+            } catch (_: StoreConflict) {
+                // Another writer committed meanwhile: look again and decide afresh.
+            }
+        }
+    }
+
+    /**
+     * Ends a complete import of [source]: members the archive no longer holds are retired in one commit.
+     * Only for an archive that is the whole of its source; a partial import must not call it.
+     */
+    fun complete(owner: String, source: String, members: Set<String>): Int {
+        while (true) {
+            val generation = store.refresh()
+            val gone = generation.segments.filter { it.spec.owner == owner && it.spec.source == source && it.spec.member.isNotEmpty() && it.spec.member !in members }
+            if (gone.isEmpty()) return 0
+            try {
+                store.publish(emptyList(), gone.map { it.file }, note = "import $source complete", expected = generation.sequence)
+                return gone.map { it.spec.member }.toSet().size
+            } catch (_: StoreConflict) {}
+        }
+    }
+
+    /** Refuses an import the device has no room for: the old data stays until the new is committed, so both must fit. */
+    fun requireRoom(inputBytes: Long) {
+        val room = store.room()
+        if (room < inputBytes * ROOM_FACTOR) throw IOException("The import needs about ${inputBytes * ROOM_FACTOR} bytes free and $room are")
+    }
+
+    /**
+     * Deletes the rows of [owner] between [from] and [until], of one [signal] or of all when it is null,
+     * in one commit: segments wholly inside go, segments partly inside are rewritten without those rows,
+     * and what a model derived from that stretch goes with them whatever its signal. The files are removed
+     * from the disk, and the deletion is remembered so that a later import does not bring the rows back.
+     * A damaged segment in the range stops the deletion: it cannot be shown to be clean.
+     */
+    fun delete(owner: String, signal: String?, from: Long, until: Long, now: Long = System.currentTimeMillis()): Int {
+        while (true) {
+            val generation = store.refresh()
+            val touched = generation.segments.filter { segment ->
+                segment.spec.owner == owner && segment.rows > 0 && segment.from < until && segment.until >= from &&
+                    (signal == null || segment.spec.signal == signal || segment.spec.source.startsWith(DERIVED))
+            }
+            val adds = ArrayList<Segment>()
+            var removed = 0
+            for (segment in touched) {
+                val rows = store.read(segment)
+                val derived = segment.spec.source.startsWith(DERIVED)
+                // A derived segment goes whole when it touches the stretch: a forecast made from deleted readings is not kept in part.
+                val kept = if (derived) emptyList() else rows.filter { (it.end ?: it.time) < from || it.time >= until }
+                if (segment.spec.kind == Kind.ROWS) removed += rows.size - kept.size
+                if (kept.isNotEmpty()) adds += store.writeSegment(segment.spec, kept)
+            }
+            try {
+                store.publish(adds, touched.map { it.file }, note = "deletion", expected = generation.sequence,
+                    tombstones = listOf(Tombstone(owner, signal.orEmpty(), from, until, now)))
+                return removed
+            } catch (_: StoreConflict) {}
+        }
+    }
+
+    companion object {
+        private const val DERIVED = TrackStore.DERIVED
+        private const val ROOM_FACTOR = 2
+    }
+}

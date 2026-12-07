@@ -456,6 +456,51 @@ year at one second; the segment index and compaction are later steps.
 Tested on the JVM (`LegacyTracksTest`, three cases): each signal through the grid, the record ids and
 the source filter, and the older history and the store answering one request together.
 
+## Built: imports by batch, and deletion (step 4, 2026-12-08)
+
+`TrackImports.kt`, and three additions to the commit record: a format number, each segment's member
+and the checksum of the input it came from, and deletions.
+
+- **A member** is the unit an import replaces as a whole: one workout of an archive, with every signal
+  it carries. `member(...)` writes its segments and retires the older import of the same member in one
+  commit, so minutes the new one no longer has do not stay behind.
+- **Resuming is running it again.** Each member is its own commit. An import that is killed has lost
+  at most the member it was on, and its unpublished files are reclaimed at the next start. Run again,
+  it skips every member already there from the same input and goes on with the rest.
+- **A complete import** ends with `complete(...)`, which retires the members the archive no longer
+  holds. A partial import must not call it.
+- **Room** is asked before an import: twice the input, since the old data stays until the new is
+  committed.
+- **A deletion** (`delete(owner, signal or all, from, until)`) is one commit. Segments wholly inside
+  the stretch go. Segments partly inside are rewritten without those rows. A model's output that
+  touches the stretch goes whole, whatever its signal: a forecast made from deleted readings is not
+  kept in part. Coverage inside the stretch goes too, so the stretch reads as missing, not zero.
+- **The files leave the disk** in the same call, and so does any earlier import of the same rows that
+  was retired but not yet reclaimed. If the process dies after the commit and before the files are
+  removed, the next start removes them.
+- **A deletion is remembered** as a tombstone in the commit chain, carried through snapshots. An
+  import of the same archive later, changed or not, leaves those rows out.
+- **A commit record carries its format number**; a version of the app that meets a newer one refuses
+  the store instead of guessing.
+
+Tested on the JVM (`TrackImportsTest`, five cases): an archive imported again with one workout
+unchanged, one trimmed, one gone and one new; an import killed at its third workout and run again; a
+deletion checked on the rows, on the files, on a forecast, and against a re-import and a reopen; a
+deletion killed between its commit and the removal of files; tombstones through a snapshot.
+
+Not built, and each is a gap to know before this holds a person's data:
+
+- **Copies outside the store.** The older history files, an imported original archive, a meal photo, a
+  model's carried state: none of them is in the store yet, so a deletion here does not reach them. The
+  dependency tracking the review asked for begins when those enter (steps 5 and 6).
+- **Lifting a deletion.** There is no way to undo a tombstone, so data the person deleted and then
+  wants back cannot be re-imported into that stretch.
+- **A checkpoint inside one member.** A member is read and written whole in memory: right for a
+  workout, not for one file holding years.
+- **Erasure from the storage medium itself.** A deleted file is unlinked; flash storage may keep its
+  blocks until they are reused.
+- **Compaction.** Nothing writes snapshot commits on its own yet.
+
 ## Decisions for the owner
 
 1. **(Superseded by the section above.)** Files or the platform's SQLite. Files (proposed): the store is plain Kotlin in `core/`, tested
