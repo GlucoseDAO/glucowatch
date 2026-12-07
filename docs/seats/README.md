@@ -13,7 +13,7 @@ sessions work as `AGENTS.md` says.
 |---|---|---|---|---|
 | `lead` | `lead` | `docs/ROADMAP.md`, `docs/DECISIONS.md`, the app's code, its tests and their docs | [LEAD.md](LEAD.md) | [LEAD_NOTES.md](LEAD_NOTES.md) |
 | `correspondence` | `correspondence` (triage and liaison) | `docs/upstreams/`, the issues and outside pull requests, the stores' threads, dependency bumps | [CORRESPONDENCE.md](CORRESPONDENCE.md) | [CORRESPONDENCE_NOTES.md](CORRESPONDENCE_NOTES.md) |
-| `builder` | composed: `run-log`, `correctness-gates`, `licence-care`, and its own `model-suite` | the model side (`onnx-inference/`, the predictors, `docs/prediction.md`), the benchmark, the datasets | [BUILDER.md](BUILDER.md) | [BUILDER_NOTES.md](BUILDER_NOTES.md) |
+| `builder` | composed: `run-log`, `correctness-gates`, `licence-care`, and its own `model-suite` | the model side (`onnx-inference/`, the predictors, `docs/prediction.md`), the benchmark, the datasets, and the large builds the roadmap gives it (first the multimodal store) | [BUILDER.md](BUILDER.md) | [BUILDER_NOTES.md](BUILDER_NOTES.md) |
 
 The lead pushes `main` (a fast-forward, never a force); the builder pushes its branch `builder`, which
 reaches `main` through the lead; the correspondence seat commits and hands its branches to the lead.
