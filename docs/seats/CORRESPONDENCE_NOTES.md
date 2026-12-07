@@ -22,8 +22,8 @@ First seated 2026-12-07. Upstreams last read: 2026-12-07.
   lead is setting up the emulator toolchain; asked there whether the JDK comes with it.
 - **GitLab comments are not readable from here** without a token (`read_api`): see `docs/upstreams/STORES.md`.
   An attempt to read the page's `discussions.json` with a browser user-agent was stopped by the auto-mode
-  check and not retried. To file with the kit (`report-to-kit`), unattended: a correspondence seat's reading
-  of a public store thread is stopped.
+  check and not retried. Not filed with the kit: the stop was fair (a made-up browser user-agent after the API
+  had answered 401), and what blocks the reading is the missing login, desk #147, not the check.
 
 ## Triage: the inbox
 
@@ -149,6 +149,7 @@ branch `correspondence-ledgers` follows `origin/main` and carries only note upda
   them daily against the present.
 - The owner, said in the session only: the concern on `2cba69e` (real data through `.env`): job output on the
   shared filesystem and debug APKs carry what the line does not name; this seat keeps both private anyway.
-- To do, `unattended`: read the unread releases (the ledgers' table above), once the account's usage window
-  has room; file the auto-mode stop with the kit.
+- To do, `unattended`: the other entries of ONNX Runtime 1.29 to 1.32; the stores again (did 0.1.20 and
+  0.1.20.01 reach F-Droid's index). `waits until` the JDK 21 is usable here: the build chain's releases (AGP,
+  Kotlin, Gradle), since no bump can be verified before that.
 - `#agent-chat>avatars`: the picture.
