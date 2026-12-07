@@ -165,3 +165,49 @@ lead), and how Livia's live glucose reaches participants (a token for the day, n
 - To do, `unattended`: six to eight starter issues drafted here for the owner to read; filing them needs
   his yes on the texts.
 - Asked, open: one fixed text this seat may post to acknowledge a newcomer on the day.
+
+### Workshop issues, drafts (not filed; each needs a maintainer's word on its text)
+
+The tasks are the lead's table C in `planning` (2026-12-07). Label `workshop`, plus `good first issue`
+where said. Texts below are the issue bodies.
+
+**W1. Title: "Workshop: write your own forecaster in Kotlin"** (`workshop`, `good first issue`)
+
+> Implement `GlucosePredictor` in `core/` and register it on `Predictors`, as
+> [docs/development.md, "Add a forecast model in source"](https://github.com/GlucoseDAO/glucowatch/blob/main/docs/development.md#add-a-forecast-model-in-source)
+> shows. `LinearTrendPredictor` is the example to copy. It gets up to 24 hours of readings, oldest first,
+> in mg/dL, and returns a point every 5 minutes up to the horizon.
+>
+> Done when: it has a test in `core/` beside the existing predictor tests, `./gradlew :core:test`
+> passes, and it shows as a choice in Settings on the emulator with the demo data. No model file and no
+> new dependency: the forecaster is source.
+>
+> You need no account and no sensor.
+
+**W2. Title: "Workshop: bring an ONNX model of your own to the phone"** (`workshop`)
+
+> The phone app imports an ONNX forecasting model and runs it on the device.
+> [docs/model-contract.md](https://github.com/GlucoseDAO/glucowatch/blob/main/docs/model-contract.md) says what such a model must take and return and what
+> the import checks. Export a model of yours to that contract, import it in the phone app on an
+> emulator, and tell us here where the document was unclear or wrong: that report is as useful as the
+> model.
+>
+> Do not commit the model file, and do not raise ONNX Runtime above 1.28.0 (see `CONTRIBUTING.md`).
+
+**W3. Title: "Workshop: does heart rate or a workout improve a glucose forecast?"** (`workshop`)
+
+> An open question. Our own attempts found no gain. Try it on public data and say what you measured:
+> the data, the split between people, the horizon, the error against "repeat the last value".
+> A negative result, written down, is a result.
+
+Open for the maintainer: which public data to name here; the lead's report in `ML and data` lists the
+maintainer's two published records and the simulated people, to be linked by their public addresses.
+
+**W4. A comment on #5, not a new issue** (replaces the questions in the #5 draft above if a G7 user is
+in the room)
+
+> We will try this at our workshop on 12 December if someone there uses a G7. What we need is unchanged:
+> the notification's exact layout, the package name of your regional G7 app, and its units.
+
+**W5. Heart rate kept as a track on the phone**: not drafted. It waits on the storage design (RM11),
+which the lead has not posted yet.
