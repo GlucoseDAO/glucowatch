@@ -1,0 +1,173 @@
+# Model contract, as the code has it today
+
+What a forecast model must be for GlucoPhone or the watch to run it, read from the code on
+2026-12-07 and written before any of that code changes. It describes; it does not yet prescribe.
+`docs/prediction.md` is the user-facing account of the same models. Where the two disagree, the
+section "Where the document and the code differ" says so. The parts marked **open** wait on the
+seats that export the models.
+
+Sources: `core/.../Prediction.kt`, `OnnxPredictor.kt`, `GlucoseDaoPredictor.kt`,
+`StreamForecast.kt`, `ForecastTherapy.kt`, `HuggingFaceModel.kt`,
+`onnx-inference/AndroidForecastEngine.kt`, `phone/.../PhoneModelStore.kt`,
+`phone/.../PhoneModelRuntime.kt`, and the metadata fixtures in `core/src/test/resources/forecast/`.
+
+## What every model shares
+
+- **One task.** A model returns future glucose in mg/dL, one value per five-minute step after the
+  latest reading (`Prediction`, `PredictedPoint`). There is no other output type.
+- **One rate.** Every input and output is on a five-minute grid. Metadata with `step_minutes`
+  other than 5 is refused.
+- **One imported model at a time.** Every imported model has the predictor id `onnx`; the phone
+  keeps one bundle in its private `model/` folder. Linear trend (`linear`) is always there.
+- **Freshness.** A forecast is made only when the latest reading is at most 15 minutes old, and
+  only from at least 12 readings.
+- **Plausibility.** A value that is not finite or lies outside 20 to 600 mg/dL discards the whole
+  forecast. A metadata-bearing model then falls back to the linear trend and says so on the Model
+  tab; a small dense model returns nothing.
+- **Nothing leaves the device.** Inference is local. The Hub token goes only to `huggingface.co`.
+
+## The four input channels
+
+All four are float32, oldest first, one value per five-minute bin.
+
+| Channel | Unit | How a bin is filled |
+|---|---|---|
+| `glucose` | mg/dL | The reading nearest the bin; a bin with no reading is NaN |
+| `basal` | U/h | The rate averaged over the bin, from the profile schedule and temp basals. A delivered basal pulse in U is multiplied by 12 |
+| `bolus` | U | The sum delivered in the bin |
+| `carbs` | g | The sum logged in the bin |
+
+Missing is kept missing. A bin is a recorded zero for bolus and carbs only when a treatment log
+that was read successfully covers it (`TherapyRange`); otherwise it is NaN. Nothing after the
+forecast origin enters the history.
+
+Future channels are NaN unless the person announced something that was already known at the
+origin (`ForecastAnnouncement`): carbohydrate grams where the metadata allows `carbs`, a planned
+extra bolus where it allows `bolus`. The app has no editor for announcements yet, so live future
+channels are always NaN. Future glucose and future basal are never supplied.
+
+## The model kinds the code accepts
+
+A model with no `onnx_meta.json` beside it is treated as a small dense model. With the file, the
+field `family_kind` picks one of five families. Anything else is refused at import with a message.
+
+| Kind | Metadata | Graph inputs | Output |
+|---|---|---|---|
+| Small dense | none | one float32 `[1,12]` or `[1,24]`, glucose in mg/dL | `[1,1..24]`, mg/dL |
+| `kronlstm` | version 3, `serving: stream` | `history.onnx`: `history` `[1,chunk,4]`, `valid` `[1,chunk]` (bool), memory tensors. `decode.onnx`: `glucose_tail` `[1,tail]`, `future` `[1,horizon,4]`, memory tensors | `glucose_mgdl`, up to 120 steps |
+| `timestral` | version 2 | `history` `[1,steps,4]`, `future` `[1,horizon,4]`, physical units | named by `output`, mg/dL |
+| `citras` | version 2, needs `scalers.json` | `x_scaled` `[1,steps,4]`, `future_scaled` `[1,horizon,4]` | named by `output`, in scaled glucose; the app inverts the glucose scaler |
+| `nf` | version 2, needs `scalers.json` | as `citras` | as `citras` |
+| `inpaint_bicitras` | version 2, `gap_start` | `x_features` `[1,steps,8]` or `[1,steps,10]` | named by `output`; steps `gap_start` onward are read as mg/dL |
+
+Limits the parser enforces:
+
+- version 2: `input_steps` 12 to 2880, `horizon_steps` 1 to 48, channels exactly
+  `glucose, basal, bolus, carbs` (or the inpainting layouts below), `external_data` and
+  `metadata_schema` absent or null, `future_channels` a subset of `basal, bolus, carbs`.
+- version 3 stream: `chunk_steps` and `tail_steps` 1 to 288, `horizon_steps` 1 to 120,
+  `static_features` 0, 1 to 32 memory tensors named `recurrent_state_N` or `conv_state_N`, each at
+  most four dimensions of at most 4096 and a million values, `announced_channels` only `carbs`,
+  `plan_channels` only `bolus`, `history_rule` with `history_gaps: masked` and
+  `history_unlogged_events: missing`.
+- scalers: `minmax` (`scale`, `min`) or `standard` (`mean`, `scale`), one per channel.
+- inpainting layouts: `glucose_div100, glucose_observed, log1p_basal, basal_observed, log1p_bolus,
+  bolus_observed, hidden, real_slot`, optionally followed by `carbs_div100, meal_known`.
+- small dense: under 10 MiB, at most 100 nodes, only `Gemm, MatMul, Add, Sub, Mul, Relu, Sigmoid,
+  Tanh, Identity, Flatten, Reshape`, no custom operator domain, no external tensor data.
+- phone bundle: the graphs together at most 128 MiB, each sidecar at most 1 MiB, the only sidecar
+  names fetched `onnx_meta.json` and `scalers.json`, all from one pinned Hub commit.
+
+History preparation differs by family. `timestral` and `kronlstm` use the masked-history rule:
+glucose gaps stay NaN, a gap longer than `history_bridge_steps` (default 288) starts the stretch
+again, basal is carried forward at most `history_basal_carry_steps` (default 24), and bolus and
+carbs stay NaN until that channel first logs an event in the stretch. `kronlstm` consumes the whole
+stretch in chunks and keeps its memory while the history only grows; a corrected input or a new
+stretch replays from zero. `citras` and `nf` take a fixed window with the scalers applied, NaN
+included. `inpaint_bicitras` takes value and observed-mask pairs, with every step after the origin
+marked hidden.
+
+## The seven listed exports
+
+The rows of the table in `docs/prediction.md`. Rate is five minutes for all of them.
+
+| Export | Kind | Reads | Past context | Returns |
+|---|---|---|---|---|
+| Linear trend | built in | glucose, mg/dL | 20 min | 30 min by default on the phone, with a band |
+| KronLSTM R.80 | `kronlstm` | glucose mg/dL, basal U/h, bolus U, carbs g; future carbs and planned bolus when announced | the current stretch, any length | 120 steps (600 min) |
+| Timestral R.81 | `timestral` | the same four, physical units; future carbs when announced | 864 steps (72 h) | 24 steps (120 min) |
+| CITRAS upper bound | `citras` | the same four, through `scalers.json` | 864 steps (72 h) | 24 steps (120 min) |
+| INPAINT-CITRAS | `inpaint_bicitras`, 8 features | glucose/100, log1p of basal U/h, log1p of bolus U, each with an observed mask; no carbs | 120 h | 48 steps (240 min) |
+| NF-TFT | `nf` | the same four, through min-max `scalers.json` | 576 steps (48 h) | 24 steps (120 min) |
+| CITRAS-FM W38.7 | `inpaint_bicitras`, 10 features | the eight above, plus carbs g/100 and a meal-known mask | 120 h | 48 steps (240 min) |
+
+The step counts for Timestral come from its fixture in this repository. Those for CITRAS, NF-TFT
+and the two inpainting models come from `docs/prediction.md` and the repository names, not from
+metadata read here: **open**, to be confirmed against each pinned bundle. W38.2 and W34.2 share
+W38.7's ten-feature layout.
+
+## What is checked at import
+
+`ImportedModels.load` parses the metadata, opens the graphs in ONNX Runtime Android 1.28.0, and
+runs one synthetic case: flat glucose of 120 mg/dL over the model's past window, basal of 1 U/h,
+one treatment of 1 U and 10 g at the origin. The import passes when the output is long enough and
+finite. It does not compare against the exporter's reference outputs, although the metadata
+carries some (`verification`, `onnx_vs_torch_max_abs_diff`), and it does not check the
+plausibility range.
+
+## Where the document and the code differ
+
+- `docs/prediction.md` says the phone "pins whatever commit `main` names at download time". The
+  list of GlucoseDao choices in `HuggingFaceModel.glucoseDaoChoices` holds repository names with
+  no revision, so the revisions written in the document are what someone read, not what the app
+  installs.
+- Display names are fixed per family: any `kronlstm` bundle is shown as "KronLSTM R.80", any
+  `timestral` one as "Timestral R.81", every ten-feature inpainting bundle as "CITRAS-FM" with no
+  W number, and any `nf` bundle as "NF-TFT". A second release of a family would carry the first
+  one's name.
+- Units are implied by `family_kind`. Version 3 metadata declares a unit per channel and the
+  parser reads only the names; version 2 declares none.
+- The document says CITRAS and NF-TFT export 24 steps; the parser accepts 1 to 48 for any
+  version 2 bundle.
+
+## What a model reading heart rate or a raw PPG stream would add
+
+Nothing in the code feeds a model anything but the four channels above. What exists today is a
+heart-rate display: the phone reads Health Connect (`READ_HEART_RATE`, Android 14 and later,
+foreground only), averaged to one value per minute in beats per minute, never relayed or uploaded.
+No code reads a raw PPG signal.
+
+A heart-rate channel would need:
+
+- a channel name, unit (bpm) and rate in the metadata, and a rule for resampling one-minute
+  samples to the model's grid, with missing kept missing;
+- reading in the background, where today's permission use is foreground only;
+- a rule for which device's samples count when both a watch and a phone report.
+
+A raw PPG stream would need more, and each of these is a decision outside this document:
+
+- **a second rate.** The contract assumes one five-minute grid. A PPG graph runs at the sensor's
+  sample rate, so the metadata has to declare a rate per input.
+- **a second output type.** `Prediction` holds glucose in mg/dL. Whatever a PPG model returns
+  needs its own type, its name on a screen, and its error band, which are its makers' to state.
+- **a new sidecar name.** The store fetches `onnx_meta.json` and `scalers.json` only; a
+  `stream.json` is not downloaded. Either the export adopts `onnx_meta.json` or the store learns
+  the second name.
+- **memory names.** Stream memory tensors must match `recurrent_state_N` or `conv_state_N`.
+- **a sensor permission and a data path.** Raw PPG is not in Health Connect. It would be read on
+  the watch, which is a new kind of health data and a new permission (the stores' rules follow),
+  and it would run on the watch or cross the phone link, whose message layout is the lead's.
+- **the watch's runtime.** Release builds of the watch app carry only the small dense interpreter
+  (10 MiB, feed-forward). A recurrent PPG graph does not fit it.
+
+The PPG trainer's export contract has been asked for (2026-12-07) and is **open**; this section is
+rewritten from it when it arrives, not from a reconstruction.
+
+## Open
+
+- The PPG export contract and KronLSTM run history, from `kron-fm/ppg-trainer`.
+- The list of exports the phone should offer, each with its pinned revision, from the glucose
+  forecasting repository's seats.
+- The metadata of the five bundles whose step counts are quoted above from the document.
+- Whether the inpainting models' output is in mg/dL as the code reads it: to confirm with their
+  exporter.
