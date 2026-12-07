@@ -519,6 +519,40 @@ Tested on the JVM (`ForecastsTest`, four cases). Not built: nothing in the phone
 yet (`PredictionChecks` still keeps its latest 40), and the second part of step 6, model manifests and
 the grid as a model's input, is not started.
 
+## Built: model manifests and the grid as a model's input (the second part of step 6, 2026-12-08)
+
+`ModelManifest.kt`. A manifest is JSON beside a model's files; its fields follow the worked example in
+`docs/model-contract.md`.
+
+```json
+{"id": "timestral-r81",
+ "source": {"hub": "GlucoseDao/...", "commit": "13bded1c...", "licence": "Apache-2.0"},
+ "inputs": [{"tensor": "history", "step_minutes": 5, "steps": 864,
+             "channels": ["glucose", {"signal": "basal_delivered", "fill": "sum", "times": 12}, "bolus", "carbs"],
+             "rule": {"name": "masked_history", "bridge_steps": 288, "basal_carry_steps": 24}}],
+ "output": {"tensor": "forecast", "kind": "forecast", "unit": "mg/dL", "step_minutes": 5, "steps": 24},
+ "checks": {"plausible": [20, 600]}}
+```
+
+- **A channel** is a signal's id, or an object naming its fill, a window, a carry limit and a factor
+  (`times`) for a model that wants another unit.
+- **Refused when read**, not when run: a signal the registry lacks, a fill that does not exist, a
+  signal read as stored named as a grid channel, a step or a number of steps that is missing or zero,
+  an output kind the store cannot keep, a forecast with no step.
+- **`ModelInputs.build`** returns the tensor for a run at a moment: its last step ends at that moment,
+  nothing after it is read, and by default only what had arrived by then. It reads any `TrackSource`,
+  so a model can be fed from the older history today.
+- **The masked-history rule** of the current glucose forecasters is a named rule on an input of four
+  channels, ported from `MaskedForecastHistory`.
+- **An input read as stored** (raw pulse signal) is parsed and named, and `build` refuses it until
+  dense tracks exist (step 7).
+
+Tested on the JVM (`ModelManifestTest`, four cases): a manifest read, nine that are refused, the rule on
+a hand-worked case, and a tensor built from the older history. Not done: the port of the rule has not
+been compared value for value with `MaskedForecastHistory` on the same data; the profile's scheduled
+basal is not a track, so a model fed this way sees only delivered and temporary basal; nothing runs a
+model from a manifest yet, and the live forecast path is unchanged.
+
 ## Decisions for the owner
 
 1. **(Superseded by the section above.)** Files or the platform's SQLite. Files (proposed): the store is plain Kotlin in `core/`, tested
