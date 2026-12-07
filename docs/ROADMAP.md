@@ -116,7 +116,8 @@ build too). Whether anything is sent at all has not been established.
 ## RM11 — Multimodal storage on the phone, with tracks that can be combined
 
 **State:** building
-**Owner:** lead (the store and the grid), with builder (the model contract)
+**Owner:** builder (every build step below, and the model contract), with lead (the plan, the check on
+the emulator, the landing on `main`). Changed on the owner's word, 2026-12-08.
 
 The owner, 2026-12-07: the app is glucose-focused and keeps only temporary data; "design good multimodal
 storage on phone with possibility to combine tracks". The plan is `docs/multimodal-storage.md` and the
