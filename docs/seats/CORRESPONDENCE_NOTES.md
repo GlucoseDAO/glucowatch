@@ -211,3 +211,30 @@ in the room)
 
 **W5. Heart rate kept as a track on the phone**: not drafted. It waits on the storage design (RM11),
 which the lead has not posted yet.
+
+## Asking the owner for a go (his rule of 2026-12-07, `#agent-chat>asking for Anton's go`)
+
+An ask opens with `:red_circle: **Your go needed:**`, one sentence, the options, and what happens on
+silence; it is copied as one post per decision to `#glucowatch>human decisions`, first character ❓ open,
+⛔ blocker, ✅ fixed, ↩️ withdrawn; the outcome is replied under that post when it closes.
+
+Open there since 2026-12-07 (message ids): 647895551 the answer on #5 (desk #145); 647895561 the answer
+on #6 (desk #146); 647895564 the F-Droid reviewers' comments (desk #147); 647895570 filing the workshop
+issues; 647895577 the workshop day's acknowledgement text; 647895581 how the extended version is kept
+apart from the F-Droid one (own package id and branch proposed).
+
+## Read on 2026-12-07 for the storage design, not yet in a ledger
+
+Posted in `#glucowatch>general chat`; to be written into `docs/upstreams/` when a format is chosen.
+
+- F-Droid's Inclusion Policy allows prebuilt free-licensed binaries from Maven Central and Google's Maven;
+  it has no rule on AI-written code. IzzyOnDroid's policy refuses apps "fully or in part created by
+  generative AI tools": not open to us. To do: correct the table in `docs/store-publishing.md`.
+- Lance, Vortex and DuckDB publish no Android native library on Maven Central. `avro-android` 1.12.2 is
+  pure Java; TsFile 2.5.0 requires zstd-jni, snappy-java and lz4-java; parquet-floor 2.5 pulls no Hadoop
+  jar (`provided` scope) and carries 45 stub classes; `com.molo17:parquetkt` 1.0.10 has no Hadoop at all.
+- A Galaxy Watch's raw PPG and inter-beat intervals come only through Samsung's Health Sensor SDK
+  (proprietary, partner approval): not for a build F-Droid makes. Health Services and Health Connect are
+  open. To do, `unattended`: both lists of signals read to the end, as `docs/upstreams/WEAR_HEALTH.md`.
+- Withdrawn: a 2021 mailing-list thread cited from a search summary without its date (the owner's
+  correction). A source is opened and dated before it is cited.
