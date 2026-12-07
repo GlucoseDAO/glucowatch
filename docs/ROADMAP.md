@@ -99,3 +99,16 @@ take user-added models for every wearable signal (heart rate and others), not gl
 multi-modality tracks recorded by a maintainer. The desk's secretary looks for the food-model
 experiments. Asked of both seats on 2026-12-07; done when the list is posted in `ml` and handed to the
 builder for its catalogue.
+
+## RM10 — A way to move ONNX Runtime past 1.28.0 without its telemetry
+
+**State:** waits until 2027-01-11: look whether a model or a fix needs a newer runtime; until then 1.28.0 stays
+**Owner:** lead (the build), with correspondence (the upstream) and builder (what the models need)
+
+The correspondence seat read the Android packages 1.29.0 to 1.32.0 (2026-12-07, `docs/upstreams/ONNX_RUNTIME.md`;
+read, not run): each adds a telemetry content provider that starts with the app, two network permissions
+and a Microsoft collector address in the native library. `AGENTS.md` keeps a tracking library out of a
+release tag, so the pin stays at 1.28.0. When a bump is needed, three ways are to be tried and the APK
+inspected after each: removing the provider and the permissions in the manifest merge, the
+`ORT_DISABLE_TELEMETRY` switch, or a source build with `--no_telemetry` (which F-Droid would have to
+build too). Whether anything is sent at all has not been established.
