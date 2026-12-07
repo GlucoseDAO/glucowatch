@@ -178,6 +178,12 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   (the lead's install). Tests run as a job: `$DATA_ROOT/jobs/store-test.sbatch WORKTREE GRADLE-ARGS`,
   with its own Gradle home (`.gradle-builder` beside the data folder); 46 s warm for `:core:test`.
 - The lead checks each step that adds a dependency or app code on its emulator before landing.
-- Next: step 3, the adapter over `ExerciseHistoryStore` day files and the workout JSON; then step 4.
-- Owed on the dependency: the jars of commons-codec, commons-io and commons-lang3 not looked into, and
-  the licences of Avro's tree against `core/src/main/resources/licenses`.
+- State on 2026-12-08, 01:00: steps 1 to 4 and step 6's first part (forecast tracks) are on `main`; step 6's
+  second part (manifests, `71a215c`) is handed over. 347 core tests.
+- Next: compare `ModelInputs.masked` value for value with `MaskedForecastHistory` on the same data.
+- Step 5 (Health Connect) waits on the owner: asked in `#glucowatch > human decisions` on 2026-12-08; the
+  default is to build "kept until deleted, read while the app is open" on the branch and keep it off `main`.
+- Step 7 needs a day of 25 Hz signal measured on a device (the lead's); step 8 a Parquet writer that
+  runs on Android.
+- The job script exits with Gradle's code; a wrong expectation in a test of mine cost three runs on
+  step 4: walk a test's numbers by hand before submitting.
