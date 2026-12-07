@@ -27,10 +27,20 @@ First seated 2026-12-07.
   R.81 and 24.06 % for the last value, on 166 of the 168 confirming people (two had no origin after a
   day of stretch). It ran on desktop ONNX Runtime 1.32.0, not the phone's Android 1.28.0. Loop people
   give 64 % of the origins. Posted in `#glucowatch>ML and data`; scripts handed to the lead.
-- The exporters' cards score R.80 (18.45 % MARD over 30 to 120 minutes, no announced carbs) and R.81
-  (18.20 %) on the 3,173 iLet origins, not on these people. So the like-for-like check of the app's
-  feeding is the iLet pair in the forecasting repository's `additional_masked/`, read in place: next
-  after this run. Ask their lead whether numbers on `confirm_new` exist for the two.
+- The forecasting lead (2026-12-07) has no number for either model on `confirm_new`. Their nearest, the
+  sandbox test file's new people, every origin, MARD at 30/60/90/120: R.80 9.51/15.71/19.35/21.62, R.81
+  9.52/15.74/19.38/21.70. Mine sit 0.6 to 1.1 above; different people and origins, and whether their
+  rows had the announcement given is unchecked. Agreeing: the two models within 0.1 of each other, and
+  the shape over horizons. No sign of a fault in the history preparation; a fault of half a point is
+  not ruled out. Their scorer on my exact origins would settle it: their requests seat's job, on the
+  owner's word. Not asked for.
+- **The like-for-like check passed.** On the exporters' 3,173 iLet origins, read in place, fed as the
+  phone feeds them with the announcement withheld, pooled MARD over 30 to 120 minutes is 18.45 % for
+  R.80 and 18.21 % for R.81; their cards say 18.45 % and 18.20 %. The Python copy of the masked-history
+  rule and the stream order therefore reproduce the exporters' scoring. What it does not check: the
+  Kotlin code itself (no JDK 21 here), and ONNX Runtime Android 1.28.0 (the run used desktop 1.32.0).
+- Next, `unattended`: the same two bundles through the Kotlin path once a JDK 21 is on this machine
+  (asked of nobody yet; a tooling matter), and reference outputs per bundle for the import check (fix 4).
 
 ## Run log
 
@@ -39,6 +49,7 @@ First seated 2026-12-07.
 | 2026-12-07 | `gluco-build-heldout-v1` (6758650, compute, 8 cores, 18 s, 6.9 GB peak) | `scripts/build_benchmark_set.py` over the forecasting repository's MetaboNet table and `manifest_v1.json` | `benchmark/metabonet-heldout-v1/`: `tune_new.parquet` 201 people, 15,096,254 rows; `confirm_new.parquet` 168 people, 12,292,628 rows; `manifest.json`. Row counts equal the split manifest's sums. Removed, superseded by version 2 |
 | 2026-12-07 | `gluco-build-heldout-v2` (6758712, compute, 8 cores, 8 s) | the same, with basal missing on rows of people who inject | `benchmark/metabonet-heldout-v2/`: the same people and rows; basal present on 13,300,115 and 10,826,831 rows; highest basal 36 U/h |
 | 2026-12-07 | `gluco-build-score-confirm-v1` (6758783, compute, 32 cores, 37 min) | `scripts/benchmark_heldout.py`, R.80 `dce2aea1` and R.81 `13bded1c` over `confirm_new`, origins every 6 h after 24 h of stretch, future withheld | `results/confirm-new-r80-r81-v1/`: 166 people, about 140,000 origins. MARD at 30/60/90/120 min: R.80 10.12/16.53/20.45/22.75, R.81 10.13/16.53/20.35/22.59, last value 13.83/22.38/28.10/31.94. R.80 at 600 min: 26.68 (last value 41.93). No invalid output |
+| 2026-12-07 | `gluco-build-score-ilet-v1` (6759134, compute, 32 cores, 2.5 min) | the same script with `--targets`, over the forecasting repository's `additional_masked` pair, read in place | `results/ilet-r80-r81-v1/`: 88 people, 3,173 origins, none unusable. MARD at 30/60/90/120 min: R.80 10.33/17.48/22.01/23.99, R.81 10.36/17.28/21.54/23.64, last value 15.21/25.70/33.06/37.11 |
 
 What the first set showed (confirming part, by cohort):
 
