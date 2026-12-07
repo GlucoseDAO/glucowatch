@@ -23,7 +23,13 @@ First seated 2026-12-07.
      whatever `main` names; the catalogue should pin revisions. Waits on the glucose seats' list.
   2. Display names are fixed per family ("KronLSTM R.80", "Timestral R.81", "CITRAS-FM" with no W number).
   3. The parser ignores the units version 3 metadata declares; version 2 declares none.
-  4. The import check never compares against the exporter's reference outputs the metadata carries.
+  4. The import check never compares against the exporter's reference outputs. The metadata carries
+     only the exporter's own differences and tolerances (`verification`), no reference tensors, so this
+     needs a reference case file from each exporter: to ask of them with the contract.
+- None of the four is built yet. Items 2 and 3 change what the metadata must say, so they are agreed
+  with the exporting seats first. And this machine has no JDK 21 (`javac` is absent, `java` is 1.8), so
+  `./gradlew :core:test` cannot run here yet; the lead has asked the rigger about a toolchain for its
+  emulator. Kotlin changes wait on that, or are handed over marked as not compiled.
 
 ## The catalogue and each model's check
 
