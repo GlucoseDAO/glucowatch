@@ -248,6 +248,47 @@ What it needs from the store, none of which exists: a `ppg_green` channel at the
 worn channel, and a read of the last N seconds as stored. Whether a watch build that F-Droid accepts
 may read raw PPG at all is not established.
 
+## Input channels, one by one (proposal, 2026-12-07)
+
+What a model may ask for by name, for the storage design's signal registry. The first four rows are
+the code as it is; the rest are proposals, and "Read by" says whether any model we can name wants
+the channel today. A channel no model reads is still stored for charts and exports; it needs no
+contract until a model names it.
+
+| Channel | Unit, type | Kind | Rate as it arrives | Missing | Read by |
+|---|---|---|---|---|---|
+| `glucose` | mg/dL, float32 | sample | 5 min | NaN | R.80, R.81, every listed export |
+| `basal` | U/h, float32 | sample (a rate) | changes of rate; delivered pulses per 5 min, times 12 | NaN; R.80 and R.81 carry the last rate at most 24 steps | the same |
+| `bolus` | U, float32 | event | when given | 0 inside a stretch whose log was read, NaN outside | the same |
+| `carbs` | g, float32 | event | when logged | as `bolus` | the same |
+| `long_acting` | U, float32 | event | once or twice a day | NaN | none. Never written into `basal`: a dose is not a rate |
+| `heartrate` | beats per minute, float32 | sample | 1 s in a workout, 1 to 10 min otherwise, in late batches | NaN | `glumind-global-h12` (PyTorch only, cannot load) |
+| `steps` | count, float32 | interval | 1 to 10 min blocks | 0 inside a covered stretch, NaN outside | `glumind-global-h12` |
+| `hrv_sdnn`, `hrv_rmssd` | ms, float32 | sample | the watch's 30 s bins | NaN; a longer step is never the mean of bins | none |
+| `beat_interval` | ms, float32, with a confidence 0 to 1 | sample at each beat | irregular; in sleep, about a week kept | absent | none; the source of any variability we compute |
+| `ppg_green` (and `ppg_ir`, `ppg_red`) | sensor counts, as the sensor gives them | dense series | the sensor's own rate, written in the file | a contact mark per stretch, fed as `valid` | `kron-ppg-age` (25 Hz after its own resampling) |
+| `accel_x`, `accel_y`, `accel_z` | sensor units, as given | dense series | the sensor's rate, on the PPG's clock | absent | none yet; needed to judge a PPG stretch |
+| `worn` | 0 or 1 | interval | on change | NaN | feeds `valid` for any watch channel |
+| `sleep_stage` | awake, light, deep, REM | interval | per stage, reported after it ends | NaN | none |
+
+Rules that hold for every row:
+
+- **Unit and type are the channel's and never the model's.** A model that wants another unit or
+  scale converts in its own preprocessing, named in its manifest.
+- **The store keeps the arriving rate.** The step a model reads at is in the model's manifest, with
+  the rule for filling a step (nearest, mean, sum, last carried for at most N steps).
+- **The fill rule is per model.** The masked-history rule of R.80 and R.81 (a new stretch after 288
+  missing steps, basal carried 24 steps, bolus and carbs missing until the stretch logs one) is
+  theirs; another model over the same channels may state another.
+- **Zero needs coverage.** An event or interval channel reads 0 only where the store knows the
+  source was recording; elsewhere it is missing.
+- **A source is not part of the name.** `heartrate` from a workout file and from Health Connect are
+  two tracks and one channel; which wins where both report is a registry rule, not yet written.
+
+Not established, and marked so above: the sensor rate and the wavelengths a watch gives for PPG
+(asked of the PPG trainer), the step of `glumind-global-h12` (its card was read, its code was not),
+and whether Health Connect carries the watch's variability numbers.
+
 ## What the exporters said (2026-12-07)
 
 From the glucose forecasting repository's lead, in the chat, with its record of published bundles:
