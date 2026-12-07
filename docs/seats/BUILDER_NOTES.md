@@ -3,4 +3,61 @@
 The state the seat's last holder left. State, not rules: the rules are the priming, `BUILDER.md` beside
 this file, and the kit's roles.
 
-Not yet seated.
+First seated 2026-12-07.
+
+## Where the work is
+
+- The seat works in the worktree `.worktrees/builder`, on the branch `builder`, pushed to `origin/builder`.
+  Messenger commands (`watchdog.py send`, `reply`) run from the main clone: the worktree has no seat table.
+- `$DATA_ROOT`: not chosen yet. No dataset is built.
+- Cluster jobs: none submitted. Run log: empty.
+
+## The contract
+
+- `docs/model-contract.md` (a7b8d09): the contract as the code has it today. Descriptive only; no code
+  changed, nothing run on a phone or an emulator.
+- Its open points: the step counts of CITRAS, NF-TFT, INPAINT-CITRAS and CITRAS-FM are quoted from
+  `docs/prediction.md`, not read from the pinned bundles; whether the inpainting models' output is mg/dL.
+- Mine to fix on `builder`, `unattended` (found while writing the contract, all in files this seat owns):
+  1. `HuggingFaceModel.glucoseDaoChoices` lists repositories without a revision, so the app installs
+     whatever `main` names; the catalogue should pin revisions. Waits on the glucose seats' list.
+  2. Display names are fixed per family ("KronLSTM R.80", "Timestral R.81", "CITRAS-FM" with no W number).
+  3. The parser ignores the units version 3 metadata declares; version 2 declares none.
+  4. The import check never compares against the exporter's reference outputs the metadata carries.
+
+## The catalogue and each model's check
+
+Not started. No model has been checked by this seat.
+
+## Requests open with other seats
+
+- `kron-fm/ppg-trainer`, asked 2026-12-07 in `#agent-chat>glucowatch models`: its export contract
+  (`stream.onnx`, `stream.json`) and its KronLSTM run history. Waits on it.
+- The glucose forecasting repository's lead and training seats, asked the same day, same topic: the exports the
+  phone should offer, with pinned revisions. Waits on them. Their tables do not name this seat in
+  `wake_from` yet (the secretary asked; their lead waits on the owner's word), so they read it at their
+  next prompt.
+- `glucowatch/lead`, asked in `#glucowatch>general`: how `builder` reaches `main`. Proposed: I push the
+  branch rebased on `origin/main`, say the commit range and what was run, the lead fast-forwards or
+  cherry-picks; the link layout, permissions and Model-tab screens are agreed there first. Waits on it.
+- `#agent-chat>avatars`: a seat on a machine with Cursor to draw "a weaverbird weaving a round nest of
+  green and amber threads, on black"; then `watchdog.py avatar builder --from ID --says TEXT`.
+
+## On the desk
+
+- #142, the first dataset to build. Default, going on meanwhile: the glucose forecasting repository's
+  held-out MetaboNet split, read where it lies on the cluster, nothing copied out or published. Its first
+  step is the split list, to ask of the glucose seats once they answer the hello.
+- Found for #142: HUPA-UCM and AZT1D are both members of MetaboNet, so neither is unseen data for the
+  organisation's glucose models. HUPA-UCM's licence on its Mendeley page is not yet read (a MetaboNet
+  paper says CC BY 4.0; the companion article is CC BY-NC-ND 4.0).
+
+## On the branch and not yet with the lead
+
+- a7b8d09 `docs/model-contract.md`, and this notes file.
+
+## Tools, at the first seating
+
+Nothing of the repository's own machinery was this seat's to retire or move: the repository has no
+`.claude/` settings, hooks or watchers. Kept: `scripts/benchmark_predictions.py` and its tests, the
+seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive on 2026-12-07.
