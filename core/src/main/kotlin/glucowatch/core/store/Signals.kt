@@ -27,6 +27,8 @@ data class Signal(val id: String, val unit: String, val shape: Shape, val fill: 
 object Signals {
     val all: Map<String, Signal> = listOf(
         Signal("glucose", "mg/dL", Shape.SAMPLE, Fill.LATEST),
+        // A model's forecast of glucose: kept whole per forecast and never mixed into the glucose channel.
+        Signal("glucose_forecast", "mg/dL", Shape.SAMPLE, Fill.AS_STORED),
         Signal("basal", "U/h", Shape.SAMPLE, Fill.MEAN),
         // Insulin a pump reports as delivered for basal, in units; times 12 at a five-minute step it is a rate.
         Signal("basal_delivered", "U", Shape.EVENT, Fill.SUM),

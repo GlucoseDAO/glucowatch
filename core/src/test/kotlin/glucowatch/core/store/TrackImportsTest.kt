@@ -71,7 +71,7 @@ class TrackImportsTest {
         imports.member("body", "strava", "w1", "hash-1", "b1", workout(0, 60))
         imports.member("body", "strava", "w1", "hash-1b", "b2", workout(0, 60, rate = 152.0))   // the first import stays on disk, retired
         imports.member("body", "strava", "w2", "hash-2", "b1", workout(100, 60))
-        val forecast = SegmentSpec("body", "glucose", "model.kronlstm", "mg/dL", Shape.SAMPLE, "run-1")
+        val forecast = SegmentSpec("body", "glucose_forecast", "model.kronlstm", "mg/dL", Shape.SAMPLE, "run-1")
         store.publish(listOf(store.writeSegment(forecast, listOf(TrackRow(30 * minute, 30 * minute, value = 140.0), TrackRow(90 * minute, 30 * minute, value = 150.0)))))
         store.publish(listOf(store.writeSegment(forecast.copy(batch = "run-2"), listOf(TrackRow(400 * minute, 400 * minute, value = 120.0)))))
         val gone = store.generation().segments.filter { it.from < 50 * minute && (it.spec.signal == "heartrate" || it.spec.source.startsWith("model.")) }.map { it.file }
@@ -82,7 +82,7 @@ class TrackImportsTest {
         assertEquals(32, removed, "thirty minutes of heart rate, and the two values of the forecast that touched them")
         assertEquals(30, store.heart(0, 60).size, "minutes 0 to 19 and 50 to 59 of the workout stay")
         assertEquals(60, store.heart(100, 160).size, "the other workout is untouched")
-        val models = StoreTracks(store, store.generation(), setOf("body")).read("glucose", 0, 1000 * minute).rows
+        val models = StoreTracks(store, store.generation(), setOf("body")).read("glucose_forecast", 0, 1000 * minute).rows
         assertEquals(listOf(400 * minute), models.map { it.time }, "the forecast that touched the stretch is gone whole, the later one stays")
         gone.forEach { assertFalse(Files.exists(root.resolve("segments").resolve(it)), "$it still on disk") }
         assertEquals(6, files(root), "also the workout's first import, retired earlier, is off the disk")

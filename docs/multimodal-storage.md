@@ -501,6 +501,24 @@ Not built, and each is a gap to know before this holds a person's data:
   blocks until they are reused.
 - **Compaction.** Nothing writes snapshot commits on its own yet.
 
+## Built: forecast tracks (the first part of step 6, 2026-12-08)
+
+`Forecasts.kt`. A forecast is stored whole as one member of its model's track, under the signal
+`glucose_forecast`, with the time it was made, the model's revision and the store commit its inputs were
+read at. Forecasts made five minutes apart overlap and stay apart. The grid refuses the signal, so a
+forecast is never read as a glucose reading.
+
+- `Forecasts.save` and `Forecasts.load` (by the time a forecast was made, of one model or all).
+- `Forecasts.score` sets each value against the glucose reading nearest its time, within 150 seconds;
+  a value with no reading that close is left out. `Forecasts.errors` gives the count, the mean absolute
+  error and MARD per model and distance ahead.
+- Deleting a stretch of glucose removes the forecasts that reach into it (step 4's rule for what a
+  model derived).
+
+Tested on the JVM (`ForecastsTest`, four cases). Not built: nothing in the phone writes forecasts here
+yet (`PredictionChecks` still keeps its latest 40), and the second part of step 6, model manifests and
+the grid as a model's input, is not started.
+
 ## Decisions for the owner
 
 1. **(Superseded by the section above.)** Files or the platform's SQLite. Files (proposed): the store is plain Kotlin in `core/`, tested
