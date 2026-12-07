@@ -118,9 +118,9 @@ All opened 2026-12-07 at the build files' versions, no backlog. `docs/upstreams/
 | Ledger | Read mark | Newest seen | Next |
 |---|---|---|---|
 | `STORES.md` | 2026-12-07 | app in the index at 0.1.19, recipe at 0.1.20.01; face request idle since 2026-10-08 | read the reviewers' comments once a token or a paste is there; check whether 0.1.20 and 0.1.20.01 built |
-| `ONNX_RUNTIME.md` | 1.28.0 | 1.32.0 | enumerate and read 1.29 to 1.32; the telemetry check on any version before a bump |
+| `ONNX_RUNTIME.md` | 1.32.0 for telemetry only | 1.32.0 | **no bump past 1.28.0**: 1.29.0 to 1.32.0 all ship a telemetry provider (the ledger); read the other entries of 1.29 to 1.32 |
 | `BUILD_CHAIN.md` | AGP 9.0.1, Kotlin 2.2.21, Gradle 9.1.0 | 9.5.3, 2.5.0, 9.9.3 | read the releases between; no bump until a JDK 21 is here |
-| `NIGHTSCOUT.md` | 15.0.3 | 15.0.9 | read 15.0.4 to 15.0.9 against the API list |
+| `NIGHTSCOUT.md` | 15.0.9 | 15.0.9 | nothing breaks by reading; a v3 run against a 15.0.9 server settles the `limit` and filter fixes |
 
 Not opened: Wear OS libraries and the Watch Face Format; Dexcom Share, Clarity, CareLink (no changelog).
 
