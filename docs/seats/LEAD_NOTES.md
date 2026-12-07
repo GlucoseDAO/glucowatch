@@ -160,3 +160,15 @@ dependencies F-Droid does not block, and accepts Parquet's `parquet-hadoop` modu
 - 21:50 CET: the owner accepted the review's suggestions ("Accept where you agree"); the formats decision is
   marked fixed in `human decisions` (Avro sparse and records, TsFile dense, Parquet export). Still open
   there: the extended build's home, raw-signal retention, the CI run, G7.
+
+## 2026-12-08: RM11's build steps are the builder's (priming change 871b7e6, the owner's word)
+
+Read as its adversary, no concern raised. The store's first step sat a night with me as owner while the
+quota was spent; that is what the change answers. **I never began the commit layer** (said to the builder
+in the channel). Handed over by `bin/hand.sh` on 2026-12-08: where the JDK and SDK are, how Gradle runs
+here, what the trial branch holds, the two reviews, the four untested points, what I need back per step.
+
+Mine now for RM11: the plan and its documents, the visual page, the check of each step on the emulator
+(`:core:test` and the demo captures before anything touching `core/`, `phone/` or `app/` lands), the
+landing. Still mine to measure, as emulator work: an Android 10 image when the builder needs it, and one
+day of 25 Hz pulse signal on a device before step 7. The "next build" lines above are superseded by this.
