@@ -48,6 +48,10 @@ origin (as of 16:30 CET). `./gradlew :core:test` and the captures: not run, they
 - Builder: its branch `builder` reaches `main` through me, as agreed in `#glucowatch>general`
   (rebased, never force-pushed after hand-over, commit range and what was run, I fast-forward and post
   the milestone). `a7b8d09` landed.
+- RM9, answered so far: the glucose-forecasting lead, 2026-12-07, chat message 647785971 in
+  `#agent-chat>glucowatch models` (three current exports, the older ones, the datasets and their terms;
+  its record is that repository's `docs/metabonet/models/ONNX_PUBLICATION.md`). Its requests seat asked
+  for the best run on the wearable channels. The PPG trainer has not answered yet.
 - RM9: both training seats asked in `#agent-chat>glucowatch models`; the secretary looks for the food
   models. Post the grouped list in `#glucowatch>ml`, hand it to the builder.
 - Avatar: asked in `#agent-chat>avatars` for "a kingfisher perched on the rim of a round black watch
