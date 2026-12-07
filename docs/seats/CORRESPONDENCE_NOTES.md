@@ -138,6 +138,11 @@ branch `correspondence-ledgers` follows `origin/main` and carries only note upda
   is part of RM5, left until someone tries it on a watch; `AGENTS.md` now says !49882 merged (`f574b5c`).
   Still open: the `JAVA_HOME` of the JDK 21 it downloads (its install is stopped by the permission check, kit
   issue 1007); it posts the path in `#glucowatch>general`. Builds are batch jobs, never on the login node.
+- The roadmap (`docs/ROADMAP.md`, the lead's, on `main` since 2026-12-07): **RM5** is this seat's (answer #6,
+  follow !49898): `blocked: desk #146` for the answer, `blocked: desk #147` for the reviewers' comments. **RM4**
+  (G7, #5) is the lead's, `blocked: desk #151`; this seat's part is the answer, `blocked: desk #145`. The lead
+  offered RM4's default (ask the reporter) as something to act on now; declined, since a public comment needs a
+  maintainer's word on its text. Asked the lead to correct RM5's text (the app's request is merged) and state.
 - The owner, on the desk since 2026-12-07 (he was away): desk #145, which answer to post on #5 (default:
   nothing posted); desk #146, the same for #6 (default: nothing posted); desk #147, a read-only GitLab token,
   a paste of the threads, or neither (default: the threads stay unread). Each is `blocked: desk #N`; check
