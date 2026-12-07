@@ -95,3 +95,10 @@ capture is a person's health data and the default mode here lets the group read 
 - The owner wants every report as tables with a clickable link or a local path per item.
 - Hub, read 2026-12-07: `kron-ppg-age` is public and AGPL-3.0 (the app is Apache-2.0: download yes,
   bundling is the builder's licence question); R.80 and R.81 are listed publicly.
+- The owner, 2026-12-07 evening: no SQLite, no CSV for the store. Proposed back: Avro on the phone
+  (`org.apache.avro:avro-android`), Parquet for the export; his word counts as the yes for a new
+  dependency, but nothing is added before a trial build with R8 on, which waits on desk #150. The
+  artifact's table has eight alternatives now.
+- The owner asked whether a simulator test is made before serious pushes: answered no, nothing can
+  run yet; **no app code is pushed by this seat until the emulator works**, and then every app change
+  gets `:core:test` and the demo captures posted in the channel.

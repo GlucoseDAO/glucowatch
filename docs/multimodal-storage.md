@@ -159,9 +159,20 @@ sleep on the phone for as long as the user wants, where today it shows and forge
 Step 1 needs only a JDK. None of it has been run: the lead's machine has no usable JDK 21 or Android
 SDK yet.
 
+## Decided by the owner, 2026-12-07
+
+**No SQLite and no CSV.** ("I do not ... want to work with sqlite or csv.") The track layout, the two
+times, coverage and the grid stand; where this document says `.csv.gz`, read "a binary track file".
+The candidates, none yet built on Android: **Avro** (binary rows with the schema in the file;
+appendable; Apache publishes `avro-android`, a subset for Android), **Parquet** (columnar, written
+once; no official Android build, Hadoop-free writers exist) and a **NumPy archive** (no library, we
+write it ourselves; numbers only). The lead's proposal: Avro for what the phone writes, Parquet for
+the export, settled by a trial build of both writers in the phone app with R8 on. Arrow's Java
+library is doubtful on Android, and formats that need a native library are left out.
+
 ## Decisions for the owner
 
-1. **Files or the platform's SQLite.** Files (proposed): the store is plain Kotlin in `core/`, tested
+1. **(Superseded by the section above.)** Files or the platform's SQLite. Files (proposed): the store is plain Kotlin in `core/`, tested
    on the JVM and readable by the CLI and by a participant's script; a range read opens a file per
    day per track. SQLite: range queries, replace-by-identity and transactions for free; Android-only,
    so `core/` cannot test it and nothing off the phone can read it.
