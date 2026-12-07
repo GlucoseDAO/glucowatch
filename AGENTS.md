@@ -183,6 +183,8 @@ Adding any of these to a tagged commit fails the F-Droid build or the inclusion 
 
 - Google Play Services, Firebase, Crashlytics, Maps, Play Billing, or any other closed SDK
 - A tracking or advertising library
+  (ONNX Runtime Android stays at 1.28.0 for this reason: the packages from 1.29.0 on carry a telemetry
+  provider and network permissions, as read in `docs/upstreams/ONNX_RUNTIME.md`; do not bump it as packaged)
 - A JAR, AAR, `.so`, or other binary that is not built from source in this repo
 - A Maven repository other than Google's and Maven Central
 - A Gradle plugin that downloads toolchains or SDKs
