@@ -116,14 +116,29 @@ build too). Whether anything is sent at all has not been established.
 ## RM11 — Multimodal storage on the phone, with tracks that can be combined
 
 **State:** building
-**Owner:** lead (the store and the grid), with builder (the model's channels)
+**Owner:** lead (the store and the grid), with builder (the model contract)
 
-The owner, 2026-12-07, in the channel's topic `planning`: the app is glucose-focused and keeps only
-temporary data; "design good multimodal storage on phone with possibility to combine tracks", as was
-done for the maintainer's glucose joined with heart rate. The design is `docs/multimodal-storage.md`,
-a proposal: tracks per signal and source, kept raw in day files, and a causal five-minute grid computed
-on read with the column rules of the published records. Its three open decisions are the owner's; the
-first step (registry, file format and grid in `core/`) needs only a JDK, which waits on RM1.
+The owner, 2026-12-07: the app is glucose-focused and keeps only temporary data; "design good multimodal
+storage on phone with possibility to combine tracks". The plan is `docs/multimodal-storage.md` and the
+owner's public page "GlucoWatch Track Storage"; he accepted it that evening with the changes of an
+adversarial review ("Accept where you agree"). In short: every arrival is a finished segment made
+visible by a commit; Avro for everything sparse and all records, TsFile for dense signals only, Parquet
+for the export; a grid computed on read at the step and fill each reader names. Measured on a desktop
+and inside the Android emulator on the trial branch `build/format-trial`. Its order of work:
+
+1. The commit layer in `core/` on Avro (segments, commit chain, start-up check, store lock), tested by
+   killing the process between writing a segment and committing it, and during a commit. **Next.**
+2. The signal registry, coverage intervals and the grid.
+3. An adapter over the existing glucose history and workout files.
+4. Imports by batch, resumable; deletion with what was derived.
+5. Heart rate, steps, sleep and exercise from Health Connect.
+6. Forecast tracks, model manifests, the grid as a model's input.
+7. Dense signals in TsFile, after one day of 25 Hz pulse signal is measured on a device.
+8. The Parquet export.
+
+Each step that adds a dependency or app code is checked on the emulator before it reaches `main`.
+Waiting on the owner (the channel's topic `human decisions`): where the extended build lives, and how
+long raw dense signals are kept.
 
 ## RM12 — Ready for the workshop of 12 December 2026
 
