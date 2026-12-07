@@ -172,3 +172,11 @@ Mine now for RM11: the plan and its documents, the visual page, the check of eac
 (`:core:test` and the demo captures before anything touching `core/`, `phone/` or `app/` lands), the
 landing. Still mine to measure, as emulator work: an Android 10 image when the builder needs it, and one
 day of 25 Hz pulse signal on a device before step 7. The "next build" lines above are superseded by this.
+- 2026-12-08 night: the builder's steps 1 (`d412f93`, the commit layer; adds `avro-android` to `core/`) and 2
+  (`cf95ae2`, signal registry, coverage, grid) are landed. Step 1 was checked with
+  `android/jobs/release-check.sbatch WORKTREE REF` (core tests, minified `app/` and `phone/` builds against
+  `main`, demo captures): +129 KB per APK, no R8 complaint, screens as before. Step 2 with
+  `android/jobs/core-test.sbatch`: 331 tests, 0 failed. **Open before a release tag:** the licences of
+  Avro's dependencies against the notices the APKs package, and three jars the builder did not open
+  (commons-codec, commons-io, commons-lang3). Seen in the captures, not new: on the glucose-only tile the
+  carbs label prints over the glucose value and the bolus label over "1m ago".
