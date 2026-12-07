@@ -39,10 +39,14 @@ Not started. No model has been checked by this seat.
 
 - `kron-fm/ppg-trainer`, asked 2026-12-07 in `#agent-chat>glucowatch models`: its export contract
   (`stream.onnx`, `stream.json`) and its KronLSTM run history. Waits on it.
-- The glucose forecasting repository's lead and training seats, asked the same day, same topic: the exports the
-  phone should offer, with pinned revisions. Waits on them. Their tables do not name this seat in
-  `wake_from` yet (the secretary asked; their lead waits on the owner's word), so they read it at their
-  next prompt.
+- The glucose forecasting repository's lead answered 2026-12-07 (`#agent-chat>glucowatch models`): its
+  current exports and where their pins are recorded; see "What the exporters said" in the contract.
+  Four follow-ups asked the same day and open: SugarOne R.28's pin and family, a reference case per
+  export, which repositories are public, and the held-out people's list with whether the maintainer's
+  public records were in R.80's or R.81's training.
+- Mine, `unattended`, on its word: take the CITRAS conditional forecaster off
+  `HuggingFaceModel.glucoseDaoChoices` and out of `docs/prediction.md`'s list (an upper bound, not a
+  forecaster). Waits only on a JDK to compile with.
 - `glucowatch/lead`: agreed 2026-12-07 in `#glucowatch>general` how `builder` reaches `main`. I push the
   branch rebased on `origin/main`, never force-pushed after a hand-over, and say there the commit range,
   what was and was not run, and whether it touches anything on `AGENTS.md`'s "Keep these out of a release
@@ -56,16 +60,22 @@ Not started. No model has been checked by this seat.
 
 ## On the desk
 
-- #142, the first dataset to build. Default, going on meanwhile: the glucose forecasting repository's
-  held-out MetaboNet split, read where it lies on the cluster, nothing copied out or published. Its first
-  step is the split list, to ask of the glucose seats once they answer the hello.
-- Found for #142: HUPA-UCM and AZT1D are both members of MetaboNet, so neither is unseen data for the
+- #143, the first dataset to build (#142 withdrawn, superseded). Default, going on meanwhile: the glucose
+  forecasting repository's held-out MetaboNet split, read where it lies on the cluster, nothing copied
+  out or published. Its first step, the held-out list, is asked of that repository's lead. Option 2 is
+  the heart-rate set from the maintainer's two published records (their Hub licence not yet read).
+- Found for it: HUPA-UCM and AZT1D are both members of MetaboNet, so neither is unseen data for the
   organisation's glucose models. HUPA-UCM's licence on its Mendeley page is not yet read (a MetaboNet
   paper says CC BY 4.0; the companion article is CC BY-NC-ND 4.0).
 
 ## On the branch and not yet with the lead
 
 - This notes file. a7b8d09 (`docs/model-contract.md`) is on `main`.
+
+## Priming
+
+- f6c9354 (the owner, 2026-12-07): `.env` may be used for testing on real data. Read; no concern. Note
+  for use: `.env` is in the main clone's root, not in this worktree.
 
 ## Tools, at the first seating
 

@@ -163,11 +163,25 @@ A raw PPG stream would need more, and each of these is a decision outside this d
 The PPG trainer's export contract has been asked for (2026-12-07) and is **open**; this section is
 rewritten from it when it arrives, not from a reconstruction.
 
+## What the exporters said (2026-12-07)
+
+From the glucose forecasting repository's lead, in the chat, with its record of published bundles:
+
+- Current for a phone, in its order: KronLSTM R.80, Timestral R.81, and a SugarOne R.28 dual-mode
+  bundle (gap filler and forecaster) that the phone does not list and whose `family_kind` is unknown
+  here.
+- The CITRAS conditional forecaster reads the future of every channel and is an upper bound, not a
+  forecaster: "do not offer it". The phone still lists it.
+- The six pinned commits `docs/prediction.md` names for the older bundles match the exporters' record.
+- It calls the current repositories private; `docs/prediction.md` says three were public on
+  2026-11-19. Asked which holds.
+
 ## Open
 
 - The PPG export contract and KronLSTM run history, from `kron-fm/ppg-trainer`.
-- The list of exports the phone should offer, each with its pinned revision, from the glucose
-  forecasting repository's seats.
+- From the glucose forecasting repository's lead, asked 2026-12-07: SugarOne R.28's pinned commit,
+  family and channel layout; a reference case per export for the import check; which repositories are
+  public now.
 - The metadata of the five bundles whose step counts are quoted above from the document.
 - Whether the inpainting models' output is in mg/dL as the code reads it: to confirm with their
   exporter.
