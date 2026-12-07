@@ -20,10 +20,18 @@ First seated 2026-12-07.
   other five listed are private. The table is in `docs/model-contract.md`, "What the Hub showed".
 - The three public bundles are downloaded whole under `$DATA_ROOT/models/<name>/<commit>/`.
 - No bundle saves expected outputs; fix 4 (the import check against a reference) needs them written.
-- Next, `unattended`: a runner for the two current exports (`kronlstm` stream, `timestral`) over cases
-  cut from the benchmark set, since `scripts/benchmark_predictions.py` runs only the four older bundles.
-  Before scoring, look for the exporters' own numbers on `confirm_new` to compare with, rather than
-  treating this run as a new result.
+- The runner exists: `scripts/benchmark_heldout.py` (tests in `scripts/test_benchmark_heldout.py`, 8
+  passing). It prepares history by the masked-history rule, withholds the future, and scores every
+  model on the same origins beside a last-value baseline. A two-person trial ran on the login node.
+- Running: job `gluco-build-score-confirm-v1` (6758783, compute, 32 cores), R.80 and R.81 over the 168
+  confirming people, results to `$DATA_ROOT/results/confirm-new-r80-r81-v1/` (`summary.csv`,
+  `by_person.csv`, `run.json`). Measured about 6.5 ms per five-minute step on one core.
+- When it ends: read `summary.csv`, post the table in `#glucowatch>ML and data`, and hand the two
+  scripts to the lead (commit on `builder`, not yet handed over).
+- The exporters' cards score R.80 (18.45 % MARD over 30 to 120 minutes, no announced carbs) and R.81
+  (18.20 %) on the 3,173 iLet origins, not on these people. So the like-for-like check of the app's
+  feeding is the iLet pair in the forecasting repository's `additional_masked/`, read in place: next
+  after this run. Ask their lead whether numbers on `confirm_new` exist for the two.
 
 ## Run log
 
