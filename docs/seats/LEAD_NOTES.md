@@ -180,3 +180,7 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   Avro's dependencies against the notices the APKs package, and three jars the builder did not open
   (commons-codec, commons-io, commons-lang3). Seen in the captures, not new: on the glucose-only tile the
   carbs label prints over the glucose value and the bolus label over "1m ago".
+- 2026-12-08 01:00 CET: steps 3 (`2b1478f`, full check) and 4 (`035b5ff`, my `:core:test`: 339, 0 failed)
+  landed; all licence notices of Avro's tree are packaged. Step 5 (Health Connect) waits on the owner's go,
+  asked by the builder in `human decisions`; when it comes it gets the full check, and it needs a look at
+  the permission screen on the emulator.

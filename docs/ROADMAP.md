@@ -128,16 +128,21 @@ for the export; a grid computed on read at the step and fill each reader names. 
 and inside the Android emulator on the trial branch `build/format-trial`. Its order of work:
 
 1. The commit layer in `core/` on Avro (segments, commit chain, start-up check, store lock), tested by
-   killing the process between writing a segment and committing it, and during a commit. **Next.**
-2. The signal registry, coverage intervals and the grid.
-3. An adapter over the existing glucose history and workout files.
-4. Imports by batch, resumable; deletion with what was derived.
-5. Heart rate, steps, sleep and exercise from Health Connect.
+   killing the process between writing a segment and committing it, and during a commit. **Landed
+   2026-12-08, `d412f93`.**
+2. The signal registry, coverage intervals and the grid. **Landed, `cf95ae2`.**
+3. An adapter over the existing glucose history and workout files. **Landed, `2b1478f`.**
+4. Imports by batch, resumable; deletion with what was derived. **Landed, `035b5ff`.** Its deletion
+   reaches only what is in the store: not yet the older history files, imported originals, photos or a
+   model's state.
+5. Heart rate, steps, sleep and exercise from Health Connect. **Next; waits on the owner's go** (the
+   first step that touches `phone/` and a permission; asked by the builder in `human decisions`).
 6. Forecast tracks, model manifests, the grid as a model's input.
 7. Dense signals in TsFile, after one day of 25 Hz pulse signal is measured on a device.
 8. The Parquet export.
 
-Each step that adds a dependency or app code is checked on the emulator before it reaches `main`.
+Steps 1 to 4 are library code in `core/` with tests; no screen calls them yet, and none has run on
+Android. Each step that adds a dependency or app code is checked on the emulator before it reaches `main`.
 Waiting on the owner (the channel's topic `human decisions`): where the extended build lives, and how
 long raw dense signals are kept.
 
