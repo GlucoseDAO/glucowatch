@@ -226,3 +226,10 @@ to Play.
 
 After Play enrollment, the certificate they display has to be the SHA-256 above. A different
 value means the listings have diverged.
+
+## Seats
+
+Some clones run standing agent roles ("seats") with the seats kit (agent-seat-blueprints): a lead, a
+correspondence seat and a model builder. Their job descriptions and notes are under `docs/seats/`
+(`docs/seats/README.md` has the table). The kit is an overlay: a clone without its untracked seat
+table is unaffected, and a session that holds no seat works as this file says.
