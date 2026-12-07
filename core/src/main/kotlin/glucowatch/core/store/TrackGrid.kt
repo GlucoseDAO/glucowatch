@@ -1,7 +1,63 @@
 package glucowatch.core.store
 
 /** A half-open stretch of time, [from] included and [until] not, in epoch milliseconds. */
-data class Span(val from: Long, val until: Long)
+data class Span(val from: Long, val until: Long) {
+    companion object {
+        /** The same stretches with overlapping and touching ones joined, in order. */
+        fun merge(spans: List<Span>): List<Span> {
+            val merged = ArrayList<Span>()
+            for (span in spans.sortedBy { it.from }) {
+                val last = merged.lastOrNull()
+                if (last != null && span.from <= last.until) merged[merged.size - 1] = Span(last.from, maxOf(last.until, span.until))
+                else merged += span
+            }
+            return merged
+        }
+    }
+}
+
+/** Anything that can be read as tracks: the store, the older history presented as tracks, or several together. */
+interface TrackSource {
+    /** The rows of one signal between two times ([from] included, [until] not) that had arrived by [asOf]. */
+    fun read(signal: String, from: Long, until: Long, asOf: Long = Long.MAX_VALUE, source: String? = null): TrackRead
+}
+
+/** One committed generation of the store, for the owners named (the glucose account, and the person's body tracks). */
+class StoreTracks(private val store: TrackStore, private val generation: Generation, private val owners: Set<String>) : TrackSource {
+    /** The visible rows of one signal between two times, the newest arrival of each record winning. */
+    override fun read(signal: String, from: Long, until: Long, asOf: Long, source: String?): TrackRead {
+        val rows = HashMap<Pair<String, Any>, TrackRow>()
+        val covered = ArrayList<Span>()
+        val unavailable = ArrayList<Span>()
+        for (segment in generation.segments) {
+            val spec = segment.spec
+            if (spec.signal != signal || spec.owner !in owners || (source != null && spec.source != source)) continue
+            if (segment.rows == 0L || segment.from >= until || segment.until < from) continue
+            val read = if (segment.file in generation.unavailable) null else
+                try { store.read(segment) } catch (e: SegmentUnavailable) { null }
+            if (read == null) { unavailable += Span(segment.from, segment.until + 1); continue }
+            for (row in read) {
+                if (row.arrived > asOf) continue
+                val end = row.end ?: row.time
+                if (row.time >= until || end < from) continue
+                if (spec.kind == Kind.COVERAGE) { covered += Span(row.time, end); continue }
+                val key = spec.source to (row.recordId ?: row.time)
+                val known = rows[key]
+                if (known == null || row.arrived >= known.arrived) rows[key] = row
+            }
+        }
+        return TrackRead(rows.values.sortedBy { it.time }, Span.merge(covered), Span.merge(unavailable))
+    }
+}
+
+/** Several sources read as one. Each keeps its own records; nothing is merged between them. */
+class CombinedTracks(private val sources: List<TrackSource>) : TrackSource {
+    override fun read(signal: String, from: Long, until: Long, asOf: Long, source: String?): TrackRead {
+        val reads = sources.map { it.read(signal, from, until, asOf, source) }
+        return TrackRead(reads.flatMap { it.rows }.sortedBy { it.time },
+            Span.merge(reads.flatMap { it.covered }), Span.merge(reads.flatMap { it.unavailable }))
+    }
+}
 
 /** What a range read found: the rows, where the source was recording, and where a damaged file hides the answer. */
 data class TrackRead(val rows: List<TrackRow>, val covered: List<Span>, val unavailable: List<Span>)
@@ -33,38 +89,9 @@ class Column(val channel: Channel, val times: LongArray, val values: DoubleArray
  * step that touches a damaged segment is missing for that channel, never zero.
  */
 object TrackGrid {
-    /** The visible rows of one signal between two times, the newest arrival of each record winning. */
-    fun read(
-        store: TrackStore, generation: Generation, owners: Set<String>, signal: String,
-        from: Long, until: Long, asOf: Long = Long.MAX_VALUE, source: String? = null,
-    ): TrackRead {
-        val rows = HashMap<Pair<String, Any>, TrackRow>()
-        val covered = ArrayList<Span>()
-        val unavailable = ArrayList<Span>()
-        for (segment in generation.segments) {
-            val spec = segment.spec
-            if (spec.signal != signal || spec.owner !in owners || (source != null && spec.source != source)) continue
-            if (segment.rows == 0L || segment.from >= until || segment.until < from) continue
-            val read = if (segment.file in generation.unavailable) null else
-                try { store.read(segment) } catch (e: SegmentUnavailable) { null }
-            if (read == null) { unavailable += Span(segment.from, segment.until + 1); continue }
-            for (row in read) {
-                if (row.arrived > asOf) continue
-                val end = row.end ?: row.time
-                if (row.time >= until || end < from) continue
-                if (spec.kind == Kind.COVERAGE) { covered += Span(row.time, end); continue }
-                val key = spec.source to (row.recordId ?: row.time)
-                val known = rows[key]
-                if (known == null || row.arrived >= known.arrived) rows[key] = row
-            }
-        }
-        return TrackRead(rows.values.sortedBy { it.time }, merge(covered), merge(unavailable))
-    }
-
     /** Each channel at its own step, over the steps that end after [from] and at or before [until]. */
     fun align(
-        store: TrackStore, generation: Generation, owners: Set<String>, channels: List<Channel>,
-        from: Long, until: Long, asOf: Long = Long.MAX_VALUE,
+        tracks: TrackSource, channels: List<Channel>, from: Long, until: Long, asOf: Long = Long.MAX_VALUE,
     ): List<Column> = channels.map { channel ->
         val signal = Signals[channel.signal]
         val fill = channel.fill ?: signal.fill
@@ -78,7 +105,7 @@ object TrackGrid {
         }
         val count = ((until - from) / step).toInt().coerceAtLeast(0)
         val times = LongArray(count) { from + (it + 1) * step }
-        val found = read(store, generation, owners, signal.id, from - back, until + 1, asOf, channel.source)
+        val found = tracks.read(signal.id, from - back, until + 1, asOf, channel.source)
         val rows = found.rows.filter { it.label == null || it.label !in channel.exclude }
         val values = DoubleArray(count) { index ->
             val end = times[index]
@@ -106,7 +133,7 @@ object TrackGrid {
                     if (any || covers(found.covered, start, end)) sum else Double.NaN
                 }
                 Fill.SHARE -> {
-                    val inside = merge(rows.mapNotNull { row -> row.end?.let { Span(maxOf(row.time, start), minOf(it, end)) } }
+                    val inside = Span.merge(rows.mapNotNull { row -> row.end?.let { Span(maxOf(row.time, start), minOf(it, end)) } }
                         .filter { it.until > it.from }).sumOf { it.until - it.from }
                     if (inside > 0 || covers(found.covered, start, end)) inside.toDouble() / step else Double.NaN
                 }
@@ -117,14 +144,4 @@ object TrackGrid {
     }
 
     private fun covers(covered: List<Span>, start: Long, end: Long) = covered.any { it.from <= start && it.until >= end }
-
-    private fun merge(spans: List<Span>): List<Span> {
-        val merged = ArrayList<Span>()
-        for (span in spans.sortedBy { it.from }) {
-            val last = merged.lastOrNull()
-            if (last != null && span.from <= last.until) merged[merged.size - 1] = Span(last.from, maxOf(last.until, span.until))
-            else merged += span
-        }
-        return merged
-    }
 }

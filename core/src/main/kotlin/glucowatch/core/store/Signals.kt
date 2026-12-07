@@ -28,6 +28,8 @@ object Signals {
     val all: Map<String, Signal> = listOf(
         Signal("glucose", "mg/dL", Shape.SAMPLE, Fill.LATEST),
         Signal("basal", "U/h", Shape.SAMPLE, Fill.MEAN),
+        // Insulin a pump reports as delivered for basal, in units; times 12 at a five-minute step it is a rate.
+        Signal("basal_delivered", "U", Shape.EVENT, Fill.SUM),
         Signal("bolus", "U", Shape.EVENT, Fill.SUM),
         Signal("carbs", "g", Shape.EVENT, Fill.SUM),
         Signal("long_acting", "U", Shape.EVENT, Fill.SUM),
@@ -39,6 +41,9 @@ object Signals {
         Signal("beat_interval", "ms", Shape.SAMPLE, Fill.AS_STORED),
         Signal("sleep_stage", "stage", Shape.INTERVAL, Fill.SHARE),
         Signal("exercise", "sport", Shape.INTERVAL, Fill.SHARE),
+        Signal("speed", "m/s", Shape.SAMPLE, Fill.MEAN),
+        Signal("elevation", "m", Shape.SAMPLE, Fill.LATEST),
+        Signal("distance", "m", Shape.SAMPLE, Fill.LATEST),
         Signal("worn", "worn", Shape.INTERVAL, Fill.SHARE),
     ).associateBy { it.id }
 

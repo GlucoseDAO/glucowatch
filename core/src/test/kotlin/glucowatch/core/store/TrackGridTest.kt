@@ -20,13 +20,13 @@ class TrackGridTest {
     private fun TrackStore.put(spec: SegmentSpec, vararg rows: TrackRow) = publish(listOf(writeSegment(spec, rows.toList())))
 
     private fun TrackStore.grid(channel: Channel, from: Long, until: Long, asOf: Long = Long.MAX_VALUE, owners: Set<String> = setOf("body")) =
-        TrackGrid.align(this, refresh(), owners, listOf(channel), from, until, asOf).single()
+        TrackGrid.align(StoreTracks(this, refresh(), owners), listOf(channel), from, until, asOf).single()
 
     @Test fun `each channel is aligned at the step its reader names`() {
         val store = store()
         store.put(spec("glucose"), *(1..6).map { TrackRow(it * five, it * five, value = 100.0 + it) }.toTypedArray())
         store.put(spec("heartrate"), *(1..30).map { TrackRow(it * minute, it * minute, value = 60.0 + it) }.toTypedArray())
-        val columns = TrackGrid.align(store, store.generation(), setOf("body"),
+        val columns = TrackGrid.align(StoreTracks(store, store.generation(), setOf("body")),
             listOf(Channel("glucose", five), Channel("heartrate", minute)), 0, 30 * minute)
 
         assertEquals(6, columns[0].values.size)
@@ -98,7 +98,7 @@ class TrackGridTest {
         val store = store()
         store.put(spec("heartrate"), TrackRow(minute, minute, value = 70.0, recordId = "m1"), TrackRow(2 * minute, 2 * minute, value = 71.0))
         store.put(spec("heartrate", batch = "b2"), TrackRow(minute, 9 * minute, value = 75.0, recordId = "m1"))
-        val read = { TrackGrid.read(store, store.refresh(), setOf("body"), "heartrate", 0, 10 * minute).rows.map { it.value } }
+        val read = { StoreTracks(store, store.refresh(), setOf("body")).read("heartrate", 0, 10 * minute).rows.map { it.value } }
         assertEquals(listOf(75.0, 71.0), read())
 
         // A workout imported again, ten minutes shorter: the older import is retired, so nothing of it stays.
@@ -106,7 +106,7 @@ class TrackGridTest {
         store.publish(listOf(workout))
         val again = store.writeSegment(spec("heartrate", source = "workout", batch = "import-2"), (20..30).map { TrackRow(it * minute, 60 * minute, value = 151.0) })
         store.publish(listOf(again), retires = listOf(workout.file))
-        val rows = TrackGrid.read(store, store.generation(), setOf("body"), "heartrate", 20 * minute, 41 * minute, source = "workout").rows
+        val rows = StoreTracks(store, store.generation(), setOf("body")).read("heartrate", 20 * minute, 41 * minute, source = "workout").rows
         assertEquals(11, rows.size)
         assertTrue(rows.all { it.value == 151.0 })
     }

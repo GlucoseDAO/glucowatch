@@ -425,6 +425,37 @@ a retired batch, a damaged segment, and owners kept apart. Not tested: speed. Th
 overlapping segment whole and scans the rows once per step, which is fine for a day and too slow for a
 year at one second; the segment index and compaction are later steps.
 
+## Built: the older history read as tracks (step 3, 2026-12-08)
+
+`LegacyTracks.kt`, and a change to the grid: it now reads from a `TrackSource`, which is the store
+(`StoreTracks`), the older history (`LegacyTracks`), or several together (`CombinedTracks`).
+
+- **Nothing is moved or rewritten.** `LegacyTracks` is given the phone's two existing loaders (the
+  retained health history as `ExportRow` lists, the imported workouts) and says which signal each row
+  is. No code in `phone/` calls it yet; the first caller is the export or a model's input (steps 6, 8).
+
+  | Signal | From |
+  |---|---|
+  | `glucose` | sensor glucose rows |
+  | `bolus`, `carbs` | bolus rows (with the pump's bolus id as the record id), meal rows |
+  | `basal_delivered` | the pump's delivered basal, in units as reported |
+  | `basal` | temporary and reported basal rows that carry a rate |
+  | `heartrate`, `speed`, `elevation`, `distance` | the samples of each workout, source `workout` |
+  | `exercise` | one interval per workout, labelled with its sport |
+
+- **`basal_delivered` is a signal of its own**, in units, so that a delivered amount is never read as
+  a rate. A reader that wants a rate sums it at five minutes and multiplies by 12, as the model
+  contract says. The registry also gained `speed`, `elevation` and `distance`.
+- **What the older files cannot give.** They do not record when a row arrived, so it is taken to be
+  the time it happened and "as of" hides nothing in this history. They hold no coverage, so a step
+  with no bolus or carbs is missing, never zero; the live forecast path keeps its own record of that
+  (`TherapyRange`) and is not changed.
+- Not presented: the other row kinds (alarms, sensor state, calibration, suspend), pool lengths, and
+  the profile's scheduled basal, which the forecast path computes from the profile today.
+
+Tested on the JVM (`LegacyTracksTest`, three cases): each signal through the grid, the record ids and
+the source filter, and the older history and the store answering one request together.
+
 ## Decisions for the owner
 
 1. **(Superseded by the section above.)** Files or the platform's SQLite. Files (proposed): the store is plain Kotlin in `core/`, tested
