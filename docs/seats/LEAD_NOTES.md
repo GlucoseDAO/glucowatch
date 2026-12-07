@@ -40,8 +40,8 @@ trunk's head on 2026-12-07; the history before it was not read as a backlog.
 
 Releases 0.1.19 to 0.1.20.02: predictive alarms, the workout calendar and viewer, navigation, retained
 health history; about 4300 lines added in 104 files. The three modules agree on 23 / 0.1.20.02. No
-new dependency, repository or binary. `1659fa8` "Release 0.1.20.02" has no tag and no release on
-origin (as of 16:30 CET). `./gradlew :core:test` and the captures: not run, they wait on RM1.
+new dependency, repository or binary. `1659fa8` "Release 0.1.20.02" was tagged `v0.1.20.02` later on 2026-12-07 (untagged at 16:30 CET, when first
+read). `./gradlew :core:test` and the captures: not run, they wait on RM1.
 
 ## Open with other seats
 
@@ -67,3 +67,10 @@ result in `milestones`. No milestone posted yet: the first result is still to ea
 
 - Let the SDK install through the permission check, or say where else it should run.
 - Say yes, no or change to RM3 to RM8 of the roadmap draft.
+
+## Real data (priming change 0431f0b, 2026-12-07)
+
+The seat may now use `.env` for debug builds and the `dexcom` and `nightscout` scenarios. Read as its
+adversary, no concern raised. One thing to do before the first such run, since this is a shared
+filesystem: make `data/output/` readable by this account only (`chmod 700`), because a real-data
+capture is a person's health data and the default mode here lets the group read it.

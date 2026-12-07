@@ -1,6 +1,6 @@
 **Where GlucoWatch stands** (2026-12-07)
 
-The last release on GitHub is 0.1.20.01 (4 December); the trunk is already at 0.1.20.02 (predictive alarms, retained health history), not tagged yet. Three seats started today: lead, correspondence, builder. Nothing has been built or tested on the cluster yet.
+The last release on GitHub is 0.1.20.01 (4 December), and 0.1.20.02 (predictive alarms, retained health history) was tagged today. Three seats started today: lead, correspondence, builder. Nothing has been built or tested on the cluster yet.
 
 - Read, not built: the three modules agree on version 23 / 0.1.20.02, and the last month added no dependency or binary that F-Droid would refuse.
 - The model contract is written down as the code has it (`docs/model-contract.md`, the builder).
