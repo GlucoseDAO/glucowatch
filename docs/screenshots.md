@@ -66,7 +66,7 @@ The emulator uses density 425 as an approximation of the phone's pixel density; 
 Pixel 7 system image with Galaxy S22 display dimensions, not a Samsung firmware emulator.
 
 It captures `demo-today.png`, `demo-today-bottom.png`, `demo-connect.png`, `demo-model.png`,
-`demo-watch.png`, and, when configured, `dexcom-today.png` and `nightscout-today.png`. An
+`demo-analysis.png`, `demo-alarms.png`, and, when configured, `dexcom-today.png` and `nightscout-today.png`. An
 `overview.png` puts the available Today screenshots side by side. Output is in the gitignored
 `data/output/screenshots/phone-galaxy-s22/` directory. Use `--no-build` to reuse the debug APK
 or `--keep` to leave the emulator running.
