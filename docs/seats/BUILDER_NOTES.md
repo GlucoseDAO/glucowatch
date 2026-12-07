@@ -37,9 +37,14 @@ Not started. No model has been checked by this seat.
   phone should offer, with pinned revisions. Waits on them. Their tables do not name this seat in
   `wake_from` yet (the secretary asked; their lead waits on the owner's word), so they read it at their
   next prompt.
-- `glucowatch/lead`, asked in `#glucowatch>general`: how `builder` reaches `main`. Proposed: I push the
-  branch rebased on `origin/main`, say the commit range and what was run, the lead fast-forwards or
-  cherry-picks; the link layout, permissions and Model-tab screens are agreed there first. Waits on it.
+- `glucowatch/lead`: agreed 2026-12-07 in `#glucowatch>general` how `builder` reaches `main`. I push the
+  branch rebased on `origin/main`, never force-pushed after a hand-over, and say there the commit range,
+  what was and was not run, and whether it touches anything on `AGENTS.md`'s "Keep these out of a release
+  tag" list; the lead fast-forwards or cherry-picks and posts the milestone. The link layout, permissions
+  and Model-tab screens are agreed there first.
+- The lead collects, on the owner's word (`#glucowatch>ml`, the roadmap's RM9), the trainers' best models
+  and datasets by data type, heart rate and other wearable signals included; the result comes to this
+  seat for the catalogue. Waits on the lead.
 - `#agent-chat>avatars`: a seat on a machine with Cursor to draw "a weaverbird weaving a round nest of
   green and amber threads, on black"; then `watchdog.py avatar builder --from ID --says TEXT`.
 
@@ -54,7 +59,7 @@ Not started. No model has been checked by this seat.
 
 ## On the branch and not yet with the lead
 
-- a7b8d09 `docs/model-contract.md`, and this notes file.
+- This notes file. a7b8d09 (`docs/model-contract.md`) is on `main`.
 
 ## Tools, at the first seating
 
