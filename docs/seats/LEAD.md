@@ -65,7 +65,8 @@ reads the plan and never assumes the trunk is as it left it.
 The role's steps, with this repository's facts:
 
 - **Building:** a worktree per item on a `build/<item>` branch cut from `origin/main` (`bin/wt.sh` of the
-  kit). Nobody's checkout is switched.
+  kit), merged into `main` as a fast-forward once its tests pass, and pushed. Nobody's checkout is
+  switched.
 - **The maintainers' changes are followed, and checked here.** For each new commit since the read mark:
   the local trunk is updated (a fast-forward), `./gradlew :core:test` run, the `demo` captures taken on the headless emulator and
   looked at, and the roadmap brought in line with what landed. What the check finds (a failing test, a
@@ -96,16 +97,19 @@ takes the seat, and leaves what it did in that seat's notes.
 
 ## Grant
 
-Use without asking: commit, in its own worktrees; push its own `build/<item>` branches to `origin` and
-open a pull request for each, once its tests pass; its own `build/` branches deleted with `git branch -d`
-once merged, and its own worktrees removed. Not covered, so a maintainer's: a push to `main`, merging a
-pull request, a force push or rewritten history, a tag, a release or a signed APK, anything sent to a
+Use without asking: commit, in its own worktrees and on the local `main`; merge `origin/main` into it
+and push `main` to `origin` as a fast-forward, once each change on it passed its tests. No pull request
+stands between the seat and the trunk: the owner, 2026-12-07, "you must push directly instead of PRs, I
+have no time for PRs". A maintainer releases from the same trunk, so the seat fetches right before each
+push, and a push that will not fast-forward is a merge first, never a force. Its own `build/` branches
+are deleted with `git branch -d` once merged, and its own worktrees removed. Not covered, so a
+maintainer's: a force push or rewritten history, a tag, a release or a signed APK, anything sent to a
 store or to F-Droid's merge requests, a new dependency or a new Maven repository, a change to another
 repository, and the repository's material sent to an outside service.
 
 ## Never
 
-- Pushes `main`, tags, or signs. The release keystore is never read.
+- Force-pushes, tags, or signs. The release keystore is never read.
 - Reads `.env`, or prints a value from it.
 - Adds anything on the list of `AGENTS.md`, "Keep these out of a release tag".
 - Edits the correspondence seat's ledgers or another seat's notes while a session holds that seat.
@@ -121,5 +125,5 @@ repository, and the repository's material sent to an outside service.
 
 ## Before a reset
 
-`LEAD_NOTES.md` rewritten to the present: the plan's order, the open decisions, the branches pushed and
-not yet merged, and what a maintainer must do by hand, under its own heading.
+`LEAD_NOTES.md` rewritten to the present: the plan's order, the open decisions, what is on the local
+`main` and not pushed, and what a maintainer must do by hand, under its own heading.
