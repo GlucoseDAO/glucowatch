@@ -138,6 +138,12 @@ branch `correspondence-ledgers` follows `origin/main` and carries only note upda
   is part of RM5, left until someone tries it on a watch; `AGENTS.md` now says !49882 merged (`f574b5c`).
   Still open: the `JAVA_HOME` of the JDK 21 it downloads (its install is stopped by the permission check, kit
   issue 1007); it posts the path in `#glucowatch>general`. Builds are batch jobs, never on the login node.
-- The maintainers: a word on each draft above; a GitLab token with `read_api` for this machine, or the two
-  merge requests' threads pasted.
+- The owner, on the desk since 2026-12-07 (he was away): desk #145, which answer to post on #5 (default:
+  nothing posted); desk #146, the same for #6 (default: nothing posted); desk #147, a read-only GitLab token,
+  a paste of the threads, or neither (default: the threads stay unread). Each is `blocked: desk #N`; check
+  them daily against the present.
+- The owner, said in the session only: the concern on `2cba69e` (real data through `.env`): job output on the
+  shared filesystem and debug APKs carry what the line does not name; this seat keeps both private anyway.
+- To do, `unattended`: read the unread releases (the ledgers' table above), once the account's usage window
+  has room; file the auto-mode stop with the kit.
 - `#agent-chat>avatars`: the picture.
