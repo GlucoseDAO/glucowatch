@@ -129,3 +129,18 @@ dependencies F-Droid does not block, and accepts Parquet's `parquet-hadoop` modu
   ghosts; retiring the older import by batch is correct. On the emulator TsFile's cost per file is small;
   the 16 ms seen on the cluster was the cluster's file system. The artifact's source is the ignored
   `data/output/storage-design/index.html`, now equal to what is published.
+- Late evening, after the owner's and the builder's review: the page (now **public**, the owner shared it)
+  has a per-channel chart (19 channels by rate, shape, storage, room, and whether an F-Droid build can
+  collect it), PPG as a dense series of raw sensor counts with accelerometer and worn-or-not beside it,
+  HRV as three separate things that the grid never averages, a retention card, and a "Two builds" table.
+  The grid's step is the reader's, per channel; dense-signal models read a track window with no grid.
+- **Owed by me next, in order:** (1) one day of 25 Hz pulse signal written and read back on the emulator
+  (a 5-second and a 10-minute window; real data from the public `ppg-windows` dataset), TsFile day files
+  against a segment index; (2) the TsFile crash-in-mid-append test and Astra's narrow keep rules; (3) an
+  Android 10 run; (4) `docs/multimodal-storage.md` brought in line with the page's PPG, HRV and two-builds
+  parts; (5) Parquet written uncompressed for the export.
+- **Waiting on the owner:** separate repository or never-tagged branch for the extended build (I recommend
+  the repository; a closed kit on `main` fails F-Droid even behind a switch); how many days raw dense
+  signals are kept; TsFile on the phone, Avro for logs, Parquet for export as the direction.
+- The PPG trainer has had two handoffs (16:31 and 21:12 CET) and has not answered; the owner asked for its
+  artifact on what Wear OS gives. The builder asked it six questions too.
