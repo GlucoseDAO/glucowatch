@@ -18,20 +18,22 @@ First seated 2026-12-07.
 
 | Date | Job | What | Result |
 |---|---|---|---|
-| 2026-12-07 | `gluco-build-heldout-v1` (6758650, compute, 8 cores, 18 s, 6.9 GB peak) | `scripts/build_benchmark_set.py` over the forecasting repository's MetaboNet table and `manifest_v1.json` | `benchmark/metabonet-heldout-v1/`: `tune_new.parquet` 201 people, 15,096,254 rows; `confirm_new.parquet` 168 people, 12,292,628 rows; `manifest.json`. Row counts equal the split manifest's sums |
+| 2026-12-07 | `gluco-build-heldout-v1` (6758650, compute, 8 cores, 18 s, 6.9 GB peak) | `scripts/build_benchmark_set.py` over the forecasting repository's MetaboNet table and `manifest_v1.json` | `benchmark/metabonet-heldout-v1/`: `tune_new.parquet` 201 people, 15,096,254 rows; `confirm_new.parquet` 168 people, 12,292,628 rows; `manifest.json`. Row counts equal the split manifest's sums. Removed, superseded by version 2 |
+| 2026-12-07 | `gluco-build-heldout-v2` (6758712, compute, 8 cores, 8 s) | the same, with basal missing on rows of people who inject | `benchmark/metabonet-heldout-v2/`: the same people and rows; basal present on 13,300,115 and 10,826,831 rows; highest basal 36 U/h |
 
 What the first set showed (confirming part, by cohort):
 
 - Heart rate is on under 1 % of rows, and only in BrisT1D and HUPA-UCM. This set does not test a
   heart-rate model.
-- T1D-UOM's basal reads about 768 U/h after the table-to-U/h conversion: a unit oddity in that cohort,
-  to ask the forecasting lead how they treat it. BrisT1D and CTR3 carry no basal; Flair's basal is 0 with
-  a bolus on most rows (automated delivery).
-- `manifest_v1_ilet.json` marks all 90 iLet people as fitted, not held out; the 88 iLet evaluation
-  people the forecasting lead named are elsewhere (their table folder has an `ilet_eval_excluded_pool`).
-  To ask.
-- Not written: a unit test for the build script. Its check is the people and row counts against the
-  split manifest, which the script refuses to pass when the people differ.
+- BrisT1D and CTR3 carry no basal; Flair's basal is 0 with a bolus on most rows (automated delivery).
+- People who inject (T1D-UOM, ShanghaiT1DM) have a long-acting dose in the table's basal column, which
+  read as 768 U/h. The forecasting lead (2026-12-07): their KronLSTM and Timestral runs from late October
+  on train and serve with basal missing on those rows (`mdi_basal_missing`). Version 2 does the same.
+- iLet is cut by time, not by person: its scored set is the pair in the forecasting repository's
+  `data/input/metabonet/additional_masked/` (3,173 origins, 88 people), competition data whose rows never
+  leave the cluster. Not built into this set; a benchmark on iLet reads that pair.
+- `scripts/test_build_benchmark_set.py` covers who is kept, the basal factor, the injection rule and
+  that gaps stay gaps (4 tests, passing).
 
 ## The contract
 
