@@ -14,6 +14,9 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     packaging { resources.excludes += setOf("META-INF/*.kotlin_module", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/versions/**", "META-INF/INDEX.LIST", "META-INF/*.md") }
     lint { checkReleaseBuilds = false; abortOnError = false }
+    // Optional test data packed into the APK, never committed: a folder holding tracks-bin/.
+    (findProperty("trialAssets") as String?)?.let { sourceSets.getByName("main").assets.directories.add(it) }
+    androidResources { noCompress += "bin" }
 }
 kotlin { jvmToolchain(21); compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 val hadoopJar by configurations.creating { isTransitive = false }

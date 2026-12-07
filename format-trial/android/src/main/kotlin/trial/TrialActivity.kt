@@ -27,6 +27,13 @@ class TrialActivity : Activity() {
                 "TRIAL ${FORMAT?.name ?: "none"} FAILED ${e::class.java.name}: ${e.message?.take(300)} | cause: ${e.cause?.let { it::class.java.name + ": " + it.message?.take(200) }}"
             }
             Log.i("TRIAL", line); runOnUiThread { view.text = line }
+            // The real record, when the build packed its tracks as assets (-PtrialAssets=DIR holding tracks-bin/).
+            val names = assets.list("tracks-bin").orEmpty().toList()
+            val d = DFORMAT
+            if (d != null && names.isNotEmpty()) runCatching {
+                real(names, { assets.open("tracks-bin/$it").use { s -> s.readBytes() } }, File(filesDir, "real-${d.ext}"), listOf(d)) { Log.i("TRIAL", "REAL $it") }
+            }.onFailure { Log.e("TRIAL", "real failed", it); Log.i("TRIAL", "REAL FAILED ${it::class.java.name}: ${it.message?.take(200)}") }
+            Log.i("TRIAL", "REAL END")
         }.start()
     }
 

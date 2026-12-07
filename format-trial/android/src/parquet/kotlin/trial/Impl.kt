@@ -32,3 +32,37 @@ object ParquetFormat : Format {
         val r = rows(file); write(file, LongArray(r.size + 1) { if (it < r.size) r[it][0] else t }, IntArray(r.size + 1) { if (it < r.size) r[it][1].toInt() else v })
     }
 }
+
+val DFORMAT: DFormat? = ParquetD
+
+object ParquetD : DFormat {
+    override val name = "Parquet"; override val ext = "parquet"
+    private val schema = org.apache.parquet.schema.MessageType("sample",
+        org.apache.parquet.schema.PrimitiveType(org.apache.parquet.schema.Type.Repetition.REQUIRED, org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName.INT64, "t"),
+        org.apache.parquet.schema.PrimitiveType(org.apache.parquet.schema.Type.Repetition.REQUIRED, org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName.DOUBLE, "v"))
+    private class Row { var t = 0L; var v = 0.0 }
+    override fun write(file: File, t: LongArray, v: DoubleArray) {
+        file.delete()
+        blue.strategic.parquet.ParquetWriter.writeFile<Row>(schema, file) { rec, out -> out.write("t", rec.t); out.write("v", rec.v) }
+            .use { w -> val rec = Row(); for (i in t.indices) { rec.t = t[i]; rec.v = v[i]; w.write(rec) } }
+    }
+    override fun read(file: File): Pair<Int, Double> {
+        var n = 0; var sum = 0.0
+        blue.strategic.parquet.ParquetReader.streamContent(file, object : blue.strategic.parquet.Hydrator<Row, Row, Array<String>> {
+            override fun start() = Row()
+            override fun add(target: Row, field: Array<String>, value: Any): Row { if (field[0] == "t") target.t = value as Long else target.v = value as Double; return target }
+            override fun finish(target: Row) = target
+        }).use { s -> s.forEach { n++; sum += it.v } }
+        return n to sum
+    }
+    override fun rows(file: File): Pair<LongArray, DoubleArray> {
+        val t = ArrayList<Long>(); val v = ArrayList<Double>()
+        blue.strategic.parquet.ParquetReader.streamContent(file, object : blue.strategic.parquet.Hydrator<Row, Row, Array<String>> {
+            override fun start() = Row()
+            override fun add(target: Row, field: Array<String>, value: Any): Row { if (field[0] == "t") target.t = value as Long else target.v = value as Double; return target }
+            override fun finish(target: Row) = target
+        }).use { s -> s.forEach { t.add(it.t); v.add(it.v) } }
+        return t.toLongArray() to v.toDoubleArray()
+    }
+    override fun appendRows(file: File, t: LongArray, v: DoubleArray): Unit = throw UnsupportedOperationException("a Parquet file is written once")
+}
