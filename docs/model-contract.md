@@ -160,8 +160,33 @@ A raw PPG stream would need more, and each of these is a decision outside this d
 - **the watch's runtime.** Release builds of the watch app carry only the small dense interpreter
   (10 MiB, feed-forward). A recurrent PPG graph does not fit it.
 
-The PPG trainer's export contract has been asked for (2026-12-07) and is **open**; this section is
-rewritten from it when it arrives, not from a reconstruction.
+### The published PPG model, read from the Hub (2026-12-07)
+
+`GlucoseDao/kron-ppg-age` at commit `1902b940`, public, licence AGPL-3.0: an age estimate from raw
+PPG, 24 MB, `onnx/stream.onnx` with `onnx/stream.json`. Its trainer has not answered yet, so this is
+what the files say, set against the list above.
+
+| The bundle | What the app has today |
+|---|---|
+| Input `samples` `[batch,125]`: 5 s of PPG at 25 Hz, band-passed 0.5 to 8 Hz, resampled, robust-scaled per 30 s window | No raw PPG source; one five-minute grid; no filtering or resampling code |
+| `valid` `[batch,25]`, one flag per 0.2 s patch | `valid` per five-minute step (the same idea) |
+| Memory: six `recurrent_state_N` `[4,64,64]` and six `conv_state_N` `[768,4]`, the shapes KronLSTM R.80 uses | Accepted by the stream parser |
+| Two more carried tensors, `pool_sum` `[256]` and `pool_count` `[1]` | Refused: memory names must be `recurrent_state_N` or `conv_state_N` |
+| Output `age`, in years, the estimate over everything read so far | Only glucose in mg/dL (`Prediction`) |
+| Sidecar `onnx/stream.json`, with its own field names (`chunk_samples`, `sample_rate`, `state_shapes`) | Only `onnx_meta.json` and `scalers.json` are fetched; version 3 fields differ |
+| One graph | The stream family expects `history.onnx` and `decode.onnx` |
+
+The card's own limits belong on any screen that shows it: it estimates chronological age and is not
+a health measure; it was trained on finger PPG of surgical patients and needs calibration per device
+on the wrist; the stated error (6.4 years) is per person over many 30 s windows.
+
+Two things are a maintainer's before any code: the AGPL-3.0 licence of the weights beside an
+Apache-2.0 app that downloads them, and reading raw PPG on a watch, which is a new kind of health
+data and a new permission.
+
+A second public model reads wearable channels: `GlucoseDao/glumind-global-h12` (Apache-2.0, April
+2026), a glucose forecaster over glucose, heart rate and steps, 80 steps in and 12 out. It is
+published as PyTorch weights only, with no ONNX graph, so the app cannot load it as it stands.
 
 ## What the exporters said (2026-12-07)
 
@@ -201,7 +226,8 @@ Read with the lent token, and without one to see what is public.
 
 ## Open
 
-- The PPG export contract and KronLSTM run history, from `kron-fm/ppg-trainer`.
+- From `kron-fm/ppg-trainer`, asked 2026-12-07 and unanswered: whether `kron-ppg-age` is the export it
+  means for the watch, a version of it in the app's metadata layout, and the KronLSTM run history.
 - SugarOne R.28's family and channel layout: its Hub commit is `bf1e4225`; its repository is not
   among the app's choices and was not read.
 - The metadata of the five private bundles, whose step counts above are quoted from the document.
