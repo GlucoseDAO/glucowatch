@@ -292,6 +292,39 @@ These correct the sections above where they differ; the visual page already carr
 - **Open for the owner:** how many days raw dense signals are kept (one way: the raw signal for some
   days, the values computed from it for good).
 
+## Where it would break: an adversarial review (GPT Astra 6.2, 2026-12-07)
+
+Read-only over this document and `docs/model-contract.md`, asked to find the failure points. Its
+findings are reasoning, not tests; the changes are accepted as what is built and tested first. The full
+text is kept by the lead seat with its run logs.
+
+**The main change: segments and commits, never a file edited in place.** Every arrival writes a new,
+finished, checked file (a segment). One small commit record then makes it visible and retires what it
+replaces, in one step. Readers hold one committed generation. A crash before the commit leaves the old
+state whole; after it, the new one. The chain of commits is the single source of truth for which files
+exist; the import log, coverage and blob references hang off it. This replaces "append to the month
+file" and "rewrite the month" above, and removes both weak points measured in the trial.
+
+| Failure | Change |
+|---|---|
+| Power loss half-way through a replacement, or an append that destroys a file's footer | immutable segments, published by one commit |
+| A coverage file survives its data file, and "covered, nothing logged" reads as a false 0 | on start the commit chain and the files it names are checked; a damaged range is unavailable, never zero |
+| A background fetch and an import replace the same month at once | one store lock for publishing; the generation and the account are rechecked inside it |
+| A six-year import killed by Android, or a full disk | resumable imports with a checkpoint per file; space budgeted first; the old generation stays readable |
+| A correction retires rows that an earlier forecast read | each forecast records the commit it read; replay is "unavailable" once retention removed that version |
+| A deleted photo or day survives in an imported original, an evaluation, a forecast, a model's state | dependencies tracked; a deletion is a committed tombstone that removes what was derived and blocks re-import |
+| An import claims coverage its source never supplied | coverage per channel, as exact intervals with their origin |
+| Two readings at one time; a phone clock set back | the source's record id and revision where it has one; commits ordered by sequence, not by clock |
+| Every chart pays for years of late segments | a segment index by track and time; compaction per month, published as a commit |
+| Phone latency unproven (a week at 25 Hz is 15 million values in 168 files) | measure a cold 24-hour chart over 15 tracks on a low-memory Android 10 phone; min/max summaries for charts |
+| A channel's unit or shape changes silently | each segment carries channel id, unit, shape and schema version; an older app refuses what it cannot read |
+| Two file engines mean two recovery paths | start with one |
+
+**What it does to the format choice.** With finished segments nothing is appended in place, so Avro,
+which ran on Android first time and held the six-year record in 10 MB, can carry every sparse channel
+and all records. TsFile stays the candidate for dense series (raw pulse signal), where its much smaller
+files matter, to be added when a measurement on a device asks for it. The owner has not chosen.
+
 ## Decisions for the owner
 
 1. **(Superseded by the section above.)** Files or the platform's SQLite. Files (proposed): the store is plain Kotlin in `core/`, tested
