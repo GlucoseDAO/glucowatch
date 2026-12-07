@@ -188,6 +188,66 @@ A second public model reads wearable channels: `GlucoseDao/glumind-global-h12` (
 2026), a glucose forecaster over glucose, heart rate and steps, 80 steps in and 12 out. It is
 published as PyTorch weights only, with no ONNX graph, so the app cannot load it as it stands.
 
+### A manifest for it: the worked example of a dense-signal model (proposal)
+
+`docs/multimodal-storage.md` gives every model a manifest that names its inputs by channel. Its
+examples are grid models. This is the same manifest for `kron-ppg-age`, which reads no grid, written
+from `onnx/stream.json` and `config.json` at `1902b940`. Nothing here is built; the field names are a
+proposal for the lead and the storage design to agree on. Three fields are new against the design's
+list: `preprocessing`, `chunk` and `reset`.
+
+```json
+{
+  "id": "kron-ppg-age",
+  "source": {"hub": "GlucoseDao/kron-ppg-age", "commit": "1902b940...", "licence": "AGPL-3.0"},
+  "files": [{"path": "onnx/stream.onnx", "bytes": 24250993, "sha256": "..."}],
+  "inputs": [{
+    "tensor": "samples",
+    "channel": "ppg_green",
+    "read": "as stored",
+    "rate_hz": 25.0,
+    "preprocessing": [
+      {"step": "band_pass", "low_hz": 0.5, "high_hz": 8.0},
+      {"step": "resample", "to_hz": 25.0},
+      {"step": "robust_scale", "centre": "median", "scale": "iqr/1.349", "window_seconds": 30}
+    ],
+    "chunk": {"samples": 125, "seconds": 5.0,
+              "valid": {"tensor": "valid", "per_samples": 5, "count": 25}}
+  }],
+  "state": {
+    "carried": ["recurrent_state_0..5", "conv_state_0..5", "pool_sum", "pool_count"],
+    "next_suffix": "_next",
+    "reset": {"after_gap_seconds": null, "on_owner_change": true}
+  },
+  "output": {"tensor": "age", "kind": "number", "unit": "years", "about": "everything read since reset",
+             "stored_as": "evaluation"},
+  "checks": {"plausible": [0, 120], "least_valid_seconds": null},
+  "notes": ["chronological age, not a health measure",
+            "trained on finger PPG (VitalDB) and wrist PPG (GalaxyPPG); calibrate per device"]
+}
+```
+
+What the example shows that a grid model's manifest does not:
+
+- **`read: as stored`.** The model takes a window of the track at the sensor's own rate. The grid, its
+  step and its fill rules are not involved.
+- **`preprocessing` is the model's, not the store's.** The store keeps what the sensor gave. The
+  filter, the resampling and the scaling run when the model is fed and their result is never stored.
+  The scaling is per 30 s window while a chunk is 5 s, so the feeder holds 30 s of signal; how the
+  exporter cuts those windows in a stream is not in the files and is asked below.
+- **`chunk` with a `valid` mask per patch**, the same idea as `valid` per five-minute step in
+  KronLSTM. A stretch where the watch was off the wrist is fed as not valid, which needs a worn
+  channel beside the PPG.
+- **`reset`.** The pooled tensors make the output an estimate over everything read so far. The
+  manifest must say when that memory starts again: the files do not say after how long a gap, so the
+  value is `null` until the exporter answers. A change of person always resets.
+- **The output is not a track of glucose.** One number about a stretch of time is an evaluation in
+  the storage design's terms (what it is about, which model and version, its output).
+
+What it needs from the store, none of which exists: a `ppg_green` channel at the sensor's rate, a
+worn channel, and a read of the last N seconds as stored. Whether a watch build that F-Droid accepts
+may read raw PPG at all is not established.
+
 ## What the exporters said (2026-12-07)
 
 From the glucose forecasting repository's lead, in the chat, with its record of published bundles:
@@ -228,6 +288,8 @@ Read with the lent token, and without one to see what is public.
 
 - From `kron-fm/ppg-trainer`, asked 2026-12-07 and unanswered: whether `kron-ppg-age` is the export it
   means for the watch, a version of it in the app's metadata layout, and the KronLSTM run history.
+  Also for it: how the 30 s scaling windows are cut when the model is fed 5 s chunks, after how long
+  a gap the carried memory should start again, and which wavelength the wrist data used.
 - SugarOne R.28's family and channel layout: its Hub commit is `bf1e4225`; its repository is not
   among the app's choices and was not read.
 - The metadata of the five private bundles, whose step counts above are quoted from the document.
