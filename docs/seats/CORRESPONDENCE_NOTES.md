@@ -153,3 +153,15 @@ branch `correspondence-ledgers` follows `origin/main` and carries only note upda
   0.1.20.01 reach F-Droid's index). `waits until` the JDK 21 is usable here: the build chain's releases (AGP,
   Kotlin, Gradle), since no bump can be verified before that.
 - `#agent-chat>avatars`: the picture.
+
+## The workshop, 2026-12-12 (the owner, `#glucowatch>planning`, 2026-12-07)
+
+Twenty participants set up from `docs/development.md` and send issues and pull requests on the day; apply
+by 2026-12-09. Said to the owner that day: the two unanswered issues, no `CONTRIBUTING.md`, no starter
+issues, the announced line `./gradlew :core:test assembleDebug` not run on a clean clone (asked of the
+lead), and how Livia's live glucose reaches participants (a token for the day, never committed).
+
+- `CONTRIBUTING.md` drafted and handed to the lead.
+- To do, `unattended`: six to eight starter issues drafted here for the owner to read; filing them needs
+  his yes on the texts.
+- Asked, open: one fixed text this seat may post to acknowledge a newcomer on the day.
