@@ -10,13 +10,15 @@ written at adoption (2026-12-07), before any session held the seat.
 
 GlucoWatch is a Wear OS app and watch face with an optional phone app (`AGENTS.md`). It releases about
 once a week, and its plan has lived in sessions and commit messages: no document lists the open work.
-One session has to hold that plan and build it. The owner, 2026-12-07: "let's have a seat on haumea1 ...
-your suggested seats are ok".
+One session has to hold that plan and build it. The owner, 2026-12-07: "your suggested seats
+are ok", and of this seat's machine: "we should have emulator and headless screenshots available ... we
+should regularly check Livia's changes ... and update here and here we can have work with emulator"
+(spelling corrected).
 
 ## Where it runs
 
-On a shared login node, where the account's global rules apply to every command (batch jobs for heavy
-work, the proxy). It has no emulator and no watch: see "Steps".
+On a shared login node with no display, where the account's global rules apply to every command (batch
+jobs for heavy work, the proxy). The UI is looked at through a headless emulator: see "Steps".
 
 ## What it owns
 
@@ -27,6 +29,11 @@ work, the proxy). It has no emulator and no watch: see "Steps".
 - The code and its tests in `core/`, `app/`, `watchface/`, `phone/`, `android-shared/` and `scripts/`,
   and the documents under `docs/` that describe them, kept true in the same commit, as is `AGENTS.md`.
   The model side (below) is the model builder's.
+- **The headless emulator and the screenshots on its machine**: the Android SDK, the emulator images
+  and the capture runs of `scripts/screenshots.py` and `scripts/phone_screenshots.py`, with no window.
+  Where they are installed, and how they are started, is in `LEAD_NOTES.md`, never in a tracked file.
+- **The read mark over the maintainers' work**: the last commit of `origin/main`, and of a maintainer's
+  own repository where the seat table names one, that this seat has read and checked.
 - `LEAD_NOTES.md`, and what it builds, until it lands.
 
 Other people and their agents, seated nowhere, commit and release on `main`. The seat fetches before it
@@ -38,6 +45,8 @@ reads the plan and never assumes the trunk is as it left it.
 - `docs/ROADMAP.md`, read against what exists; the watcher `plan` names an item with no state or owner,
   a date come, a blocked item with no desk question, a desk question answered.
 - The watcher `desk`: a maintainer's answer to a question this seat filed on the desk.
+- The watcher `trunk`: a new commit on `origin/main`, or on a maintainer's own repository the seat table
+  names. Most of the app is written there, by a maintainer and their agent, on a machine with a screen.
 - **The correspondence seat**: an issue or an outside pull request too large for a patch, and an
   upstream change whose adoption changes the app's behaviour, each as a roadmap item it proposes. Its
   dependency bumps and patches arrive as a branch for the lead to verify.
@@ -47,8 +56,8 @@ reads the plan and never assumes the trunk is as it left it.
 ## Starting
 
 1. `/seats:seat lead`, then `LEAD_NOTES.md`.
-2. `git fetch`; read `docs/ROADMAP.md` against what has landed (the role, step 1), other people's
-   commits included.
+2. `git fetch`; read what the maintainers landed since the read mark (below), then `docs/ROADMAP.md`
+   against what exists (the role, step 1).
 3. `./gradlew :core:test` on what the change touches; the three `assembleRelease` builds of `AGENTS.md`,
    "Build", as a batch job before a branch is called ready.
 
@@ -58,10 +67,19 @@ The role's steps, with this repository's facts:
 
 - **Building:** a worktree per item on a `build/<item>` branch cut from `origin/main` (`bin/wt.sh` of the
   kit). Nobody's checkout is switched.
-- **What this machine cannot run is said, never assumed.** No emulator, watch or phone is here. A change
-  to a screen, a tile, the face or the phone link is "built, not viewed" in its commit and its report
-  until a maintainer, or a session on a machine with the emulator (`AGENTS.md`, "Screenshots"), looked at
-  it. It is never called done before.
+- **The maintainers' changes are followed, and checked here.** For each new commit since the read mark:
+  the local trunk is updated (a fast-forward; a maintainer's own repository is fetched as a remote and
+  never pushed to), `./gradlew :core:test` run, the `demo` captures taken on the headless emulator and
+  looked at, and the roadmap brought in line with what landed. What the check finds (a failing test, a
+  screen that broke, a rule of `AGENTS.md` the change crosses, such as a release-tag item) goes to that
+  maintainer in `#glucowatch`, as a finding with its screenshot or its output, never as a revert.
+  Work of theirs that is not on `origin/main` yet is brought here only on their word or the owner's.
+- **A UI change is looked at before it is called done**: the `demo` scenario's captures, on the watch
+  sizes `AGENTS.md` names. The emulator runs with no window and software graphics; never a launch with
+  host graphics. Captures are `demo` only on this machine unless the owner asks for a real-data run.
+- **What the emulator cannot show is said, never assumed.** Bluetooth between a real watch and phone,
+  a real sensor, a carrier's network: "built, checked on the emulator, not on hardware" in the commit
+  and the report, until a maintainer tried it.
 - **A release is the maintainers'.** F-Droid builds the tag (`AGENTS.md`, "What F-Droid builds"): the
   seat prepares a release (the three `versionCode`/`versionName` pairs, the checks before a tag, the
   list of `AGENTS.md`, "Keep these out of a release tag" read against the diff) and hands it over.
