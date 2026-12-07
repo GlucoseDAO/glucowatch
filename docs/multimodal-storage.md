@@ -165,6 +165,11 @@ SDK yet.
    on the JVM and readable by the CLI and by a participant's script; a range read opens a file per
    day per track. SQLite: range queries, replace-by-identity and transactions for free; Android-only,
    so `core/` cannot test it and nothing off the phone can read it.
+   A third way, raised by the owner: **Parquet** for finished days and for the export, with a small
+   CSV log for the current day (a Parquet file is written once, and today's rows arrive one by
+   one). It is what the training side reads, and compact for dense heart rate. It needs a library
+   on the phone: the official writer leans on Hadoop classes, lighter ones exist on Maven Central,
+   and none is confirmed to run on Android or to pass F-Droid's scanner. A trial build decides.
 2. **Keep vitals on the phone at all**, and for how long. Proposed: yes, until the user deletes, per
    track, with the size shown, as the retained health history does now; a line in the privacy screen.
 3. **Which signals first.** Proposed: heart rate (workouts through the adapter, then Health Connect),

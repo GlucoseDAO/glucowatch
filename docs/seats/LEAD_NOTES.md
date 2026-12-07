@@ -79,3 +79,19 @@ The seat may now use `.env` for debug builds and the `dexcom` and `nightscout` s
 adversary, no concern raised. One thing to do before the first such run, since this is a shared
 filesystem: make `data/output/` readable by this account only (`chmod 700`), because a real-data
 capture is a person's health data and the default mode here lets the group read it.
+
+## The workshop of 12 December 2026 and the storage design (the owner's word, 2026-12-07, topic `planning`)
+
+- RM11: `docs/multimodal-storage.md`, a proposal; a critic's ten findings are taken in. Its visual
+  page is a private artifact on the owner's Claude account, "GlucoWatch Track Storage"
+  (https://claude.ai/artifact/Gf2k2yCGEqTFuH4wiARbKY), source in the ignored
+  `data/output/storage-design/index.html` (the published page has one more table row, Parquet, than
+  that file: read the artifact before republishing). The owner asked why not Parquet: answered, a
+  trial build of a writer on Android is the first step if he says yes. Four decisions wait on him,
+  asked in `ML and data`, not on the desk yet.
+- RM12: my list is in `planning` (message 647858876). Asked of the owner: a yes on a CI run of
+  `:core:test`, and where forecasts are collected for scoring. The builder builds a scoring script
+  by Thursday; the correspondence seat drafts the starter issues and wrote `CONTRIBUTING.md`.
+- The owner wants every report as tables with a clickable link or a local path per item.
+- Hub, read 2026-12-07: `kron-ppg-age` is public and AGPL-3.0 (the app is Apache-2.0: download yes,
+  bundling is the builder's licence question); R.80 and R.81 are listed publicly.
