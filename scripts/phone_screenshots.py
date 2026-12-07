@@ -211,7 +211,7 @@ def main():
             shot(f'{scenario}-today')
             captured.append(f'{scenario}-today')
             if args.model_bundle:
-                select_tab('Model'); shot(f'{scenario}-model'); captured.append(f'{scenario}-model'); select_tab('Today')
+                select_tab('Model'); shot(f'{scenario}-model'); captured.append(f'{scenario}-model'); select_tab('Home')
             if scenario == 'demo':
                 adb('shell', 'input', 'swipe', '540', '1910', '540', '900', '450')
                 time.sleep(1)
@@ -219,7 +219,8 @@ def main():
                 adb('shell', 'input', 'swipe', '540', '600', '540', '2030', '350')
                 adb('shell', 'input', 'swipe', '540', '600', '540', '2030', '350')
                 time.sleep(1)
-                for tab in ('Connect', 'Model', 'Watch'):
+                # The bottom bar since 0.1.20.01: Home, Connect, Model, Analysis, Alarms.
+                for tab in ('Connect', 'Model', 'Analysis', 'Alarms'):
                     select_tab(tab)
                     shot(f'demo-{tab.lower()}')
         overview(captured)

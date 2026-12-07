@@ -9,15 +9,15 @@ maintainer may reorder, change or strike any item.
 
 ## RM1 — A headless emulator on the cluster, for the demo screenshots
 
-**State:** blocked: desk #150
+**State:** building
 **Owner:** lead
 
 `uv run scripts/screenshots.py demo` and `uv run scripts/phone_screenshots.py demo` run with no window
 on the cluster, as a batch job. The login node and the CPU nodes have no `/dev/kvm`; the GPU nodes do
 (checked 2026-12-07 on one node of each kind), so the emulator runs there on a few CPU cores and no GPU.
 JDK 21 and the SDK's command-line tools are downloaded; the install of the emulator and the two images
-is stopped by the session's permission check (seats kit issue 1007); the owner is asked on the desk whether
-the seat may install it. Done when both commands leave
+was stopped by the session's permission check until the owner confirmed it on 2026-12-07; the SDK, the
+emulator and both images are installed and the first test-and-capture job is running. Done when both commands leave
 their captures and `LEAD_NOTES.md` says where it lives and how it starts.
 
 ## RM2 — Check the releases 0.1.19 to 0.1.20.02 as the seat checks every change

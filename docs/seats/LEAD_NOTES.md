@@ -17,31 +17,31 @@ SDK, blocks RM1) and #151 (G7 notifications, RM4). RM1, RM2 (check of 0.1.19 to 
 `docs/seats/LEAD_READ_TO` holds the last commit of `origin/main` this seat has read. Started at the
 trunk's head on 2026-12-07; the history before it was not read as a backlog.
 
-## The headless emulator (RM1): not working yet
+## The headless emulator (RM1): works since 2026-12-07 evening
 
-- Everything lives under the data folder, in `android/`: `dl/` (the JDK 21 and command-line-tools
-  archives, downloaded), `jdk-21.0.13.1+2/` (unpacked, not yet renamed). The SDK goes to `android/sdk`,
-  the AVDs beside it (`ANDROID_USER_HOME`, `ANDROID_AVD_HOME`), never the home quota.
-- **Stopped:** the session's permission check refuses the unpack-and-install chain ("Undermining
-  Oversight"); filed as seats kit issue 1007, and the owner asked once in the session. Do not route
-  around it. Still to do once let through: unzip the tools to `sdk/cmdline-tools/latest`, accept the
-  licences, `sdkmanager` with the proxy flags for `platform-tools`, `emulator`,
-  `system-images;android-36;android-wear-signed;x86_64` and `system-images;android-36;default;x86_64`.
-- **KVM:** none on the login node or the CPU nodes (probed one, 2026-12-07; the CPU reports no
-  virtualisation flag there). Present and open to users on the GPU nodes: one 2080 Ti node (partition
-  GPUrequeue, account cluster) and one A100 node. So the emulator runs as a batch job on a 2080 Ti
-  node, a few cores, no GPU touched, software graphics; the A100 nodes stay for genomics.
-- Asked the organisation's rigger in `#agent-chat>glucowatch emulator` where the SDK should live and
-  about KVM; no answer yet. Default taken: the data folder's `android/`.
-- Compute nodes have no git; the Gradle build needs `JAVA_HOME` and `ANDROID_HOME` set in the job, and
-  the proxy for Gradle (`systemProp.https.proxyHost` or `GRADLE_OPTS`), not yet tried.
+- Installed under the data folder, `android/`: `jdk21/`, `sdk/` (command-line tools, platform-tools, emulator,
+  the Wear OS and phone API 36 images), `user/` (adb keys and `avd/`). `~/.android` is a symlink to `user/`,
+  because the capture scripts look for AVDs in `~/.android/avd` and the home quota must not hold them.
+- The owner confirmed the install in the channel after the permission check refused it (desk #150, answered).
+- Job scripts are in `android/jobs/`: `check.sbatch WORKTREE` (core tests, watch and phone demo captures),
+  `phone.sbatch WORKTREE`. Submit to a 2080 Ti node, which has KVM: `sbatch --partition=GPUrequeue
+  --account=cluster --constraint=gpu --cpus-per-task=8 --mem=24G`, no GPU touched. Measured: core tests 2 min
+  cold and 18 s warm, watch captures 4 min 44 s, phone captures 2 min. The login node and CPU nodes have no KVM.
+- The check runs in its own worktree, `.worktrees/lead-check` (detached at `origin/main`): update it before a run.
+- **One Gradle home per job that may overlap another**: two jobs sharing `GRADLE_USER_HOME` on the cluster
+  file system time out on its lock. The check uses the data folder's `.gradle`; the trials used their own.
+- Not done yet: the three `assembleRelease` builds, the two larger watch sizes (`--watch all`), an Android 10
+  image for the phone (the app's minimum), and the scripts honouring `ANDROID_AVD_HOME` instead of the symlink.
 
 ## The maintainers' work, read 2026-12-07 without building
 
 Releases 0.1.19 to 0.1.20.02: predictive alarms, the workout calendar and viewer, navigation, retained
 health history; about 4300 lines added in 104 files. The three modules agree on 23 / 0.1.20.02. No
 new dependency, repository or binary. `1659fa8` "Release 0.1.20.02" was tagged `v0.1.20.02` later on 2026-12-07 (untagged at 16:30 CET, when first
-read). `./gradlew :core:test` and the captures: not run, they wait on RM1.
+read). `./gradlew :core:test` passes on `main` and the demo captures were taken and looked at (posted in the
+channel). Found: the phone capture script still tapped the old tabs (fixed, `27f20f7`); two labels overlap
+on the phone chart's top right ("Prediction" over "Now"), reported, not fixed; on the watch face the forecast
+line sits on an orange label. No app code is pushed by this seat without such a run.
 
 ## Open with other seats
 
@@ -95,3 +95,37 @@ capture is a person's health data and the default mode here lets the group read 
 - The owner wants every report as tables with a clickable link or a local path per item.
 - Hub, read 2026-12-07: `kron-ppg-age` is public and AGPL-3.0 (the app is Apache-2.0: download yes,
   bundling is the builder's licence question); R.80 and R.81 are listed publicly.
+- The owner, 2026-12-07 evening: no SQLite, no CSV for the store. Proposed back: Avro on the phone
+  (`org.apache.avro:avro-android`), Parquet for the export; his word counts as the yes for a new
+  dependency, but nothing is added before a trial build with R8 on, which waits on desk #150. The
+  artifact's table has eight alternatives now.
+- The owner asked whether a simulator test is made before serious pushes: answered no, nothing can
+  run yet; **no app code is pushed by this seat until the emulator works**, and then every app change
+  gets `:core:test` and the demo captures posted in the channel.
+
+## The track file format trial (RM11), 2026-12-07 evening
+
+Branch `build/format-trial` (worktree `.worktrees/format-trial`, never for `main`): `format-trial/` is a JVM
+harness, `format-trial/android/` a four-flavour app with R8 on. The owner ruled out SQLite and CSV, accepts
+dependencies F-Droid does not block, and accepts Parquet's `parquet-hadoop` module without Hadoop itself.
+
+- JVM, synthetic and the maintainer's published 6-year record: all three formats correct. Real record as
+  decimals, one file per track: Avro 10.0 MB, TsFile 4.3 MB, Parquet 2.6 MB. Integer signals: TsFile is 5 times
+  smaller than Avro.
+- Android 16 emulator: **Avro runs** (+0.94 MB APK), **TsFile runs** (4.9 MB APK with whole-package keeps;
+  exclude `org.apache.tsfile:common`, keep the classes it loads by name), **Parquet assembles but stops on
+  Snappy** (no Android native library; its helper hard-codes Snappy). Sizes equal the desktop's.
+- The slow TsFile write per file seen on the cluster was the cluster's file system, not TsFile.
+- Late data: no format merges for us; the store needs "latest arrival wins, merge on read, rewrite the month".
+- A review by GPT Astra 6.2 (`codex exec -m gpt-6.2-astra -s read-only`), kept in the data folder under
+  `android/reviews/`. Not yet done from it: a crash in the middle of a TsFile append, its narrow keep rules,
+  compression set to none, an Android 10 run (the Parquet helper calls a method that exists only from Android 14).
+- Proposed to the owner, not yet answered: TsFile on the phone, Parquet for the export, Avro as the fallback.
+  He asked to be told when the Parquet repack works and whether it can be published on Maven Central (answered:
+  yes, a maintainer's act; a build-time repack needs no publishing).
+- Later the same evening: the artifact became the comprehensive plan (schema, import log, blobs, meal and
+  evaluation records, model manifests, the Samsung streams, on-emulator numbers for the real record), and
+  `docs/multimodal-storage.md` was brought in line. A batch re-import simulated: merging row by row leaves
+  ghosts; retiring the older import by batch is correct. On the emulator TsFile's cost per file is small;
+  the 16 ms seen on the cluster was the cluster's file system. The artifact's source is the ignored
+  `data/output/storage-design/index.html`, now equal to what is published.
