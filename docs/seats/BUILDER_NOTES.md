@@ -163,3 +163,9 @@ Not started. No model has been checked by this seat.
 Nothing of the repository's own machinery was this seat's to retire or move: the repository has no
 `.claude/` settings, hooks or watchers. Kept: `scripts/benchmark_predictions.py` and its tests, the
 seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive on 2026-12-07.
+
+## Filed with the kit
+
+- 2026-12-07: `send` and `reply` refuse to run from the seat's worktree (kit issue 1012); the
+  fallback's bootstrap stops where the machine pins an older tag (kit issue 1013). Until the first is
+  fixed, messenger commands run from the main clone.
