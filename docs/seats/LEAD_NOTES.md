@@ -144,3 +144,16 @@ dependencies F-Droid does not block, and accepts Parquet's `parquet-hadoop` modu
   signals are kept; TsFile on the phone, Avro for logs, Parquet for export as the direction.
 - The PPG trainer has had two handoffs (16:31 and 21:12 CET) and has not answered; the owner asked for its
   artifact on what Wear OS gives. The builder asked it six questions too.
+- Night of 2026-12-07: GPT Astra 6.2's adversarial review of the architecture (kept in the data folder,
+  `android/reviews/astra-2026-12-07-storage-architecture.md`): twelve failure points, all accepted. The core
+  changed to **immutable segments published by a commit record** (the commit chain is the source of truth),
+  and my format recommendation changed to **Avro for everything sparse, TsFile only for dense signals,
+  Parquet for export**. In the document and on the page (section 7).
+- The owner's rule of that night: an ask for his go opens with `:red_circle: **Your go needed:**` and is
+  copied, one post per decision with a state icon, to `#glucowatch > human decisions`. Open there from me:
+  where the extended build lives; the file formats (the second post replaces the first, which is not yet
+  marked withdrawn); how long raw dense signals are kept; a GitHub Actions run of `:core:test` before the
+  workshop; G7 notifications (desk #151). Close each there when answered.
+- **Next build, under the formats default if he stays silent:** the segment-and-commit layer on Avro in a
+  trial branch, with a crash test (kill between writing a segment and its commit; kill during a commit),
+  then the PPG day on the emulator, then Android 10.
