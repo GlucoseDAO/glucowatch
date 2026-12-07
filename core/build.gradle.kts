@@ -21,6 +21,8 @@ kotlin {
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("org.yaml:snakeyaml:2.7")
+    // The track store's segments and commit records (docs/multimodal-storage.md). The Android subset of Avro.
+    implementation("org.apache.avro:avro-android:1.12.2")
     testImplementation(kotlin("test"))
 }
 

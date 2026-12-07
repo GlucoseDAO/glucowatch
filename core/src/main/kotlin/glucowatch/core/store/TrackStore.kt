@@ -1,0 +1,348 @@
+package glucowatch.core.store
+
+import org.apache.avro.Schema
+import org.apache.avro.file.CodecFactory
+import org.apache.avro.file.DataFileStream
+import org.apache.avro.file.DataFileWriter
+import org.apache.avro.generic.GenericData
+import org.apache.avro.generic.GenericDatumReader
+import org.apache.avro.generic.GenericDatumWriter
+import org.apache.avro.generic.GenericRecord
+import java.io.ByteArrayInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardOpenOption
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+
+/** How a track's rows are to be read: a value at a time, a value over a stretch, or something that happened. */
+enum class Shape { SAMPLE, INTERVAL, EVENT }
+
+/**
+ * One row of a track, as its source gave it. [time] is when it happened and [arrived] when this device
+ * learned of it, both epoch milliseconds in UTC. Nothing is resampled or filled.
+ */
+data class TrackRow(
+    val time: Long,
+    val arrived: Long,
+    val value: Double? = null,
+    val end: Long? = null,
+    val label: String? = null,
+    val recordId: String? = null,
+    val offsetMinutes: Int? = null,
+    val confidence: Float? = null,
+)
+
+/** What a segment holds: one signal from one source for one owner, brought by one batch. */
+data class SegmentSpec(
+    val owner: String,
+    val signal: String,
+    val source: String,
+    val unit: String,
+    val shape: Shape,
+    val batch: String,
+)
+
+/** A finished segment file. It is visible to readers only once a commit names it. */
+data class Segment(
+    val file: String,
+    val sha256: String,
+    val bytes: Long,
+    val rows: Long,
+    val spec: SegmentSpec,
+    val schema: Int,
+    val from: Long,
+    val until: Long,
+)
+
+/** One committed state of the store: the segments a reader may see, and those known to be damaged. */
+data class Generation(val sequence: Long, val segments: List<Segment>, val unavailable: Set<String>)
+
+/** Something the start-up check found. The store never turns one of these into an empty answer. */
+data class Problem(val file: String, val what: String)
+
+class StoreConflict(message: String) : IOException(message)
+
+/** A segment the commit chain names but that is missing or fails its checksum: unavailable, never empty. */
+class SegmentUnavailable(val file: String, what: String) : IOException("$file: $what")
+
+/**
+ * The commit layer of the track store (docs/multimodal-storage.md, "segments and commits").
+ *
+ * Every arrival is written as a new, finished, checked file: a segment. A segment becomes visible when
+ * one commit record names it; the same record retires the segments it replaces. No file is changed in
+ * place. A process that dies before the commit record is in place leaves the previous state whole; one
+ * that dies after it leaves the new state whole. The chain of commit records is the only truth about
+ * which files exist.
+ *
+ * Layout under the root: `commits/<sequence>.commit`, `segments/<id>.avro`, `staging/` for files not yet
+ * published, `quarantine/` for a damaged last commit, and `LOCK`.
+ */
+class TrackStore private constructor(private val root: Path) {
+    private val commits = root.resolve("commits")
+    private val segments = root.resolve("segments")
+    private val staging = root.resolve("staging")
+    private val quarantine = root.resolve("quarantine")
+    private val lockFile = root.resolve("LOCK")
+    private val processLock = LOCKS.computeIfAbsent(root.toAbsolutePath().normalize().toString()) { ReentrantLock() }
+    private val verified = ConcurrentHashMap.newKeySet<String>()
+
+    @Volatile private var current = Generation(0, emptyList(), emptySet())
+    @Volatile private var headHash: String? = null
+    @Volatile private var found: List<Problem> = emptyList()
+    @Volatile private var writable = true
+
+    /** Called at named points of a publish; a test stops the process there. */
+    internal var checkpoint: (String) -> Unit = {}
+
+    /** The committed state as last loaded. A reader keeps the value it took for as long as it reads. */
+    fun generation(): Generation = current
+
+    /** What the start-up check found; empty for a healthy store. */
+    fun problems(): List<Problem> = found
+
+    /** False when a commit in the middle of the chain is damaged: the store can be read up to it, not written. */
+    fun isWritable(): Boolean = writable
+
+    /** Writes [rows] as a finished segment in staging. Nothing sees it until [publish] names it. */
+    fun writeSegment(spec: SegmentSpec, rows: Iterable<TrackRow>): Segment {
+        val name = "${UUID.randomUUID()}.avro"
+        val target = staging.resolve(name)
+        var count = 0L
+        var from = Long.MAX_VALUE
+        var until = Long.MIN_VALUE
+        FileOutputStream(target.toFile()).use { out ->
+            val writer = DataFileWriter(GenericDatumWriter<GenericRecord>(ROW_SCHEMA))
+            writer.setCodec(CodecFactory.deflateCodec(6))
+            writer.setMeta(META + "owner", spec.owner)
+            writer.setMeta(META + "signal", spec.signal)
+            writer.setMeta(META + "source", spec.source)
+            writer.setMeta(META + "unit", spec.unit)
+            writer.setMeta(META + "shape", spec.shape.name)
+            writer.setMeta(META + "batch", spec.batch)
+            writer.setMeta(META + "schema", ROW_SCHEMA_VERSION.toString())
+            writer.create(ROW_SCHEMA, out)
+            val record = GenericData.Record(ROW_SCHEMA)
+            for (row in rows) {
+                record.put("t", row.time)
+                record.put("arrived", row.arrived)
+                record.put("value", row.value)
+                record.put("end", row.end)
+                record.put("label", row.label)
+                record.put("record_id", row.recordId)
+                record.put("offset_min", row.offsetMinutes)
+                record.put("confidence", row.confidence)
+                writer.append(record)
+                count++
+                from = minOf(from, row.time)
+                until = maxOf(until, row.end ?: row.time)
+            }
+            writer.flush()
+            out.fd.sync()
+            writer.close()
+        }
+        if (count == 0L) { from = 0; until = 0 }
+        return Segment(name, sha256(Files.readAllBytes(target)), Files.size(target), count, spec, ROW_SCHEMA_VERSION, from, until)
+    }
+
+    /**
+     * Makes [adds] visible and retires [retires] in one step, and returns the new state.
+     *
+     * [expected] is the sequence the caller's work was based on; if another writer committed since, nothing
+     * is published and [StoreConflict] is thrown. [guard] is asked inside the store lock, for a condition
+     * that must still hold when the commit is made (the account a fetch began with is still the active one).
+     */
+    fun publish(
+        adds: List<Segment>,
+        retires: Collection<String> = emptyList(),
+        note: String = "",
+        expected: Long? = null,
+        snapshot: Boolean = false,
+        guard: () -> Boolean = { true },
+    ): Generation = locked {
+        if (!writable) throw IOException("The store's commit chain is damaged; it can be read, not written")
+        if (expected != null && expected != current.sequence)
+            throw StoreConflict("Based on commit $expected, the store is at ${current.sequence}")
+        if (!guard()) throw StoreConflict("The condition this publish began under no longer holds")
+        val live = current.segments.associateBy { it.file }
+        retires.firstOrNull { it !in live }?.let { throw StoreConflict("$it is not a visible segment") }
+        adds.firstOrNull { !Files.isRegularFile(staging.resolve(it.file)) }
+            ?.let { throw IOException("${it.file} is not in staging") }
+
+        for (segment in adds) Files.move(staging.resolve(segment.file), segments.resolve(segment.file), ATOMIC_MOVE)
+        sync(segments)
+        checkpoint("segments-in-place")
+
+        val sequence = current.sequence + 1
+        val kept = if (snapshot) emptyList() else current.segments.filter { it.file !in retires }
+        val named = if (snapshot) current.segments.filter { it.file !in retires } + adds else adds
+        val commit = Commit(sequence, headHash, System.currentTimeMillis(), note, snapshot, named, if (snapshot) emptyList() else retires.toList())
+        val staged = staging.resolve("commit-$sequence-${UUID.randomUUID()}.tmp")
+        val bytes = commit.encode()
+        FileOutputStream(staged.toFile()).use { it.write(bytes); it.fd.sync() }
+        checkpoint("commit-staged")
+
+        val target = commits.resolve(commitName(sequence))
+        if (Files.exists(target)) throw StoreConflict("Commit $sequence already exists")
+        Files.move(staged, target, ATOMIC_MOVE)
+        checkpoint("commit-in-place")
+        sync(commits)
+
+        headHash = sha256(bytes)
+        verified.addAll(adds.map { it.file })
+        current = Generation(sequence, kept + named, current.unavailable)
+        current
+    }
+
+    /** The rows of a visible segment, after its checksum is verified. */
+    fun read(segment: Segment): List<TrackRow> {
+        val path = segments.resolve(segment.file)
+        val bytes = try { Files.readAllBytes(path) } catch (e: IOException) { throw SegmentUnavailable(segment.file, "missing") }
+        if (segment.file !in verified) {
+            if (bytes.size.toLong() != segment.bytes || sha256(bytes) != segment.sha256)
+                throw SegmentUnavailable(segment.file, "does not match the checksum its commit recorded")
+            verified.add(segment.file)
+        }
+        val rows = ArrayList<TrackRow>(segment.rows.toInt())
+        DataFileStream(ByteArrayInputStream(bytes), GenericDatumReader<GenericRecord>()).use { reader ->
+            var record: GenericRecord? = null
+            while (reader.hasNext()) {
+                record = reader.next(record)
+                rows += TrackRow(
+                    time = record.get("t") as Long,
+                    arrived = record.get("arrived") as Long,
+                    value = record.get("value") as Double?,
+                    end = record.get("end") as Long?,
+                    label = record.get("label")?.toString(),
+                    recordId = record.get("record_id")?.toString(),
+                    offsetMinutes = record.get("offset_min") as Int?,
+                    confidence = record.get("confidence") as Float?,
+                )
+            }
+        }
+        return rows
+    }
+
+    /** Loads commits another process made since this instance last looked. */
+    fun refresh(): Generation = locked { current }
+
+    private fun <T> locked(block: () -> T): T = processLock.withLock {
+        FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
+            channel.lock().use {
+                load(clean = false)
+                block()
+            }
+        }
+    }
+
+    /** Replays the commit chain from the latest snapshot. With [clean], also removes what no commit names. */
+    private fun load(clean: Boolean) {
+        val problems = ArrayList<Problem>()
+        val files = Files.list(commits).use { s -> s.filter { it.fileName.toString().endsWith(".commit") }.sorted().toList() }
+        val read = files.map { path ->
+            val bytes = Files.readAllBytes(path)
+            Triple(path, sha256(bytes), runCatching { Commit.decode(bytes) }.getOrNull())
+        }
+        // A last commit that cannot be read never became the truth: set it aside and stay at the one before.
+        var chain = read
+        if (chain.isNotEmpty() && chain.last().third == null) {
+            val bad = chain.last().first
+            problems += Problem(bad.fileName.toString(), "the last commit could not be read and was set aside")
+            Files.move(bad, quarantine.resolve("${bad.fileName}-${UUID.randomUUID()}"), ATOMIC_MOVE)
+            sync(commits)
+            chain = chain.dropLast(1)
+        }
+        val start = chain.indexOfLast { it.third?.snapshot == true }.coerceAtLeast(0)
+        val live = LinkedHashMap<String, Segment>()
+        var sequence = 0L
+        var hash: String? = null
+        var broken = false
+        for ((index, entry) in chain.withIndex()) {
+            if (index < start) continue
+            val (path, digest, commit) = entry
+            val name = path.fileName.toString()
+            val fault = when {
+                commit == null -> "cannot be read"
+                name != commitName(commit.sequence) -> "holds sequence ${commit.sequence}"
+                index > start && commit.sequence != sequence + 1 -> "follows commit $sequence: a commit is missing"
+                index > start && commit.parent != hash -> "does not follow the commit before it"
+                index == start && !commit.snapshot && commit.sequence != 1L -> "is the oldest commit and not a snapshot"
+                else -> null
+            }
+            if (fault != null) {
+                problems += Problem(name, "$fault; the store is readable up to commit $sequence and not writable")
+                broken = true
+                break
+            }
+            commit!!
+            if (commit.snapshot) live.clear()
+            commit.retires.forEach { live.remove(it) }
+            commit.adds.forEach { live[it.file] = it }
+            sequence = commit.sequence
+            hash = digest
+        }
+        val missing = live.values.filter { segment ->
+            val path = segments.resolve(segment.file)
+            !Files.isRegularFile(path) || Files.size(path) != segment.bytes
+        }
+        missing.forEach { problems += Problem(it.file, "named by a commit and missing or of the wrong size: unavailable") }
+        if (clean && !broken) {
+            val named = chain.flatMap { it.third?.adds.orEmpty() }.mapTo(HashSet()) { it.file }
+            Files.list(segments).use { s -> s.filter { it.fileName.toString() !in named }.toList() }.forEach { Files.delete(it) }
+            val old = System.currentTimeMillis() - STAGING_KEPT_MS
+            Files.list(staging).use { s -> s.filter { Files.getLastModifiedTime(it).toMillis() < old }.toList() }.forEach { Files.delete(it) }
+        }
+        current = Generation(sequence, live.values.toList(), missing.mapTo(HashSet()) { it.file })
+        headHash = hash
+        writable = !broken
+        found = problems
+    }
+
+    companion object {
+        const val ROW_SCHEMA_VERSION = 1
+        private const val META = "glucowatch."
+        private const val STAGING_KEPT_MS = 24L * 60 * 60 * 1000
+        private val LOCKS = ConcurrentHashMap<String, ReentrantLock>()
+
+        internal val ROW_SCHEMA: Schema = Schema.Parser().parse(
+            """{"type":"record","name":"Row","namespace":"glucowatch.store","fields":[
+            {"name":"t","type":"long"},
+            {"name":"arrived","type":"long"},
+            {"name":"value","type":["null","double"],"default":null},
+            {"name":"end","type":["null","long"],"default":null},
+            {"name":"label","type":["null","string"],"default":null},
+            {"name":"record_id","type":["null","string"],"default":null},
+            {"name":"offset_min","type":["null","int"],"default":null},
+            {"name":"confidence","type":["null","float"],"default":null}]}""",
+        )
+
+        /** Opens the store under [root], creating it if absent, and runs the start-up check. */
+        fun open(root: Path): TrackStore {
+            val store = TrackStore(root)
+            listOf(root, store.commits, store.segments, store.staging, store.quarantine).forEach { Files.createDirectories(it) }
+            store.processLock.withLock {
+                FileChannel.open(store.lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
+                    channel.lock().use { store.load(clean = true) }
+                }
+            }
+            return store
+        }
+
+        internal fun commitName(sequence: Long) = "%012d.commit".format(sequence)
+
+        internal fun sha256(bytes: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+        /** Makes a rename in [directory] durable. Not every file system lets a directory be opened; then the rename stands as the system left it. */
+        private fun sync(directory: Path) {
+            try { FileChannel.open(directory, StandardOpenOption.READ).use { it.force(true) } } catch (_: IOException) {}
+        }
+    }
+}

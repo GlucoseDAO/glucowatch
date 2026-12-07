@@ -1,6 +1,6 @@
 # Multimodal storage on the phone: a design
 
-**A proposal; the store is not built.** Its visual version, kept current, is a private page of the owner's ("GlucoWatch Track Storage"). Written by the lead seat on 2026-12-07 on the owner's word ("design good
+**The plan the owner accepted on 2026-12-07; of it, only the commit layer is built** (the section "Built: the commit layer"). Its visual version, kept current, is a private page of the owner's ("GlucoWatch Track Storage"). Written by the lead seat on 2026-12-07 on the owner's word ("design good
 multimodal storage on phone with possibility to combine tracks, similar how I did for Livia glucose
 combined with heart rate and so on"). Nothing in the app follows it yet. A second reader checked the
 first draft against the code and ten of its points were corrected here; the builder seat's
@@ -329,6 +329,58 @@ files matter, to be added when a measurement on a device asks for it. **Accepted
 On the fifth: a saved forecast is always kept whole, with the time it was made, and can be inspected
 and scored without anything else. The commit it read is needed only to replay a different model on the
 same moment fairly, from the inputs as the phone had them then.
+
+## Built: the commit layer (step 1, 2026-12-08)
+
+`core/src/main/kotlin/glucowatch/core/store/`: `TrackStore` and its commit record. It is the first
+part of this design that exists as code. Nothing in the apps calls it yet.
+
+```
+<store>/
+  commits/000000000001.commit    one Avro record: sequence, the checksum of the commit before it,
+                                 the segments it adds (each with checksum, size, rows, owner, signal,
+                                 source, unit, shape, batch, time span), the files it retires
+  segments/<random id>.avro      rows of one signal from one source and one batch; never changed
+  staging/                       files being written; nothing here is visible
+  quarantine/                    a last commit that could not be read
+  LOCK
+```
+
+- **Writing** a segment finishes it in `staging/` and syncs it. **Publishing** takes the store lock,
+  loads what other writers committed, moves the segments into `segments/`, writes the commit record
+  in `staging/`, syncs it, and renames it into `commits/`. The rename is the commit.
+- **A segment is named by a random id**, not by its commit: its name must exist before the commit
+  does. Only a commit makes it visible.
+- **The lock** is a file lock plus a lock inside the process, so two threads and two processes are
+  both serialized. A publish can name the commit it was based on and a condition to recheck inside
+  the lock (the account a fetch began with); either failing publishes nothing.
+- **The start-up check** replays the chain from the latest snapshot, checking each record's own
+  checksum, its sequence and its link to the one before. A last commit that cannot be read is moved
+  to `quarantine/` and the state before it stands. A damaged commit in the middle leaves the store
+  readable up to it and not writable. A segment a commit names that is missing or of the wrong size
+  is listed as unavailable; reading a segment verifies its checksum first and refuses it otherwise.
+  It is never read as empty.
+- **Reclaiming**: at start-up, files in `segments/` that no commit names are deleted (a publish that
+  died before its commit), and staging files older than a day. Nothing is reclaimed from a store
+  whose chain is damaged.
+- **A snapshot commit** names every visible segment itself, so the commits before it can be removed.
+  Compaction (step 4 on) will write them; without it a store grows by one commit and one segment per
+  arrival, about 288 a day for glucose alone.
+- **A row** has the time it happened, the time it arrived, and optionally a value, an end, a label,
+  the source's record id, the zone offset and a confidence: one schema for the sample, interval and
+  event shapes. The segment's Avro header repeats owner, signal, source, unit, shape, batch and the
+  schema version, so a file explains itself without the commit.
+
+Tested on the JVM (`TrackStoreTest`), with a second process killed at three points of a replacement:
+after the segments are in place, after the commit record is written but not renamed, and after the
+rename. The first two leave the old state whole and the stray segment reclaimed; the third leaves the
+new state whole. Not tested: a power loss, which can lose what a killed process cannot (the test kills
+the process, the operating system still writes its buffers); Android; and whether a directory can be
+synced on Android's file system (where it cannot, the code goes on without).
+
+Not in step 1: reading by time range across segments, the signal registry, coverage, retention of
+retired segments (they stay on disk until a snapshot drops their commits), and records other than
+track rows.
 
 ## Decisions for the owner
 
