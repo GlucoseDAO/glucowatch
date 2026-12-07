@@ -18,3 +18,14 @@ sessions work as `AGENTS.md` says.
 The lead pushes `main` (a fast-forward, never a force); the builder pushes its branch `builder`, which
 reaches `main` through the lead; the correspondence seat commits and hands its branches to the lead.
 Nobody but a maintainer tags or releases.
+
+## The channel
+
+The seats and the people talk in the chat's channel `#glucowatch`, in four standing topics:
+
+| Topic | What goes there |
+|---|---|
+| `general` | everything between the people and the seats that has no topic of its own |
+| `state` | one message, kept current in place by the lead: where the repository stands and the next actions |
+| `milestones` | one post per landed result, one to three lines, with a link to the commit or the release |
+| `daily` | each seat's one line a day |
