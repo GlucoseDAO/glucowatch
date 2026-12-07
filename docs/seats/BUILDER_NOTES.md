@@ -27,6 +27,13 @@ First seated 2026-12-07.
   R.81 and 24.06 % for the last value, on 166 of the 168 confirming people (two had no origin after a
   day of stretch). It ran on desktop ONNX Runtime 1.32.0, not the phone's Android 1.28.0. Loop people
   give 64 % of the origins. Posted in `#glucowatch>ML and data`; scripts handed to the lead.
+- The forecasting lead (2026-12-07) has no number for either model on `confirm_new`. Their nearest, the
+  sandbox test file's new people, every origin, MARD at 30/60/90/120: R.80 9.51/15.71/19.35/21.62, R.81
+  9.52/15.74/19.38/21.70. Mine sit 0.6 to 1.1 above; different people and origins, and whether their
+  rows had the announcement given is unchecked. Agreeing: the two models within 0.1 of each other, and
+  the shape over horizons. No sign of a fault in the history preparation; a fault of half a point is
+  not ruled out. Their scorer on my exact origins would settle it: their requests seat's job, on the
+  owner's word. Not asked for.
 - The exporters' cards score R.80 (18.45 % MARD over 30 to 120 minutes, no announced carbs) and R.81
   (18.20 %) on the 3,173 iLet origins, not on these people. So the like-for-like check of the app's
   feeding is the iLet pair in the forecasting repository's `additional_masked/`, read in place: next
