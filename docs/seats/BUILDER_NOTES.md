@@ -14,6 +14,17 @@ First seated 2026-12-07.
 - Runtime to plan on: ONNX Runtime Android 1.28.0. Every later Android package carries telemetry (the
   correspondence seat's finding, 2026-12-07, `docs/upstreams/ONNX_RUNTIME.md`, roadmap RM10).
 
+## Bundles read from the Hub (2026-12-07)
+
+- Public: KronLSTM R.80 (`dce2aea1`), Timestral R.81 (`13bded1c`), CITRAS-FM W34.2 (`3b151c5d`). The
+  other five listed are private. The table is in `docs/model-contract.md`, "What the Hub showed".
+- The three public bundles are downloaded whole under `$DATA_ROOT/models/<name>/<commit>/`.
+- No bundle saves expected outputs; fix 4 (the import check against a reference) needs them written.
+- Next, `unattended`: a runner for the two current exports (`kronlstm` stream, `timestral`) over cases
+  cut from the benchmark set, since `scripts/benchmark_predictions.py` runs only the four older bundles.
+  Before scoring, look for the exporters' own numbers on `confirm_new` to compare with, rather than
+  treating this run as a new result.
+
 ## Run log
 
 | Date | Job | What | Result |

@@ -174,14 +174,36 @@ From the glucose forecasting repository's lead, in the chat, with its record of 
   forecaster: "do not offer it". The phone still lists it.
 - The six pinned commits `docs/prediction.md` names for the older bundles match the exporters' record.
 - It calls the current repositories private; `docs/prediction.md` says three were public on
-  2026-11-19. Asked which holds.
+  2026-11-19. The Hub settles it, below.
+
+## What the Hub showed (2026-12-07)
+
+Read with the lent token, and without one to see what is public.
+
+| Export | Public | Commit `main` names | Reference case in the bundle |
+|---|---|---|---|
+| KronLSTM R.80 | yes | `dce2aea1` | `example_history.npz`, `example_decode.npz`: inputs and memory, no outputs |
+| Timestral R.81 | yes | `13bded1c` | `example_inputs.npz`: `history` `[1,864,4]`, `future` `[1,24,4]`, no outputs |
+| CITRAS-FM W34.2 | yes | `3b151c5d` | `example_inputs.npz`: `x_features` `[1,2880,10]`, no outputs |
+| CITRAS-FM W38.7 | no | `063cd7d6` | has `example_inputs.npz`, not opened |
+| CITRAS-FM W38.2 | no | `9e91079d` | has `example_inputs.npz`, not opened |
+| INPAINT-CITRAS | no | `f3a16477` | under `onnx/`, not opened |
+| NF-TFT | no | `2934223c` | under `onnx/`, not opened |
+| CITRAS upper bound | no | `267db866` | under `onnx/`, not opened |
+
+- Three repositories are public, as `docs/prediction.md` said on 2026-11-19; the other five need a token.
+- No bundle saves expected outputs beside its example inputs. The metadata's `verification` holds
+  only the largest difference from the trained model and its tolerance. An import check against a
+  reference therefore needs the outputs written once, by the exporters or by running the pinned
+  graph on the example inputs.
+- Timestral R.81's metadata confirms 864 steps in and 24 out. W34.2's confirms `inpaint_bicitras`,
+  version 2, ten features, 2880 steps.
 
 ## Open
 
 - The PPG export contract and KronLSTM run history, from `kron-fm/ppg-trainer`.
-- From the glucose forecasting repository's lead, asked 2026-12-07: SugarOne R.28's pinned commit,
-  family and channel layout; a reference case per export for the import check; which repositories are
-  public now.
-- The metadata of the five bundles whose step counts are quoted above from the document.
+- SugarOne R.28's family and channel layout: its Hub commit is `bf1e4225`; its repository is not
+  among the app's choices and was not read.
+- The metadata of the five private bundles, whose step counts above are quoted from the document.
 - Whether the inpainting models' output is in mg/dL as the code reads it: to confirm with their
   exporter.
