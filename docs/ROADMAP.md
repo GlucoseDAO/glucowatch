@@ -1,0 +1,100 @@
+# Roadmap
+
+Open work only. Each item has its state and its owner; a finished item leaves in the commit that lands
+it. Kept by the lead seat (`docs/seats/LEAD.md`). The states are the seats kit's: `unattended` (decided,
+built when a seat is free), `urgent`, `building`, `waits until <date>`, `after <item>`, `blocked: desk #N`.
+
+Written on 2026-12-07 from the open issues and the documents, and shown to the owner that day. A
+maintainer may reorder, change or strike any item.
+
+## RM1 — A headless emulator on the cluster, for the demo screenshots
+
+**State:** blocked: desk #150
+**Owner:** lead
+
+`uv run scripts/screenshots.py demo` and `uv run scripts/phone_screenshots.py demo` run with no window
+on the cluster, as a batch job. The login node and the CPU nodes have no `/dev/kvm`; the GPU nodes do
+(checked 2026-12-07 on one node of each kind), so the emulator runs there on a few CPU cores and no GPU.
+JDK 21 and the SDK's command-line tools are downloaded; the install of the emulator and the two images
+is stopped by the session's permission check (seats kit issue 1007); the owner is asked on the desk whether
+the seat may install it. Done when both commands leave
+their captures and `LEAD_NOTES.md` says where it lives and how it starts.
+
+## RM2 — Check the releases 0.1.19 to 0.1.20.02 as the seat checks every change
+
+**State:** after RM1
+**Owner:** lead
+
+`./gradlew :core:test` and the `demo` captures on the trunk, looked at, with the findings posted in the
+channel. Read without building so far: the three modules agree on `versionCode` 23 and `0.1.20.02`, the
+month added no dependency, repository or binary, and the commit "Release 0.1.20.02" (`1659fa8`) had no
+tag at 16:30 CET on 2026-12-07; the tag `v0.1.20.02` was pushed later that day.
+
+## RM3 — The phone link tried on a real watch and phone, then the phone app's F-Droid request
+
+**State:** waits until 2026-12-21: look whether a maintainer has tried the link on hardware, and ask if not
+**Owner:** a maintainer (the hardware), then correspondence (the merge request)
+
+`docs/phone-link.md` lists what only hardware shows: collection across real G6 app versions, with the
+screen off and under battery restrictions, and the Bluetooth relay between a physical watch and phone
+(one owner-reported check so far). `AGENTS.md` holds the phone app's `fdroiddata` merge request until
+this is done. The lead prepares the checklist and reads the logs; it cannot run the check.
+
+## RM4 — Read glucose from the Dexcom G7 app's notification (issue #5)
+
+**State:** blocked: desk #151
+**Owner:** lead
+
+A user asks for the G7 notification as a source, as the G6 one already is, to see glucose without
+reception. The reporter attached what the notification looks like. Needs a G7 user to confirm the
+parsed value on a real phone; the emulator can only replay a recorded notification. Today the reader
+takes only the G6 packages and a test refuses `com.dexcom.g7` (the correspondence seat's reading). On
+silence the default is to ask the reporter for recorded notifications and build nothing.
+
+## RM5 — F-Droid: the two open merge requests, and the question in issue #6
+
+**State:** unattended
+**Owner:** correspondence
+
+The app (`fdroiddata` !49882) and the watch face (!49898) are requested and not merged. Issue #6 asks
+whether the Wear OS app is on F-Droid on purpose and how to install it on a watch without adb; it has
+no answer from the project yet.
+
+## RM6 — Give the watch face its own store page text and images
+
+**State:** after RM5
+**Owner:** lead
+
+Both packages read the root `fastlane/` directory, so the face's page shows the app's screenshots.
+`docs/store-publishing.md` has the fix (each package's text in its own module, nothing at the root) and
+the condition: the index publisher's support for images in a subdirectory, confirmed in !49898 first.
+
+## RM7 — Workout downloads tried on a real phone
+
+**State:** waits until 2026-12-21: look whether a maintainer has tried the downloads on a phone, and ask if not
+**Owner:** a maintainer
+
+`docs/workouts.md`: the live Strava and Google login, the browser's download completing, and the
+automatic collection of the downloaded sensor, pump and FIT files "still need debugging on hardware".
+
+## RM8 — One palette on the watch app
+
+**State:** after RM1
+**Owner:** lead
+
+`docs/phone-link.md` says the watch app's `ui/Brand.kt` still holds the older teal, while `AGENTS.md`
+says no teal. The file is no longer at the path the document names: find where the watch app's colours
+live now, bring them to `GlucosePalette`, and correct the document. Checked on the demo captures.
+
+## RM9 — A list of our best datasets and models for wearable data, grouped by data type
+
+**State:** building
+**Owner:** lead (collecting), then builder (the catalogue keeps it)
+
+The owner, 2026-12-07, in the channel's topic `ml`: collect from the seat that trains the PPG models and
+from the glucose-forecasting lead what was trained that the suite can use, "a list of all relevant
+datasets and models grouped by datatype (give only best, not experimental old ones)"; the suite is to
+take user-added models for every wearable signal (heart rate and others), not glucose only. Also the
+multi-modality tracks recorded by a maintainer. The desk's secretary looks for the food-model
+experiments. Asked of both seats on 2026-12-07; done when the list is posted in `ml` and handed to the
+builder for its catalogue.
