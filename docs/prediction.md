@@ -206,7 +206,7 @@ The other-model page has an address and a separate optional access token. Debug 
 Both tokens stay in application-private preferences with backup disabled and are excluded from Android view-state/autofill. Hugging Face authorization is sent only to `huggingface.co`, never to redirected artifact hosts. Neither token nor model bytes are relayed to a watch or included in health exports. Switching back to Linear retains the imported model for later use.
 ## Alarms and notifications
 
-**More → Alarms & notifications** on the phone and **Alarms & notifications** on the
+**Alarms → Current glucose warnings** on the phone and **Alarms & notifications** on the
 watch enable optional warnings independently on each device. They start off. Allow Android
 notification permission and configure channel sound/vibration in that page. These are
 supplementary warnings; keep the CGM's official alerts enabled.
@@ -242,3 +242,28 @@ local to each device, avoiding duplicate OS mirroring of a phone notification to
 The clinical low categories follow [ADA's 2026 standards](https://doi.org/10.2337/dc26-s006).
 Treatment wording follows [NIDDK's low-glucose guidance](https://www.niddk.nih.gov/health-information/diabetes/overview/preventing-problems/low-blood-glucose-hypoglycemia).
 Android controls [notification channel behavior](https://developer.android.com/develop/ui/views/notifications/channels).
+
+## Saved forecast comparisons
+
+New forecast checks record the displayed model identifier/name, source-profile fingerprint,
+save time and originating glucose time/value. Model information belongs to the saved forecast;
+changing the current model does not rename older checks. Older unassigned checks require an
+explicit profile confirmation before joining observations; a model name absent from an old
+record cannot be recovered retrospectively.
+
+Both comparison views read actual observations from the shared compressed health archive,
+also used by Workouts. Historical gaps remain gaps and future observations remain unavailable.
+Matching uses actual samples no more than 2.5 minutes from a forecast timestamp. An isolated
+actual sample is visible as a point, rather than disappearing because it cannot form a line.
+
+Open a saved check for a shared time cursor and slider. The dark graph shows white observed
+glucose, grey forecast dashes, green carb markers and the existing red bolus / blue basal
+rectangles. Rate-based basal is labelled as a held estimate; recorded basal doses retain
+their distinction. Nightscout and device-local logged doses are included without relabelling
+them CareLink. Identical event identities do not count twice.
+
+Tapping/dragging the graph opens written details for that time: recorded date, saved model,
+forecast and observed values, held basal setting and nearby carbs/injections/pump events with
+their sources. The view refreshes while open without replacing the saved forecast or cursor.
+The optional automatic [predictive alarms](predictive-alarms.md) use complete user-saved rules
+independently of the current-warning defaults above.

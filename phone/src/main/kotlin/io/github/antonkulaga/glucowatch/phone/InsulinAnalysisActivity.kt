@@ -55,13 +55,15 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         repository.refresh(maxAgeMs=60_000)
         val today=LocalDate.now();val zone=ZoneId.systemDefault()
         val window=ExportWindow(LatestDevice.MINIMED_PUMP,today.minusDays(14),today.minusDays(14),today,today.minusDays(14),allowIncomplete=true)
-        val tables=repository.exportTables(window)
+        val shared=HealthHistoryRepository(this)
+        val rows=shared.rows(today.minusDays(14).atStartOfDay(zone).toInstant().toEpochMilli(),now+1)
+        val glucose=shared.glucose(rows)
         val response=withContext(Dispatchers.Default) {
             val workouts=WorkoutStore(this@InsulinAnalysisActivity).inWindow(window,zone)
-            InsulinResponse.analyse(WorkoutAnnotations.add(tables.rows,workouts),tables.glucose,now)
+            InsulinResponse.analyse(WorkoutAnnotations.add(rows,workouts),glucose,now)
         }
         check(PhoneSettingsStore(this).load().configurationKey==settings.configurationKey) { "Source changed; refreshing the selected account." }
-        return Sample(response,tables.glucose.maxOfOrNull {it.timeMillis},tables.glucoseSource)
+        return Sample(response,glucose.maxOfOrNull {it.timeMillis},"Saved history + available live cache")
     }
     private fun show(data: Sample,now: Long) {
         val zone=ZoneId.systemDefault()

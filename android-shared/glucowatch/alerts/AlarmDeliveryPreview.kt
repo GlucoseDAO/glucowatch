@@ -38,12 +38,15 @@ class AlarmDeliveryPreview(private val context: Context) {
     val isActive get() = until > SystemClock.uptimeMillis()
     private var vibrating = false
 
-    fun start(s: AlarmDeliverySettings, status: (String) -> Unit) {
+    fun start(s: AlarmDeliverySettings, status: (String) -> Unit) = play(s, 5) {status(it.replace("alert","preview").replace("Alert","Preview").replace("Playback","Preview"))}
+    fun deliver(s: AlarmDeliverySettings, status: (String) -> Unit) = play(s, s.durationSeconds, status)
+    private fun play(s:AlarmDeliverySettings, seconds:Int, status:(String)->Unit) {
         stop()
         if (!s.sound && (!s.vibration || !hasVibrator)) { status("Enable sound or an available vibration motor to preview."); return }
-        until = SystemClock.uptimeMillis() + minOf(5, s.durationSeconds) * 1000L
-        status("Starting a 5-second preview…")
-        handler.postDelayed({ stop(); status("Preview finished.") }, 5000)
+        val duration=seconds.coerceIn(5,120)
+        until = SystemClock.uptimeMillis() + duration * 1000L
+        status("Starting a $duration-second alert…")
+        handler.postDelayed({ stop(); status("Playback finished.") }, duration*1000L)
         if (s.vibration && hasVibrator) {
             val timings = s.pattern.timings
             val amplitude = if (hasStrengthControl) s.strength.amplitude else VibrationEffect.DEFAULT_AMPLITUDE
@@ -54,7 +57,7 @@ class AlarmDeliveryPreview(private val context: Context) {
                 else { @Suppress("DEPRECATION") vibrator?.vibrate(effect, attributes) }
             }
         }
-        if (!s.sound) { status("Vibration preview · stops after 5 seconds."); return }
+        if (!s.sound) { status("Vibration · stops after $duration seconds."); return }
         if (audio.getStreamVolume(AudioManager.STREAM_ALARM) == 0) {
             status("Device alarm volume is muted. ${if (s.vibration && hasVibrator) "Vibration preview is running." else "Raise it in device Settings to hear a preview."}")
             return
@@ -93,7 +96,7 @@ class AlarmDeliveryPreview(private val context: Context) {
                     }
                     handler.post(ramp)
                 }
-                status("Preview playing · stops after 5 seconds.")
+                status("Alert playing · stops after $duration seconds.")
             }
             active.setOnErrorListener { _, _, _ -> stop(); status("Could not play this sound. Choose the tone or audio file again."); true }
             active.prepareAsync()
@@ -121,7 +124,7 @@ class AlarmDeliveryPreview(private val context: Context) {
     }
 
     /** Source-generated PCM: no sound asset, SDK or downloaded binary is shipped. */
-    private fun wave(style: AlarmSound): File {
+    internal fun wave(style: AlarmSound): File {
         val file = context.cacheDir.resolve("alarm-preview-${style.name.lowercase()}.wav")
         if (file.isFile) return file
         val rate = 16000

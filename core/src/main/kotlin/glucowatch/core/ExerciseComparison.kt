@@ -43,8 +43,11 @@ object ExerciseComparison {
         val pump = selected.count { it.source == ExportRow.SOURCE_CARELINK && it.kind !in setOf(ExportRow.KIND_GLUCOSE, ExportRow.KIND_CALIBRATION, ExportRow.KIND_METER) }
         val meals = ReportMeal.read(selected)
         val measured = selected.filter { it.kind == ExportRow.KIND_BASAL_DELIVERY && it.insulinU != null }
+        val boluses = BolusLedger.allRecords(rows)
+        val hasBolus = boluses.any { it.timeMillis in from until until ||
+            (BolusLedger.extended(it) && it.durationMin?.let { duration -> it.timeMillis + duration * 60_000 > from && it.timeMillis < until } == true) }
         return Period(from, until, readings, mean, sd, readings.fold(RangeCounts()) { a, b -> a + RangeCounts.of(b.mgdl) },
-            if (pump > 0) BolusLedger.unitsBetween(BolusLedger.records(rows), from, until) else null,
+            if (pump > 0 || hasBolus) BolusLedger.unitsBetween(boluses, from, until) else null,
             ReportBasalEstimate.build(rows, zone, from, until),
             if (meals.isNotEmpty() || pump > 0) meals.sumOf { it.grams } else null, pump,
             measured.takeIf { it.isNotEmpty() }?.sumOf { it.insulinU!! })

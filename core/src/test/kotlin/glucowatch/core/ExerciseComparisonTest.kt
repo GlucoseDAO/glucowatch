@@ -6,6 +6,22 @@ import java.time.LocalDate
 import kotlin.test.*
 
 class ExerciseComparisonTest {
+    @Test fun nonCarelinkDosesAppearWithoutRelabellingOrDuplicatingNativeDoses() {
+        val start = Instant.parse("2026-11-03T10:00:00Z").toEpochMilli()
+        val native = ExportRow(start, ExportRow.SOURCE_CARELINK, ExportRow.KIND_BOLUS, insulinU = 2.0)
+        val logged = native.copy(timeMillis = start + 300_000, source = "phone_log", insulinU = 1.5)
+        val rows = listOf(native, native.copy(source = "nightscout"), logged, logged,
+            ExportRow(start, "nightscout", ExportRow.KIND_REPORTED_BASAL, basalRateUPerH = 1.0))
+        val all = BolusLedger.allRecords(rows)
+        assertEquals(listOf(ExportRow.SOURCE_CARELINK, "phone_log"), all.map { it.source })
+        assertEquals(3.5, ReportBolus.read(rows).sumOf { it.total })
+        val period = ExerciseComparison.period(emptyList(), rows, ZoneId.of("UTC"), start, start + 3_600_000)
+        assertEquals(3.5, period.bolus)
+        assertEquals(4.5, period.totalInsulin)
+        assertEquals(1, BolusLedger.records(rows).size)
+        assertEquals(1.5, ExerciseComparison.period(emptyList(), listOf(logged), ZoneId.of("UTC"), start, start + 3_600_000).bolus)
+    }
+
     @Test fun measuredBasalIsNeverAddedToTheRateEstimateAndSensorMealsRemainVisible() {
         val start = Instant.parse("2026-11-03T10:00:00Z").toEpochMilli()
         val rows = listOf(

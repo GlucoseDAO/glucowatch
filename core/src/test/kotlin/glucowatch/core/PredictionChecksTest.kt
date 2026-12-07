@@ -7,6 +7,21 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PredictionChecksTest {
+    @Test fun `metadata keeps the original model and account and legacy checks need explicit binding`() {
+        val file=File.createTempFile("prediction-profile",".txt").apply {deleteOnExit()}
+        val forecast=Prediction("Original selected model A",listOf(PredictedPoint(10000,120.0)))
+        val origin=GlucoseReading(5000,130,Trend.Flat)
+        val saved=PredictionChecks.record(file,forecast,6000,accountKey="profile-A",origin=origin)!!
+        assertEquals(saved,PredictionChecks.load(file).single())
+        assertEquals("Original selected model A",PredictionChecks.load(file).single().prediction.modelId)
+        val legacy="6000\t${CacheFormat.encodePrediction(forecast)}"
+        assertNull(PredictionChecks.decode(legacy)!!.accountKey)
+        file.writeText(legacy+"\n")
+        PredictionChecks.bind(file,6000,"profile-A")
+        assertEquals("profile-A",PredictionChecks.load(file).single().accountKey)
+        PredictionChecks.bind(file,6000,"profile-B")
+        assertEquals("profile-A",PredictionChecks.load(file).single().accountKey)
+    }
     @Test fun `a stored forecast round-trips and the log keeps the newest checks`() {
         val file = File.createTempFile("prediction-checks", ".txt")
         file.deleteOnExit()

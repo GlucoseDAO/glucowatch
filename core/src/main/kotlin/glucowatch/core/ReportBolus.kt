@@ -8,7 +8,10 @@ data class ReportBolus(val start: Long, val immediate: Double?, val extended: Do
         (end?.takeIf { it>start }?.let { ((time-start).toDouble()/(it-start)).coerceIn(0.0,1.0) }?:0.0)
     companion object {
         fun read(rows: List<ExportRow>): List<ReportBolus> {
-            val parts=BolusLedger.records(rows).map { r ->
+            return BolusLedger.allRecords(rows).groupBy { it.source }.values.flatMap(::components).sortedBy { it.start }
+        }
+        private fun components(records: List<ExportRow>): List<ReportBolus> {
+            val parts=records.map { r ->
             val square = r.bolusType?.let { it.contains("square", true) || it.contains("extended", true) } == true
             val extended = r.deliveredExtendedU ?: r.programmedExtendedU ?: r.insulinU.takeIf { square }
             val fast = r.deliveredFastU ?: r.insulinU.takeIf { !square && r.deliveredExtendedU == null && r.programmedExtendedU == null }

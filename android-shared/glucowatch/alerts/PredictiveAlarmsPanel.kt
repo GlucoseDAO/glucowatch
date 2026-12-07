@@ -19,13 +19,14 @@ import java.util.Locale
 
 data class AlarmModel(val id: String?, val name: String, val unit: GlucoseUnit)
 
-/** Saved setup only: no background prediction evaluation or alarm delivery is enabled here. */
+/** Saved rules and device delivery settings; only complete rules can evaluate. */
 class PredictiveAlarmsPanel(
     context: Context,
     private val model: () -> AlarmModel,
     private val openCurrentWarnings: () -> Unit,
     private val customizeDelivery: (AlarmPattern?) -> Unit,
     private val device: String,
+    private val onChanged: () -> Unit = {},
 ) : LinearLayout(context) {
     private val prefs = context.getSharedPreferences("predictive-alarm-draft", Context.MODE_PRIVATE)
     private val round = resources.configuration.isScreenRound
@@ -52,6 +53,12 @@ class PredictiveAlarmsPanel(
         source.addView(text("Prediction model", helperSize, muted = true))
         modelName = text("", bodySize, bold = true).also(source::addView)
         status = text("", helperSize, muted = true).also(source::addView)
+        source.addView(action("Notification permission / settings") {
+            val activity=context as? android.app.Activity
+            if(android.os.Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&activity!=null)
+                activity.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),31037)
+            else context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,context.packageName))
+        })
         addView(source, spaced(6, 14))
         master.setOnCheckedChangeListener { _, checked ->
             if (!updating) { prefs.edit().putBoolean("enabled", checked).apply(); refresh() }
@@ -77,7 +84,7 @@ class PredictiveAlarmsPanel(
         other.summary("Current-reading warnings are separate")
         other.body.addView(text("These are the existing warnings for current glucose readings. Their settings are separate from predictive alarm setup.", bodySize, muted = true))
         other.body.addView(action("Open current glucose warnings") { openCurrentWarnings() })
-        configuration.addView(text("Setup only · automatic predictive alerts are not active yet.", helperSize, muted = true), spaced(10, 4))
+        configuration.addView(text("Only complete enabled rules can trigger. Fresh selected-model output is required; Android may delay background checks. Historical imports and demo readings never trigger live alerts.", helperSize, muted = true), spaced(10, 4))
         refresh()
     }
 
@@ -94,10 +101,16 @@ class PredictiveAlarmsPanel(
         status.text = when {
             !hasModel -> if (round) "Choose a model in Settings first." else "Choose a model in Model before enabling predictive alarms."
             !on -> if (round) "Saved. Turn on to customize." else "Your choices are kept. Turn on to customize."
-            else -> if (round) "Setup only · alerts inactive." else "Uses this model's forecast. Setup only; automatic alerts are not active yet."
+            else -> {
+                val complete=PredictiveAlarmPreferences(context).rules.count {it.enabled&&it.complete}
+                if(complete==0)"Inactive: complete a rule's values and forecast window." else
+                    "$complete complete rules enabled. "+context.getSharedPreferences("predictive-alarm-runtime",Context.MODE_PRIVATE).getString("status","Waiting for a fresh selected-model forecast.")
+            }
         }
         configuration.visibility = if (on) View.VISIBLE else View.GONE
         refreshers.forEach { it() }
+        if(!on||!PredictiveAlarmPreferences(context).requested)PredictiveAlarmMonitor.cancel(context,if(!on)"Predictive alarms are off or no model is selected."else"No complete rules are enabled.")
+        onChanged()
     }
 
     private fun pattern(pattern: AlarmPattern) {

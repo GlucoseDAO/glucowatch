@@ -3,6 +3,7 @@ package glucowatch.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ForecastReviewTest {
     private val savedAt = 1_000_000_000_000L
@@ -14,6 +15,13 @@ class ForecastReviewTest {
     )
 
     private fun reading(at: Long, mgdl: Int) = GlucoseReading(at, mgdl, Trend.Flat)
+
+    @Test fun `future points have no actual and a single observation is not reused for many forecast points`() {
+        val check=PredictionCheck(savedAt,forecast(6))
+        val review=ForecastReviewer.review(check,listOf(reading(savedAt+step,120)),savedAt+step)
+        assertEquals(120,review.samples.first().actualMgdl)
+        assertTrue(review.samples.drop(1).all { it.actualMgdl==null })
+    }
 
     @Test
     fun `a forecast that meets every point is finished`() {

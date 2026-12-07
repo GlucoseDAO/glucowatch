@@ -22,8 +22,8 @@ object ForecastReviewer {
         val points = check.prediction.points.sortedBy { it.timeMillis }
         val end = points.lastOrNull()?.timeMillis ?: check.savedAt
         val samples = points.map { point ->
-            val near = readings.minByOrNull { abs(it.timeMillis - point.timeMillis) }
-                ?.takeIf { abs(it.timeMillis - point.timeMillis) <= GlucoseHistory.GAP_MS }
+            val near = if(point.timeMillis>now)null else readings.filter {it.timeMillis<=now}.minByOrNull { abs(it.timeMillis - point.timeMillis) }
+                ?.takeIf { abs(it.timeMillis - point.timeMillis) <= GlucoseHistory.SAMPLE_MS / 2 }
             ForecastSample(point.timeMillis, point.mgdl, near?.mgdl)
         }
         val dueUntil = minOf(now, end)

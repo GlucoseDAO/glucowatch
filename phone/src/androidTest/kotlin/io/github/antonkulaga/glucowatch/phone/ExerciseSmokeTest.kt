@@ -16,6 +16,11 @@ class ExerciseSmokeTest : Instrumentation() {
     override fun onStart() {
         val result = Bundle()
         try {
+            if(options.getString("mode")=="predictive-live"){
+                verifyPredictiveLive()
+                result.putString("result","Complete saved rules, native notification fallback, duplicate suppression, acknowledgement, model/stale/demo/missing-rule blocks and channel mute preservation passed. Test state cleared.")
+                finish(Activity.RESULT_OK,result);return
+            }
             if (options.getString("mode") == "workout-viewer") {
                 verifyWorkoutViewer()
                 result.putString("result", "Native and re-encoded duplicate reuse, richer Strava recording replacement, lossless gzip and legacy/atomic recovery, public-folder reuse, history deduplication, comparison join and account isolation passed. Synthetic test data cleared.")
@@ -58,7 +63,7 @@ class ExerciseSmokeTest : Instrumentation() {
             result.putString("result", "Imported ${parsed.imported} activities ($fresh new, $detailed detailed); persisted observations round-trip; repeated ZIP reuses every recording; activity page opened.")
             finish(Activity.RESULT_OK, result)
         } catch (e: Throwable) {
-            result.putString("error", "${e.javaClass.simpleName}: ${e.message}")
+            result.putString("error", "${e.javaClass.simpleName}: ${e.message} (${e.stackTrace.firstOrNull { it.className == javaClass.name }})")
             finish(Activity.RESULT_CANCELED, result)
         }
     }
@@ -146,11 +151,104 @@ class ExerciseSmokeTest : Instrumentation() {
             settingsStore.save(switched)
             check(history.load(switched, start, start + 600_000).isEmpty())
             check(WorkoutComparisonRepository(isolated).load(entry.id, date).comparison.during.readings.isEmpty())
+            val cache=isolated.getSharedPreferences("cache",0)
+            cache.edit().putString("account",switched.accountKey).putString(SourceSync.READINGS,CacheFormat.encodeReadings(listOf(GlucoseReading(start+60_000,155,Trend.Flat)))).commit()
+            val repo=PhoneRepository(isolated)
+            repo.archiveAvailable();repo.archiveAvailable()
+            check(ExerciseHistoryStore(isolated).load(switched,start,start+600_000).count {it.glucoseMgdl==155}==1)
+            cache.edit().clear().commit()
+            check(repo.historyRows(start,start+600_000).single().glucoseMgdl==155)
+            val saved=PredictionChecks.record(folder.resolve(PredictionChecks.FILE_NAME),Prediction("Original model",listOf(PredictedPoint(start+60_000,150.0))),start,
+                ExerciseHistoryStore(isolated).accountKey(switched),GlucoseReading(start,150,Trend.Flat))!!
+            check(HealthHistoryRepository(isolated).comparison(saved).glucose.single().mgdl==155)
+            val now=System.currentTimeMillis();val future=now+3_600_000
+            history.save(listOf(ExportRow.fromReading(GlucoseReading(future,99,Trend.Flat),"synthetic"),
+                ExportRow(future,"synthetic",ExportRow.KIND_REPORTED_BASAL,basalRateUPerH=2.0)),switched)
+            val pending=PredictionCheck(now,Prediction("Future comparison",listOf(PredictedPoint(future,100.0))),
+                history.accountKey(switched),now,150)
+            val pendingData=HealthHistoryRepository(isolated).comparison(pending)
+            check(pendingData.rows.none {it.timeMillis>now}&&pendingData.glucose.none {it.timeMillis>now})
+            settingsStore.save(settings)
+            check(HealthHistoryRepository(isolated).comparison(saved).glucose.isEmpty())
         } finally {
             publicFiles.forEach { isolated.contentResolver.delete(it,null,null) }
             names.forEach { isolated.getSharedPreferences(it, 0).edit().clear().commit() }
             check(folder.parentFile == targetContext.cacheDir)
             folder.deleteRecursively()
+        }
+    }
+
+    private fun verifyPredictiveLive(){
+        val names=mutableSetOf<String>()
+        val isolated=object:android.content.ContextWrapper(targetContext){
+            override fun getApplicationContext():android.content.Context=this
+            override fun getSharedPreferences(name:String,mode:Int):android.content.SharedPreferences {
+                names+=name;return super.getSharedPreferences("predictive-live-test-$name",mode)
+            }
+            override fun startForegroundService(service:Intent):android.content.ComponentName? {throw IllegalStateException("Synthetic background restriction")}
+        }
+        val manager=isolated.getSystemService(android.app.NotificationManager::class.java)
+        val existing=manager.notificationChannels.map {it.id}.toSet()
+        val sounds=isolated.filesDir.resolve("alarm-audio");val previous=sounds.listFiles().orEmpty().map {it.name}.toSet()
+        val prefs=glucowatch.alerts.PredictiveAlarmPreferences(isolated).prefs
+        val runtime=isolated.getSharedPreferences("predictive-alarm-runtime",0)
+        try {
+            prefs.edit().clear().putBoolean("enabled",true).putBoolean("low",true).putBoolean("high",false).putBoolean("fall",false)
+                .putString("lowThreshold","120").putString("lowLookAhead","15").commit()
+            val delivery=glucowatch.alerts.AlarmDeliveryPreferences(isolated)
+            // Android remembers mute policy even after channel deletion. Give each isolated
+            // run a fresh style ID; this unused URI is never opened by the beep preset.
+            delivery.save(glucowatch.alerts.AlarmDeliverySettings(sound=false,vibration=true,volume=67,beepEverySeconds=7,durationSeconds=5,
+                customUri="content://synthetic-alarm-test/${java.util.UUID.randomUUID()}"))
+            fun evaluate(selected:Boolean=true,demo:Boolean=false,age:Long=0,forecast:Boolean=true){
+                val now=System.currentTimeMillis()
+                glucowatch.alerts.PredictiveAlarmMonitor.evaluate(isolated,"synthetic",selected,demo,listOf(GlucoseReading(now-age,140,Trend.Flat)),
+                    if(forecast)Prediction("Synthetic selected model",listOf(PredictedPoint(now+300_000,100.0)))else null,R.drawable.ic_launcher,MainActivity::class.java)
+            }
+            fun active()=manager.activeNotifications.any {it.id==glucowatch.alerts.PredictiveAlarmMonitor.ID}
+            fun expect(condition:()->Boolean){
+                val deadline=android.os.SystemClock.elapsedRealtime()+3000
+                while(!condition()&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(50)
+                check(condition()){"Unexpected Android notification state: ${runtime.getString("status","")}"}
+            }
+            evaluate();expect {active()}
+            val sent=runtime.getLong("sent",0);check(sent>0)
+            check(runtime.getString("status","")!!.contains("restricted"))
+            evaluate();check(runtime.getLong("sent",0)==sent)
+            val action=Intent("ack").putExtra("episode",runtime.getString("episode",null)).putExtra("account",runtime.getString("account",null))
+            glucowatch.alerts.PredictiveAlarmAction().onReceive(isolated,action)
+            evaluate();check(runtime.getBoolean("ack",false));expect {!active()}
+            prefs.edit().putBoolean("enabled",false).commit();evaluate()
+            prefs.edit().putBoolean("enabled",true).commit();evaluate();expect {active()}
+            val snooze=Intent("snooze").putExtra("episode",runtime.getString("episode",null)).putExtra("account",runtime.getString("account",null))
+            glucowatch.alerts.PredictiveAlarmAction().onReceive(isolated,snooze)
+            evaluate();expect {!active()};check(runtime.getLong("snooze",0)>System.currentTimeMillis())
+            runtime.edit().putLong("snooze",System.currentTimeMillis()-1).commit();evaluate();expect {active()};check(!runtime.contains("snooze"))
+            delivery.save(delivery.load().copy(repeatMinutes=1,reminderLimit=1))
+            runtime.edit().putLong("sent",System.currentTimeMillis()-120_000).putInt("reminders",0).commit()
+            evaluate();check(runtime.getInt("reminders",0)==1)
+            val repeatSent=runtime.getLong("sent",0)
+            runtime.edit().putLong("sent",repeatSent-120_000).commit();evaluate()
+            check(runtime.getString("status","")!!.contains("limit reached"))
+            evaluate(selected=false);expect {!active()}
+            evaluate(demo=true);expect {!active()}
+            evaluate(age=660_000);expect {!active()}
+            evaluate(forecast=false);expect {!active()}
+            prefs.edit().remove("lowThreshold").commit();evaluate();expect {!active()}
+            val pattern=glucowatch.alerts.AlarmPattern.LOW
+            val first=glucowatch.alerts.AlarmChannels.channel(isolated,pattern,delivery.load())
+            // Simulate the OS/user muting a channel; a later app-style change must preserve it.
+            manager.createNotificationChannel(android.app.NotificationChannel(first.id,first.name,android.app.NotificationManager.IMPORTANCE_NONE))
+            val changed=glucowatch.alerts.AlarmChannels.channel(isolated,pattern,delivery.load().copy(volume=68))
+            check(changed.importance==android.app.NotificationManager.IMPORTANCE_NONE)
+            val audio=glucowatch.alerts.AlarmChannels.channel(isolated,glucowatch.alerts.AlarmPattern.HIGH,delivery.load().copy(sound=true,vibration=false,volume=3))
+            val bytes=isolated.contentResolver.openInputStream(audio.sound!!)!!.use {it.readBytes()}
+            check(bytes.take(4).toByteArray().toString(Charsets.US_ASCII)=="RIFF")
+        }finally {
+            manager.cancel(glucowatch.alerts.PredictiveAlarmMonitor.ID)
+            manager.notificationChannels.filter {it.id !in existing}.forEach {manager.deleteNotificationChannel(it.id)}
+            sounds.listFiles().orEmpty().filter {it.name !in previous}.forEach {it.delete()}
+            names.toList().forEach {isolated.getSharedPreferences(it,0).edit().clear().commit()}
         }
     }
 

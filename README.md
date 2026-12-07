@@ -25,8 +25,8 @@ There is no GlucoWatch server and no Google Play Services dependency.
 - **Treatment context:** Nightscout or the phone's connected pump source can add boluses,
   carbs, basal events, and insulin/carbs on board.
 - **Optional forecasts:** a glucose trend, your Nightscout loop's forecast, or a model running on the phone.
-- **Alarm setup:** configure sound, vibration and repeat presets with a five-second preview.
-  Automatic predictive alerts are still pending trigger rules; see [alarm setup](docs/predictive-alarms.md).
+- **Predictive alarms:** complete saved rules evaluate the selected model, with independent sound,
+  vibration, reminders and a five-second preview. See [alarms](docs/predictive-alarms.md).
 - **Freshness you can see:** old readings are marked **OLD DATA**. An optional notification
   tells you when readings are more than ten minutes old; Android can delay background refreshes and alerts.
 
@@ -77,8 +77,8 @@ There is no GlucoWatch server and no Google Play Services dependency.
 - **Local prediction:** choose a built-in forecast or import a compatible ONNX model from
   a file or Hugging Face. Inference runs on the phone. See the [prediction guide](docs/prediction.md).
 - **Alarm customization:** choose beeps, device tones or a favorite audio file; set volume,
-  vibration and repeat preferences, and try a five-second preview. Automatic predictive alerts
-  are not active yet. See [alarm setup](docs/predictive-alarms.md).
+  vibration and repeat preferences, and try a five-second preview. Complete enabled rules trigger
+  automatically using fresh selected-model output. See [alarms](docs/predictive-alarms.md).
 - **Easier watch setup:** relay readings and forecasts over Bluetooth, or copy your Dexcom
   or Nightscout login to the watch so you can avoid its keyboard.
 - **Exports and PDF reports:** save 1 to 90 completed days of sensor and pump history as CSV, PDF, or both.

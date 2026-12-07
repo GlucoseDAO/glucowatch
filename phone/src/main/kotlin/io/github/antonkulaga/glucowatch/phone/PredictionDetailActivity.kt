@@ -1,123 +1,52 @@
 package io.github.antonkulaga.glucowatch.phone
 
-import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
-import android.util.TypedValue
-import android.view.MotionEvent
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import glucowatch.core.ForecastReview
-import glucowatch.core.ForecastReviewer
-import glucowatch.core.GlucoseReading
-import glucowatch.core.GlucoseUnit
-import glucowatch.core.PredictionCheck
+import android.widget.*
 import glucowatch.core.PredictionChecks
+import kotlinx.coroutines.*
 import java.io.File
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import kotlin.math.abs
 
-/** One stored forecast. A tap or a drag along the chart chooses the time to compare. */
-class PredictionDetailActivity : PhoneScreenActivity(PhoneDestination.ANALYSIS) {
-    private lateinit var check: PredictionCheck
-    private lateinit var review: ForecastReview
-    private lateinit var readings: List<GlucoseReading>
-    private lateinit var unit: GlucoseUnit
-    private lateinit var chart: ImageView
-    private lateinit var detail: TextView
-    private var selected = 0
-    private var width = 0
-    private val stamp = DateTimeFormatter.ofPattern("EEE d MMM  HH:mm").withZone(ZoneId.systemDefault())
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        val checks = PredictionChecks.load(File(filesDir, PredictionChecks.FILE_NAME)).asReversed()
-        val item = checks.getOrNull(intent.getIntExtra(EXTRA_INDEX, 0)) ?: return finish()
-        check = item
-        val state = PhoneRepository(this).state()
-        readings = state.readings
-        unit = state.settings.unit
-        review = ForecastReviewer.review(check, readings, System.currentTimeMillis())
-        val now = System.currentTimeMillis()
-        selected = review.samples.indexOfLast { it.timeMillis <= now }.coerceAtLeast(0)
-        width = resources.displayMetrics.widthPixels - dp(32)
-
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(32))
-            setBackgroundColor(Brand.BACKGROUND)
-        }
-        column.addView(caption(ForecastReviewer.title(review.modelId)))
-        column.addView(caption(review.status, small = true, warn = review.status.startsWith("Interrupted")))
-        column.addView(caption("White is the reading. Purple dashes are the forecast. Drag along the chart to move.", small = true))
-        chart = ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(width, dp(280))
-            scaleType = ImageView.ScaleType.FIT_XY
-            setOnTouchListener { _, event ->
-                if (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_MOVE ||
-                    event.action == MotionEvent.ACTION_UP
-                ) selectAt(event.x)
-                true
+class PredictionDetailActivity:PhoneScreenActivity(PhoneDestination.ANALYSIS) {
+    private val scope=MainScope()
+    private var job:Job?=null
+    private val repository by lazy {HealthHistoryRepository(this)}
+    private lateinit var body:LinearLayout
+    private var panel:PredictionComparisonPanel?=null
+    private var displayedAccount:String?=null
+    override fun onCreate(state:Bundle?){
+        super.onCreate(state)
+        body=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(10),dp(16),dp(24))}
+        setContentView(ScrollView(this).apply {setBackgroundColor(Brand.BACKGROUND);addView(body)})
+    }
+    override fun onStart(){super.onStart();job=scope.launch {while(isActive){load();delay(30_000)}}}
+    override fun onStop(){job?.cancel();super.onStop()}
+    override fun onDestroy(){scope.cancel();super.onDestroy()}
+    private suspend fun load(){
+        try {
+            val account=repository.account()
+            if(displayedAccount!=account){body.removeAllViews();panel=null;displayedAccount=account}
+            val file=File(filesDir,PredictionChecks.FILE_NAME)
+            val checks=withContext(Dispatchers.IO){PredictionChecks.load(file).asReversed()}
+            val check=if(intent.hasExtra(EXTRA_SAVED_AT))checks.firstOrNull {it.savedAt==intent.getLongExtra(EXTRA_SAVED_AT,0)}else checks.getOrNull(intent.getIntExtra(EXTRA_INDEX,0))
+            if(check==null){finish();return}
+            if(check.accountKey!=account){
+                body.removeAllViews();panel=null
+                body.addView(TextView(this).apply {setTextColor(Brand.TEXT);textSize=18f;text=if(check.accountKey==null)"This older forecast did not record its account. Confirm the profile before matching it to health history."else"This forecast belongs to another source profile. Switch back to that profile to view its observations."})
+                if(check.accountKey==null)body.addView(Button(this).apply {text="Link this older forecast to current profile";Brand.style(this,false);setOnClickListener {
+                    AlertDialog.Builder(this@PredictionDetailActivity).setTitle("Same person and source profile?")
+                        .setMessage("Link this saved forecast to ${PhoneSettingsStore(this@PredictionDetailActivity).load().sourceLabel} for local comparisons. Its recorded model name will be kept.")
+                        .setPositiveButton("Link forecast"){_,_->scope.launch {withContext(Dispatchers.IO){PredictionChecks.bind(file,check.savedAt,account)};load()}}
+                        .setNegativeButton("Cancel",null).show()
+                }})
+                return
             }
-        }
-        column.addView(chart)
-        detail = caption("")
-        column.addView(detail)
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(Brand.BACKGROUND)
-            addView(column)
-        })
-        show()
+            val data=repository.comparison(check)
+            if(panel==null){body.removeAllViews();panel=PredictionComparisonPanel(this).also(body::addView)}
+            panel!!.bind(data)
+        }catch(e:CancellationException){throw e}
+        catch(e:Exception){body.removeAllViews();panel=null;body.addView(TextView(this).apply {setTextColor(Brand.MUTED);text="Comparison unavailable: ${e.message}"})}
     }
-
-    private fun selectAt(x: Float) {
-        val samples = review.samples
-        if (samples.isEmpty()) return
-        val from = check.savedAt
-        val to = samples.last().timeMillis
-        val fraction = ((x - 8f) / (width - 16f)).coerceIn(0f, 1f)
-        val at = from + (fraction * (to - from).coerceAtLeast(1L)).toLong()
-        val index = samples.indices.minBy { abs(samples[it].timeMillis - at) }
-        if (index == selected) return
-        selected = index
-        show()
-    }
-
-    private fun show() {
-        val sample = review.samples.getOrNull(selected) ?: return
-        chart.setImageBitmap(predictionComparison(check, readings, width, dp(280), sample.timeMillis))
-        val lines = mutableListOf(
-            stamp.format(Instant.ofEpochMilli(sample.timeMillis)),
-            "Predicted  ${unit.format(sample.predictedMgdl)} ${unit.label}",
-        )
-        val actual = sample.actualMgdl
-        if (actual == null) {
-            lines += "Actual  —"
-            lines += "Difference  —"
-        } else {
-            lines += "Actual  ${unit.format(actual.toDouble())} ${unit.label}"
-            lines += "Difference  ${unit.formatDelta(sample.predictedMgdl - actual)} ${unit.label}"
-        }
-        detail.text = lines.joinToString("\n")
-    }
-
-    private fun caption(text: String, small: Boolean = false, warn: Boolean = false) = TextView(this).apply {
-        this.text = text
-        setTextColor(when {
-            warn -> Brand.ORANGE
-            small -> Brand.MUTED
-            else -> Brand.TEXT
-        })
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (small) 14f else 18f)
-        setPadding(0, dp(4), 0, dp(4))
-    }
-
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-
-    companion object {
-        const val EXTRA_INDEX = "index"
-    }
+    private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
+    companion object {const val EXTRA_INDEX="index";const val EXTRA_SAVED_AT="savedAt"}
 }

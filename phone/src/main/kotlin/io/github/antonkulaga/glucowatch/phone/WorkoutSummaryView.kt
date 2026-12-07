@@ -11,7 +11,7 @@ import java.util.Locale
 /** Responsive typography for the same summary values shown by the PDF. */
 internal class WorkoutSummaryView(context: Context, p: ExerciseComparison.Period, unit: GlucoseUnit) : LinearLayout(context) {
     init {
-        orientation = VERTICAL; setBackgroundColor(Color.WHITE)
+        orientation = VERTICAL; setBackgroundColor(Color.TRANSPARENT)
         title("Glucose")
         val columns=LinearLayout(context).also(::addView)
         val mean=LinearLayout(context).apply { orientation=VERTICAL }.also { columns.addView(it,LayoutParams(0,-2,1f)) }
@@ -48,8 +48,8 @@ internal class WorkoutSummaryView(context: Context, p: ExerciseComparison.Period
         text(total,"Logged carbs",13f,true);text(total,p.carbs?.let { "%.0f g".format(Locale.US,it) }?:"—",19f,true)
         if(p.basal.units!=null&&!p.basal.complete&&p.recordedBasal==null)text(this,"Partial rate-time coverage",12f)
     }
-    private fun title(value:String){text(this,value,18f,true);addView(View(context).apply {setBackgroundColor(ReportStyle.GRID)},LayoutParams(-1,dp(1)).apply {bottomMargin=dp(9);topMargin=dp(3)})}
-    private fun text(parent:LinearLayout,value:String,size:Float,bold:Boolean=false,color:Int=ReportStyle.INK){ parent.addView(TextView(context).apply {
+    private fun title(value:String){text(this,value,18f,true);addView(View(context).apply {setBackgroundColor(Brand.ROW)},LayoutParams(-1,dp(1)).apply {bottomMargin=dp(9);topMargin=dp(3)})}
+    private fun text(parent:LinearLayout,value:String,size:Float,bold:Boolean=false,color:Int=Brand.TEXT){ parent.addView(TextView(context).apply {
         text=value;textSize=size;setTextColor(color);if(bold)typeface=Typeface.DEFAULT_BOLD;setPadding(0,dp(2),dp(3),dp(2))
     })}
     private fun units(v:Double?)=v?.let {"%.2f U".format(Locale.US,it)}?:"—"

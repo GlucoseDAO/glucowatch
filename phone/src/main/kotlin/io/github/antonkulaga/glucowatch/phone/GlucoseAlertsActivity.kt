@@ -28,6 +28,7 @@ class GlucoseAlertsActivity : AlertsActivity() {
 }
 
 object PhoneAlerts {
+    fun enabled(context:Context)=AlertPreferences(context).load().enabled||PredictiveAlarmPreferences(context).requested
     fun evaluate(context: Context, state: PhoneState) {
         if (PhoneSettingsStore(context).load().configurationKey != state.settings.configurationKey) return
         val config = AlertPreferences(context).load()
@@ -36,6 +37,14 @@ object PhoneAlerts {
         runCatching { AlertNotifications.evaluate(context, state.settings.configurationKey, state.settings.source == LinkSource.DEMO,
             state.readings, prediction, R.drawable.ic_launcher, GlucoseAlertsActivity::class.java) }
             .onFailure { android.util.Log.w("GlucoPhoneAlerts", "Could not evaluate warnings", it) }
+        val selected=state.settings.predictorId.let {id->glucowatch.core.Predictors.all.any {it.id==id}||id==glucowatch.core.OnnxPredictor.ID&&PhoneModelStore(context).available}
+        val rules=PredictiveAlarmPreferences(context)
+        val chosen=if(rules.requested&&selected&&state.settings.source!=LinkSource.DEMO)
+            PhoneRepository(context).forecast(state,rules.horizon,allowFallback=false)else null
+        if(PhoneSettingsStore(context).load().configurationKey!=state.settings.configurationKey)return
+        runCatching {PredictiveAlarmMonitor.evaluate(context,state.settings.configurationKey,selected,state.settings.source==LinkSource.DEMO,
+            state.readings,chosen,R.drawable.ic_launcher,MainActivity::class.java)}
+            .onFailure {PredictiveAlarmMonitor.status(context,"Evaluation failed (${it.javaClass.simpleName}).");android.util.Log.w("GlucoPhoneAlerts","Predictive alarm evaluation failed",it)}
     }
 }
 
@@ -43,7 +52,7 @@ object PhoneAlerts {
 class PhoneAlertReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         schedule(context)
-        if (!AlertPreferences(context).load().enabled) return
+        if (!PhoneAlerts.enabled(context)) return
         context.getSystemService(JobScheduler::class.java).schedule(JobInfo.Builder(31, ComponentName(context, PhoneAlertJob::class.java))
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setOverrideDeadline(60_000).build())
     }
@@ -52,8 +61,8 @@ class PhoneAlertReceiver : BroadcastReceiver() {
             val alarms = context.getSystemService(AlarmManager::class.java)
             val pending = PendingIntent.getBroadcast(context, 31, Intent(context, PhoneAlertReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             alarms.cancel(pending)
-            if (!AlertPreferences(context).load().enabled) context.getSystemService(JobScheduler::class.java).cancel(31)
-            if (AlertPreferences(context).load().enabled) alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            if (!PhoneAlerts.enabled(context)) context.getSystemService(JobScheduler::class.java).cancel(31)
+            if (PhoneAlerts.enabled(context)) alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
                 SystemClock.elapsedRealtime() + 5 * 60_000L, pending)
         }
     }
@@ -64,7 +73,7 @@ class PhoneAlertJob : JobService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var running: Job? = null
     override fun onStartJob(params: JobParameters): Boolean {
-        if (!AlertPreferences(this).load().enabled) return false
+        if (!PhoneAlerts.enabled(this)) return false
         running = scope.launch {
             try { PhoneRepository(this@PhoneAlertJob).refresh(maxAgeMs = 30_000) }
             catch (e: CancellationException) { throw e }

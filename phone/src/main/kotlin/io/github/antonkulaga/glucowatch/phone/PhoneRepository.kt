@@ -88,6 +88,8 @@ class PhoneRepository(context: Context) {
             modelStore.prepareDefault()
             val settings = settingsStore.load()
             val now = System.currentTimeMillis()
+            // Preserve any retained observations before a new fetch trims the rolling cache.
+            archiveAvailable(state())
             if (cache.getString(ACCOUNT, null) != settings.accountKey) {
                 store(settings) { clear() }
             }
@@ -113,7 +115,7 @@ class PhoneRepository(context: Context) {
                     }
                 }
             }
-            state().also { PhoneAlerts.evaluate(appContext, it) }
+            state().also { archiveAvailable(it); PhoneAlerts.evaluate(appContext, it) }
         }
     }
 
@@ -162,6 +164,7 @@ class PhoneRepository(context: Context) {
         val now = System.currentTimeMillis()
         if (now - reading.timeMillis > DexcomNotification.MAX_AGE_MS) return@withLock
         val sourceCache = syncCache(settings)
+        archiveAvailable(state())
         val previous = CacheFormat.decodeReadings(sourceCache.get(SourceSync.READINGS).orEmpty())
         if (!DexcomNotification.isNew(reading, previous.lastOrNull())) return@withLock
         sourceCache.put(mapOf(SourceSync.READINGS to CacheFormat.encodeReadings(
@@ -170,7 +173,7 @@ class PhoneRepository(context: Context) {
             putString("notificationPackage", packageName)
             remove("notificationError")
         }
-        PhoneAlerts.evaluate(appContext, state())
+        state().also {archiveAvailable(it);PhoneAlerts.evaluate(appContext,it)}
     }
 
     private fun notificationProblem(settings: PhoneSettings, latest: GlucoseReading?, now: Long): String? {
@@ -184,10 +187,10 @@ class PhoneRepository(context: Context) {
         }
     }
 
-    fun forecast(state: PhoneState, horizonMinutes: Int): Prediction? {
+    fun forecast(state: PhoneState, horizonMinutes: Int, allowFallback: Boolean = true): Prediction? {
         val latest = state.latest ?: return null
         if (System.currentTimeMillis() - latest.timeMillis > 15 * 60_000L) return null
-        val predictor = if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor() ?: glucowatch.core.LinearTrendPredictor()
+        val predictor = if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor() ?: if(allowFallback)glucowatch.core.LinearTrendPredictor()else null
             else Predictors.byId(state.settings.predictorId)
         return predictor?.let { runCatching {
             val minutes = if (state.settings.predictorId == OnnxPredictor.ID) minOf(horizonMinutes, it.defaultHorizonMinutes) else horizonMinutes
@@ -294,9 +297,12 @@ class PhoneRepository(context: Context) {
      */
     suspend fun exportTables(window: ExportWindow): PhoneExport = lock.withLock {
         withContext(Dispatchers.IO) {
-            val settings = settingsStore.load()
+            retainedExport(settingsStore.load()).within(window)
+        }
+    }
+    private fun retainedExport(settings:PhoneSettings):PhoneExport {
             val zone = ZoneId.systemDefault()
-            if (settings.source == LinkSource.DEMO) return@withContext PhoneExport.empty(zone)
+            if (settings.source == LinkSource.DEMO) return PhoneExport.empty(zone)
             val dexcomReadings = if (settings.source == LinkSource.SHARE) {
                 CacheFormat.decodeReadings(syncCache(settings).get(SourceSync.READINGS).orEmpty())
             } else {
@@ -321,7 +327,7 @@ class PhoneRepository(context: Context) {
                 carelinkReadings.isNotEmpty() -> "CareLink"
                 else -> "no cached glucose"
             }
-            PhoneExport(
+            return PhoneExport(
                 carelinkRows = ExportLog.prefer(logged, ExportRow.fromCareLinkCache(carelinkReadings, carelinkTreatments, carelinkLoop)),
                 dexcomRows = dexcomReadings.map { ExportRow.fromReading(it, dexcomSource) },
                 glucose = glucose,
@@ -330,7 +336,42 @@ class PhoneRepository(context: Context) {
                 zone = zone,
                 hasCareLink = carelinkOf != null,
                 hasDexcom = settings.source == LinkSource.SHARE,
-            ).within(window)
+            )
+    }
+    private fun availableRows(state:PhoneState):List<ExportRow> {
+        val rows=retainedExport(state.settings).rows.toMutableList()
+        (listOf(state.settings.source)+state.settings.extras).filter {it==LinkSource.NIGHTSCOUT}.forEach {of->
+            val source=syncCache(state.settings,of)
+            rows+=ExportRow.fromCareLinkCache(CacheFormat.decodeReadings(source.get(SourceSync.READINGS).orEmpty()),
+                CacheFormat.decodeTreatments(source.get(SourceSync.TREATMENTS).orEmpty()),
+                CacheFormat.decodeLoop(source.get(SourceSync.LOOP).orEmpty())).map {it.copy(source="nightscout")}
+        }
+        return rows.distinctBy {it.source+it.identity()}.sortedBy {it.timeMillis}
+    }
+    /** Retain successful live observations before the rolling cache expires. No network or demo ingestion. */
+    fun archiveAvailable(state:PhoneState=state()) {
+        if(state.settings.source==LinkSource.DEMO)return
+        val history=ExerciseHistoryStore(appContext)
+        if(history.accountKey(settingsStore.load())!=history.accountKey(state.settings))return
+        runCatching {
+            val rows=availableRows(state); if(rows.isEmpty())return
+            val digest=glucowatch.core.Workout.digest(ExportLog.encode(rows).toByteArray(Charsets.UTF_8))
+            val prefs=appContext.getSharedPreferences("history-ingestion",Context.MODE_PRIVATE)
+            val key=history.accountKey(state.settings)
+            if(prefs.getString(key,null)!=digest){history.save(rows,state.settings);prefs.edit().putString(key,digest).apply()}
+            prefs.edit().remove("error").putLong("lastSuccess",System.currentTimeMillis()).apply()
+        }.onFailure {
+            appContext.getSharedPreferences("history-ingestion",Context.MODE_PRIVATE).edit().putString("error","History could not be saved (${it.javaClass.simpleName}).").apply()
+            Log.w(TAG,"Could not retain health history",it)
+        }
+    }
+    suspend fun historyRows(from:Long,until:Long):List<ExportRow> = lock.withLock {
+        withContext(Dispatchers.IO) {
+            val s=state();val history=ExerciseHistoryStore(appContext);val key=history.accountKey(s.settings)
+            val rows=ExportLog.prefer(history.load(s.settings,from,until),
+                if(s.settings.source==LinkSource.DEMO)emptyList()else availableRows(s).filter {it.timeMillis in from until until})
+            check(history.accountKey(settingsStore.load())==key){"Source changed while reading history."}
+            rows
         }
     }
 

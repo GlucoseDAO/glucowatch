@@ -20,8 +20,8 @@ android {
         // Watch Face Format v1 needs Wear OS 4 (API 33) or newer.
         minSdk = 33
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.1.20.01"
+        versionCode = 23
+        versionName = "0.1.20.02"
     }
 
     buildTypes {

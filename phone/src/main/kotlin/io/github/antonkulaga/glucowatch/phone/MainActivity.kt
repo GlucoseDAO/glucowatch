@@ -280,7 +280,10 @@ class MainActivity : Activity() {
         alarmsPanel = PredictiveAlarmsPanel(this, ::alarmModel,
             { startActivity(Intent(this, GlucoseAlertsActivity::class.java)) },
             { pattern -> startActivity(Intent(this, AlarmCustomizationActivity::class.java)
-                .putExtra(glucowatch.alerts.AlarmDeliveryActivity.EXTRA_PATTERN, pattern?.key)) }, "phone")
+                .putExtra(glucowatch.alerts.AlarmDeliveryActivity.EXTRA_PATTERN, pattern?.key)) }, "phone", onChanged = {
+                PhoneAlertReceiver.schedule(this)
+                scope.launch(Dispatchers.IO) { PhoneAlerts.evaluate(this@MainActivity, repository.state()) }
+            })
         alarms.addView(alarmsPanel)
 
         val column = LinearLayout(this).apply {
@@ -458,6 +461,8 @@ class MainActivity : Activity() {
         parent.addView(hint("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
         parent.addView(hint("GlucoPhone combines your chosen glucose and pump sources and links to GlucoWatch over paired Bluetooth. Credentials and models stay in private app storage. Imported history stays on this phone, with originals and exports also saved in the GlucoPhone download folders. This is not a medical device; keep using your CGM's official alerts."))
         menuChoice(parent, "Privacy & heart-rate access", "How heart-rate and other health data are used, stored and controlled.") { startActivity(Intent(this, HealthPrivacyActivity::class.java)) }
+        menuChoice(parent, "Files & storage", "Open saved folders; see glucose, insulin and activity counts, dates and storage usage.") { startActivity(Intent(this, AboutDetailsActivity::class.java).putExtra("section","storage")) }
+        menuChoice(parent, "Troubleshooting", "Alarm readiness, notification permissions, background updates and missing history.") { startActivity(Intent(this, AboutDetailsActivity::class.java).putExtra("section","troubleshooting")) }
     }
     private fun sectionTitle(title: String) = TextView(this).apply { text = title; textSize = 30f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT); setPadding(0, dp(10), 0, dp(16)) }
 
@@ -2222,7 +2227,11 @@ class MainActivity : Activity() {
             val message = if (prediction == null || prediction.points.isEmpty()) {
                 "No forecast to store. Pick a model, then check."
             } else {
-                PredictionChecks.record(File(filesDir, PredictionChecks.FILE_NAME), prediction)
+                withContext(Dispatchers.IO) {
+                    repository.archiveAvailable(state)
+                    PredictionChecks.record(File(filesDir, PredictionChecks.FILE_NAME), prediction,
+                        accountKey = ExerciseHistoryStore(this@MainActivity).accountKey(state.settings), origin = state.latest)
+                }
                 val stored = prediction.points.lastOrNull()?.let { point ->
                     state.latest?.let { ((point.timeMillis - it.timeMillis) / 60_000L).toInt() }
                 } ?: minutes

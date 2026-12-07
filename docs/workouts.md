@@ -23,7 +23,7 @@ Selecting a calendar day expands its activity cards below the calendar; selectin
 same day folds it away. Only one activity comparison is expanded and decoded at a time.
 Days with many activities paginate at 40. A day with a single activity opens it directly.
 The comparison uses the reviewed PDF painter: red filled heart rate, blue pace/GAP,
-recorded elevation behind the traces, black glucose with threshold badges, and one
+recorded elevation behind the traces, light glucose with threshold badges on the app's transparent background, and one
 combined red bolus / blue basal plot. Summary values and zone bars use the same report
 calculations. Tap to inspect, drag to pan, pinch to zoom and double tap to reset.
 Recorded metrics and before/during/after comparisons have secondary foldable sections.
@@ -281,3 +281,32 @@ live glucose/insulin views and phone link are unchanged.
 For visual QA, the debug-only `WorkoutUiPreviewActivity` shows the production summary and
 interactive plots with synthetic data and saves `cache/workout-ui-synthetic.pdf`. No real
 account, public download or private workout index is changed by that fixture.
+
+The interactive viewer keeps a transparent background with light text and glucose traces,
+adapting the report's aligned plots, zone graphics and red/blue insulin colours to the dark
+app. Exported PDFs retain their white paper background and dark glucose traces.
+
+## Shared glucose and insulin history
+
+The phone's rolling live cache holds up to 14 days; provider access can supply less. Successful
+real-data collections now also merge into the existing `files/exercise-history/` daily gzip
+archive, using the same source/account fingerprint and event deduplication as CSV imports.
+Existing cached observations are preserved before a fetch can trim them. No second chart
+database or persisted comparison cache is introduced. Unchanged days are not rewritten.
+
+Workouts, saved forecast comparisons and retrospective insulin analysis query that archive
+alongside the current cache. Device-local food/injection log entries are overlaid with their
+`phone_log` source label; they retain their existing device-wide lifetime and are not silently
+assigned to a provider account. Provider archives remain isolated across source profiles.
+
+An activity/calendar marker establishes that an exercise file exists, not that CGM or pump
+records were collected for that date. Old observations already removed from the live cache
+cannot be reconstructed from FIT files. Import matching provider originals, or use **Load
+saved glucose / pump files** to recover saved CSVs with explicit profile confirmation.
+
+**About → Files & storage** computes glucose/bolus/basal/carb counts, date coverage and
+compressed archive bytes for the current profile on the phone. It lists private storage
+roles and opens the public `Download/GlucoPhone/Raw` provider folders and `Exports/PDF` and
+`Exports/CSV` folders. Clearing app data/uninstalling removes private history; public saved
+originals remain. **About → Troubleshooting** explains missing historical channels and
+shows live alarm diagnostics.

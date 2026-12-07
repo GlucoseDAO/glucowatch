@@ -1,0 +1,1 @@
+Version aligned with GlucoWatch and GlucoPhone 0.1.20.02 (23). The watch app now evaluates complete saved predictive alarm rules, with device-local sound/vibration, acknowledgement, snooze and reminders. Phone adds retained health history, interactive forecast comparisons and storage diagnostics. Watch face layout and complication slot order are unchanged.

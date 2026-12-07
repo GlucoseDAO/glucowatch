@@ -4,6 +4,12 @@ package glucowatch.core
  * The public CSV keeps both native rows. This view is for totals, charts and response analysis.
  */
 object BolusLedger {
+    /** Reports also show explicit doses from other providers and the phone log. Native
+     * CareLink programming/delivery matching remains confined to [records]. */
+    fun allRecords(rows: List<ExportRow>): List<ExportRow> = (records(rows) + rows.filter {
+        it.source != ExportRow.SOURCE_CARELINK && it.kind == ExportRow.KIND_BOLUS &&
+            it.insulinU?.let { units -> units.isFinite() && units >= 0 } == true
+    }).distinctBy { it.identity() }.sortedBy { it.timeMillis }
     fun extended(r: ExportRow) = r.programmedExtendedU!=null || r.deliveredExtendedU!=null ||
         r.bolusType?.let { it.contains("square",true)||it.contains("extended",true) }==true
     fun records(rows: List<ExportRow>): List<ExportRow> {

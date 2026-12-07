@@ -2,7 +2,6 @@ package io.github.antonkulaga.glucowatch.phone
 
 import android.content.Context
 import glucowatch.core.*
-import glucowatch.core.link.LinkSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,15 +33,9 @@ internal class WorkoutComparisonRepository(private val context: Context) {
         val last = Instant.ofEpochMilli(workout.endMillis).atZone(zone).toLocalDate()
         val from = first.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         val until = last.plusDays(2).atStartOfDay(zone).toInstant().toEpochMilli()
-        val window = ExportWindow(LatestDevice.MINIMED_PUMP, first.minusDays(1), first.minusDays(1), last.plusDays(1), first.minusDays(1), allowIncomplete = true)
-        val repository = PhoneRepository(context)
-        val live = repository.exportTables(window)
-        val state = repository.state()
-        val liveGlucose = if (settings.source != LinkSource.DEMO && state.settings.configurationKey == settings.configurationKey)
-            state.readings.filter { it.timeMillis in from until until }.map { ExportRow.fromReading(it, settings.source.name.lowercase()) } else emptyList()
-        val rows = WorkoutAnnotations.add(ExportLog.prefer(history.load(settings, from, until), ExportLog.prefer(live.rows, liveGlucose)), listOf(workout))
-        val glucose = rows.filter { it.source != ExportRow.SOURCE_CARELINK }.mapNotNull(ExportRow::toReading)
-            .ifEmpty { rows.mapNotNull(ExportRow::toReading) }.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
+        val shared = HealthHistoryRepository(context)
+        val rows = WorkoutAnnotations.add(shared.rows(from,until), listOf(workout))
+        val glucose = shared.glucose(rows)
         val comparison = ExerciseComparison.activity(workout, glucose, rows, zone, date, WorkoutZones.read(context), WorkoutZones.pace(context), asOf = System.currentTimeMillis())
         check(account() == account) { "Source changed. Refresh the selected day." }
         WorkoutComparisonData(workout, rows, glucose, comparison, zone, settings.unit, account)

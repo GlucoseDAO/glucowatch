@@ -10,15 +10,18 @@ import kotlin.math.*
 /** Shared event-level daily/activity view; hourly distributions belong only to summaries. */
 internal object ReportInsulinPdf {
     fun draw(c: Canvas, zone: ZoneId, from: Long, until: Long, top: Float, height: Float,
-             rows: List<ExportRow>, estimate: ReportBasalEstimate, right: Float = 490f, workouts: List<Workout> = emptyList(), fontScale: Float = 1f) {
+             rows: List<ExportRow>, estimate: ReportBasalEstimate, right: Float = 490f, workouts: List<Workout> = emptyList(), fontScale: Float = 1f, dark: Boolean = false,
+             bolusBars: Boolean = false, asOf: Long? = null) {
         val left = 60f; val bottom = top + height; val width = right - left
         val red = ReportStyle.BOLUS; val blue = ReportStyle.BASAL; val compact = right < 490f
-        fun p(color: Int, alpha: Int = 255) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color=color; this.alpha=alpha }
+        fun p(color: Int, alpha: Int = 255) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color=if(!dark)color else when(color){Color.BLACK->Brand.TEXT;ReportStyle.GREY->Brand.MUTED;ReportStyle.GRID->0xff414141.toInt();else->color}; this.alpha=alpha
+        }
         fun text(x: Float,y: Float,s: String,color: Int=Color.BLACK,size: Float=6.5f) = c.drawText(s,x,y,p(color).apply { textSize=size*fontScale; typeface=Typeface.create("sans-serif",Typeface.NORMAL) })
         fun line(x1: Float,y1: Float,x2: Float,y2: Float,color: Int,width: Float=.5f) = c.drawLine(x1,y1,x2,y2,p(color).apply { strokeWidth=width })
         fun x(t: Long) = left + width*((t-from).toDouble()/(until-from)).toFloat()
         fun round(box: RectF,alpha: Int=64) { if(box.width()>0&&box.height()>0)c.drawRoundRect(box,min(2f,box.width()/2),2f,p(blue,alpha)) }
-        val pulses = rows.filter { it.source==ExportRow.SOURCE_CARELINK&&it.kind==ExportRow.KIND_BASAL_DELIVERY&&it.insulinU!=null&&it.timeMillis in from until until }.distinctBy { it.identity() }
+        val pulses = rows.filter { it.kind==ExportRow.KIND_BASAL_DELIVERY&&it.insulinU!=null&&it.timeMillis in from until until }.distinctBy { it.identity() }
         val measured = pulses.isNotEmpty()
         val blueMax = if(measured)max(.1,ceil(pulses.maxOf { it.insulinU!! }*10)/10) else ceil(max(2.5,estimate.intervals.maxOfOrNull { max(it.scheduledRate,it.programmedRate) }?:0.0)*2)/2
         fun by(v: Double)=bottom-(v/blueMax).toFloat()*height
@@ -31,7 +34,7 @@ internal object ReportInsulinPdf {
         ReportElevationPdf.draw(c,workouts,from,until,RectF(left,top,right,bottom))
         (0..4).forEach { i->val yy=by(blueMax*i/4);line(left,yy,right,yy,ReportStyle.GRID);text(right+4,yy+2,String.format(Locale.US,"%.1f",blueMax*i/4),blue) }
         text(right+4,top-if(fontScale>1)16 else 7,if(measured)"U"else"U/h",blue)
-        val saved=c.save();c.clipRect(left,top,right,bottom)
+        val saved=c.save();c.clipRect(left,top,asOf?.let {x(it).coerceIn(left,right)}?:right,bottom)
         rows.filter { it.kind=="pump_disconnected"&&it.durationMin!=null&&it.timeMillis<until&&it.timeMillis+(it.durationMin!!*60_000).toLong()>from }.forEach {
             val a=maxOf(from,it.timeMillis);val b=minOf(until,it.timeMillis+(it.durationMin!!*60_000).toLong())
             c.drawRect(x(a),top,x(b),bottom,p(Color.GRAY,35))
@@ -63,7 +66,10 @@ internal object ReportInsulinPdf {
         val redMax=max(3.0,ceil(boluses.maxOfOrNull { it.total }?:0.0))
         fun ry(v: Double)=bottom-(v/redMax).toFloat()*height
         boluses.forEach { b->
-            if(b.start in from until until)b.immediate?.takeIf { it>0 }?.let { line(x(b.start),bottom,x(b.start),ry(it),red,1.7f) }
+            if(b.start in from until until)b.immediate?.takeIf { it>0 }?.let {
+                if(bolusBars)c.drawRect(x(b.start)-1.5f,ry(it),x(b.start)+1.5f,bottom,p(red,210))
+                else line(x(b.start),bottom,x(b.start),ry(it),red,1.7f)
+            }
             val end=b.end;val amount=b.extended
             if(end!=null&&amount!=null&&amount>0&&end>b.start){
                 val initial=b.immediate?:0.0

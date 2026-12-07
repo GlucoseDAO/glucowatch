@@ -52,6 +52,17 @@ class RefreshReceiver : BroadcastReceiver() {
                     io.github.antonkulaga.glucowatch.R.drawable.ic_launcher,
                     io.github.antonkulaga.glucowatch.ui.GlucoseAlertsActivity::class.java)
             }.onFailure { Log.w(TAG, "Could not evaluate glucose warnings", it) }
+            if(SettingsStore(context).load().accountKey==state.settings.accountKey)runCatching {
+                val id=state.settings.predictorId
+                val chosen=state.prediction?.takeIf {state.settings.predictionEnabled&&
+                    (id==glucowatch.core.link.PhoneLink.MODEL_ID||id==glucowatch.core.LoopStatus.MODEL_ID||
+                        it.modelId==id||glucowatch.core.ForecastReviewer.title(id)==it.modelId)}
+                glucowatch.alerts.PredictiveAlarmMonitor.evaluate(context,
+                    state.settings.accountKey+":"+state.relayedAccount.orEmpty(),state.settings.predictionEnabled,
+                    state.settings.source==DataSource.DEMO||state.relayedSource?.startsWith("Demo")==true,
+                    state.readings,chosen,io.github.antonkulaga.glucowatch.R.drawable.ic_launcher,
+                    io.github.antonkulaga.glucowatch.ui.AlarmsActivity::class.java)
+            }.onFailure {Log.w(TAG,"Could not evaluate predictive alarms",it)}
             scheduleNext(context, state)
             return state
         }

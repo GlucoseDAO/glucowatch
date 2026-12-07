@@ -55,11 +55,12 @@ internal object ReviewedReportPdf {
         return if(b<=a)emptyList()else listOf { c -> Painter(c,zone).activity(w,glucose,rows,boundaries,a,b,paceBoundaries) }
     }
 
-    internal class Painter(val c: Canvas,val zone: ZoneId, val fontScale: Float = 1f, val displayUnit: GlucoseUnit = GlucoseUnit.MGDL) {
-        val grey=ReportStyle.GREY;val blue=ReportStyle.BASAL;val red=ReportStyle.BOLUS
-        val elevation=Color.rgb(229,229,229);val heart=Color.rgb(201,103,103);val pace=Color.rgb(114,152,198)
+    internal class Painter(val c: Canvas,val zone: ZoneId, val fontScale: Float = 1f, val displayUnit: GlucoseUnit = GlucoseUnit.MGDL, private val dark: Boolean = false) {
+        val grey=if(dark)Brand.MUTED else ReportStyle.GREY;val blue=ReportStyle.BASAL;val red=ReportStyle.BOLUS
+        val elevation=if(dark)Color.rgb(49,49,49)else Color.rgb(229,229,229);val heart=Color.rgb(201,103,103);val pace=Color.rgb(114,152,198)
+        private fun ink(color:Int)=if(!dark)color else when(color){Color.BLACK->Brand.TEXT;ReportStyle.GRID->0xff414141.toInt();ReportStyle.GREY->Brand.MUTED;else->color}
         fun paint(size: Float=8f,bold: Boolean=false,color: Int=Color.BLACK,alpha: Int=255)=Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize=size*fontScale;this.color=color;this.alpha=alpha;typeface=Typeface.create("sans-serif",if(bold)Typeface.BOLD else Typeface.NORMAL)
+            textSize=size*fontScale;this.color=ink(color);this.alpha=alpha;typeface=Typeface.create("sans-serif",if(bold)Typeface.BOLD else Typeface.NORMAL)
         }
         fun text(x: Float,y: Float,value: String,size: Float=9f,bold: Boolean=false,color: Int=Color.BLACK,right: Boolean=false) {
             val p=paint(size,bold,color);c.drawText(value,if(right)x-p.measureText(value)else x,y,p)

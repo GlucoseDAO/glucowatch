@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- The optional phone app, over the Bluetooth link Wear OS already has (docs/phone-link.md).
          The watch asks the user ("Nearby devices") when they pair or pick the phone as source. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
@@ -28,6 +30,11 @@
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/Theme.GlucoWatch">
+        <service android:name="glucowatch.alerts.PredictiveAlarmService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <receiver android:name="glucowatch.alerts.PredictiveAlarmAction" android:exported="false" />
+        <provider android:name="glucowatch.alerts.AlarmFileProvider" android:authorities="${applicationId}.alarm-audio" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/alarm_audio_paths" />
+        </provider>
 
         <meta-data
             android:name="com.google.android.wearable.standalone"

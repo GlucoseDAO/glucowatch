@@ -28,7 +28,9 @@ class AlarmsActivity : Activity() {
         panel = PredictiveAlarmsPanel(this, ::selectedModel,
             { startActivity(Intent(this, GlucoseAlertsActivity::class.java)) },
             { pattern -> startActivity(Intent(this, AlarmCustomizationActivity::class.java)
-                .putExtra(glucowatch.alerts.AlarmDeliveryActivity.EXTRA_PATTERN, pattern?.key)) }, "watch")
+                .putExtra(glucowatch.alerts.AlarmDeliveryActivity.EXTRA_PATTERN, pattern?.key)) }, "watch", onChanged = {
+                if(glucowatch.alerts.PredictiveAlarmPreferences(this).requested)io.github.antonkulaga.glucowatch.data.RefreshReceiver.kick(this)
+            })
         val side = (resources.displayMetrics.widthPixels * .12).toInt()
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

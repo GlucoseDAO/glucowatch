@@ -18,7 +18,7 @@ internal class WorkoutComparisonPanel(context: Context, private val scope: Corou
     private var wholeDay = false
     private var chart: ExerciseChartView? = null
     private var detailOpen = false; private var comparisonOpen = false
-    init { orientation = VERTICAL; setBackgroundColor(android.graphics.Color.WHITE); setPadding(dp(10), dp(10), dp(10), dp(12)) }
+    init { orientation = VERTICAL; setBackgroundColor(android.graphics.Color.TRANSPARENT); setPadding(dp(10), dp(10), dp(10), dp(12)) }
     fun close() { job?.cancel() }
     fun refresh() {
         job?.cancel()
@@ -43,8 +43,7 @@ internal class WorkoutComparisonPanel(context: Context, private val scope: Corou
         if (c.day.readings.isEmpty() || c.day.pumpEvents == 0) {
             text("Matching glucose or pump history is not loaded for this day. Reuse the files already saved in GlucoPhone/Raw.", 14f)
             addView(Button(context).apply {
-                text = "Use saved glucose / pump files"; isAllCaps = false; setTextColor(ReportStyle.INK)
-                backgroundTintList = android.content.res.ColorStateList.valueOf(0xffeeeeee.toInt())
+                text = "Use saved glucose / pump files"; Brand.style(this, true)
                 setOnClickListener { scope.launch {
                     try { SavedHealthArchive.recover(context as android.app.Activity, d.zone); refresh() }
                     catch (e: CancellationException) { }
@@ -53,7 +52,7 @@ internal class WorkoutComparisonPanel(context: Context, private val scope: Corou
             })
         }
         addView(Button(context).apply {
-            text = if (wholeDay) "Show activity interval" else "Show whole-day context"; isAllCaps = false; setTextColor(ReportStyle.INK); backgroundTintList = android.content.res.ColorStateList.valueOf(0xffeeeeee.toInt())
+            text = if (wholeDay) "Show activity interval" else "Show whole-day context"; Brand.style(this, false)
             setOnClickListener { wholeDay = !wholeDay; chart = null; render(d) }
         })
         val inspect = text("Tap to inspect · drag to pan · pinch to zoom · double tap to reset", muted = true)
@@ -62,7 +61,7 @@ internal class WorkoutComparisonPanel(context: Context, private val scope: Corou
             if (viewport != null) it.restore(viewport)
             addView(it, LayoutParams(-1, -2))
         }
-        val details = WorkoutDisclosure(context, "Activity & zones", "Recorded session metrics and source notes.", light = true) { detailOpen = it }
+        val details = WorkoutDisclosure(context, "Activity & zones", "Recorded session metrics and source notes.") { detailOpen = it }
         addView(details, space()); details.setOpen(detailOpen)
         fun metric(value: String) { text(value, parent = details.body) }
         metric("Full session: ${w.distanceM?.let { "%.2f km".format(Locale.US, it / 1000) } ?: "distance unavailable"} · ${(w.endMillis - w.startMillis) / 60_000} min")
@@ -76,7 +75,7 @@ internal class WorkoutComparisonPanel(context: Context, private val scope: Corou
         if (w.samples.isEmpty()) metric("No timestamped observations supplied. Missing traces remain unavailable.")
         if (w.excludedSampleCount > 0) metric("${w.excludedSampleCount} observations outside the native session omitted.")
         if (w.pumpDisconnected) metric("Pump disconnected during swimming: user-reported, with session bounds as approximate timing.")
-        val comparisons = WorkoutDisclosure(context, "Before / during / after", "One hour before the native session, this day's activity segment, and one hour after the session.", light = true) { comparisonOpen = it }
+        val comparisons = WorkoutDisclosure(context, "Before / during / after", "One hour before the native session, this day's activity segment, and one hour after the session.") { comparisonOpen = it }
         addView(comparisons, space()); comparisons.setOpen(comparisonOpen)
         listOf("Hour before activity" to c.before, "During activity on this day" to c.during, "Hour after activity" to c.after).forEach { (title, period) ->
             text(title, 19f, parent = comparisons.body); summary(period, d.unit, comparisons.body)
@@ -96,7 +95,7 @@ internal class WorkoutComparisonPanel(context: Context, private val scope: Corou
         text("${if (p.recordedBasal != null) "Recorded" else "Calculated"} total insulin: ${units(p.totalInsulin)}", parent = parent)
     }
     private fun text(value: String, size: Float = 16f, muted: Boolean = false, parent: LinearLayout = this) = TextView(context).apply {
-        text = value; textSize = size; setTextColor(if (muted) ReportStyle.GREY else ReportStyle.INK)
+        text = value; textSize = size; setTextColor(if (muted) Brand.MUTED else Brand.TEXT)
         if (size > 18) typeface = Typeface.DEFAULT_BOLD
         setPadding(0, dp(7), 0, dp(7))
     }.also(parent::addView)

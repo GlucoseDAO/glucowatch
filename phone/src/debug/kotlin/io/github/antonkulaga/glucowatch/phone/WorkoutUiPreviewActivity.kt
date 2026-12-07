@@ -25,8 +25,8 @@ class WorkoutUiPreviewActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) 
             ExportRow(start+6_000_000,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,insulinU=1.25),
             ExportRow(end+3_600_000,ExportRow.SOURCE_CARELINK,ExportRow.KIND_OTHER,markerType="Synthetic boundary"))
         val c=ExerciseComparison.activity(workout,glucose,rows,zone,day,WorkoutZones.read(this),WorkoutZones.pace(this),asOf=end+3_600_000)
-        val body=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(24,16,24,24);setBackgroundColor(android.graphics.Color.WHITE)}
-        body.addView(TextView(this).apply {text="Synthetic run · 10:30–16:18\nVisual test data";textSize=20f;setTextColor(ReportStyle.INK)})
+        val body=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(24,16,24,24);setBackgroundColor(Brand.BACKGROUND)}
+        body.addView(TextView(this).apply {text="Synthetic run · 10:30–16:18\nVisual test data";textSize=20f;setTextColor(Brand.TEXT)})
         body.addView(WorkoutSummaryView(this,c.during,GlucoseUnit.MGDL))
         val label=TextView(this).apply {text="Tap to inspect · pinch to zoom";setTextColor(ReportStyle.GREY)}
         body.addView(label)

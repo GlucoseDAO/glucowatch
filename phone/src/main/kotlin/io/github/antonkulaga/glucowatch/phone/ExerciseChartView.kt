@@ -46,7 +46,7 @@ internal class ExerciseChartView(context: Context, private val workout: Workout,
         override fun onSingleTapUp(e: MotionEvent): Boolean { cursor = at(e.x); describe(cursor!!); performClick(); invalidate(); return true }
         override fun onDoubleTap(e: MotionEvent): Boolean { leftTime = from.toDouble(); span = (until - from).toDouble(); cursor = null; inspect("Timeline reset. Tap a plot to inspect a time."); invalidate(); return true }
     })
-    init { setBackgroundColor(Color.WHITE); isClickable = true; contentDescription = "Workout report plots. Heart rate, pace, glucose and combined insulin. Tap to inspect, drag to pan, pinch to zoom, double tap to reset." }
+    init { setBackgroundColor(Color.TRANSPARENT); isClickable = true; contentDescription = "Workout report plots. Heart rate, pace, glucose and combined insulin. Tap to inspect, drag to pan, pinch to zoom, double tap to reset." }
     override fun performClick(): Boolean { super.performClick(); return true }
     override fun onTouchEvent(event: MotionEvent): Boolean { if (event.pointerCount > 1) parent?.requestDisallowInterceptTouchEvent(true); pinch.onTouchEvent(event); gesture.onTouchEvent(event); return true }
     private fun zoneHeight(values: List<Double>, boundaries: List<Int>) = if (boundaries.isEmpty() || values.sum() == 0.0) 48f else values.size * 26f + 78f
@@ -62,7 +62,7 @@ internal class ExerciseChartView(context: Context, private val workout: Workout,
     }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas); canvas.save(); canvas.scale(scale, scale)
-        val painter = ReviewedReportPdf.Painter(canvas, zone, 2.1f, unit)
+        val painter = ReviewedReportPdf.Painter(canvas, zone, 2.1f, unit, dark = true)
         val a = leftTime.toLong(); val b = maxOf(a + 1, (leftTime + span).toLong())
         var y = 0f
         fun cursor(top: Float) { cursor?.takeIf { it in a..b }?.let { val x = 60f + 329f * (it - a).toFloat() / (b - a); painter.line(x, top, x, top + 155, ReportStyle.GREY, 1f) } }
@@ -92,11 +92,11 @@ internal class ExerciseChartView(context: Context, private val workout: Workout,
         if(glucose.none { it.timeMillis in a..b })missing(top,"Glucose unavailable")
         cursor(top); y += 246f; top = y + 46f
         painter.Plot(a,b,top,155f,0.0,1.0,389f).elevation(analysis.elevation)
-        ReportInsulinPdf.draw(canvas,zone,a,b,top,155f,rows,basal,389f,emptyList(),2.1f)
+        ReportInsulinPdf.draw(canvas,zone,a,b,top,155f,rows,basal,389f,emptyList(),2.1f,dark = true)
         cursor(top); canvas.restore()
     }
     private fun zones(c: Canvas, top: Float, title: String, values: List<Double>, boundaries: List<String>, unit: String, color: Int, reverse: Boolean, note: String): Float {
-        fun text(x: Float,y: Float,s: String,bold: Boolean=false,right: Boolean=false) { val p=Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color=if(bold)ReportStyle.INK else ReportStyle.GREY;textSize=17f;typeface=if(bold)Typeface.DEFAULT_BOLD else Typeface.DEFAULT };c.drawText(s,if(right)x-p.measureText(s)else x,y,p) }
+        fun text(x: Float,y: Float,s: String,bold: Boolean=false,right: Boolean=false) { val p=Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color=if(bold)Brand.TEXT else Brand.MUTED;textSize=17f;typeface=if(bold)Typeface.DEFAULT_BOLD else Typeface.DEFAULT };c.drawText(s,if(right)x-p.measureText(s)else x,y,p) }
         text(22f,top+14,"$title / $unit",true)
         val total=values.sum()
         if(total==0.0||boundaries.isEmpty()){text(22f,top+40,"Zone observations unavailable");return 48f}
