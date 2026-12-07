@@ -1,6 +1,6 @@
 # Multimodal storage on the phone: a design
 
-**A proposal, not built.** Written by the lead seat on 2026-12-07 on the owner's word ("design good
+**A proposal; the store is not built.** Its visual version, kept current, is a private page of the owner's ("GlucoWatch Track Storage"). Written by the lead seat on 2026-12-07 on the owner's word ("design good
 multimodal storage on phone with possibility to combine tracks, similar how I did for Livia glucose
 combined with heart rate and so on"). Nothing in the app follows it yet. A second reader checked the
 first draft against the code and ten of its points were corrected here; the builder seat's
@@ -169,6 +169,78 @@ once; no official Android build, Hadoop-free writers exist) and a **NumPy archiv
 write it ourselves; numbers only). The lead's proposal: Avro for what the phone writes, Parquet for
 the export, settled by a trial build of both writers in the phone app with R8 on. Arrow's Java
 library is doubtful on Android, and formats that need a native library are left out.
+
+## Measured on 2026-12-07, and what it changed
+
+The three binary candidates were run on a desktop JVM and inside an Android 16 emulator with R8 on (the
+trial branch `build/format-trial`, folder `format-trial/`; never part of a release). Data: a published
+six-year record of one person (15 tracks, 2.1 million readings) and 30 days of minute heart rate.
+
+| | TsFile | Avro | Parquet |
+|---|---|---|---|
+| Runs on Android | yes, after excluding one duplicate jar and keeping the classes it loads by name | yes | assembles after a repack of one jar; stops on Snappy, which has no Android library |
+| 30 days of heart rate as whole numbers, on Android | 36 KB | 183 KB | not run |
+| The six-year record as decimals, one file per track | 4.3 MB | 10.0 MB | 2.6 MB (desktop) |
+| Write the six years, on Android | 0.70 s | 1.42 s | 0.69 s (desktop) |
+| Read all of it back, on Android | 0.60 s | 0.42 s | 0.28 s (desktop) |
+| Append one reading, on Android | about 2 ms | 0.5 ms | not possible |
+| Added to the APK | 4.9 MB before the keep rules are narrowed | 0.94 MB | 9.1 MB |
+
+Proposed from this, not yet confirmed by the owner: **readings in TsFile, logs and records in Avro, the
+export in Parquet.** Not yet tested: a crash in the middle of a TsFile append, Android 10, a real phone.
+
+Two simulations of corrections changed the design:
+
+- **Late and corrected readings** (three days of glucose arriving late, 50 readings corrected): no format
+  merges for us. Appended late rows sit beside the stale ones, out of order.
+- **A batch imported again** (100 workouts stored; the archive re-imported with 20 corrected, 20 trimmed,
+  20 new): merging row by row, latest arrival wins, left 12,000 readings that no longer exist. Retiring
+  the older import of each workout first gave the right result in all three formats.
+
+So every row also carries the **batch** that brought it, and the store keeps an **import log**.
+
+## Beside the tracks
+
+| Thing | Holds | Where | Format |
+|---|---|---|---|
+| Import log | one line per arrival (a fetch, an imported file, a model's run): batch id, source, time, the span it covers, the hash of an imported file, the batch it replaces | `imports/<month>` | Avro, appended |
+| Blob | anything large and unchanging: a meal photo, an ECG recording, a chunk of raw pulse signal, an imported file as it came | `blobs/<content hash>` | as it is |
+| Meal | time, what the person typed, the photo's hash | `records/meals/<month>` | Avro |
+| Evaluation | what it is about (a photo, or a stretch of time), which model and version, when it ran, its output with confidences, and whether a model or the person said it | `records/evaluations/<month>` | Avro |
+| Model | its manifest, its files, the state a streaming model carries, the person's settings | `models/<id>/<version>/` | JSON and ONNX |
+| A model's output | a forecast, a number, a class, stored as a track whose source is the model | a track | TsFile |
+
+- **A fourth shape, the waveform**: a recording too dense to store row by row (an ECG, raw pulse signal)
+  is a blob, with one event row pointing to it. A sample may also carry a **confidence** where the
+  source gives one (beat-to-beat intervals).
+- **A re-import replaces by batch.** The import log knows which rows the older import of the same
+  workout wrote, and retires all of them before the new ones go in.
+- **One photo, many evaluations.** Each model that looks at a meal photo adds an evaluation; the
+  person's correction is one more and wins. Carbs that reach a forecaster say who estimated them.
+- **A model's manifest names its inputs by channel** from the signal registry, with step and window,
+  its output kind, its state, its checks and its licence. The app then asks the grid for exactly those
+  channels and needs no code per model. Today the phone runs one model and feeds it four channels;
+  widening that is the model contract, the builder seat's document.
+
+## What a Samsung watch records
+
+From the README of the organisation's parser of Samsung Health exports
+([samsung_health_extractor](https://github.com/GlucoseDAO/samsung_health_extractor)), built on real
+exports. These reach us through the export file; which of them Health Connect also hands the phone live
+is not yet checked.
+
+| Stream | Shape | Rate |
+|---|---|---|
+| Heart rate, day to day | sample | every 10 minutes, or minute bins |
+| Heart rate in a workout | sample | once a second, in each workout's own file |
+| Steps | interval | 10-minute blocks |
+| Exercise sessions, sleep and its stages | interval | per session, per stage |
+| Heart-rate variability (SDNN, RMSSD) | sample | 30-second bins |
+| Beat-to-beat intervals in sleep | sample with confidence | every beat, about the last week only |
+| Blood oxygen, skin temperature, breathing rate, stress | sample | the watch's bins |
+| ECG recordings | waveform | 30 seconds at 500 Hz, on demand |
+| Weight and body composition, blood pressure | event | when measured |
+| Cycle: period days, daily temperature | event | per day |
 
 ## Decisions for the owner
 

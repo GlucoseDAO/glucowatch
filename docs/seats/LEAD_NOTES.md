@@ -123,3 +123,9 @@ dependencies F-Droid does not block, and accepts Parquet's `parquet-hadoop` modu
 - Proposed to the owner, not yet answered: TsFile on the phone, Parquet for the export, Avro as the fallback.
   He asked to be told when the Parquet repack works and whether it can be published on Maven Central (answered:
   yes, a maintainer's act; a build-time repack needs no publishing).
+- Later the same evening: the artifact became the comprehensive plan (schema, import log, blobs, meal and
+  evaluation records, model manifests, the Samsung streams, on-emulator numbers for the real record), and
+  `docs/multimodal-storage.md` was brought in line. A batch re-import simulated: merging row by row leaves
+  ghosts; retiring the older import by batch is correct. On the emulator TsFile's cost per file is small;
+  the 16 ms seen on the cluster was the cluster's file system. The artifact's source is the ignored
+  `data/output/storage-design/index.html`, now equal to what is published.
