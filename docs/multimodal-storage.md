@@ -89,8 +89,17 @@ rate outside workouts.
 
 ## Combining tracks: the grid
 
-`TrackGrid.align(tracks, stepMinutes = 5, from, until, asOf)` in `core/` returns one row per step and
-one column per channel. It is computed when asked and never stored as the truth.
+`TrackGrid.align(channels, from, until, asOf)` in `core/` returns the channels a reader asked for, each
+at the step that reader named. It is computed when asked and never stored as the truth.
+
+**The step is the reader's, not the store's** (the owner, 2026-12-07, of a fixed five minutes: "For
+glucose it makes sense, but heart rate???"). Five minutes is right for glucose only because glucose
+arrives every five minutes. A workout chart asks for one second. A model may ask for glucose at five
+minutes and heart rate at one minute in one request and gets two aligned series of different lengths.
+A model that needs the signal itself (raw pulse at 25 Hz, an ECG, beat-to-beat intervals) does not use
+the grid at all: it reads a window of the track as stored. The rules in the table below are the ones
+the published records used for a five-minute step; at another step the same kind of rule applies
+(nearest, mean, sum) over that step.
 
 - **Each channel names how a step is filled**, in the registry. The four channels the models read
   today already follow such rules ([model-contract.md](model-contract.md), "The four input
