@@ -10,8 +10,7 @@ First seated 2026-12-07, on the cluster's login node.
 `docs/ROADMAP.md` is committed (2026-12-07). The owner saw the draft in the session and did not answer
 before going away; only two things were real questions and are on his desk: #150 (may the seat install the
 SDK, blocks RM1) and #151 (G7 notifications, RM4). RM1, RM2 (check of 0.1.19 to 0.1.20.02) and RM9
-(models and datasets by data type, the owner's word in `#glucowatch>ml`) are decided. Commit the file
-once he has answered.
+(models and datasets by data type, the owner's word in `#glucowatch>ml`) are decided.
 
 ## The read mark
 
