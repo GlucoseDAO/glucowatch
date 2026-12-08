@@ -221,7 +221,7 @@ silence; it is copied as one post per decision to `#glucowatch>human decisions`,
 
 Open there since 2026-12-07 (message ids): 647895551 the answer on #5 (desk #145); 647895561 the answer
 on #6 (desk #146); 647895564 the F-Droid reviewers' comments (desk #147); 647895570 filing the workshop
-issues; 647895577 the workshop day's acknowledgement text; 647895581 how the extended version is kept
+issues (desk #155); 647895577 the workshop day's acknowledgement text (desk #156); 647895581 how the extended version is kept
 apart from the F-Droid one: withdrawn as moot 2026-12-08 (647961806), as was the lead's half.
 
 ## Read on 2026-12-07 for the storage design, not yet in a ledger
