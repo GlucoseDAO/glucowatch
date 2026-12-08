@@ -137,9 +137,13 @@ and inside the Android emulator on the trial branch `build/format-trial`. Its or
    model's state.
 5. Heart rate, steps, sleep and exercise from Health Connect. **Next; waits on the owner's go** (the
    first step that touches `phone/` and a permission; asked by the builder in `human decisions`).
-6. Forecast tracks, model manifests, the grid as a model's input.
-7. Dense signals in TsFile, after one day of 25 Hz pulse signal is measured on a device.
-8. The Parquet export.
+6. Forecast tracks, model manifests, the grid as a model's input. **Landed 2026-12-08, `9850722` and
+   `c7d807d`**, as library code: nothing runs a model from a manifest yet, and the ported gap rule of
+   the two forecasters is not yet compared value for value with the code the app runs.
+7. Dense signals in TsFile, after one day of 25 Hz pulse signal is measured on a device (the lead's,
+   on the emulator; not done).
+8. The Parquet export. Needs a Parquet writer that runs on Android first (the lead's; the trial
+   stopped on Snappy).
 
 Steps 1 to 4 are library code in `core/` with tests; no screen calls them yet, and none has run on
 Android. Each step that adds a dependency or app code is checked on the emulator before it reaches `main`.

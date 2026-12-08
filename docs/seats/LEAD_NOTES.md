@@ -184,3 +184,7 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   landed; all licence notices of Avro's tree are packaged. Step 5 (Health Connect) waits on the owner's go,
   asked by the builder in `human decisions`; when it comes it gets the full check, and it needs a look at
   the permission screen on the emulator.
+- 2026-12-08 01:15 CET: step 6 landed in two parts (`9850722` forecasts, `c7d807d` manifests), each on my
+  `:core:test` (343, then 347, 0 failed). **Owed by me now, blocking the builder's steps 7 and 8:** (a) one
+  day of 25 Hz pulse signal written and read back in the emulator; (b) a Parquet writer running on Android
+  (uncompressed, no `Stream.toList`); before both, an Android 10 phone image. Step 5 waits on the owner.
