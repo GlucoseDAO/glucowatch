@@ -222,7 +222,7 @@ silence; it is copied as one post per decision to `#glucowatch>human decisions`,
 Open there since 2026-12-07 (message ids): 647895551 the answer on #5 (desk #145); 647895561 the answer
 on #6 (desk #146); 647895564 the F-Droid reviewers' comments (desk #147); 647895570 filing the workshop
 issues; 647895577 the workshop day's acknowledgement text; 647895581 how the extended version is kept
-apart from the F-Droid one (own package id and branch proposed).
+apart from the F-Droid one: withdrawn as moot 2026-12-08 (647961806), as was the lead's half.
 
 ## Read on 2026-12-07 for the storage design, not yet in a ledger
 
@@ -234,7 +234,10 @@ Posted in `#glucowatch>general chat`; to be written into `docs/upstreams/` when 
 - Lance, Vortex and DuckDB publish no Android native library on Maven Central. `avro-android` 1.12.2 is
   pure Java; TsFile 2.5.0 requires zstd-jni, snappy-java and lz4-java; parquet-floor 2.5 pulls no Hadoop
   jar (`provided` scope) and carries 45 stub classes; `com.molo17:parquetkt` 1.0.10 has no Hadoop at all.
-- A Galaxy Watch's raw PPG and inter-beat intervals come only through Samsung's Health Sensor SDK
+- Corrected 2026-12-08: raw green PPG at 25 Hz is readable on a Galaxy Watch through `SensorManager`
+  (`com.samsung.sensor.hr_raw`, `READ_HEART_RATE` only), measured on our watch 2026-10-22 by the PPG
+  trainer (the builder's finding). Undocumented: look it up at run time. By F-Droid's texts no conflict and no
+  anti-feature while PPG stays optional. Only inter-beat intervals and ECG need Samsung's Health Sensor SDK
   (proprietary, partner approval): not for a build F-Droid makes. Health Services and Health Connect are
   open. To do, `unattended`: both lists of signals read to the end, as `docs/upstreams/WEAR_HEALTH.md`.
 - Withdrawn: a 2021 mailing-list thread cited from a search summary without its date (the owner's
