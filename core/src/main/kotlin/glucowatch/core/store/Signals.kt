@@ -16,8 +16,14 @@ enum class Fill {
     AS_STORED,
 }
 
-/** One signal: its id everywhere, its unit, its shape, and the rule a grid uses unless the reader names another. */
-data class Signal(val id: String, val unit: String, val shape: Shape, val fill: Fill)
+/** How a dense signal's samples are kept: the sensor's whole counts, or decimals. */
+enum class DenseValues { COUNTS, DECIMALS }
+
+/**
+ * One signal: its id everywhere, its unit, its shape, and the rule a grid uses unless the reader names another.
+ * A [dense] signal (many samples a second) is kept in TsFile and read by time, never through a grid.
+ */
+data class Signal(val id: String, val unit: String, val shape: Shape, val fill: Fill, val dense: DenseValues? = null)
 
 /**
  * The signal registry: the one place for a channel's id, unit and shape, as `GlucosePalette` is for
@@ -47,6 +53,14 @@ object Signals {
         Signal("elevation", "m", Shape.SAMPLE, Fill.LATEST),
         Signal("distance", "m", Shape.SAMPLE, Fill.LATEST),
         Signal("worn", "worn", Shape.INTERVAL, Fill.SHARE),
+        // Dense signals (step 7): stored as the sensor gave them, one channel per light colour and per axis,
+        // at the sensor's own rate. Filtering, resampling and scaling belong to a model's manifest.
+        Signal("ppg_green", "count", Shape.SAMPLE, Fill.AS_STORED, DenseValues.COUNTS),
+        Signal("ppg_red", "count", Shape.SAMPLE, Fill.AS_STORED, DenseValues.COUNTS),
+        Signal("ppg_infrared", "count", Shape.SAMPLE, Fill.AS_STORED, DenseValues.COUNTS),
+        Signal("accel_x", "m/s2", Shape.SAMPLE, Fill.AS_STORED, DenseValues.DECIMALS),
+        Signal("accel_y", "m/s2", Shape.SAMPLE, Fill.AS_STORED, DenseValues.DECIMALS),
+        Signal("accel_z", "m/s2", Shape.SAMPLE, Fill.AS_STORED, DenseValues.DECIMALS),
     ).associateBy { it.id }
 
     operator fun get(id: String): Signal = all[id] ?: throw IllegalArgumentException("No signal named $id in the registry")

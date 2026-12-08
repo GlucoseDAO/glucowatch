@@ -6,6 +6,8 @@ import android.util.Log
 import android.widget.ScrollView
 import android.widget.TextView
 import glucowatch.core.store.Channel
+import glucowatch.core.store.DenseRecorder
+import glucowatch.core.store.DenseTracks
 import glucowatch.core.store.Forecast
 import glucowatch.core.store.Forecasts
 import glucowatch.core.store.ImportedTrack
@@ -198,6 +200,38 @@ internal class StoreCheck(private val root: File, private val say: (String) -> U
 
         val sleepShare = fiveMin[3].values.filter { !it.isNaN() }
         check("sleep reads as a share of each step", sleepShare.isNotEmpty() && sleepShare.all { it in 0.0..1.0 } && sleepShare.any { it == 1.0 })
+
+        // Dense signals (step 7): two hours of raw pulse signal and three axes at 25 a second, as a watch records them.
+        val hour = 60 * minute
+        val denseStart = start + 5 * day
+        val samples = 2 * 3600 * 25
+        fun pulse(i: Int) = (20_000 + 3_000 * kotlin.math.sin(2 * Math.PI * 1.2 * i / 25.0)).toInt() + (i * 7919) % 101 - 50
+        val axes = listOf("accel_x", "accel_y", "accel_z")
+        val before = bytes()
+        val (_, recordMs) = timed {
+            val recorder = DenseRecorder(reopened, body, "watch", mapOf("ppg_green" to 25.0) + axes.associateWith { 25.0 })
+            for (i in 0 until samples) {
+                val t = denseStart + i * 40L
+                recorder.add("ppg_green", t, pulse(i).toDouble())
+                axes.forEachIndexed { k, axis -> recorder.add(axis, t, (if (k == 2) 9.81 else 0.0) + 0.01 * (i % 50)) }
+            }
+            recorder.flush()
+        }
+        val denseSegments = { reopened.generation().segments.count { it.dense } }
+        check("record two hours of pulse signal and three axes at 25 Hz", denseSegments() == 48,
+            "${4 * samples} samples in ${denseSegments()} ten-minute chunks, $recordMs ms, ${(bytes() - before) / 1024} KB")
+        val dense = DenseTracks(reopened)
+        val (merged, mergeMs) = timed { dense.compact(denseStart + 2 * hour) }
+        check("merge each finished hour into one segment per signal", merged == 8 && denseSegments() == 8, "$merged segments, $mergeMs ms")
+        val pulseBytes = reopened.generation().segments.filter { it.spec.signal == "ppg_green" }.sumOf { it.bytes }
+        check("pulse signal under three bytes a sample", pulseBytes < 3L * samples, "%.2f bytes a sample".format(pulseBytes.toDouble() / samples))
+        val (window, windowMs) = timed { dense.read(setOf(body), "ppg_green", denseStart + 30 * minute, denseStart + 30 * minute + 5_000) }
+        check("a 5-second window reads 125 samples", window.samples.size == 125 && window.samples.rateHz == 25.0, "$windowMs ms")
+        val (all, allMs) = timed { dense.read(setOf(body), "ppg_green", denseStart, denseStart + 2 * hour) }
+        val pulseWrong = (0 until samples).count { i -> all.samples.times.getOrNull(i) != denseStart + i * 40L || all.samples.values[i] != pulse(i).toDouble() }
+        check("two hours of pulse signal equal what was recorded", all.samples.size == samples && pulseWrong == 0, "$pulseWrong differ, $allMs ms")
+        val again = TrackStore.open(root.toPath())
+        check("reopen after recording finds no problem", again.problems().isEmpty() && again.generation().sequence == reopened.generation().sequence)
 
         say("bytes on disk: ${bytes()} (${bytes() / 1024} KB) in ${root.walkTopDown().count { it.isFile }} files")
         return failures == 0

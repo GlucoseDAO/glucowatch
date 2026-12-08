@@ -27,6 +27,16 @@ dependencies {
     implementation("org.yaml:snakeyaml:2.7")
     // The track store's segments and commit records (docs/multimodal-storage.md). The Android subset of Avro.
     implementation("org.apache.avro:avro-android:1.12.2")
+    // Dense signals (raw pulse signal, an accelerometer) as TsFile segments, step 7. Its jar already holds every
+    // class of org.apache.tsfile:common, which Android refuses as duplicates. The store writes GZIP, the JDK's
+    // own; TsFile's other compressors come as libraries with native code inside, never loaded, so left out.
+    implementation("org.apache.tsfile:tsfile:2.5.0") {
+        exclude(group = "org.apache.tsfile", module = "common")
+        exclude(group = "com.github.luben", module = "zstd-jni")
+        exclude(group = "org.xerial.snappy", module = "snappy-java")
+        exclude(group = "at.yawk.lz4", module = "lz4-java")
+        exclude(group = "org.tukaani", module = "xz")
+    }
     testImplementation(kotlin("test"))
 }
 

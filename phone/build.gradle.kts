@@ -89,6 +89,16 @@ android {
 
     packaging {
         resources.excludes += "META-INF/*.kotlin_module"
+        // Avro and TsFile (core/'s track store) each carry a list of their build's dependencies under this name.
+        resources.excludes += "META-INF/DEPENDENCIES"
+    }
+}
+
+// TsFile's error texts (160 KB, English and Chinese): kept in debug builds, where the store check runs, and left
+// out of release, which does not call the store yet. A release that writes dense signals must take them back.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.resources.excludes.add("org/apache/tsfile/i18n/*.properties")
     }
 }
 
