@@ -189,12 +189,14 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
 - A dense segment damaged after this process read it once is trusted until the store is reopened
   (`verified` cache): a test that damages a file must reopen the store.
 
-## Food: portion from depth, `unattended`
+## Food: portion from depth, done 2026-12-08 (`86058ff`)
 
 - Offered to the owner 2026-12-08 (`#glucowatch > carbs and food`, reply to 648061929), no "no" received: on the
   same 60 Nutrition5k dishes, (a) the vision model alone (scored, 30.7 g), (b) the vision model naming foods plus
   the dataset's own overhead depth image giving volume, (c) the same with Depth Anything V2 depth from the photo
-  alone. Built after step 8 lands and with room in the usage window. Rows go to `docs/model-survey.json`.
+  alone. Result: depth (volume above the table, fitted to grams) is worse than the models' own mass guesses; Qwen3-VL 4B
+  misses even given the true mass, by overstating the carb share. Next in food: RM14 (ingredients times a food table)
+  scored on the same 60 dishes with Qwen's ingredient lists, then RM15. Both `unattended`, the lead's roadmap.
 - Gemma 3 4B and MedGemma 4B: scored only once the owner accepts both licences on the Hub (his step, asked).
 - The job script exits with Gradle's code; a wrong expectation in a test of mine cost three runs on
   step 4: walk a test's numbers by hand before submitting.
