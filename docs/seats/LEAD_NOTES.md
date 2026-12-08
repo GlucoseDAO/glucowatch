@@ -276,3 +276,8 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   decisions`): a new repository `glucowatch-ml` for the ML scripts after the workshop (my recommendation), and
   deleting the two merged old branches and the trial branch. Until he answers: nothing moves, nothing is deleted,
   no new ML scripts here beyond the food tests under way.
+- 2026-12-08 13:00 CET: D15 done. The ML scripts and `docs/model-survey.json` live in https://github.com/GlucoseDAO/glucosuite-ml (private; clone beside
+  this one as `glucosuite-ml`; history kept by git-filter-repo), removed here. The survey page is built there:
+  `uv run scripts/validate_model_survey.py docs/model-survey.json; uv run scripts/model_survey_page.py`. Open
+  with the owner: public or private; the three branch deletions; who lands in the new repository (I pushed its
+  first commits as the one who made it; no seat is declared there).

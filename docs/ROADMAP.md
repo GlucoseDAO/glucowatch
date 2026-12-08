@@ -4,6 +4,10 @@ Open work only. Each item has its state and its owner; a finished item leaves in
 it. Kept by the lead seat (`docs/seats/LEAD.md`). The states are the seats kit's: `unattended` (decided,
 built when a seat is free), `urgent`, `building`, `waits until <date>`, `after <item>`, `blocked: desk #N`.
 
+ML and data-processing code moved to [glucosuite-ml](https://github.com/GlucoseDAO/glucosuite-ml) on 2026-12-08 (`docs/DECISIONS.md`, D15): where an
+item below names `scripts/food_*.py`, `scripts/workshop_*.py`, the benchmark builders or
+`docs/model-survey.json`, read that repository.
+
 Written on 2026-12-07 from the open issues and the documents, and shown to the owner that day. A
 maintainer may reorder, change or strike any item.
 

@@ -106,3 +106,6 @@ and what builds, tests and captures them; training, evaluation, dataset preparat
 move out. The app takes models as published artefacts.
 Rejected: keeping the Python ML scripts under `scripts/` here; putting them into another project's
 repository.
+Done the same day: the repository is [GlucoseDAO/glucosuite-ml](https://github.com/GlucoseDAO/glucosuite-ml) (the owner's name for it: "glucosuite-ml
+or similar"), created private until he says otherwise, with the 20 files and their history; they were removed
+here in one commit. `scripts/benchmark_predictions.py` stays: it benchmarks the app's own forecasters.
