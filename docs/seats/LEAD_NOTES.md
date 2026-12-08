@@ -231,3 +231,10 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   calls newer than API 29 in `core/`, and a screen that runs once. Fix my job too: it stops reading at the
   first `SOME FAILED`; wait for the activity to finish instead. Nothing more of the store lands until both
   emulators show all passed. Posted in `milestones` with the screenshots.
+- 2026-12-08 03:10 CET: **the store runs on Android**: the fixed branch (`f96ee87`, landed with `23fcb52`)
+  passes all 14 checks of the debug screen on Android 16 and Android 10 (job 6763324), and my `:core:test`
+  (349, 0 failed). Posted in `milestones`. The survey page has a "may we suggest it" column (the
+  correspondence seat's licence grouping, field `may_suggest`). Open with the owner in `human decisions`:
+  the licence of `kron-ppg-age` (the builder's ask), Health Connect (the builder's), raw-signal retention,
+  the CI run, G7, and which ask his "1" answered. Owed by me: a Parquet writer on Android (step 8); the
+  check inside GitHub releases for the survey's non-Hub rows; a test for the page generator.

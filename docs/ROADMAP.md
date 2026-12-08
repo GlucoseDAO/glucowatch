@@ -145,10 +145,11 @@ and inside the Android emulator on the trial branch `build/format-trial`. Its or
 8. The Parquet export. Needs a Parquet writer that runs on Android first (the lead's; the trial
    stopped on Snappy).
 
-Steps 1 to 4 and 6 are library code in `core/` with desktop tests; no screen calls them yet. **First run
-on Android, 2026-12-08: the store does not open on Android 10** (`Stream.toList()`, in `main` since
-step 1; the builder's to fix), and on Android 16 only 7 of the check screen's 14 checks are on record.
-Nothing more of the store lands until the check screen shows all passed on both. Each step that adds a dependency or app code is checked on the emulator before it reaches `main`.
+Steps 1 to 4 and 6 are library code in `core/` with desktop tests; no screen a user sees calls them
+yet. **On Android since 2026-12-08:** a debug-only screen in `phone/` (`StoreCheckActivity`) writes,
+re-imports, deletes and reads a simulated week through the store, and all 14 of its checks pass on the
+Android 16 and the Android 10 emulator (`f96ee87`, after a call newer than Android 10 was found by that
+run and fixed). A guard against such calls in `core/` is the builder's next small step. Each step that adds a dependency or app code is checked on the emulator before it reaches `main`.
 Waiting on the owner (the channel's topic `human decisions`): where the extended build lives, and how
 long raw dense signals are kept.
 
