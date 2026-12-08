@@ -190,11 +190,17 @@ Proposed by the lead and told to the owner the same day; he may strike it. Not b
 The owner, 2026-12-08: "How much do we need to train our ownfood estimator?". Measured that day: the
 small open vision-language models are worse than guessing the mean (30.7 g carb error against 12.8 g),
 the endpoints are at 4.0 g and 6.6 g. Plan told to the owner: first the builder's depth test on the 60 dishes, then a small image model that outputs grams
-directly, trained on Nutrition5k's overhead photos on a 2080 Ti, with and without depth, scored on the
+directly, trained on Nutrition5k's overhead photos on a 2080 Ti, scored on the
 same 60 dishes; done when its number stands beside the others in `docs/model-survey.json`. Known limit:
 Nutrition5k is one cafeteria's plates from above; so the endpoints and our model are also scored on
 weighed sets from elsewhere (NutritionVerse-Real, the Danish and the Chinese meal sets in the survey;
 terms not read, which D14 allows for an experiment). Weights would be an optional download, never bundled.
+The builder's depth test (2026-12-08, `scripts/food_portion_depth.py`) changed the picture: the small
+model's error is in what the food holds, not in the portion (Qwen3-VL 4B says 26 % carbs where the dishes
+hold 12 %, and still misses by 28.5 g when given the true mass), and mass from depth as tried (86 g error
+from the depth camera, 102 g from Depth Anything V2) is worse than the endpoints' own guess (39 g, 56 g).
+So: no depth input for now; every model is scored on carb share and on mass separately; and the
+ingredients-plus-table route of RM14 is tested first on the 60 dishes with no training.
 Order told to the owner on his question about tuning and distillation: score Food-R1 (a 2026 food
 vision-language model, not yet run) as it is; fine-tune Qwen3-VL 2B and the small direct model on
 Nutrition5k; distil from an endpoint's answers on unlabelled photos (MM-Food-100K, FooDI-ML) only if both
