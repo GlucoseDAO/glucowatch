@@ -194,8 +194,13 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
 - ML and data code is in [GlucoseDAO/glucosuite-ml](https://github.com/GlucoseDAO/glucosuite-ml) (private until Anton says
   public), moved by the lead in 848df76: the food, benchmark and survey scripts, `docs/model-survey.json`. Nothing ML
   goes into this repository any more; `scripts/parquet_export_check.py` stays here (it checks the app's export).
-- The lead's clone sits beside this one (`../glucosuite-ml`); I work in my own worktree there
-  (`.worktrees/builder`), and the lead lands there as here.
+- The lead's clone sits beside this one (`../glucosuite-ml`); I worked in a worktree there
+  (`.worktrees/builder`), and the lead landed there as here.
+- **Handed over 2026-12-09.** Anton adopted seats for glucosuite-ml: its builder and runner own RM14, RM15, the
+  held-out benchmark and the survey (its RM1). My handoff went into their handoff folders: results of the three
+  food tests, two jobs left running (Food-R1, the FPB-trained 2B), the lead's order of next steps, how to score.
+  The worktree and branch `builder` there are theirs; I start no food or ML work. This seat keeps the app's model
+  side and RM11. glucosuite-ml/builder may wake me (desk overlay; taken in at my next `stop` and `/seats:seat`).
 
 ## Food: portion from depth, done 2026-12-08 (`86058ff`)
 
