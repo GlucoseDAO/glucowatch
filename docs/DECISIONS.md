@@ -89,3 +89,11 @@ Rejected: an ask inside a status report.
 
 The owner: "always give clickable urls ...". A report is a table or a list with a link or a path per item.
 Rejected: a report as running prose.
+
+## D14. A dataset's licence does not hold back a research experiment (2026-12-08)
+
+The owner, in `carbs and food`, on the food datasets: "Igbore licenses we use it for research to see if we
+can tune models". Any found dataset may be downloaded and used on the cluster to train and score
+experimental models. The terms are read before something leaves the cluster: weights we publish, data we
+ship in the app or redistribute.
+Rejected: reading every source's terms before an experiment starts.

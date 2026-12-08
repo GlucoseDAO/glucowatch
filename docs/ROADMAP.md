@@ -192,4 +192,6 @@ small open vision-language models are worse than guessing the mean (30.7 g carb 
 the endpoints are at 4.0 g and 6.6 g. Plan told to the owner: first the builder's depth test on the 60 dishes, then a small image model that outputs grams
 directly, trained on Nutrition5k's overhead photos on a 2080 Ti, with and without depth, scored on the
 same 60 dishes; done when its number stands beside the others in `docs/model-survey.json`. Known limit:
-Nutrition5k is one cafeteria's plates from above. Weights would be an optional download, never bundled.
+Nutrition5k is one cafeteria's plates from above; so the endpoints and our model are also scored on
+weighed sets from elsewhere (NutritionVerse-Real, the Danish and the Chinese meal sets in the survey;
+terms not read, which D14 allows for an experiment). Weights would be an optional download, never bundled.
