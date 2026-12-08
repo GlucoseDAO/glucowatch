@@ -188,3 +188,12 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   `:core:test` (343, then 347, 0 failed). **Owed by me now, blocking the builder's steps 7 and 8:** (a) one
   day of 25 Hz pulse signal written and read back in the emulator; (b) a Parquet writer running on Android
   (uncompressed, no `Stream.toList`); before both, an Android 10 phone image. Step 5 waits on the owner.
+- 2026-12-08 01:30 CET, the owner in the channel: (1) asked whether the store was tested with simulated
+  data: answered no, JVM only; the builder is asked for a debug-only screen in `phone/` that writes, re-imports,
+  deletes and reads a simulated week of every channel through the store, which I run on the emulator and post.
+  (2) `general` and `general chat`: I write only in `general chat` from now; the secretary is asked to move
+  the old topic. (3) He wrote "1" in `human decisions` without saying to which ask; I asked which (a to e).
+  (4) Third-party models from Hugging Face: proposed a public catalogue of manifests written beside the
+  models (the builder's contract). (5) RM9: the PPG part arrived from the session that built the model and
+  is posted in `ML and data`; RM9 can close once the builder has it in the catalogue. The model's licence
+  reads AGPL-3.0 on the Hub and CC BY 4.0 in that session's words: unsettled.
