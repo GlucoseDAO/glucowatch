@@ -177,7 +177,7 @@ no endpoint is ever a default.
 The owner, 2026-12-08, in `carbs and food`: "I also wonder if there are recipes that give fibal results and
 by Ingredients we actually can comptute?". A person enters a dish once, as ingredients and weights; the
 app computes carbs, fat, protein and fibre per portion from a food table shipped with it (USDA FoodData
-Central, public domain as far as read; the correspondence seat confirms the terms first) and remembers
+Central, public domain, CC0, as the correspondence seat read on its page on 2026-12-08) and remembers
 the dish. Offline, no model. Later, and only with RM13: a pasted recipe or a photo is turned into
 ingredients and grams by an endpoint the person chose, and the same table does the arithmetic.
 Proposed by the lead and told to the owner the same day; he may strike it. Not before the workshop.
