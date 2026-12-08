@@ -17,6 +17,6 @@ from the place named; nothing is written from memory.
 | [AVRO.md](AVRO.md) | Apache Avro, the format of the phone's track store (opened 2026-12-08) |
 | [TSFILE.md](TSFILE.md) | Apache TsFile, the track store's dense signals (opened 2026-12-08) |
 
-Not opened yet: the Parquet writer, until it enters a build file (the owner fixed the formats on
-2026-12-07); the Wear OS libraries and the Watch Face Format; Dexcom Share, Clarity and CareLink,
+No ledger for Parquet: the export writes it with our own code (`core/.../store/Parquet.kt`, store step 8,
+`e290fef`), no library. Not opened yet: the Wear OS libraries and the Watch Face Format; Dexcom Share, Clarity and CareLink,
 which publish no changelog and are followed through users' reports.
