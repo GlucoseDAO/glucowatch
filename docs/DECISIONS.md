@@ -97,3 +97,12 @@ can tune models". Any found dataset may be downloaded and used on the cluster to
 experimental models. The terms are read before something leaves the cluster: weights we publish, data we
 ship in the app or redistribute.
 Rejected: reading every source's terms before an experiment starts.
+
+## D15. ML and data-processing code lives in its own repository (2026-12-08)
+
+The owner, in `general chat`: "I think ML-only stuff must be separate repo as app is kotlin-based and it
+just uses published models. for ml data processing we need separate repo". This repository holds the apps
+and what builds, tests and captures them; training, evaluation, dataset preparation and the model survey
+move out. The app takes models as published artefacts.
+Rejected: keeping the Python ML scripts under `scripts/` here; putting them into another project's
+repository.
