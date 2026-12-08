@@ -188,6 +188,10 @@ phone, not an extra. The table in that test was Nutrition5k's own 555 foods, the
 from; against USDA's SR Legacy table (about 7,700 foods), matched by plain rules an app could ship, the error
 is 8.2 g (`6892960`). The matching rules were adjusted once on these same dishes, so a set from elsewhere
 is the fair test; an alias list for the commonest names is the likely next gain.
+Off the cafeteria (NutritionVerse-Real, 60 home-style dishes of about 414 g shot at an angle, `cc7c01d`) the
+same pipeline has 27.1 g against 30.6 g for guessing the mean: the table still fixes the carb share (error
+13 to 8 points), but on big plates the model's mass is off by 170 g. So the grams a person enters stay the
+accurate path, and a photo gives a starting value to correct.
 
 ## RM15 — Our own small model for carbs from a photo
 
@@ -206,7 +210,9 @@ The builder's depth test (2026-12-08, `scripts/food_portion_depth.py`) changed t
 model's error is in what the food holds, not in the portion (Qwen3-VL 4B says 26 % carbs where the dishes
 hold 12 %, and still misses by 28.5 g when given the true mass), and mass from depth as tried (86 g error
 from the depth camera, 102 g from Depth Anything V2) is worse than the endpoints' own guess (39 g, 56 g).
-So: no depth input for now; every model is scored on carb share and on mass separately; and the
+On heavier home-style plates (NutritionVerse-Real, same day) the mass error does dominate, 170 g, so a
+fine-tune targets the mass; Nutrition5k and NutritionVerse-Real are both training material, one kept as
+the test. So: no depth input for now; every model is scored on carb share and on mass separately; and the
 ingredients-plus-table route of RM14 is tested first on the 60 dishes with no training.
 Order told to the owner on his question about tuning and distillation: score Food-R1 (a 2026 food
 vision-language model, not yet run) as it is; fine-tune Qwen3-VL 2B and the small direct model on

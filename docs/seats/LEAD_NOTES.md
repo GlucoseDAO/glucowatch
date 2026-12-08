@@ -265,3 +265,9 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   photo), what training our own estimator takes (RM15), shop and restaurant datasets (four rows added to the survey;
   nothing from delivery apps), and recipes computed from ingredients (RM14, proposed, he may strike it). The
   correspondence seat reads each source's terms. Survey page version `1796720438-b3b8`, 67 rows.
+- 2026-12-08 12:20 CET: food, the builder's four tests of the day, all landed: small models direct are worse than
+  the mean; depth as tried does not help; Qwen3-VL 4B naming ingredients with a table is 6.8 g (Nutrition5k's
+  table), 8.2 g (USDA) on the cafeteria set, but 27.1 g on NutritionVerse-Real (mean 30.6 g): mass error on big
+  plates. RM14 (ingredients and table) and RM15 (own model, targets mass) carry it; D14 (licences do not hold back
+  an experiment). **The Fable weekly window is 95 % used and resets Friday 12:00 CET**, a day before the workshop:
+  land and answer only, start nothing large; the endpoint variants of the food tests wait.
