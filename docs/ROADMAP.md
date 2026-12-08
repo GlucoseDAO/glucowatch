@@ -256,3 +256,11 @@ weighed data from other kitchens is on the Hub: Food Portion Benchmark (14,083 p
 every item weighed) and calorie-lens-data (Flavoria). Order now: score the three models as they are on
 both tests; fetch the two sets, hold out a third test from Food Portion Benchmark, retrain on the wider
 mix; then the larger open models. A Hub search comes before any new training.
+Scored that evening (builder): the 2B tuned on Nutrition5k plus 165 NutritionVerse-Real dishes holds 3.8 g
+at home and reaches 15.3 g on the NutritionVerse test with that set's foods in the table (Opus 18.1 g,
+Codex 17.9 g), but all 41 foods of that test are in its training dishes: a second menu learned, not
+portions in general. calorie-lens as it is: 3.6 g at home, 32.4 g on NutritionVerse (worse than the
+mean's 30.6 g). So no score counts as generalising unless the test's foods are absent from training; the
+third test is Food Portion Benchmark's 306 multi-item test plates (weights only: mass and item names are
+its measured truth, carbs there come through a table and are reported as derived). Flavoria gives plate
+weight but no carbs. Next: Food-R1 and boba as they are, then that third test.
