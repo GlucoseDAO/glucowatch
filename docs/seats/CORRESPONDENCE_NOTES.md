@@ -121,6 +121,7 @@ All opened 2026-12-07 at the build files' versions, no backlog. `docs/upstreams/
 | `ONNX_RUNTIME.md` | 1.32.0 for telemetry only | 1.32.0 | **no bump past 1.28.0**: 1.29.0 to 1.32.0 all ship a telemetry provider (the ledger); read the other entries of 1.29 to 1.32 |
 | `BUILD_CHAIN.md` | AGP 9.0.1, Kotlin 2.2.21, Gradle 9.1.0 | 9.5.3, 2.5.0, 9.9.3 | read the releases between; no bump until a JDK 21 is here |
 | `NIGHTSCOUT.md` | 15.0.9 | 15.0.9 | nothing breaks by reading; a v3 run against a 15.0.9 server settles the `limit` and filter fixes |
+| `AVRO.md` | 1.12.2 (2026-12-08) | 1.12.2 | opened at the version RM11 step 1 put in `core/` |
 
 Not opened: Wear OS libraries and the Watch Face Format; Dexcom Share, Clarity, CareLink (no changelog).
 
@@ -229,7 +230,7 @@ Posted in `#glucowatch>general chat`; to be written into `docs/upstreams/` when 
 
 - F-Droid's Inclusion Policy allows prebuilt free-licensed binaries from Maven Central and Google's Maven;
   it has no rule on AI-written code. IzzyOnDroid's policy refuses apps "fully or in part created by
-  generative AI tools": not open to us. To do: correct the table in `docs/store-publishing.md`.
+  generative AI tools": not open to us. Table in `docs/store-publishing.md` corrected 2026-12-08.
 - Lance, Vortex and DuckDB publish no Android native library on Maven Central. `avro-android` 1.12.2 is
   pure Java; TsFile 2.5.0 requires zstd-jni, snappy-java and lz4-java; parquet-floor 2.5 pulls no Hadoop
   jar (`provided` scope) and carries 45 stub classes; `com.molo17:parquetkt` 1.0.10 has no Hadoop at all.

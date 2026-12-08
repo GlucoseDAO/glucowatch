@@ -14,6 +14,8 @@ from the place named; nothing is written from memory.
 | [ONNX_RUNTIME.md](ONNX_RUNTIME.md) | ONNX Runtime Android |
 | [BUILD_CHAIN.md](BUILD_CHAIN.md) | Android Gradle Plugin, Kotlin, Gradle |
 | [NIGHTSCOUT.md](NIGHTSCOUT.md) | Nightscout (cgm-remote-monitor) |
+| [AVRO.md](AVRO.md) | Apache Avro, the format of the phone's track store (opened 2026-12-08) |
 
-Not opened yet: the Wear OS libraries and the Watch Face Format; Dexcom Share, Clarity and CareLink,
+Not opened yet: TsFile and the Parquet writer, until they enter a build file (the owner fixed the formats on
+2026-12-07); the Wear OS libraries and the Watch Face Format; Dexcom Share, Clarity and CareLink,
 which publish no changelog and are followed through users' reports.
