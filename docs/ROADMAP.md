@@ -195,3 +195,8 @@ same 60 dishes; done when its number stands beside the others in `docs/model-sur
 Nutrition5k is one cafeteria's plates from above; so the endpoints and our model are also scored on
 weighed sets from elsewhere (NutritionVerse-Real, the Danish and the Chinese meal sets in the survey;
 terms not read, which D14 allows for an experiment). Weights would be an optional download, never bundled.
+Order told to the owner on his question about tuning and distillation: score Food-R1 (a 2026 food
+vision-language model, not yet run) as it is; fine-tune Qwen3-VL 2B and the small direct model on
+Nutrition5k; distil from an endpoint's answers on unlabelled photos (MM-Food-100K, FooDI-ML) only if both
+stall above the endpoints. Labelling at that scale needs a way to pay for it that is not the seats' quota:
+the owner's call when it comes.
