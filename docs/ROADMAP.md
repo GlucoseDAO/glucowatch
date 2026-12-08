@@ -239,3 +239,9 @@ training any model on the outputs (the commercial ones only a competing model); 
 account is on is not known, OpenAI's terms are not read. This is the account's terms, not a dataset
 licence, so D14 does not cover it. Asked of the owner in `human decisions`; until he answers, weighed
 sets only.
+Later the same day (builder): a repetition penalty of 1.1 ends the loops (60 of 60 answered at home, still
+3.7 g; 54 of 60 on NutritionVerse-Real) but the number on other kitchens stays at 25 g. The endpoints on
+those 60 plates: Codex 17.9 g, Opus 18.1 g, Sonnet 19.2 g, Haiku 22.1 g (at home 4.0, 6.6, 7.0, 8.7 g);
+mean-guess 30.6 g. So a distilled model could at best reach about 18 g there. Outside Nutrition5k only
+165 weighed dishes are in hand (NutritionVerse-Real); DFood-TJ (3,280 photos, every item weighed) needs
+a browser download, asked of the owner. A second fine-tune on Nutrition5k plus the 165 dishes is running.
