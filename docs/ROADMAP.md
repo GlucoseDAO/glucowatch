@@ -159,3 +159,17 @@ The owner, 2026-12-07, in `planning`: a full-day hands-on workshop (20 places, B
 EET) where a maintainer streams her glucose live and participants forecast it against our models.
 What the seats proposed is in the channel's topic `planning`; each accepted point becomes its own item
 here. Ends on the day.
+
+## RM13 — Models run on an endpoint the user names, beside models run on the phone
+
+**State:** after RM11
+**Owner:** builder (the manifest and the run), with lead (the consent screen, the check) and correspondence (what F-Droid says)
+
+The owner, 2026-12-08: "we should also allow running hf endpoints for models even though we prefer
+onphone some people are ok to use openai and hf endpoint". A model's manifest may say it runs remotely:
+a Hugging Face endpoint or an OpenAI-compatible one the user enters, with the user's own key kept in
+the app's private storage. Off by default, per model. Before the first run the app shows exactly which
+channels and how much history that model is sent, and where; nothing else leaves the phone. Plain
+HTTPS, no vendor SDK. The output is stored like any model's, tagged with the endpoint. To settle first:
+how the stores see it (the app already declares a non-free network service for Dexcom Share), and that
+no endpoint is ever a default.

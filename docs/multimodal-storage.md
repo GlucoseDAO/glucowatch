@@ -147,7 +147,10 @@ applies), cycle data, heart-rate zones.
 
 ## What does not change
 
-- Nothing leaves the phone. Application backup stays off. An export is the user's act.
+- Nothing leaves the phone unless the user makes it: an export, or (the owner, 2026-12-08) a model the
+  user chose to run on an endpoint they named, after the app showed which channels and how much
+  history that model is sent (roadmap RM13). On-phone models stay the default. Application backup
+  stays off.
 - Credentials and the account rules of `AGENTS.md`.
 - Demo data works with no account and no network.
 - No binary and no new library: the store is Kotlin in `core/`.
