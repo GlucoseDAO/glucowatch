@@ -242,3 +242,11 @@ Posted in `#glucowatch>general chat`; to be written into `docs/upstreams/` when 
   open. To do, `unattended`: both lists of signals read to the end, as `docs/upstreams/WEAR_HEALTH.md`.
 - Withdrawn: a 2021 mailing-list thread cited from a search summary without its date (the owner's
   correction). A source is opened and dated before it is cited.
+
+## Food data terms, read 2026-12-08
+
+For the owner's question on shop and restaurant nutrition data (lead's sources, `carbs and food`):
+Open Food Facts: ODbL database, DbCL entries, CC BY-SA photos. USDA FoodData Central: CC0, citation asked.
+MenuStat: no licence on data.gov (published 2018-05-10, modified 2022-05-10); ask before shipping or
+training. MM-Food-100K: OpenRAIL-M, non-commercial per its card; research and workshop only. Posted in
+`carbs and food` (648068381).
