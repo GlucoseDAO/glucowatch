@@ -245,3 +245,7 @@ those 60 plates: Codex 17.9 g, Opus 18.1 g, Sonnet 19.2 g, Haiku 22.1 g (at home
 mean-guess 30.6 g. So a distilled model could at best reach about 18 g there. Outside Nutrition5k only
 165 weighed dishes are in hand (NutritionVerse-Real); DFood-TJ (3,280 photos, every item weighed) needs
 a browser download, asked of the owner. A second fine-tune on Nutrition5k plus the 165 dishes is running.
+The owner, the same day: "what about availible open-source models?". Only the 2B and 4B are measured; next
+after the mixed run: Food-R1 and the largest open vision-language models that fit a 2080 Ti (and one
+over a node's four cards), on both tests, direct and with the table; a good one is also a teacher with
+no terms question.
