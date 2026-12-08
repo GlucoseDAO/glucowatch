@@ -1,0 +1,626 @@
+{
+  "note": "Emotion, stress and mood from voice and face. Collected by one search agent of the lead seat on 2026-12-08; every url was opened by that agent, numbers are the authors' own as read from the pages. To be joined into docs/model-survey.json by the builder seat.",
+  "rows": [
+    {
+      "field": "emotion",
+      "kind": "model",
+      "name": "EmotiEffLib (ex-HSEmotion), face",
+      "predicts": "8 facial expressions; one variant adds valence and arousal",
+      "input": "a face crop, about 224 px",
+      "evidence": "AffectNet 8-class 61-63 %, as the authors report",
+      "licence_reported": "code Apache-2.0; weights licence not stated",
+      "url": "https://github.com/sb-ai-lab/EmotiEffLib",
+      "weights_url": "https://github.com/av-savchenko/hsemotion-onnx",
+      "verdict": "use",
+      "size": "14-30 MB; runs on a phone",
+      "source": "opened by an agent",
+      "checked": {
+        "date": "2026-12-08",
+        "url": {
+          "url": "https://github.com/sb-ai-lab/EmotiEffLib",
+          "state": "reachable",
+          "http": 200
+        },
+        "weights_url": {
+          "url": "https://github.com/av-savchenko/hsemotion-onnx",
+          "state": "reachable",
+          "http": 200
+        }
+      }
+    },
+    {
+      "field": "emotion",
+      "kind": "model",
+      "name": "emotion2vec+ base",
+      "predicts": "9 emotion classes from speech",
+      "input": "16 kHz speech",
+      "evidence": "trained on 4,788 h; the card gives no metrics",
+      "licence_reported": "FunASR model licence (attribution; commercial use not addressed)",
+      "url": "https://huggingface.co/emotion2vec/emotion2vec_plus_base",
+      "weights_url": "https://huggingface.co/emotion2vec/emotion2vec_plus_base",
+      "verdict": "research only",
+      "size": "about 90 M parameters; borderline on a phone",
+      "source": "opened by an agent",
+      "checked": {
+        "date": "2026-12-08",
+        "url": {
+          "hub": "models/emotion2vec/emotion2vec_plus_base",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "other",
+          "last_modified": "2024-06-24",
+          "files": 9,
+          "weight_files": [
+            ".pt"
+          ],
+          "onnx": false,
+          "weights_bytes": 1118245678,
+          "weights": "yes"
+        },
+        "weights_url": {
+          "hub": "models/emotion2vec/emotion2vec_plus_base",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "other",
+          "last_modified": "2024-06-24",
+          "files": 9,
+          "weight_files": [
+            ".pt"
+          ],
+          "onnx": false,
+          "weights_bytes": 1118245678,
+          "weights": "yes"
+        },
+        "licence_differs": "reported 'FunASR model licence (attribution; commercial use not addressed)', the Hub records 'other'"
+      }
+    },
+    {
+      "field": "emotion",
+      "kind": "model",
+      "name": "emotion2vec+ large",
+      "predicts": "9 emotion classes from speech",
+      "input": "16 kHz speech",
+      "evidence": "trained on 42,526 h; the card gives no metrics",
+      "licence_reported": "FunASR model licence",
+      "url": "https://huggingface.co/emotion2vec/emotion2vec_plus_large",
+      "weights_url": "https://huggingface.co/emotion2vec/emotion2vec_plus_large",
+      "verdict": "research only",
+      "size": "about 300 M parameters; an endpoint",
+      "source": "opened by an agent",
+      "checked": {
+        "date": "2026-12-08",
+        "url": {
+          "hub": "models/emotion2vec/emotion2vec_plus_large",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "other",
+          "last_modified": "2024-06-24",
+          "files": 9,
+          "weight_files": [
+            ".pt"
+          ],
+          "onnx": false,
+          "weights_bytes": 1945790254,
+          "weights": "yes"
+        },
+        "weights_url": {
+          "hub": "models/emotion2vec/emotion2vec_plus_large",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "other",
+          "last_modified": "2024-06-24",
+          "files": 9,
+          "weight_files": [
+            ".pt"
+          ],
+          "onnx": false,
+          "weights_bytes": 1945790254,
+          "weights": "yes"
+        },
+        "licence_differs": "reported 'FunASR model licence', the Hub records 'other'"
+      }
+    },
+    {
+      "field": "emotion",
+      "kind": "model",
+      "name": "SenseVoiceSmall",
+      "predicts": "speech recognition plus 7 emotion tags",
+      "input": "speech up to 30 s",
+      "evidence": "results only as images on the card; 5 languages",
+      "licence_reported": "code MIT; weights FunASR licence",
+      "url": "https://huggingface.co/FunAudioLLM/SenseVoiceSmall",
+      "weights_url": "https://huggingface.co/FunAudioLLM/SenseVoiceSmall",
+      "verdict": "research only",
+      "size": "size not stated; a quantised ONNX export exists",
+      "source": "opened by an agent",
+      "checked": {
+        "date": "2026-12-08",
+        "url": {
+          "hub": "models/FunAudioLLM/SenseVoiceSmall",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "other",
+          "last_modified": "2026-06-20",
+          "files": 29,
+          "weight_files": [
+            ".pt"
+          ],
+          "onnx": false,
+          "weights_bytes": 936291369,
+          "weights": "yes"
+        },
+        "weights_url": {
+          "hub": "models/FunAudioLLM/SenseVoiceSmall",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "other",
+          "last_modified": "2026-06-20",
+          "files": 29,
+          "weight_files": [
+            ".pt"
+          ],
+          "onnx": false,
+          "weights_bytes": 936291369,
+          "weights": "yes"
+        },
+        "licence_differs": "reported 'code MIT; weights FunASR licence', the Hub records 'other'"
+      }
+    },
+    {
+      "field": "emotion",
+      "kind": "model",
+      "name": "audeering wav2vec2 dimensional emotion",
+      "predicts": "arousal, dominance, valence",
+      "input": "16 kHz speech",
+      "evidence": "MSP-Podcast valence CCC 0.638; valence leans on the words",
+      "licence_reported": "CC-BY-NC-SA 4.0",
+      "url": "https://huggingface.co/audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim",
+      "weights_url": "https://huggingface.co/audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim",
+      "verdict": "research only",
+      "size": "about 200 M parameters; an endpoint",
+      "source": "opened by an agent",
+      "checked": {
+        "date": "2026-12-08",
+        "url": {
+          "hub": "models/audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "cc-by-nc-sa-4.0",
+          "last_modified": "2024-09-19",
+          "files": 8,
+          "weight_files": [
+            ".bin",
+            ".safetensors"
+          ],
+          "onnx": false,
+          "weights_bytes": 1322811521,
+          "weights": "yes"
+        },
+        "weights_url": {
+          "hub": "models/audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "cc-by-nc-sa-4.0",
+          "last_modified": "2024-09-19",
+          "files": 8,
+          "weight_files": [
+            ".bin",
+            ".safetensors"
+          ],
+          "onnx": false,
+          "weights_bytes": 1322811521,
+          "weights": "yes"
+        }
+      }
+    },
+    {
+      "field": "emotion",
+      "kind": "model",
+      "name": "emotion2vec-web-distill",
+      "predicts": "18 voice-tone scores",
+      "input": "3 s at 16 kHz",
+      "evidence": "63.8 % agreement with its teacher; about 14 % on non-calm free speech; no human labels",
+      "licence_reported": "FunASR licence (derivative)",
+      "url": "https://huggingface.co/thomashallock/emotion2vec-web-distill",
+      "weights_url": "https://huggingface.co/thomashallock/emotion2vec-web-distill",
+      "verdict": "skip",
+      "size": "2.2 M parameters, 9.7 MB ONNX; runs on a phone",
+      "source": "opened by an agent",
+      "checked": {
+        "date": "2026-12-08",
+        "url": {
+          "hub": "models/thomashallock/emotion2vec-web-distill",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "other",
+          "last_modified": "2026-08-31",
+          "files": 6,
+          "weight_files": [
+            ".onnx"
+          ],
+          "onnx": true,
+          "weights_bytes": 9695687,
+          "weights": "yes"
+        },
+        "weights_url": {
+          "hub": "models/thomashallock/emotion2vec-web-distill",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "other",
+          "last_modified": "2026-08-31",
+          "files": 6,
+          "weight_files": [
+            ".onnx"
+          ],
+          "onnx": true,
+          "weights_bytes": 9695687,
+          "weights": "yes"
+        },
+        "licence_differs": "reported 'FunASR licence (derivative)', the Hub records 'other'"
+      }
+    },
+    {
+      "field": "emotion",
+      "kind": "model",
+      "name": "FER+ (ONNX model zoo), face",
+      "predicts": "8 facial expressions",
+      "input": "a 64x64 grey face",
+      "evidence": "FER+; no accuracy on the page",
+      "licence_reported": "MIT",
+      "url": "https://github.com/onnx/models/tree/main/validated/vision/body_analysis/emotion_ferplus",
+      "verdict": "use",
+      "size": "34 MB (19 MB quantised); runs on a phone",
+      "source": "opened by an agent",
+      "checked": {
+        "date": "2026-12-08",
+        "url": {
+          "url": "https://github.com/onnx/models/tree/main/validated/vision/body_analysis/emotion_ferplus",
+          "state": "reachable",
+          "http": 200
+        }
+      }
+    },
+    {
+      "field": "emotion",
+      "kind": "model",
+      "name": "Vox-Profile WavLM-large",
+      "predicts": "arousal, valence, dominance",
+      "input": "16 kHz mono, 3-15 s",
+      "evidence": "MSP-Podcast; no numbers on the card",
+      "licence_reported": "OpenRAIL; no commercial or clinical use",
+      "url": "https://huggingface.co/tiantiaf/wavlm-large-msp-podcast-emotion-dim",
+      "weights_url": "https://huggingface.co/tiantiaf/wavlm-large-msp-podcast-emotion-dim",
+      "verdict": "research only",
+      "size": "about 300 M parameters; an endpoint",
+      "source": "opened by an agent",
+      "checked": {
+        "date": "2026-12-08",
+        "url": {
+          "hub": "models/tiantiaf/wavlm-large-msp-podcast-emotion-dim",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "openrail",
+          "last_modified": "2025-08-10",
+          "files": 4,
+          "weight_files": [
+            ".safetensors"
+          ],
+          "onnx": false,
+          "weights_bytes": 1264246784,
+          "weights": "yes"
+        },
+        "weights_url": {
+          "hub": "models/tiantiaf/wavlm-large-msp-podcast-emotion-dim",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "openrail",
+          "last_modified": "2025-08-10",
+          "files": 4,
+          "weight_files": [
+            ".safetensors"
+          ],
+          "onnx": false,
+          "weights_bytes": 1264246784,
+          "weights": "yes"
+        }
+      }
+    },
+    {
+      "field": "emotion",
+      "kind": "model",
+      "name": "Kintsugi DAM",
+      "predicts": "depression and anxiety severity from speech",
+      "input": "English, 30 s or more",
+      "evidence": "about 35,000 people, PHQ-9 and GAD-7 labels; a paper reports 71 % sensitivity and specificity",
+      "licence_reported": "Apache-2.0",
+      "url": "https://huggingface.co/KintsugiHealth/dam",
+      "weights_url": "https://huggingface.co/KintsugiHealth/dam",
+      "verdict": "research only",
+      "size": "Whisper-small base; heavy",
+      "source": "opened by an agent",
+      "checked": {
+        "date": "2026-12-08",
+        "url": {
+          "hub": "models/KintsugiHealth/dam",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "apache-2.0",
+          "last_modified": "2026-03-13",
+          "files": 11,
+          "weight_files": [
+            ".ckpt"
+          ],
+          "onnx": false,
+          "weights_bytes": 736180146,
+          "weights": "yes"
+        },
+        "weights_url": {
+          "hub": "models/KintsugiHealth/dam",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "apache-2.0",
+          "last_modified": "2026-03-13",
+          "files": 11,
+          "weight_files": [
+            ".ckpt"
+          ],
+          "onnx": false,
+          "weights_bytes": 736180146,
+          "weights": "yes"
+        }
+      }
+    },
+    {
+      "field": "emotion",
+      "kind": "model",
+      "name": "trpakov/vit-face-expression",
+      "predicts": "7 facial expressions",
+      "input": "an image",
+      "evidence": "FER2013 test 71.2 %",
+      "licence_reported": "Apache-2.0",
+      "url": "https://huggingface.co/trpakov/vit-face-expression",
+      "weights_url": "https://huggingface.co/trpakov/vit-face-expression",
+      "verdict": "skip",
+      "size": "86 M parameters; heavy",
+      "source": "opened by an agent",
+      "checked": {
+        "date": "2026-12-08",
+        "url": {
+          "hub": "models/trpakov/vit-face-expression",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "apache-2.0",
+          "last_modified": "2025-02-20",
+          "files": 9,
+          "weight_files": [
+            ".bin",
+            ".onnx",
+            ".safetensors"
+          ],
+          "onnx": true,
+          "weights_bytes": 1030000986,
+          "weights": "yes"
+        },
+        "weights_url": {
+          "hub": "models/trpakov/vit-face-expression",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "apache-2.0",
+          "last_modified": "2025-02-20",
+          "files": 9,
+          "weight_files": [
+            ".bin",
+            ".onnx",
+            ".safetensors"
+          ],
+          "onnx": true,
+          "weights_bytes": 1030000986,
+          "weights": "yes"
+        }
+      }
+    },
+    {
+      "field": "emotion",
+      "kind": "model",
+      "name": "SpeechBrain wav2vec2 IEMOCAP",
+      "predicts": "emotion categories from speech",
+      "input": "16 kHz speech",
+      "evidence": "IEMOCAP 78.7 %, acted speech, same corpus",
+      "licence_reported": "Apache-2.0",
+      "url": "https://huggingface.co/speechbrain/emotion-recognition-wav2vec2-IEMOCAP",
+      "weights_url": "https://huggingface.co/speechbrain/emotion-recognition-wav2vec2-IEMOCAP",
+      "verdict": "skip",
+      "size": "size not stated",
+      "source": "opened by an agent",
+      "checked": {
+        "date": "2026-12-08",
+        "url": {
+          "hub": "models/speechbrain/emotion-recognition-wav2vec2-IEMOCAP",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "apache-2.0",
+          "last_modified": "2024-07-23",
+          "files": 11,
+          "weight_files": [
+            ".ckpt"
+          ],
+          "onnx": false,
+          "weights_bytes": 377588306,
+          "weights": "yes"
+        },
+        "weights_url": {
+          "hub": "models/speechbrain/emotion-recognition-wav2vec2-IEMOCAP",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "apache-2.0",
+          "last_modified": "2024-07-23",
+          "files": 11,
+          "weight_files": [
+            ".ckpt"
+          ],
+          "onnx": false,
+          "weights_bytes": 377588306,
+          "weights": "yes"
+        }
+      }
+    },
+    {
+      "field": "emotion",
+      "kind": "model",
+      "name": "superb wav2vec2-base emotion",
+      "predicts": "4 emotion classes from speech",
+      "input": "16 kHz speech",
+      "evidence": "IEMOCAP 63.4 %",
+      "licence_reported": "Apache-2.0",
+      "url": "https://huggingface.co/superb/wav2vec2-base-superb-er",
+      "weights_url": "https://huggingface.co/superb/wav2vec2-base-superb-er",
+      "verdict": "skip",
+      "size": "size not stated",
+      "source": "opened by an agent",
+      "checked": {
+        "date": "2026-12-08",
+        "url": {
+          "hub": "models/superb/wav2vec2-base-superb-er",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "apache-2.0",
+          "last_modified": "2021-11-04",
+          "files": 5,
+          "weight_files": [
+            ".bin"
+          ],
+          "onnx": false,
+          "weights_bytes": 378361105,
+          "weights": "yes"
+        },
+        "weights_url": {
+          "hub": "models/superb/wav2vec2-base-superb-er",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "apache-2.0",
+          "last_modified": "2021-11-04",
+          "files": 5,
+          "weight_files": [
+            ".bin"
+          ],
+          "onnx": false,
+          "weights_bytes": 378361105,
+          "weights": "yes"
+        }
+      }
+    },
+    {
+      "field": "emotion",
+      "kind": "model",
+      "name": "firdhokk Whisper-large-v3 emotion",
+      "predicts": "7 emotion classes from speech",
+      "input": "speech",
+      "evidence": "92 % on acted corpora, same corpus",
+      "licence_reported": "Apache-2.0",
+      "url": "https://huggingface.co/firdhokk/speech-emotion-recognition-with-openai-whisper-large-v3",
+      "weights_url": "https://huggingface.co/firdhokk/speech-emotion-recognition-with-openai-whisper-large-v3",
+      "verdict": "skip",
+      "size": "about 600 M parameters; an endpoint",
+      "source": "opened by an agent",
+      "checked": {
+        "date": "2026-12-08",
+        "url": {
+          "hub": "models/firdhokk/speech-emotion-recognition-with-openai-whisper-large-v3",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "apache-2.0",
+          "last_modified": "2025-11-01",
+          "files": 6,
+          "weight_files": [
+            ".bin",
+            ".safetensors"
+          ],
+          "onnx": false,
+          "weights_bytes": 2549254444,
+          "weights": "yes"
+        },
+        "weights_url": {
+          "hub": "models/firdhokk/speech-emotion-recognition-with-openai-whisper-large-v3",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "apache-2.0",
+          "last_modified": "2025-11-01",
+          "files": 6,
+          "weight_files": [
+            ".bin",
+            ".safetensors"
+          ],
+          "onnx": false,
+          "weights_bytes": 2549254444,
+          "weights": "yes"
+        }
+      }
+    },
+    {
+      "field": "emotion",
+      "kind": "model",
+      "name": "ECAPA-TDNN-VHE",
+      "predicts": "a vocal strain score",
+      "input": "16 kHz, a vowel or a phrase",
+      "evidence": "dysphonia AUC 0.85, author-reported; no fatigue labels",
+      "licence_reported": "Apache-2.0",
+      "url": "https://huggingface.co/Inferencelab/ECAPA-TDNN-VHE",
+      "weights_url": "https://huggingface.co/Inferencelab/ECAPA-TDNN-VHE",
+      "verdict": "research only",
+      "size": "8.8 MB; plausible on a phone",
+      "source": "opened by an agent",
+      "checked": {
+        "date": "2026-12-08",
+        "url": {
+          "hub": "models/Inferencelab/ECAPA-TDNN-VHE",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "apache-2.0",
+          "last_modified": "2026-11-28",
+          "files": 7,
+          "weight_files": [
+            ".pth"
+          ],
+          "onnx": false,
+          "weights_bytes": 9208363,
+          "weights": "yes"
+        },
+        "weights_url": {
+          "hub": "models/Inferencelab/ECAPA-TDNN-VHE",
+          "state": "public",
+          "http": 200,
+          "licence_on_hub": "apache-2.0",
+          "last_modified": "2026-11-28",
+          "files": 7,
+          "weight_files": [
+            ".pth"
+          ],
+          "onnx": false,
+          "weights_bytes": 9208363,
+          "weights": "yes"
+        }
+      }
+    },
+    {
+      "field": "emotion",
+      "kind": "model",
+      "name": "LibreFace 2.0",
+      "predicts": "facial action units, expression, gaze",
+      "input": "image or video",
+      "evidence": "DISFA, AffWild2; no numbers on the README",
+      "licence_reported": "research, non-commercial",
+      "url": "https://github.com/ihp-lab/LibreFace",
+      "verdict": "research only",
+      "size": "ONNX inside a NuGet package",
+      "source": "opened by an agent",
+      "checked": {
+        "date": "2026-12-08",
+        "url": {
+          "url": "https://github.com/ihp-lab/LibreFace",
+          "state": "reachable",
+          "http": 200
+        }
+      }
+    }
+  ]
+}
