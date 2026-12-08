@@ -203,3 +203,11 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   needed Samsung's closed kit). Page and document corrected; the extended-build ask is withdrawn in
   `human decisions`. Android 10: image and AVD `glucowatch_phone10` installed; the trial run on it is job
   6762809.
+- 2026-12-08 02:10 CET: **Android 10 done for Avro** (job 6762809: the six-year record, same bytes, 1.5 s to
+  write, 0.6 s to read). TsFile's 30-day check passed there; its six-year run was cut short because the
+  job's wait loop saw the Avro app's last "REAL END" line: fix the loop (clear logcat after the app is
+  stopped, or tag lines with the flavour) before the next run. The Android 10 AVD is `glucowatch_phone10`;
+  job script `android/jobs/format-android10.sbatch`. Next owed: one day of 25 Hz pulse signal (real windows
+  from the public `ppg-windows` set, concatenated) in hourly TsFile and Avro files on the emulator, with a
+  5-second and a 10-minute window read; then a Parquet writer on Android. Correspondence's Avro ledger and
+  notes landed (`85dbeba`).
