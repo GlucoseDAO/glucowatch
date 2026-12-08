@@ -276,7 +276,7 @@ class TrackStore private constructor(private val root: Path) {
     /** Replays the commit chain from the latest snapshot. With [clean], also removes what no commit names. */
     private fun load(clean: Boolean) {
         val problems = ArrayList<Problem>()
-        val files = Files.list(commits).use { s -> s.filter { it.fileName.toString().endsWith(".commit") }.sorted().toList() }
+        val files = entries(commits).filter { it.fileName.toString().endsWith(".commit") }.sortedBy { it.fileName.toString() }
         val read = files.map { path ->
             val bytes = Files.readAllBytes(path)
             Triple(path, sha256(bytes), runCatching { Commit.decode(bytes) }.getOrNull())
@@ -336,10 +336,10 @@ class TrackStore private constructor(private val root: Path) {
                         (t.signal.isEmpty() || t.signal == segment.spec.signal || segment.spec.source.startsWith(DERIVED))
                 }
             }.mapTo(HashSet()) { it.file }
-            Files.list(segments).use { s -> s.filter { it.fileName.toString().let { name -> name !in named || name in deleted } }.toList() }
+            entries(segments).filter { it.fileName.toString().let { name -> name !in named || name in deleted } }
                 .forEach { Files.delete(it) }
             val old = System.currentTimeMillis() - STAGING_KEPT_MS
-            Files.list(staging).use { s -> s.filter { Files.getLastModifiedTime(it).toMillis() < old }.toList() }.forEach { Files.delete(it) }
+            entries(staging).filter { Files.getLastModifiedTime(it).toMillis() < old }.forEach { Files.delete(it) }
         }
         current = Generation(sequence, live.values.toList(), missing.mapTo(HashSet()) { it.file }, buried)
         headHash = hash
@@ -379,6 +379,12 @@ class TrackStore private constructor(private val root: Path) {
             }
             return store
         }
+
+        /**
+         * The entries of a folder. Not `Files.list(...).toList()`: `Stream.toList()` exists on Android only from
+         * API 34, and the app runs from API 29. A directory stream is plain `Iterable`.
+         */
+        private fun entries(directory: Path): List<Path> = Files.newDirectoryStream(directory).use { it.toList() }
 
         internal fun commitName(sequence: Long) = "%012d.commit".format(sequence)
 

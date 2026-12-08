@@ -36,9 +36,16 @@ class StoreCheckActivity : Activity() {
         super.onCreate(savedInstanceState)
         text = TextView(this).apply { setPadding(24, 24, 24, 24); textSize = 12f; setTextIsSelectable(true) }
         setContentView(ScrollView(this).apply { addView(text) })
+        // One run per process: a second start of the screen shows the first run's lines instead of starting
+        // another, which would share the device and could pass or fail for reasons of its own.
+        if (!started.compareAndSet(false, true)) { say("Store check: already ran in this process; see the lines above in the log"); return }
         say("Store check: simulated data only")
         thread(name = "store-check") {
-            val passed = try { StoreCheck(filesDir.resolve("store-check"), ::say).run() } catch (e: Throwable) {
+            // Each run in a folder of its own; older runs are removed first.
+            val parent = filesDir.resolve("store-check")
+            parent.listFiles()?.forEach { it.deleteRecursively() }
+            val folder = parent.resolve("run-${System.currentTimeMillis()}")
+            val passed = try { StoreCheck(folder, ::say).run() } catch (e: Throwable) {
                 say("FAIL unexpected ${e.javaClass.simpleName}: ${e.message}"); Log.e(TAG, "store check", e); false
             }
             say(if (passed) "ALL PASSED" else "SOME FAILED")
@@ -50,7 +57,10 @@ class StoreCheckActivity : Activity() {
         runOnUiThread { lines.append(line).append('\n'); text.text = lines }
     }
 
-    companion object { const val TAG = "StoreCheck" }
+    companion object {
+        const val TAG = "StoreCheck"
+        private val started = java.util.concurrent.atomic.AtomicBoolean(false)
+    }
 }
 
 /** The checks themselves, with no Android class in them beyond the folder they are given. */

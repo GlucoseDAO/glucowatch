@@ -32,6 +32,17 @@ data class MaskedHistory(val bridgeSteps: Int, val basalCarrySteps: Int)
 data class ManifestOutput(val tensor: String, val kind: String, val unit: String, val stepMs: Long?, val steps: Int?, val plausible: ClosedFloatingPointRange<Double>?)
 
 /**
+ * Where a model runs. On the phone (the default) nothing leaves it. At an endpoint the person names, the
+ * input is sent to that address; the person's token is never part of a manifest, it stays in the app's
+ * private storage.
+ */
+sealed interface Runner {
+    data object OnPhone : Runner
+    /** [protocol] is `hf-inference` or `openai`; [url] must be https; [model] is the name the endpoint expects. */
+    data class Endpoint(val protocol: String, val url: String, val model: String?) : Runner
+}
+
+/**
  * A model's own statement of what it reads and returns (docs/model-contract.md, "A manifest for it"), so
  * the app feeds a model from the store with no code written for that model.
  */
@@ -42,6 +53,7 @@ data class ModelManifest(
     val licence: String?,
     val inputs: List<ManifestInput>,
     val output: ManifestOutput,
+    val runner: Runner = Runner.OnPhone,
 ) {
     companion object {
         /** Reads a manifest and checks it against the signal registry. A manifest that names what the store cannot give is refused here, not at run time. */
@@ -57,12 +69,33 @@ data class ModelManifest(
             val plausible = root["checks"]?.jsonObject?.get("plausible")?.jsonArray?.map { it.jsonPrimitive.content.toDouble() }
             require(plausible == null || (plausible.size == 2 && plausible[0] < plausible[1])) { "The plausible range is two numbers, the lower first" }
             if (kind == "forecast") require(out["step_minutes"] != null && out["steps"] != null) { "A forecast states its step and its number of steps" }
+            val runner = runner(root["runner"]?.jsonObject)
             return ModelManifest(
                 id = root.text("id"), hub = source?.get("hub")?.jsonPrimitive?.content, commit = source?.get("commit")?.jsonPrimitive?.content,
                 licence = source?.get("licence")?.jsonPrimitive?.content, inputs = inputs,
                 output = ManifestOutput(out.text("tensor"), kind, out.text("unit"), out["step_minutes"]?.minutes(), out["steps"]?.jsonPrimitive?.content?.toInt(),
                     plausible?.let { it[0]..it[1] }),
+                runner = runner,
             )
+        }
+
+        private val SECRETS = setOf("token", "api_key", "apikey", "key", "secret", "password", "authorization")
+
+        private fun runner(json: JsonObject?): Runner {
+            if (json == null) return Runner.OnPhone
+            json.keys.firstOrNull { it.lowercase() in SECRETS }
+                ?.let { throw IllegalArgumentException("A manifest never carries a credential (\"$it\"); the person's token stays in the app") }
+            return when (val kind = json.text("kind")) {
+                "onnx" -> Runner.OnPhone
+                "endpoint" -> {
+                    val protocol = json.text("protocol")
+                    require(protocol in setOf("hf-inference", "openai")) { "No endpoint protocol named $protocol" }
+                    val url = json.text("url")
+                    require(url.startsWith("https://")) { "An endpoint is reached over https only" }
+                    Runner.Endpoint(protocol, url, json["model"]?.jsonPrimitive?.content)
+                }
+                else -> throw IllegalArgumentException("No runner named $kind")
+            }
         }
 
         private fun input(json: JsonObject): ManifestInput {

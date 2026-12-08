@@ -289,6 +289,22 @@ Not established, and marked so above: the sensor rate and the wavelengths a watc
 (asked of the PPG trainer), the step of `glumind-global-h12` (its card was read, its code was not),
 and whether Health Connect carries the watch's variability numbers.
 
+## Where a model runs (2026-12-08)
+
+The owner, 2026-12-08: "we should also allow running hf endpoints for models even though we prefer
+onphone". A manifest may name a `runner`; `ModelManifest.parse` reads it.
+
+| `runner` | Means | What leaves the phone |
+|---|---|---|
+| absent, or `{"kind": "onnx"}` | the graph runs on the phone | nothing |
+| `{"kind": "endpoint", "protocol": "hf-inference" or "openai", "url": "https://...", "model": "..."}` | the input is sent to that address | exactly the model's input, to the address named |
+
+- An endpoint is `https` only. A manifest that carries a credential (a field named token, api_key, key,
+  secret, password or authorization) is refused: the person's token stays in the app's private storage.
+- Not built: the call itself, the screen that asks before the first call, and storing the endpoint
+  with each output. Remote models are off until a person turns one on, and never feed an alarm by
+  default (the plan, roadmap RM13).
+
 ## What the exporters said (2026-12-07)
 
 From the glucose forecasting repository's lead, in the chat, with its record of published bundles:

@@ -84,4 +84,17 @@ class ModelManifestTest {
         assertContentEquals(floatArrayOf(nan, nan, nan, nan, nan, 3f, 0f, 0f), column(2))
         assertContentEquals(floatArrayOf(nan, nan, nan, nan, nan, nan, nan, nan), column(3))
     }
+
+    @Test fun `a model runs on the phone unless its manifest names an endpoint, and never carries a credential`() {
+        assertEquals(Runner.OnPhone, ModelManifest.parse(manifest(history)).runner)
+        fun withRunner(runner: String) = """{"id":"remote","inputs":[$history],
+            "output":{"tensor":"forecast","kind":"forecast","unit":"mg/dL","step_minutes":5,"steps":24},"runner":$runner}"""
+        assertEquals(Runner.Endpoint("openai", "https://api.example.org/v1", "some-model"),
+            ModelManifest.parse(withRunner("""{"kind":"endpoint","protocol":"openai","url":"https://api.example.org/v1","model":"some-model"}""")).runner)
+        assertEquals(Runner.OnPhone, ModelManifest.parse(withRunner("""{"kind":"onnx"}""")).runner)
+        assertFailsWith<IllegalArgumentException> { ModelManifest.parse(withRunner("""{"kind":"endpoint","protocol":"openai","url":"http://plain.example.org"}""")) }
+        assertFailsWith<IllegalArgumentException> { ModelManifest.parse(withRunner("""{"kind":"endpoint","protocol":"grpc","url":"https://x.example.org"}""")) }
+        assertFailsWith<IllegalArgumentException> { ModelManifest.parse(withRunner("""{"kind":"endpoint","protocol":"hf-inference","url":"https://x.example.org","token":"hf_abc"}""")) }
+        assertFailsWith<IllegalArgumentException> { ModelManifest.parse(withRunner("""{"kind":"cloud"}""")) }
+    }
 }
