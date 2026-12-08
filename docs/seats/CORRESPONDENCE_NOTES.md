@@ -254,3 +254,4 @@ training. MM-Food-100K: OpenRAIL-M, non-commercial per its card; research and wo
 The owner, 2026-12-08 (648069308): "Ignore licenses we use it for research to see if we can tune models". Terms of
 research datasets (NutritionVerse-Real, the Danish and Chinese meal sets, MenuTracker) are not read now; they are
 read before a model trained on them, or a table built from them, ships or is published (RM14, RM15).
+For the ship-time check: a model distilled from Gemini or Claude outputs (owner, 2026-12-08, 648069532) also needs those providers' terms on using outputs to train models read before it is published; not read now (research).
