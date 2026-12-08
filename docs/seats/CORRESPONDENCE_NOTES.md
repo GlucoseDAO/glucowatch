@@ -261,3 +261,6 @@ Consumer Terms (effective 2025-10-08) forbid using the services "To develop any 
 with our Services, including to develop or train any artificial intelligence or machine learning algorithms or
 models"; Commercial Terms (effective 2025-06-17) forbid "to train competing AI models". Which covers the seats'
 account depends on its plan (not known here). The owner's call.
+OpenAI, read the same day (648145978): Terms of Use outside the EU (effective 2026-01-01), EU Terms of Use (updated
+2026-01-16) and Services Agreement (updated 2025-12-01) all forbid only using Output "to develop models that compete
+with OpenAI".
