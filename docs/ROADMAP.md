@@ -264,3 +264,11 @@ mean's 30.6 g). So no score counts as generalising unless the test's foods are a
 third test is Food Portion Benchmark's 306 multi-item test plates (weights only: mass and item names are
 its measured truth, carbs there come through a table and are reported as derived). Flavoria gives plate
 weight but no carbs. Next: Food-R1 and boba as they are, then that third test.
+The third test, scored that evening (builder; 60 Food Portion Benchmark plates, grams only, since just 2
+of 60 plates get carbs from USDA): plate mass error 131 g for the untuned Qwen3-VL 4B, 198 g and 220 g for
+our two fine-tunes, 320 g for calorie-lens, 191 g for always guessing the mean plate. So on unseen foods
+both fine-tunes and calorie-lens are worse than the mean, and the untuned 4B is the best open model.
+boba-0.8b: 3.3 g at home (its training split may hold our test dishes), 27.4 g on NutritionVerse. Still
+to run: Opus, Sonnet, Haiku and Codex on the third test (waits on the account's weekly window, 98 %),
+Food-R1 (waits on a card). Fine-tuning on a menu is stopped until there is training data wide enough
+that a test of unseen foods improves.
