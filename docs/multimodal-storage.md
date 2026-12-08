@@ -515,6 +515,12 @@ Not built, and each is a gap to know before this holds a person's data:
 read at. Forecasts made five minutes apart overlap and stay apart. The grid refuses the signal, so a
 forecast is never read as a glucose reading.
 
+The store commit is a label, not a way back (the lead's question, 2026-12-08): nothing reads the store as
+of an older commit, and since step 7 the commits before the latest snapshot are removed. A replay of
+another model on the same moment reads with `asOf` set to the time the forecast was made: what had
+arrived by then, less what was corrected or deleted since. Exact inputs, if ever needed, would be stored
+beside the forecast, not recovered from the chain.
+
 - `Forecasts.save` and `Forecasts.load` (by the time a forecast was made, of one model or all).
 - `Forecasts.score` sets each value against the glucose reading nearest its time, within 150 seconds;
   a value with no reading that close is left out. `Forecasts.errors` gives the count, the mean absolute
