@@ -271,3 +271,8 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   plates. RM14 (ingredients and table) and RM15 (own model, targets mass) carry it; D14 (licences do not hold back
   an experiment). **The Fable weekly window is 95 % used and resets Friday 12:00 CET**, a day before the workshop:
   land and answer only, start nothing large; the endpoint variants of the food tests wait.
+- 2026-12-08 12:40 CET: the owner, angry: commits cited must be links (every message; form in my memory note), and
+  why so many branches and why Python ML code in the app's repository. Asked him (red line, copied to `human
+  decisions`): a new repository `glucowatch-ml` for the ML scripts after the workshop (my recommendation), and
+  deleting the two merged old branches and the trial branch. Until he answers: nothing moves, nothing is deleted,
+  no new ML scripts here beyond the food tests under way.
