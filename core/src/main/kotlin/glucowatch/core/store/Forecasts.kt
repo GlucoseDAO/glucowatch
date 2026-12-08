@@ -4,8 +4,11 @@ import kotlin.math.abs
 
 /**
  * One forecast, kept whole: the time it was made, the times it is for and its values. [modelCommit] is the
- * revision of the model that made it, and [readSequence] the commit of the store its inputs were read at,
- * so another model can later be replayed on the same moment from the same inputs.
+ * revision of the model that made it, and [readSequence] the commit of the store its inputs were read at:
+ * a label, not a way back. The store keeps no older state to read (the commits before its latest snapshot
+ * are removed). Another model is replayed on the same moment by reading with `asOf` = [madeAt]: what had
+ * arrived by then, less what was corrected or deleted since. A [readSequence] below the store's present
+ * one says the store has changed since; it does not say whether the inputs did.
  */
 class Forecast(
     val model: String,
