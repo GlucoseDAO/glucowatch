@@ -185,7 +185,9 @@ Measured by the builder on 2026-12-08 (`scripts/food_ingredients_table.py`, no t
 Qwen3-VL 4B asked for ingredients and grams, with a table doing the arithmetic, has a carb error of 6.8 g
 against 30.7 g for its direct answer, level with Claude's 6.6 g. So this is the main way to carbs on a
 phone, not an extra. The table in that test was Nutrition5k's own 555 foods, the one the true values came
-from; with the full USDA table the name matching gets harder and is not yet measured.
+from; against USDA's SR Legacy table (about 7,700 foods), matched by plain rules an app could ship, the error
+is 8.2 g (`6892960`). The matching rules were adjusted once on these same dishes, so a set from elsewhere
+is the fair test; an alias list for the commonest names is the likely next gain.
 
 ## RM15 — Our own small model for carbs from a photo
 
