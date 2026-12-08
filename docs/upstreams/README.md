@@ -15,7 +15,7 @@ from the place named; nothing is written from memory.
 | [BUILD_CHAIN.md](BUILD_CHAIN.md) | Android Gradle Plugin, Kotlin, Gradle |
 | [NIGHTSCOUT.md](NIGHTSCOUT.md) | Nightscout (cgm-remote-monitor) |
 | [AVRO.md](AVRO.md) | Apache Avro, the format of the phone's track store (opened 2026-12-08) |
-| [TSFILE.md](TSFILE.md) | Apache TsFile, the track store's dense signals (opened 2026-12-08, before its commit lands) |
+| [TSFILE.md](TSFILE.md) | Apache TsFile, the track store's dense signals (opened 2026-12-08) |
 
 Not opened yet: the Parquet writer, until it enters a build file (the owner fixed the formats on
 2026-12-07); the Wear OS libraries and the Watch Face Format; Dexcom Share, Clarity and CareLink,
