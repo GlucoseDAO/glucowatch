@@ -249,3 +249,10 @@ The owner, the same day: "what about availible open-source models?". Only the 2B
 after the mixed run: Food-R1 and the largest open vision-language models that fit a 2080 Ti (and one
 over a node's four cards), on both tests, direct and with the table; a good one is also a teacher with
 no terms question.
+The owner, the same day: "why cannot you search hugginface for food fine-tuned models and benchmarks?".
+Searched then (lead, by keyword): ready models for the task are calorie-lens (95 M parameters, photo to
+grams of 253 ingredients to nutrients, MIT), boba-0.8b-food (Qwen3.5-0.8B on Nutrition5k) and Food-R1;
+weighed data from other kitchens is on the Hub: Food Portion Benchmark (14,083 photos, Central Asian,
+every item weighed) and calorie-lens-data (Flavoria). Order now: score the three models as they are on
+both tests; fetch the two sets, hold out a third test from Food Portion Benchmark, retrain on the wider
+mix; then the larger open models. A Hub search comes before any new training.
