@@ -1,0 +1,91 @@
+# Decisions
+
+What the maintainers settled with the seats, numbered in sequence, each with what it rejected. Kept by the
+lead seat (`docs/seats/LEAD.md`); any seat that settles a call with a maintainer adds it here under the next
+number. A decision is changed by a new entry that names the one it replaces, never by editing the old one.
+
+The owner's words are quoted from his messages in the team's chat as the lead recorded them; `...` marks
+where the record is cut, not where he paused. Written on 2026-12-08 from the lead's notes of 2026-12-07 and
+2026-12-08; nothing older is recorded here.
+
+## D1. Work lands on `main` directly, not through pull requests (2026-12-07)
+
+The owner: "you must push directly instead of PRs". The lead checks a branch (tests, the emulators) and
+merges it by fast-forward or merge commit; never a force-push, a tag or a signature.
+Rejected: a pull request per change.
+
+## D2. The store on the phone uses neither SQLite nor CSV (2026-12-07)
+
+The owner: "I do not ... want to work with sqlite or csv".
+Rejected: SQLite tables per track; a CSV log for the current day.
+
+## D3. A library's ordinary dependencies are fine when F-Droid allows them (2026-12-07)
+
+The owner: "do not be crazy about dependencies ... If fdroid does not blocks it is ok to include". The test
+is `AGENTS.md`, "Keep these out of a release tag", not the smallest possible dependency list.
+Rejected: removing a library's dependencies by hand to keep the list short.
+
+## D4. Parquet without Hadoop itself (2026-12-07)
+
+The owner: "hadoop is disgraceful ... we have to use hadoop-less parquet", then "if we do not get whole
+hadoop, maybe it is ok": Parquet's `parquet-hadoop` module is accepted, Hadoop's own libraries are not.
+Rejected: the standard Parquet writer with Hadoop on the classpath.
+
+## D5. The store: immutable segments, a commit chain, three formats (2026-12-07)
+
+After GPT Astra 6.2's review of the design, the owner: "I think overall suggestions are ok. Accept where you
+agree". The lead accepted all twelve points. Tracks are kept per signal and source as immutable segments
+that a commit record publishes; the commit chain is the truth about which files exist. Avro for sparse
+tracks and records, TsFile for dense signals only, Parquet for export only. The design is
+`docs/multimodal-storage.md`.
+Rejected: files appended in place; one format for everything; TsFile for all tracks.
+
+## D6. The grid is computed when reading, at the reader's step (2026-12-07)
+
+The lead proposed storing every track on a five-minute grid. The owner: "For glucose it makes sense, but
+heart rate???". Tracks keep the times their source gave; a reader asks for a grid at its own step and its
+own rule for gaps.
+Rejected: one fixed grid stored for every signal.
+
+## D7. Raw pulse signal and heart-rate variability are stored, each channel apart (2026-12-07)
+
+The owner: "we also need to store data for PPG and HRV ... infographics does not separate various
+channels". Each channel is its own track; the dense ones go to TsFile (D5).
+Rejected: storing only heart rate derived on the watch.
+
+## D8. Forecasts are stored as time series tied to what made them (2026-12-07)
+
+The owner, on the review's fifth point: "do we not save forecasts as connected time series ...?". A
+forecast is a track of its own with the time it was made, the model and its revision. The store commit it
+names is a label, not a way back (the builder's answer of 2026-12-08, in `docs/multimodal-storage.md`).
+Rejected: forecasts kept outside the store; forecasts overwriting one another.
+
+## D9. A model may run on the phone or at an endpoint the person chooses (2026-12-08)
+
+The owner: "we should also allow running hf endpoints ... openai and hf endpoint". A model's manifest names
+where it runs. An endpoint is the person's own choice and key; the app works without one (`AGENTS.md`: no
+second proprietary service the app cannot run without).
+Rejected: on-device models only.
+
+## D10. Large builds go to the builder seat (2026-12-08)
+
+The owner's change to the lead's priming (`871b7e6`): the lead plans, hands the step over, checks it on the
+emulators and lands it; the builder builds. The store's build steps are the builder's.
+Rejected: the lead building everything itself.
+
+## D11. A serious change is run on the emulator and its screenshots are posted (2026-12-07)
+
+The owner: "do you make a simulator test of the app when you push serious changes? Ideally ... screenshots
+... post them to chat". Screenshots with a person's real data are never posted.
+Rejected: landing on desktop tests alone.
+
+## D12. An ask for the owner's go is marked and collected (2026-12-07)
+
+It opens with `:red_circle: **Your go needed:**` and is copied, one post per decision with a state icon, to
+`#glucowatch > human decisions`; it is closed there with the outcome.
+Rejected: an ask inside a status report.
+
+## D13. Reports are structured, every item with a link (2026-12-07)
+
+The owner: "always give clickable urls ...". A report is a table or a list with a link or a path per item.
+Rejected: a report as running prose.
