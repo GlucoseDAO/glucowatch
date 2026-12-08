@@ -83,6 +83,15 @@ class TrackImports(private val store: TrackStore) {
             val adds = ArrayList<Segment>()
             var removed = 0
             for (segment in touched) {
+                if (segment.dense) {
+                    // A dense segment is cut the same way, by time; nothing in it is derived.
+                    val samples = store.readDense(segment)
+                    val keep = samples.times.indices.filter { samples.times[it] < from || samples.times[it] >= until }
+                    removed += samples.size - keep.size
+                    if (keep.isNotEmpty()) adds += store.writeDense(segment.spec, samples.rateHz,
+                        LongArray(keep.size) { samples.times[keep[it]] }, DoubleArray(keep.size) { samples.values[keep[it]] })
+                    continue
+                }
                 val rows = store.read(segment)
                 val derived = segment.spec.source.startsWith(DERIVED)
                 // A derived segment goes whole when it touches the stretch: a forecast made from deleted readings is not kept in part.

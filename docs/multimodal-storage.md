@@ -583,6 +583,47 @@ So for a dense signal TsFile is about three times smaller and reads a model's 5-
 times faster, which is the case it was kept for (step 7). Always on, 2.8 MB a day is about 1 GB a year:
 the retention decision matters. A real phone and a watch's real counts are not measured.
 
+## Built: dense signals in TsFile (step 7, 2026-12-08)
+
+`core/.../store/DenseTracks.kt`, with `TrackStore.writeDense` and `readDense`; tests in `DenseTracksTest`.
+
+- **Six dense signals in the registry:** `ppg_green`, `ppg_red`, `ppg_infrared` (the sensor's whole counts)
+  and `accel_x`, `accel_y`, `accel_z` (m/s², 32-bit decimals). They are read by time, never through the
+  grid: `StoreTracks` and `TrackGrid` refuse them.
+- **A dense segment is a TsFile** (`segments/<id>.tsfile`, schema 2) in the same commit chain as every
+  other segment, so the crash rules of step 1 hold for it unchanged. Counts are stored as TS_2DIFF,
+  decimals as Gorilla, both GZIP-compressed; the rate the source records at is a series of one point in
+  the file (TsFile drops a measurement's own properties). Times rise strictly; a count that is not whole is
+  refused. An hour of synthetic pulse signal at 25 Hz takes 1.47 bytes a sample on the desktop.
+- **Recording** (`DenseRecorder`): samples are held in memory and committed as one segment per signal every
+  10 minutes and at each hour's turn, all signals in one commit. A dying process loses at most that chunk.
+  A sample not later than its signal's last one is dropped and counted; a sample in a deleted stretch is
+  not written.
+- **Merging** (`DenseTracks.compact(before)`): the chunks of each hour that ended are replaced by one
+  segment per signal in one commit. Imported recordings (a member set) are not merged: their import
+  replaces them whole. Chunks at different rates stay apart.
+- **Reading** (`DenseTracks.read`) joins the segments of a window in time order; where two hold the same
+  time the later commit wins. A damaged segment is a span in `unavailable`, never an empty stretch.
+- **Deletion** cuts dense segments by time like rows.
+- **The chain stays short:** every 64th commit is now a snapshot, and the commits before the latest
+  snapshot are removed at start-up (this holds for every track, not only dense ones). A recording commits
+  about seven times an hour; before this, each write re-read the whole chain.
+- **Dependencies:** `org.apache.tsfile:tsfile:2.5.0` without `common` (its classes are in the main jar),
+  and without `zstd-jni`, `snappy-java`, `lz4-java` and `xz`: three of them carry native code, and the
+  store writes only GZIP, the JDK's own. The jar itself has no native code, no network classes and no
+  service entries. It brings `antlr4-runtime` (BSD-3-Clause); both notices are in
+  `core/src/main/resources/licenses/`.
+- **Packaging:** Avro and TsFile both carry `META-INF/DEPENDENCIES`, which both apps now leave out. TsFile's
+  error texts (160 KB) are left out of the watch app and of the phone's release build, which do not call
+  the store; the phone's debug build keeps them for the store check. A release that records dense signals
+  must take them back (`phone/build.gradle.kts`). R8 drops TsFile's classes from both release APKs; they
+  gain only the two notices.
+
+Not done: a collector that reads a watch's sensors (the phone or the watch; a separate step); a release
+build's keep rules for TsFile (it loads some classes by name; no release build calls the store yet); how
+long raw dense signals are kept (the owner's open question); Android 10 for the TsFile calls, which the
+debug store check now exercises (seven dense checks); a real watch's counts.
+
 ## Decisions for the owner
 
 1. **(Superseded by the section above.)** Files or the platform's SQLite. Files (proposed): the store is plain Kotlin in `core/`, tested

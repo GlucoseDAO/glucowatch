@@ -8,6 +8,20 @@ import org.apache.avro.generic.GenericData
 import org.apache.avro.generic.GenericDatumReader
 import org.apache.avro.generic.GenericDatumWriter
 import org.apache.avro.generic.GenericRecord
+import org.apache.tsfile.enums.TSDataType
+import org.apache.tsfile.file.metadata.enums.CompressionType
+import org.apache.tsfile.file.metadata.enums.TSEncoding
+import org.apache.tsfile.read.TsFileReader
+import org.apache.tsfile.read.TsFileSequenceReader
+import org.apache.tsfile.read.expression.QueryExpression
+import org.apache.tsfile.read.expression.impl.GlobalTimeExpression
+import org.apache.tsfile.read.filter.factory.TimeFilterApi
+import org.apache.tsfile.write.TsFileWriter
+import org.apache.tsfile.write.record.TSRecord
+import org.apache.tsfile.write.record.Tablet
+import org.apache.tsfile.write.record.datapoint.DoubleDataPoint
+import org.apache.tsfile.write.schema.IMeasurementSchema
+import org.apache.tsfile.write.schema.MeasurementSchema
 import java.io.ByteArrayInputStream
 import java.io.FileOutputStream
 import java.io.IOException
@@ -78,7 +92,18 @@ data class Segment(
     val schema: Int,
     val from: Long,
     val until: Long,
-)
+) {
+    /** A dense signal's samples in TsFile (step 7), read through [TrackStore.readDense], never as rows. */
+    val dense: Boolean get() = schema == TrackStore.DENSE_SCHEMA_VERSION
+}
+
+/**
+ * Samples of a dense signal, in time order: [values] are the sensor's own numbers (counts as whole
+ * numbers). [rateHz] is the rate the source said it records at; a gap in [times] is a gap in the signal.
+ */
+class DenseSamples(val rateHz: Double, val times: LongArray, val values: DoubleArray) {
+    val size: Int get() = times.size
+}
 
 /** One committed state of the store: the segments a reader may see, and those known to be damaged. */
 data class Generation(val sequence: Long, val segments: List<Segment>, val unavailable: Set<String>, val tombstones: List<Tombstone> = emptyList())
@@ -101,7 +126,11 @@ class SegmentUnavailable(val file: String, what: String) : IOException("$file: $
  * which files exist.
  *
  * Layout under the root: `commits/<sequence>.commit`, `segments/<id>.avro`, `staging/` for files not yet
- * published, `quarantine/` for a damaged last commit, and `LOCK`.
+ * published, `quarantine/` for a damaged last commit, and `LOCK`. A dense signal's segment is
+ * `segments/<id>.tsfile` (step 7); everything else is Avro.
+ *
+ * Every [SNAPSHOT_EVERY]th commit is a snapshot, and the commits before the latest snapshot are removed at
+ * start-up: a recording commits every few minutes, and the chain read on every write stays short.
  */
 class TrackStore private constructor(private val root: Path) {
     private val commits = root.resolve("commits")
@@ -116,6 +145,7 @@ class TrackStore private constructor(private val root: Path) {
     @Volatile private var headHash: String? = null
     @Volatile private var found: List<Problem> = emptyList()
     @Volatile private var writable = true
+    @Volatile private var sinceSnapshot = 0
 
     /** Called at named points of a publish; a test stops the process there. */
     internal var checkpoint: (String) -> Unit = {}
@@ -203,10 +233,11 @@ class TrackStore private constructor(private val root: Path) {
         checkpoint("segments-in-place")
 
         val sequence = current.sequence + 1
-        val kept = if (snapshot) emptyList() else current.segments.filter { it.file !in retires }
-        val named = if (snapshot) current.segments.filter { it.file !in retires } + adds else adds
-        val buried = if (snapshot) current.tombstones + tombstones else tombstones
-        val commit = Commit(sequence, headHash, System.currentTimeMillis(), note, snapshot, named, if (snapshot) emptyList() else retires.toList(), buried)
+        val whole = snapshot || sinceSnapshot + 1 >= SNAPSHOT_EVERY
+        val kept = if (whole) emptyList() else current.segments.filter { it.file !in retires }
+        val named = if (whole) current.segments.filter { it.file !in retires } + adds else adds
+        val buried = if (whole) current.tombstones + tombstones else tombstones
+        val commit = Commit(sequence, headHash, System.currentTimeMillis(), note, whole, named, if (whole) emptyList() else retires.toList(), buried)
         val staged = staging.resolve("commit-$sequence-${UUID.randomUUID()}.tmp")
         val bytes = commit.encode()
         FileOutputStream(staged.toFile()).use { it.write(bytes); it.fd.sync() }
@@ -219,6 +250,7 @@ class TrackStore private constructor(private val root: Path) {
         sync(commits)
 
         headHash = sha256(bytes)
+        sinceSnapshot = if (whole) 0 else sinceSnapshot + 1
         verified.addAll(adds.map { it.file })
         current = Generation(sequence, kept + named, current.unavailable, current.tombstones + tombstones)
         // What a deletion covers is removed from the disk at once; a start-up after a crash here finishes it.
@@ -231,13 +263,8 @@ class TrackStore private constructor(private val root: Path) {
 
     /** The rows of a visible segment, after its checksum is verified. */
     fun read(segment: Segment): List<TrackRow> {
-        val path = segments.resolve(segment.file)
-        val bytes = try { Files.readAllBytes(path) } catch (e: IOException) { throw SegmentUnavailable(segment.file, "missing") }
-        if (segment.file !in verified) {
-            if (bytes.size.toLong() != segment.bytes || sha256(bytes) != segment.sha256)
-                throw SegmentUnavailable(segment.file, "does not match the checksum its commit recorded")
-            verified.add(segment.file)
-        }
+        require(!segment.dense) { "${segment.file} holds a dense signal: read it with readDense" }
+        val bytes = checked(segment)
         val rows = ArrayList<TrackRow>(segment.rows.toInt())
         DataFileStream(ByteArrayInputStream(bytes), GenericDatumReader<GenericRecord>()).use { reader ->
             var record: GenericRecord? = null
@@ -256,6 +283,81 @@ class TrackStore private constructor(private val root: Path) {
             }
         }
         return rows
+    }
+
+    /** The file's bytes, once its checksum matches what its commit recorded; else the segment is unavailable. */
+    private fun checked(segment: Segment): ByteArray {
+        val bytes = try { Files.readAllBytes(segments.resolve(segment.file)) } catch (e: IOException) { throw SegmentUnavailable(segment.file, "missing") }
+        if (segment.file !in verified) {
+            if (bytes.size.toLong() != segment.bytes || sha256(bytes) != segment.sha256)
+                throw SegmentUnavailable(segment.file, "does not match the checksum its commit recorded")
+            verified.add(segment.file)
+        }
+        return bytes
+    }
+
+    /**
+     * Writes a dense signal's samples as a finished TsFile segment in staging (docs/multimodal-storage.md,
+     * step 7). [times] must rise strictly. A signal the registry keeps as counts is stored as 32-bit whole
+     * numbers and must be given whole; any other as 32-bit decimals. [rateHz] is kept in the file.
+     */
+    fun writeDense(spec: SegmentSpec, rateHz: Double, times: LongArray, values: DoubleArray): Segment {
+        require(times.size == values.size) { "${times.size} times and ${values.size} values" }
+        require(times.isNotEmpty()) { "A dense segment needs at least one sample" }
+        for (i in 1 until times.size) require(times[i] > times[i - 1]) { "Times must rise: ${times[i - 1]} then ${times[i]}" }
+        val counts = Signals[spec.signal].dense == DenseValues.COUNTS
+        if (counts) values.firstOrNull { it != Math.rint(it) || it < Int.MIN_VALUE || it > Int.MAX_VALUE }
+            ?.let { throw IllegalArgumentException("${spec.signal} is kept as whole counts; $it is not one") }
+        val name = "${UUID.randomUUID()}.tsfile"
+        val target = staging.resolve(name)
+        val schema = MeasurementSchema(DENSE_MEASUREMENT, if (counts) TSDataType.INT32 else TSDataType.FLOAT,
+            if (counts) TSEncoding.TS_2DIFF else TSEncoding.GORILLA, DENSE_COMPRESSION)
+        val schemas = listOf<IMeasurementSchema>(schema)
+        TsFileWriter(target.toFile()).use { writer ->
+            writer.registerTimeseries(org.apache.tsfile.read.common.Path(DENSE_DEVICE), schemas)
+            val tablet = Tablet(DENSE_DEVICE, schemas)
+            for (i in times.indices) {
+                val row = tablet.rowSize
+                tablet.addTimestamp(row, times[i])
+                if (counts) tablet.addValue(row, 0, values[i].toInt()) else tablet.addValue(row, 0, values[i].toFloat())
+                if (tablet.rowSize == tablet.maxRowNumber) { writer.writeTree(tablet); tablet.reset() }
+            }
+            if (tablet.rowSize != 0) writer.writeTree(tablet)
+            // The rate as a series of one point: TsFile does not keep a measurement's own properties.
+            writer.registerTimeseries(org.apache.tsfile.read.common.Path(DENSE_DEVICE), RATE_SCHEMA)
+            writer.writeRecord(TSRecord(DENSE_DEVICE, times.first()).addTuple(DoubleDataPoint(RATE, rateHz)))
+        }
+        FileOutputStream(target.toFile(), true).use { it.fd.sync() }
+        return Segment(name, sha256(Files.readAllBytes(target)), Files.size(target), times.size.toLong(), spec,
+            DENSE_SCHEMA_VERSION, times.first(), times.last())
+    }
+
+    /** The samples of a dense segment between [from] (included) and [until] (not), after its checksum is verified. */
+    fun readDense(segment: Segment, from: Long = Long.MIN_VALUE, until: Long = Long.MAX_VALUE): DenseSamples {
+        require(segment.dense) { "${segment.file} is not a dense segment" }
+        checked(segment)
+        val path = segments.resolve(segment.file).toString()
+        val times = LongArrayBuilder()
+        val values = DoubleArrayBuilder()
+        var rate = Double.NaN
+        TsFileSequenceReader(path).use { sequence ->
+            val series = org.apache.tsfile.read.common.Path(DENSE_DEVICE, DENSE_MEASUREMENT, true)
+            // One reader for both queries: closing a reader closes the file under it.
+            TsFileReader(sequence).use { reader ->
+                val rateData = reader.query(QueryExpression.create(arrayListOf(org.apache.tsfile.read.common.Path(DENSE_DEVICE, RATE, true)), null))
+                if (rateData.hasNext()) rate = rateData.next().fields[0]?.doubleV ?: Double.NaN
+                if (!(from < until && from <= segment.until && until > segment.from)) return@use
+                val filter = GlobalTimeExpression(TimeFilterApi.between(maxOf(from, segment.from), minOf(until - 1, segment.until)))
+                val data = reader.query(QueryExpression.create(arrayListOf(series), filter))
+                while (data.hasNext()) {
+                    val record = data.next()
+                    val field = record.fields[0] ?: continue
+                    times.add(record.timestamp)
+                    values.add(if (field.dataType == TSDataType.INT32) field.intV.toDouble() else field.floatV.toDouble())
+                }
+            }
+        }
+        return DenseSamples(rate, times.toArray(), values.toArray())
     }
 
     /** The bytes free for new segments, to budget an import before it starts. */
@@ -277,12 +379,18 @@ class TrackStore private constructor(private val root: Path) {
     private fun load(clean: Boolean) {
         val problems = ArrayList<Problem>()
         val files = entries(commits).filter { it.fileName.toString().endsWith(".commit") }.sortedBy { it.fileName.toString() }
-        val read = files.map { path ->
+        // Read back from the newest to the latest snapshot: nothing before it changes the state.
+        val read = ArrayList<Triple<Path, String, Commit?>>()
+        for (path in files.asReversed()) {
             val bytes = Files.readAllBytes(path)
-            Triple(path, sha256(bytes), runCatching { Commit.decode(bytes) }.getOrNull())
+            val commit = runCatching { Commit.decode(bytes) }.getOrNull()
+            read.add(Triple(path, sha256(bytes), commit))
+            if (commit?.snapshot == true) break
         }
+        read.reverse()
+        val before = files.subList(0, files.size - read.size)
         // A last commit that cannot be read never became the truth: set it aside and stay at the one before.
-        var chain = read
+        var chain: List<Triple<Path, String, Commit?>> = read
         if (chain.isNotEmpty() && chain.last().third == null) {
             val bad = chain.last().first
             problems += Problem(bad.fileName.toString(), "the last commit could not be read and was set aside")
@@ -340,8 +448,12 @@ class TrackStore private constructor(private val root: Path) {
                 .forEach { Files.delete(it) }
             val old = System.currentTimeMillis() - STAGING_KEPT_MS
             entries(staging).filter { Files.getLastModifiedTime(it).toMillis() < old }.forEach { Files.delete(it) }
+            // The commits before the snapshot the chain starts from: the snapshot names all they made visible.
+            if (chain.firstOrNull()?.third?.snapshot == true) before.forEach { Files.delete(it) }
         }
         current = Generation(sequence, live.values.toList(), missing.mapTo(HashSet()) { it.file }, buried)
+        // Commits since the latest snapshot; with none, every commit counts.
+        sinceSnapshot = if (chain.getOrNull(start)?.third?.snapshot == true) chain.size - 1 - start else chain.size
         headHash = hash
         writable = !broken
         found = problems
@@ -349,6 +461,23 @@ class TrackStore private constructor(private val root: Path) {
 
     companion object {
         const val ROW_SCHEMA_VERSION = 1
+
+        /** A segment of this schema is a dense signal in TsFile, not Avro rows. */
+        const val DENSE_SCHEMA_VERSION = 2
+
+        /** Every this many commits, one is a snapshot (see the class comment). */
+        const val SNAPSHOT_EVERY = 64
+
+        private const val DENSE_DEVICE = "signal"
+        private const val DENSE_MEASUREMENT = "v"
+        private const val RATE = "rate_hz"
+        private val RATE_SCHEMA = MeasurementSchema(RATE, TSDataType.DOUBLE, TSEncoding.PLAIN, CompressionType.UNCOMPRESSED)
+
+        /**
+         * GZIP is the JDK's own. TsFile's default, LZ4, and its Snappy and Zstandard come as libraries with
+         * native code inside, which core/ leaves out (core/build.gradle.kts).
+         */
+        private val DENSE_COMPRESSION = CompressionType.GZIP
 
         /** A track whose source begins with this was computed by a model from other tracks. */
         const val DERIVED = "model."
@@ -397,3 +526,4 @@ class TrackStore private constructor(private val root: Path) {
         }
     }
 }
+

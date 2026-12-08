@@ -83,6 +83,9 @@ android {
 
     packaging {
         resources.excludes += "META-INF/*.kotlin_module"
+        // core/'s track store, which the watch does not call: Avro and TsFile each carry a list of their build's
+        // dependencies under this name, and TsFile its error texts (160 KB).
+        resources.excludes += setOf("META-INF/DEPENDENCIES", "org/apache/tsfile/i18n/*.properties")
     }
 }
 

@@ -32,6 +32,7 @@ class StoreTracks(private val store: TrackStore, private val generation: Generat
         for (segment in generation.segments) {
             val spec = segment.spec
             if (spec.signal != signal || spec.owner !in owners || (source != null && spec.source != source)) continue
+            require(!segment.dense) { "$signal is a dense signal: read it with DenseTracks" }
             if (segment.rows == 0L || segment.from >= until || segment.until < from) continue
             val read = if (segment.file in generation.unavailable) null else
                 try { store.read(segment) } catch (e: SegmentUnavailable) { null }
