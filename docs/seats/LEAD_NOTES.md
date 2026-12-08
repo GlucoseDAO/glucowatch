@@ -219,7 +219,7 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   "GlucoWatch Model Survey" (https://claude.ai/artifact/StT5zHzc6Bp8WMdYk8tfBR, private), generated from
   `docs/model-survey.json` (62 rows: the builder's survey plus my emotion rows) after
   `uv run scripts/validate_model_survey.py docs/model-survey.json`; its source is the ignored
-  `data/output/model-survey/index.html`, built by an inline script not kept: **write the generator into
-  `scripts/` before the next refresh.** To fix: two duplicate models, a check inside GitHub releases for
+  `data/output/model-survey/index.html`, built by `uv run scripts/model_survey_page.py` from the template `scripts/model_survey_page.html`
+  (validate first; then publish the file to the artifact). To fix: two duplicate models, a check inside GitHub releases for
   the 36 non-Hub rows. Also landed with it: the builder's `scripts/food_photo_eval.py` (it calls two
   outside services with a public dataset's photos; not run by me).
