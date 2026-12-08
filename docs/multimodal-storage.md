@@ -263,7 +263,11 @@ These correct the sections above where they differ; the visual page already carr
 - **Raw pulse signal (PPG)** is stored as the sensor gave it: its own counts at its own rate, the rate
   in the file, one channel per light colour. Filtering, resampling and scaling belong to a model's
   manifest and are never stored. It is recorded together with the accelerometer at the same clock and
-  with worn-or-not. A Galaxy watch gives it only through the maker's closed kit. Its size is an
+  with worn-or-not. On a Galaxy Watch the raw green signal at 25 Hz is readable through Android's
+  standard sensor interface with the heart-rate permission only (measured on the team's own watch on
+  2026-10-22 by the seat that trains the pulse models; not checked on other models or firmware), so a
+  free build can record it; an earlier version of this document said it needed the maker's closed kit.
+  Its size is an
   estimate (megabytes a day if always on) until one day has been written and read back on the emulator.
 - **Heart-rate variability is three things, never mixed:** the maker's SDNN and RMSSD in 30-second
   bins (two channels, the maker as source); beat-to-beat intervals with a confidence (the raw
@@ -285,8 +289,8 @@ These correct the sections above where they differ; the visual page already carr
   when carried state is reset after a gap. The worked example is in `docs/model-contract.md`.
 - **Two builds.** The store is the same in both; only the collectors differ. The build F-Droid makes
   collects what free software can and takes the rest by import (a Samsung Health export, a recording
-  from an open device). An extended build adds a maker's closed sensor kit and records raw pulse signal
-  and beat-to-beat intervals live. F-Droid's reviewers read the whole tagged tree, so that kit cannot
+  from an open device). An extended build adds a maker's closed sensor kit for what only it gives (beat-to-beat
+  intervals, ECG live); raw pulse signal does not need it. F-Droid's reviewers read the whole tagged tree, so that kit cannot
   be on `main` even behind a switch: a separate repository that adds one collector module, or a branch
   never tagged for F-Droid. The owner has not chosen.
 - **Open for the owner:** how many days raw dense signals are kept (one way: the raw signal for some

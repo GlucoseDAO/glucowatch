@@ -197,3 +197,9 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   models (the builder's contract). (5) RM9: the PPG part arrived from the session that built the model and
   is posted in `ML and data`; RM9 can close once the builder has it in the catalogue. The model's licence
   reads AGPL-3.0 on the Hub and CC BY 4.0 in that session's words: unsettled.
+- 2026-12-08 02:05 CET, two corrections of mine after the builder read the trainer's notes: the PPG age model
+  **was** evaluated on wrist data in November and does not carry (I had said "not shown"); and raw green PPG
+  at 25 Hz **is** readable on a Galaxy Watch through the standard sensor interface (I had the page say it
+  needed Samsung's closed kit). Page and document corrected; the extended-build ask is withdrawn in
+  `human decisions`. Android 10: image and AVD `glucowatch_phone10` installed; the trial run on it is job
+  6762809.
