@@ -183,7 +183,18 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
 - Next: compare `ModelInputs.masked` value for value with `MaskedForecastHistory` on the same data.
 - Step 5 (Health Connect) waits on the owner: asked in `#glucowatch > human decisions` on 2026-12-08; the
   default is to build "kept until deleted, read while the app is open" on the branch and keep it off `main`.
-- Step 7 needs a day of 25 Hz signal measured on a device (the lead's); step 8 a Parquet writer that
-  runs on Android.
+- State on 2026-12-08, 09:40: step 7 on `main` (`9923e36`); step 8, the Parquet export with our own writer,
+  handed over (`fc3406d`), the lead's emulators to run. Desktop check:
+  `uv run --script scripts/parquet_export_check.py core/build/parquet-export-check` after `TrackExportTest`.
+- A dense segment damaged after this process read it once is trusted until the store is reopened
+  (`verified` cache): a test that damages a file must reopen the store.
+
+## Food: portion from depth, `unattended`
+
+- Offered to the owner 2026-12-08 (`#glucowatch > carbs and food`, reply to 648061929), no "no" received: on the
+  same 60 Nutrition5k dishes, (a) the vision model alone (scored, 30.7 g), (b) the vision model naming foods plus
+  the dataset's own overhead depth image giving volume, (c) the same with Depth Anything V2 depth from the photo
+  alone. Built after step 8 lands and with room in the usage window. Rows go to `docs/model-survey.json`.
+- Gemma 3 4B and MedGemma 4B: scored only once the owner accepts both licences on the Hub (his step, asked).
 - The job script exits with Gradle's code; a wrong expectation in a test of mine cost three runs on
   step 4: walk a test's numbers by hand before submitting.
