@@ -205,6 +205,12 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   alone. Result: depth (volume above the table, fitted to grams) is worse than the models' own mass guesses; Qwen3-VL 4B
   misses even given the true mass, by overstating the carb share. Next in food: RM14 (ingredients times a food table)
   scored on the same 60 dishes with Qwen's ingredient lists, then RM15. Both `unattended`, the lead's roadmap.
+- RM15 ran 2026-12-08 (ML code now in glucosuite-ml, D15): Qwen3-VL 2B with LoRA on 2,755 Nutrition5k dishes,
+  40 min on one 2080 Ti. Nutrition5k test: 3.7 g with its own table, 8.0 g with USDA (mass 24 g, from 122 g). On
+  NutritionVerse-Real it loops on 21 of 60, and on the rest it ties the untuned 4B (25.3 vs 25.4 g). It learned the
+  cafeteria's menu, not portions. Next, if the lead wants it: train on plates from other sources, and add a repetition
+  penalty when answering. Survey entry
+  https://github.com/GlucoseDAO/glucosuite-ml/commit/e4ff86625046c372f58ea022c6a5e9a5f7985e93
 - Gemma 3 4B and MedGemma 4B: scored only once the owner accepts both licences on the Hub (his step, asked).
 - The job script exits with Gradle's code; a wrong expectation in a test of mine cost three runs on
   step 4: walk a test's numbers by hand before submitting.
