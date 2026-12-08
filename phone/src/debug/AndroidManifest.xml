@@ -5,6 +5,7 @@
         <activity android:name=".PredictionUiPreviewActivity" android:exported="true" />
         <activity android:name=".ReportPreviewActivity" android:exported="true" />
         <activity android:name=".LiveAnalysisPreviewActivity" android:exported="true" />
+        <activity android:name=".StoreCheckActivity" android:exported="true" />
         <activity android:name=".ExportPortalPreviewActivity" android:exported="true" android:process=":export_portal" />
     </application>
 </manifest>
