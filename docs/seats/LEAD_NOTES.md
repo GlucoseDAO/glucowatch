@@ -244,3 +244,8 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   RM8 are `unattended`. The survey validator now reads GitHub trees and releases for weight files (5 of 13
   repositories hold some); page test added (`scripts/test_model_survey_page.py`). Owed by me: the Parquet writer on
   Android for step 8, as a planned hand-over to the builder; `docs/DECISIONS.md`.
+- 2026-12-08 07:30 CET: landed store step 7 (dense signals in TsFile, merge `9923e36`) after jobs 6765550 (`:core:check`;
+  app and phone release APKs +354 bytes each, watch face unchanged) and 6765551 (store check, 21 lines, ALL PASSED on
+  Android 16 and 10). Also landed the correspondence seat's TsFile ledger (`add296b`). Not looked at: commits older
+  than the last snapshot are deleted at start-up, so the store cannot say what it held at an old commit; a forecast
+  keeps the commit number it was made at, which then names a commit no longer on disk. Asked the builder.
