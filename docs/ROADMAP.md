@@ -168,3 +168,28 @@ channels and how much history that model is sent, and where; nothing else leaves
 HTTPS, no vendor SDK. The output is stored like any model's, tagged with the endpoint. To settle first:
 how the stores see it (the app already declares a non-free network service for Dexcom Share), and that
 no endpoint is ever a default.
+
+## RM14 — Carbs of a dish computed from its ingredients
+
+**State:** unattended
+**Owner:** builder (the build), with lead (the plan, the check on the emulator) and correspondence (the food table's terms)
+
+The owner, 2026-12-08, in `carbs and food`: "I also wonder if there are recipes that give fibal results and
+by Ingredients we actually can comptute?". A person enters a dish once, as ingredients and weights; the
+app computes carbs, fat, protein and fibre per portion from a food table shipped with it (USDA FoodData
+Central, public domain as far as read; the correspondence seat confirms the terms first) and remembers
+the dish. Offline, no model. Later, and only with RM13: a pasted recipe or a photo is turned into
+ingredients and grams by an endpoint the person chose, and the same table does the arithmetic.
+Proposed by the lead and told to the owner the same day; he may strike it. Not before the workshop.
+
+## RM15 — Our own small model for carbs from a photo
+
+**State:** unattended
+**Owner:** builder, with lead (the plan, landing)
+
+The owner, 2026-12-08: "How much do we need to train our ownfood estimator?". Measured that day: the
+small open vision-language models are worse than guessing the mean (30.7 g carb error against 12.8 g),
+the endpoints are at 4.0 g and 6.6 g. Plan told to the owner: first the builder's depth test on the 60 dishes, then a small image model that outputs grams
+directly, trained on Nutrition5k's overhead photos on a 2080 Ti, with and without depth, scored on the
+same 60 dishes; done when its number stands beside the others in `docs/model-survey.json`. Known limit:
+Nutrition5k is one cafeteria's plates from above. Weights would be an optional download, never bundled.

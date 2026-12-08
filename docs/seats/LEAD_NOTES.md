@@ -260,3 +260,8 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   to D13). RM11 now has steps 1 to 4 and 6 to 8 landed; step 5 (Health Connect) waits on the owner's go. The owner
   asked about MedGemma (answered by the builder and me both, a duplicate) and about depth for portions (left to
   the builder). Nothing owed by me.
+- 2026-12-08 10:15 CET: the owner asked four things in `carbs and food`: MedGemma (no, unmeasured), depth for
+  portions (the builder's test: vision model alone, with Nutrition5k's sensor depth, with Depth Anything from the
+  photo), what training our own estimator takes (RM15), shop and restaurant datasets (four rows added to the survey;
+  nothing from delivery apps), and recipes computed from ingredients (RM14, proposed, he may strike it). The
+  correspondence seat reads each source's terms. Survey page version `1796720438-b3b8`, 67 rows.
