@@ -2,6 +2,19 @@ package trial
 
 import java.io.File
 
+/** Rows in a time window, by the format's own time filter; null where it has none. */
+val WINDOW: ((java.io.File, Long, Long) -> Int)? = { file, from, until ->
+    var n = 0
+    org.apache.tsfile.read.TsFileSequenceReader(file.path).use { seq -> org.apache.tsfile.read.TsFileReader(seq).use { rd ->
+        val filter = org.apache.tsfile.read.expression.impl.BinaryExpression.and(
+            org.apache.tsfile.read.expression.impl.GlobalTimeExpression(org.apache.tsfile.read.filter.factory.TimeFilterApi.gtEq(from)),
+            org.apache.tsfile.read.expression.impl.GlobalTimeExpression(org.apache.tsfile.read.filter.factory.TimeFilterApi.lt(until)))
+        val data = rd.query(org.apache.tsfile.read.expression.QueryExpression.create(arrayListOf(org.apache.tsfile.read.common.Path("body", "v", true)), filter))
+        while (data.hasNext()) { data.next(); n++ }
+    } }
+    n
+}
+
 val FORMAT: Format? = TsFileFormat
 
 object TsFileFormat : Format {

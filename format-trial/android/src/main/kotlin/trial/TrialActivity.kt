@@ -33,6 +33,9 @@ class TrialActivity : Activity() {
             if (d != null && names.isNotEmpty()) runCatching {
                 real(names, { assets.open("tracks-bin/$it").use { s -> s.readBytes() } }, File(filesDir, "real-${d.ext}"), listOf(d)) { Log.i("TRIAL", "REAL $it") }
             }.onFailure { Log.e("TRIAL", "real failed", it); Log.i("TRIAL", "REAL FAILED ${it::class.java.name}: ${it.message?.take(200)}") }
+            if (assets.list("ppg-bin").orEmpty().isNotEmpty()) runCatching {
+                dense({ assets.open("ppg-bin/$it").use { s -> s.readBytes() } }, File(filesDir, "dense")) { Log.i("TRIAL", "DENSE $it") }
+            }.onFailure { Log.e("TRIAL", "dense failed", it); Log.i("TRIAL", "DENSE FAILED ${it::class.java.name}: ${it.message?.take(200)}") }
             Log.i("TRIAL", "REAL END")
         }.start()
     }
