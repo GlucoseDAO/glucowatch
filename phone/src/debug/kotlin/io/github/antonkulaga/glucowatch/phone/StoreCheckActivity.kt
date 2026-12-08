@@ -18,6 +18,7 @@ import glucowatch.core.store.StoreTracks
 import glucowatch.core.store.TrackGrid
 import glucowatch.core.store.TrackImports
 import glucowatch.core.store.TrackRow
+import glucowatch.core.store.TrackExport
 import glucowatch.core.store.TrackStore
 import java.io.File
 import kotlin.concurrent.thread
@@ -232,6 +233,21 @@ internal class StoreCheck(private val root: File, private val say: (String) -> U
         check("two hours of pulse signal equal what was recorded", all.samples.size == samples && pulseWrong == 0, "$pulseWrong differ, $allMs ms")
         val again = TrackStore.open(root.toPath())
         check("reopen after recording finds no problem", again.problems().isEmpty() && again.generation().sequence == reopened.generation().sequence)
+
+        // The Parquet export (step 8): the simulated week and the two dense hours, every signal of the registry.
+        val exportDir = File(root.parentFile, "${root.name}-export").also { it.deleteRecursively() }
+        val storeBytes = bytes()
+        val (export, exportMs) = timed {
+            TrackExport(again).export(setOf(account, body), Signals.all.keys.toList(), start, start + days * day, exportDir.toPath())
+        }
+        val exported = export.files.associateBy { it.path.toFile().relativeTo(exportDir).path.replace(File.separatorChar, '/') }
+        val glucoseKept = glucose.count { it.time < deleted || it.time >= deleted + day }
+        val pulseRows = export.files.filter { it.signal == "ppg_green" }.sumOf { it.rows }
+        val framed = export.files.all { file -> file.path.toFile().readBytes().let { String(it, 0, 4, Charsets.US_ASCII) == "PAR1" && String(it, it.size - 4, 4, Charsets.US_ASCII) == "PAR1" } }
+        check("export the week and the dense hours as Parquet", framed && exported["glucose.parquet"]?.rows == glucoseKept.toLong() && pulseRows == samples.toLong(),
+            "${export.files.size} files, ${export.rows} rows, ${export.bytes / 1024} KB (store ${storeBytes / 1024} KB), $exportMs ms")
+        check("the export leaves the store as it was", bytes() == storeBytes && TrackStore.open(root.toPath()).generation().sequence == again.generation().sequence)
+        exportDir.deleteRecursively()
 
         say("bytes on disk: ${bytes()} (${bytes() / 1024} KB) in ${root.walkTopDown().count { it.isFile }} files")
         return failures == 0

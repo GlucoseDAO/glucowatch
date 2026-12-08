@@ -630,6 +630,49 @@ build's keep rules for TsFile (it loads some classes by name; no release build c
 long raw dense signals are kept (the owner's open question); Android 10 for the TsFile calls, which the
 debug store check now exercises (seven dense checks); a real watch's counts.
 
+## Built: the Parquet export (step 8, 2026-12-08)
+
+`core/.../store/TrackExport.kt` and the writer under it, `core/.../store/Parquet.kt`; tests in
+`TrackExportTest`, read back by `scripts/parquet_export_check.py`.
+
+- **One call:** `TrackExport(store).export(owners, signals, from, until, folder)` writes the chosen signals of
+  one generation of the store into a folder, and returns the files with their rows and bytes, and per
+  signal the stretches a damaged segment hid. It never changes the store: the test compares every file of
+  the store before and after.
+- **A sparse signal is one file**, `<signal>.parquet`, every source's rows in time order. Columns: `time`,
+  `end`, `value`, `label`, `source`, `arrived`, `record_id`, `offset_minutes`, `confidence`; the three times
+  are UTC timestamps in milliseconds, a missing value is a null. The file is written even with no rows, so a
+  signal whose range was deleted reads as an empty table.
+- **A dense signal is one file per UTC day and source**, `<signal>/<yyyy-MM-dd>_<source>.parquet`, a row group
+  per hour, read from the store one hour at a time so a phone holds at most an hour of one signal. Columns
+  `time` and `value`: whole counts as INT32, decimals as FLOAT, as the store keeps them. The rate is in the
+  file's metadata.
+- **Spans:** `<signal>.spans.parquet` lists, per source, the stretches the source said it was recording
+  (`covered`, so a missing event between them is a real zero) and those a damaged segment hid
+  (`unavailable`, unknown, not empty). Written only when there is one.
+- **Metadata** in every file: `signal`, `unit`, `shape`, `from`, `until` and `store_commit`, the generation
+  read. Owners are not written.
+- **A deleted stretch is absent**: the store no longer holds its rows, and nothing stands in for them. A
+  deletion also takes the source's coverage with it, so that stretch is not listed as covered either.
+- **The writer is our own**, about 300 lines, no dependency: flat columns, PLAIN values, data pages of
+  version 1 holding at most 32,768 values, compressed with GZIP (the JDK's) or not at all, and the footer
+  written in Thrift's compact form by hand. No dictionary, no statistics, no page index. parquet-java was
+  tried first on the lead's branch and stopped on Android twice (Snappy has no Android library; its helper
+  calls `Stream.toList()`, Android 14 and later); its writer also needs Hadoop's types on the class path.
+- **Checked by three readers:** the test writes the export twice (GZIP and uncompressed), 13 files each,
+  with a tab-separated copy of what the store held; pyarrow 26, DuckDB 2.0 and polars 2.2 each read all 26
+  files and agree with the copy on every value, every null and every timestamp type. The cases include
+  a file with no rows (every carb deleted), a value column with only nulls (sleep stages), two row groups and
+  six pages (two days of heart rate at 1 Hz), text with a comma, quotes and an umlaut, a deleted minute of
+  pulse signal, a day boundary in the middle of a recording, and a damaged segment from a second watch.
+- **Size on the desktop, GZIP:** heart rate at 1 Hz 5.1 bytes a row (all nine columns), pulse signal at
+  25 Hz 1.4 bytes a sample, an accelerometer axis 5.0 (noisy decimals do not compress). Uncompressed, the
+  export is five times larger.
+
+Not done: an export screen, sharing the files, an import from Parquet (none was asked for in this step);
+the older history (step 3's legacy tracks) is not exported, only the store; delta encoding of the time
+column, which would make dense files smaller.
+
 ## Decisions for the owner
 
 1. **(Superseded by the section above.)** Files or the platform's SQLite. Files (proposed): the store is plain Kotlin in `core/`, tested
