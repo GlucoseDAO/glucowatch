@@ -7,22 +7,9 @@ built when a seat is free), `urgent`, `building`, `waits until <date>`, `after <
 Written on 2026-12-07 from the open issues and the documents, and shown to the owner that day. A
 maintainer may reorder, change or strike any item.
 
-## RM1 — A headless emulator on the cluster, for the demo screenshots
-
-**State:** building
-**Owner:** lead
-
-`uv run scripts/screenshots.py demo` and `uv run scripts/phone_screenshots.py demo` run with no window
-on the cluster, as a batch job. The login node and the CPU nodes have no `/dev/kvm`; the GPU nodes do
-(checked 2026-12-07 on one node of each kind), so the emulator runs there on a few CPU cores and no GPU.
-JDK 21 and the SDK's command-line tools are downloaded; the install of the emulator and the two images
-was stopped by the session's permission check until the owner confirmed it on 2026-12-07; the SDK, the
-emulator and both images are installed and the first test-and-capture job is running. Done when both commands leave
-their captures and `LEAD_NOTES.md` says where it lives and how it starts.
-
 ## RM2 — Check the releases 0.1.19 to 0.1.20.02 as the seat checks every change
 
-**State:** after RM1
+**State:** unattended
 **Owner:** lead
 
 `./gradlew :core:test` and the `demo` captures on the trunk, looked at, with the findings posted in the
@@ -80,7 +67,7 @@ automatic collection of the downloaded sensor, pump and FIT files "still need de
 
 ## RM8 — One palette on the watch app
 
-**State:** after RM1
+**State:** unattended
 **Owner:** lead
 
 `docs/phone-link.md` says the watch app's `ui/Brand.kt` still holds the older teal, while `AGENTS.md`
