@@ -548,8 +548,12 @@ the grid as a model's input, is not started.
   dense tracks exist (step 7).
 
 Tested on the JVM (`ModelManifestTest`, four cases): a manifest read, nine that are refused, the rule on
-a hand-worked case, and a tensor built from the older history. Not done: the port of the rule has not
-been compared value for value with `MaskedForecastHistory` on the same data; the profile's scheduled
+a hand-worked case, and a tensor built from the older history. `ModelInputsAgreementTest`
+then builds the same input twice on 40 random cases (glucose with holes, boluses, meals, delivered
+basal, a treatment log covering part of the window), once from the store and once with the live path's
+`MaskedForecastHistory`, and requires the same value at every step of every channel. Not done: the
+comparison has glucose on the five-minute grid, where the store takes the latest reading in a step and
+the live path the nearest; off the grid the two can differ by one step. The profile's scheduled
 basal is not a track, so a model fed this way sees only delivered and temporary basal; nothing runs a
 model from a manifest yet, and the live forecast path is unchanged.
 
