@@ -254,3 +254,9 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   The builder's answer on a forecast's commit number (a label only) landed too. Step 8 (Parquet export) is planned
   and handed to the builder (two ways: parquet-java without the helper, or our own flat writer). The trial
   branch's leftover dense-signal changes are committed and pushed (`5c927e7`). Owed by me: `docs/DECISIONS.md`.
+- 2026-12-08 09:55 CET: landed store step 8 (Parquet export, own writer, `e290fef`) after jobs 6767445 (`:core:check`;
+  all three release APKs byte for byte as before) and 6767446 (store check ALL PASSED on Android 16 and 10), and my
+  own run of `scripts/parquet_export_check.py` (26 files, three readers agree). `docs/DECISIONS.md` written (D1
+  to D13). RM11 now has steps 1 to 4 and 6 to 8 landed; step 5 (Health Connect) waits on the owner's go. The owner
+  asked about MedGemma (answered by the builder and me both, a duplicate) and about depth for portions (left to
+  the builder). Nothing owed by me.

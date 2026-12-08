@@ -132,10 +132,10 @@ and inside the Android emulator on the trial branch `build/format-trial`. Its or
    are removed at start-up. Passes on the Android 16 and Android 10 emulators with simulated data (two hours
    at 25 Hz: 0.63 bytes a sample, a 5-second window in 6 to 14 ms). No sensor feeds it yet, and no release
    screen uses it.
-8. The Parquet export. Planned and handed to the builder on 2026-12-08: the library without its helper
-   (no Snappy, no Hadoop itself), or our own flat writer in `core/` if the library does not load on
-   Android 10; done when a real Parquet reader on the desktop reads back every value and the store check
-   exports on both emulators.
+8. The Parquet export. **Landed 2026-12-08, `e290fef`**: our own writer in `core/`, no dependency. pyarrow,
+   DuckDB and polars read every file the desktop test writes and agree on every value; the export runs on the
+   Android 16 and Android 10 emulators (24 files, 736,344 rows in about a second). The files written on
+   Android were not themselves opened by a desktop reader. No screen offers the export yet.
 
 Steps 1 to 4 and 6 are library code in `core/` with desktop tests; no screen a user sees calls them
 yet. **On Android since 2026-12-08:** a debug-only screen in `phone/` (`StoreCheckActivity`) writes,
