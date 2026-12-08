@@ -238,3 +238,9 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   the licence of `kron-ppg-age` (the builder's ask), Health Connect (the builder's), raw-signal retention,
   the CI run, G7, and which ask his "1" answered. Owed by me: a Parquet writer on Android (step 8); the
   check inside GitHub releases for the survey's non-Hub rows; a test for the page generator.
+- 2026-12-08 07:00 CET: landed the builder's API 29 guard for `core/` (Animal Sniffer in `:core:check`) after job
+  6765280 (`jobs/guard-check.sbatch WORKTREE REF`: `:core:check`, then `assembleRelease` inside each module
+  against `main`): the three release APKs are byte for byte those of `main`. RM1 (emulator) left the plan; RM2 and
+  RM8 are `unattended`. The survey validator now reads GitHub trees and releases for weight files (5 of 13
+  repositories hold some); page test added (`scripts/test_model_survey_page.py`). Owed by me: the Parquet writer on
+  Android for step 8, as a planned hand-over to the builder; `docs/DECISIONS.md`.
