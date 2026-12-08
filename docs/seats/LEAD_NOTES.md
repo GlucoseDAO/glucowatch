@@ -211,3 +211,7 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   from the public `ppg-windows` set, concatenated) in hourly TsFile and Avro files on the emulator, with a
   5-second and a 10-minute window read; then a Parquet writer on Android. Correspondence's Avro ledger and
   notes landed (`85dbeba`).
+- 2026-12-08 02:15 CET: **the day of 25 Hz pulse signal is measured** (job 6762906, `android/jobs/format-dense.sbatch`;
+  data in the data folder's `android/ppg-public/`): TsFile 2.8 MB a day as counts against Avro's 9.2 MB,
+  window reads 2 and 6 ms. In the document and on the page; step 7 is unblocked and said to the builder.
+  Left of what I owe: a Parquet writer on Android (step 8). The owner is away since about 02:10.

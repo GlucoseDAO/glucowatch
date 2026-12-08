@@ -561,6 +561,25 @@ the live path the nearest; off the grid the two can differ by one step. The prof
 basal is not a track, so a model fed this way sees only delivered and temporary basal; nothing runs a
 model from a manifest yet, and the live forecast path is unchanged.
 
+## Measured on 2026-12-08: one day of pulse signal at 25 Hz, on the Android emulator
+
+Real Galaxy Watch windows from the public `ppg-windows` set, repeated to fill a day (2,160,000 samples),
+in 24 hourly files, Android 16, R8 on. "Counts" are the same signal rescaled to whole numbers in a
+16-bit range, as a sensor would give them; they are not a watch's own output.
+
+| | Avro | TsFile |
+|---|---|---|
+| A day as whole-number counts | 9.2 MB | **2.8 MB** (1.3 bytes a sample) |
+| A day as decimals | 10.2 MB | 6.5 MB |
+| Write the day (counts) | 2.1 s | **0.4 s** |
+| Read one hour (decimals) | 22 ms | 61 ms |
+| Read a 5-second window | 19 ms (reads the hour) | **2.2 ms** (its own time filter) |
+| Read a 10-minute window | 22 ms | **5.8 ms** |
+
+So for a dense signal TsFile is about three times smaller and reads a model's 5-second chunk about nine
+times faster, which is the case it was kept for (step 7). Always on, 2.8 MB a day is about 1 GB a year:
+the retention decision matters. A real phone and a watch's real counts are not measured.
+
 ## Decisions for the owner
 
 1. **(Superseded by the section above.)** Files or the platform's SQLite. Files (proposed): the store is plain Kotlin in `core/`, tested

@@ -140,8 +140,8 @@ and inside the Android emulator on the trial branch `build/format-trial`. Its or
 6. Forecast tracks, model manifests, the grid as a model's input. **Landed 2026-12-08, `9850722` and
    `c7d807d`**, as library code: nothing runs a model from a manifest yet, and the ported gap rule of
    the two forecasters is not yet compared value for value with the code the app runs.
-7. Dense signals in TsFile, after one day of 25 Hz pulse signal is measured on a device (the lead's,
-   on the emulator; not done).
+7. Dense signals in TsFile. The measurement it waited on is done (2026-12-08, emulator: 2.8 MB a
+   day as counts, a 5-second window in 2 ms); the builder may start. It adds TsFile as a dependency.
 8. The Parquet export. Needs a Parquet writer that runs on Android first (the lead's; the trial
    stopped on Snappy).
 
