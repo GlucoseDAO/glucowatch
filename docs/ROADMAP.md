@@ -231,3 +231,6 @@ to the token cap, and on the 39 it finishes it ties the untuned 4B (25.3 g again
 31.9 g). So the gain is one cafeteria's menu learned. Next: a repetition penalty so all 60 are scored;
 then training plates from other kitchens mixed in (NutritionVerse-Real outside its 60 test dishes, other
 weighed sets), the 60 kept as the test; Food-R1 as it is still to run.
+The owner, the same day: "Why can't we use seats quota?". So distillation labelling may use it: a first
+batch of 500 photos from other kitchens labelled by Claude and Codex, the weekly window read before and
+after to get the cost of a photo; labelling stops at 85 % of the weekly window (the lead's limit).
