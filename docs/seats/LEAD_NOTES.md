@@ -249,3 +249,8 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   Android 16 and 10). Also landed the correspondence seat's TsFile ledger (`add296b`). Not looked at: commits older
   than the last snapshot are deleted at start-up, so the store cannot say what it held at an old commit; a forecast
   keeps the commit number it was made at, which then names a commit no longer on disk. Asked the builder.
+- 2026-12-08 09:20 CET: the builder's on-phone food models landed (`78ede03`: Qwen3-VL 2B/4B and SmolVLM2 are worse
+  than guessing the mean on the 60 dishes; rows checked on the Hub, page republished, version `1796713695-5ccf`).
+  The builder's answer on a forecast's commit number (a label only) landed too. Step 8 (Parquet export) is planned
+  and handed to the builder (two ways: parquet-java without the helper, or our own flat writer). The trial
+  branch's leftover dense-signal changes are committed and pushed (`5c927e7`). Owed by me: `docs/DECISIONS.md`.
