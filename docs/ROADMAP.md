@@ -223,3 +223,11 @@ vision-language model, not yet run) as it is; fine-tune Qwen3-VL 2B and the smal
 Nutrition5k; distil from an endpoint's answers on unlabelled photos (MM-Food-100K, FooDI-ML) only if both
 stall above the endpoints. Labelling at that scale needs a way to pay for it that is not the seats' quota:
 the owner's call when it comes.
+First fine-tune, 2026-12-08 (builder; [food_finetune.py](https://github.com/GlucoseDAO/glucosuite-ml/blob/main/scripts/food_finetune.py),
+LoRA on Qwen3-VL 2B, 2 epochs over 2,755 Nutrition5k dishes, 40 min on a 2080 Ti): on the 60 Nutrition5k
+test dishes 3.7 g carbs (mass error 122 g to 24 g; 58 of 60 answered), ahead of Codex's 4.0 g; with the
+USDA table 8.0 g. On NutritionVerse-Real it does not carry over: 21 of 60 answers loop on cafeteria names
+to the token cap, and on the 39 it finishes it ties the untuned 4B (25.3 g against 25.4 g; mean-guess
+31.9 g). So the gain is one cafeteria's menu learned. Next: a repetition penalty so all 60 are scored;
+then training plates from other kitchens mixed in (NutritionVerse-Real outside its 60 test dishes, other
+weighed sets), the 60 kept as the test; Food-R1 as it is still to run.
