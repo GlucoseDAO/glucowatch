@@ -189,6 +189,14 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
 - A dense segment damaged after this process read it once is trusted until the store is reopened
   (`verified` cache): a test that damages a file must reopen the store.
 
+## Where ML work lives (D15, 2026-12-08)
+
+- ML and data code is in [GlucoseDAO/glucosuite-ml](https://github.com/GlucoseDAO/glucosuite-ml) (private until Anton says
+  public), moved by the lead in 848df76: the food, benchmark and survey scripts, `docs/model-survey.json`. Nothing ML
+  goes into this repository any more; `scripts/parquet_export_check.py` stays here (it checks the app's export).
+- The lead's clone sits beside this one (`../glucosuite-ml`); I work in my own worktree there
+  (`.worktrees/builder`), and the lead lands there as here.
+
 ## Food: portion from depth, done 2026-12-08 (`86058ff`)
 
 - Offered to the owner 2026-12-08 (`#glucowatch > carbs and food`, reply to 648061929), no "no" received: on the
