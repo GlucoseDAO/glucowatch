@@ -255,3 +255,12 @@ The owner, 2026-12-08 (648069308): "Ignore licenses we use it for research to se
 research datasets (NutritionVerse-Real, the Danish and Chinese meal sets, MenuTracker) are not read now; they are
 read before a model trained on them, or a table built from them, ships or is published (RM14, RM15).
 For the ship-time check: a model distilled from Gemini or Claude outputs (owner, 2026-12-08, 648069532) also needs those providers' terms on using outputs to train models read before it is published; not read now (research).
+
+Anthropic terms on training with outputs, read 2026-12-08 for distillation on the seats' quota (posted 648145644):
+Consumer Terms (effective 2025-10-08) forbid using the services "To develop any products or services that compete
+with our Services, including to develop or train any artificial intelligence or machine learning algorithms or
+models"; Commercial Terms (effective 2025-06-17) forbid "to train competing AI models". Which covers the seats'
+account depends on its plan (not known here). The owner's call.
+OpenAI, read the same day (648145978): Terms of Use outside the EU (effective 2026-01-01), EU Terms of Use (updated
+2026-01-16) and Services Agreement (updated 2025-12-01) all forbid only using Output "to develop models that compete
+with OpenAI".

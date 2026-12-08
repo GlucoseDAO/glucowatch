@@ -223,3 +223,52 @@ vision-language model, not yet run) as it is; fine-tune Qwen3-VL 2B and the smal
 Nutrition5k; distil from an endpoint's answers on unlabelled photos (MM-Food-100K, FooDI-ML) only if both
 stall above the endpoints. Labelling at that scale needs a way to pay for it that is not the seats' quota:
 the owner's call when it comes.
+First fine-tune, 2026-12-08 (builder; [food_finetune.py](https://github.com/GlucoseDAO/glucosuite-ml/blob/main/scripts/food_finetune.py),
+LoRA on Qwen3-VL 2B, 2 epochs over 2,755 Nutrition5k dishes, 40 min on a 2080 Ti): on the 60 Nutrition5k
+test dishes 3.7 g carbs (mass error 122 g to 24 g; 58 of 60 answered), ahead of Codex's 4.0 g; with the
+USDA table 8.0 g. On NutritionVerse-Real it does not carry over: 21 of 60 answers loop on cafeteria names
+to the token cap, and on the 39 it finishes it ties the untuned 4B (25.3 g against 25.4 g; mean-guess
+31.9 g). So the gain is one cafeteria's menu learned. Next: a repetition penalty so all 60 are scored;
+then training plates from other kitchens mixed in (NutritionVerse-Real outside its 60 test dishes, other
+weighed sets), the 60 kept as the test; Food-R1 as it is still to run.
+The owner, the same day: "Why can't we use seats quota?". So distillation labelling may use it: a first
+batch of 500 photos from other kitchens labelled by Claude and Codex, the weekly window read before and
+after to get the cost of a photo; labelling stops at 85 % of the weekly window (the lead's limit).
+On hold the same hour: the correspondence seat read Anthropic's terms, and the consumer plans forbid
+training any model on the outputs (the commercial ones only a competing model); which plan the seats'
+account is on is not known, OpenAI's terms are not read. This is the account's terms, not a dataset
+licence, so D14 does not cover it. Asked of the owner in `human decisions`; until he answers, weighed
+sets only.
+Later the same day (builder): a repetition penalty of 1.1 ends the loops (60 of 60 answered at home, still
+3.7 g; 54 of 60 on NutritionVerse-Real) but the number on other kitchens stays at 25 g. The endpoints on
+those 60 plates: Codex 17.9 g, Opus 18.1 g, Sonnet 19.2 g, Haiku 22.1 g (at home 4.0, 6.6, 7.0, 8.7 g);
+mean-guess 30.6 g. So a distilled model could at best reach about 18 g there. Outside Nutrition5k only
+165 weighed dishes are in hand (NutritionVerse-Real); DFood-TJ (3,280 photos, every item weighed) needs
+a browser download, asked of the owner. A second fine-tune on Nutrition5k plus the 165 dishes is running.
+The owner, the same day: "what about availible open-source models?". Only the 2B and 4B are measured; next
+after the mixed run: Food-R1 and the largest open vision-language models that fit a 2080 Ti (and one
+over a node's four cards), on both tests, direct and with the table; a good one is also a teacher with
+no terms question.
+The owner, the same day: "why cannot you search hugginface for food fine-tuned models and benchmarks?".
+Searched then (lead, by keyword): ready models for the task are calorie-lens (95 M parameters, photo to
+grams of 253 ingredients to nutrients, MIT), boba-0.8b-food (Qwen3.5-0.8B on Nutrition5k) and Food-R1;
+weighed data from other kitchens is on the Hub: Food Portion Benchmark (14,083 photos, Central Asian,
+every item weighed) and calorie-lens-data (Flavoria). Order now: score the three models as they are on
+both tests; fetch the two sets, hold out a third test from Food Portion Benchmark, retrain on the wider
+mix; then the larger open models. A Hub search comes before any new training.
+Scored that evening (builder): the 2B tuned on Nutrition5k plus 165 NutritionVerse-Real dishes holds 3.8 g
+at home and reaches 15.3 g on the NutritionVerse test with that set's foods in the table (Opus 18.1 g,
+Codex 17.9 g), but all 41 foods of that test are in its training dishes: a second menu learned, not
+portions in general. calorie-lens as it is: 3.6 g at home, 32.4 g on NutritionVerse (worse than the
+mean's 30.6 g). So no score counts as generalising unless the test's foods are absent from training; the
+third test is Food Portion Benchmark's 306 multi-item test plates (weights only: mass and item names are
+its measured truth, carbs there come through a table and are reported as derived). Flavoria gives plate
+weight but no carbs. Next: Food-R1 and boba as they are, then that third test.
+The third test, scored that evening (builder; 60 Food Portion Benchmark plates, grams only, since just 2
+of 60 plates get carbs from USDA): plate mass error 131 g for the untuned Qwen3-VL 4B, 198 g and 220 g for
+our two fine-tunes, 320 g for calorie-lens, 191 g for always guessing the mean plate. So on unseen foods
+both fine-tunes and calorie-lens are worse than the mean, and the untuned 4B is the best open model.
+boba-0.8b: 3.3 g at home (its training split may hold our test dishes), 27.4 g on NutritionVerse. Still
+to run: Opus, Sonnet, Haiku and Codex on the third test (waits on the account's weekly window, 98 %),
+Food-R1 (waits on a card). Fine-tuning on a menu is stopped until there is training data wide enough
+that a test of unseen foods improves.
