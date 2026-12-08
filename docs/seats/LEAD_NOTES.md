@@ -223,3 +223,11 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   (validate first; then publish the file to the artifact). To fix: two duplicate models, a check inside GitHub releases for
   the 36 non-Hub rows. Also landed with it: the builder's `scripts/food_photo_eval.py` (it calls two
   outside services with a public dataset's photos; not run by me).
+- 2026-12-08 03:00 CET: **the store's first run on Android failed** (job 6763238,
+  `android/jobs/store-check.sbatch WORKTREE REF AVD...`): Android 10 cannot open the store
+  (`Stream.toList()` at `TrackStore.kt:279`, also lines 339 and 342; on `main` since step 1); on Android 16
+  the debug check screen (`d1685a4` on `builder`, **not landed**) started twice and one copy wiped the
+  other's folder, so only 7 of 14 checks are on record. Asked of the builder: the fix, a guard against
+  calls newer than API 29 in `core/`, and a screen that runs once. Fix my job too: it stops reading at the
+  first `SOME FAILED`; wait for the activity to finish instead. Nothing more of the store lands until both
+  emulators show all passed. Posted in `milestones` with the screenshots.
