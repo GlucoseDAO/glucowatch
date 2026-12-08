@@ -215,3 +215,11 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   data in the data folder's `android/ppg-public/`): TsFile 2.8 MB a day as counts against Avro's 9.2 MB,
   window reads 2 and 6 ms. In the document and on the page; step 7 is unblocked and said to the builder.
   Left of what I owe: a Parquet writer on Android (step 8). The owner is away since about 02:10.
+- 2026-12-08 02:35 CET: **the model survey page** (the owner asked for a joined, validated table): artifact
+  "GlucoWatch Model Survey" (https://claude.ai/artifact/StT5zHzc6Bp8WMdYk8tfBR, private), generated from
+  `docs/model-survey.json` (62 rows: the builder's survey plus my emotion rows) after
+  `uv run scripts/validate_model_survey.py docs/model-survey.json`; its source is the ignored
+  `data/output/model-survey/index.html`, built by an inline script not kept: **write the generator into
+  `scripts/` before the next refresh.** To fix: two duplicate models, a check inside GitHub releases for
+  the 36 non-Hub rows. Also landed with it: the builder's `scripts/food_photo_eval.py` (it calls two
+  outside services with a public dataset's photos; not run by me).
