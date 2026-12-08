@@ -234,3 +234,8 @@ weighed sets), the 60 kept as the test; Food-R1 as it is still to run.
 The owner, the same day: "Why can't we use seats quota?". So distillation labelling may use it: a first
 batch of 500 photos from other kitchens labelled by Claude and Codex, the weekly window read before and
 after to get the cost of a photo; labelling stops at 85 % of the weekly window (the lead's limit).
+On hold the same hour: the correspondence seat read Anthropic's terms, and the consumer plans forbid
+training any model on the outputs (the commercial ones only a competing model); which plan the seats'
+account is on is not known, OpenAI's terms are not read. This is the account's terms, not a dataset
+licence, so D14 does not cover it. Asked of the owner in `human decisions`; until he answers, weighed
+sets only.
