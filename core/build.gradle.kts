@@ -3,6 +3,9 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     kotlin("jvm")
     application
+    // Fails the check when core/ calls anything newer than the oldest Android the apps support (API 29):
+    // core/ is plain JVM code, and its JVM tests cannot see such a call (Stream.toList() reached main once).
+    id("ru.vyarus.animalsniffer") version "2.0.1"
 }
 
 // Parser notices are Java resources packaged verbatim by both APK modules.
@@ -19,6 +22,7 @@ kotlin {
 }
 
 dependencies {
+    signature("com.toasttab.android:gummy-bears-api-29:0.16.0@signature")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("org.yaml:snakeyaml:2.7")
     // The track store's segments and commit records (docs/multimodal-storage.md). The Android subset of Avro.
