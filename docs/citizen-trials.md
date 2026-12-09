@@ -128,3 +128,47 @@ So trials keep their own immutable records (point 2), not plain forecasts.
      `ForecastScore` beyond mg/dL), and the track adapters.
    - `phone`: the trial list, the prediction screen with a drawn curve, results, and the protocol editor.
    - `watch`: an optional tile for direction guesses with the bezel, and "your guess 2 h ago, and now".
+
+## The first prototype (for the workshop, Saturday 2026-12-12)
+
+Anton's question: the simplest first version, as people would see and use it. Written after reading his DOT
+draft (a protocol for distributed open trials) and its landscape survey, with the second model's check.
+
+**What it is:** "Guess my glucose", one built-in trial on the phone. No accounts, no network beyond the CGM
+source the app already reads, nothing leaves the phone.
+
+1. **Start.** A "Trials" entry in the phone app's menu holds one card, "Guess my glucose: how well do you
+   know your body?", and a Start button. A built-in trial that stays on the phone needs no consent screen.
+2. **Guess.** The person sees their own glucose chart for the last 3 hours, with the next 2 hours empty.
+   - They drag one dot to where they think glucose will be in 2 hours. That is a single number, not a
+     curve, for the first version.
+   - Then they tap **Lock in**.
+   - The button works only while the newest reading is under 10 minutes old, and says why when it is
+     greyed out.
+3. **Wait.** The card shows a countdown, "Result at 14:35". A notification comes when the 2 hours are up.
+4. **Reveal.** One screen shows three things against the real line:
+   - their dot;
+   - the "no change" guess, the last value carried forward;
+   - the app's forecast model, when one is installed.
+
+   Each comes with its error in mg/dL, and a line such as "You beat 'no change' 4 of 6 times".
+5. **History.** A list of past guesses, each with its error. Above it, three counts: guesses locked,
+   guesses scored, and guesses with a missing reading.
+6. **Share.** The only thing that leaves the phone is an **Export** button, which sends a file of the
+   results through the share menu.
+
+**Demo mode** runs the same flow on the app's made-up data with a fast clock, so the workshop works with no
+sensor. It also shows one missing reading and one corrected reading.
+
+**Under the hood, kept small but compatible with DOT later:**
+- The trial is a JSON file, hashed in DOT's way (JCS canonical form, SHA-256). Its prediction rules sit in an
+  `x-prediction` extension that DOT lacks: what was predicted, how far ahead, when a guess locks, which
+  reading counts, and how a guess is scored.
+- Each guess is a locked entry of its own. It holds the trial's hash, an id for the occasion, and the last
+  value the person saw. It is not stored through `Forecasts.save`, which overwrites.
+- The real value is read once, after a cutoff. It must be a reading taken after the lock and arrived after it.
+
+**Left for later:** the watch tile, other tracks, a trial editor, trial files from others, consent screens,
+pooling, signatures and timestamps, relays, randomised arms, and the rest of DOT. DOT suits a later,
+pooled version; for Saturday it adds dependencies (organiser acknowledgements, drand, relays) that a
+person guessing alone on their phone does not need.
