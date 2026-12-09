@@ -78,6 +78,9 @@ So trials keep their own immutable records (point 2), not plain forecasts.
    - Adherence and missing outcomes are recorded.
    - Effects are estimated within the person, by assignment, with uncertainty that allows for serial
      dependence (the CONSORT extension for N-of-1 trials).
+   - An arm may ask only for everyday behaviour: a walk, the order of a meal, its timing. It never asks for
+     a change to insulin, medication or a medical device's settings. The protocol validator refuses such an
+     arm. This keeps trials run for fun clear of clinical-trial rules.
 7. **Pooling without a server.**
    - A person exports a trial folder through the existing Parquet exporter. It holds the protocol hash, the
      entries, the truth extract, the denominators and the seal.
