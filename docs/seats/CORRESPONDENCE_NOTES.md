@@ -293,3 +293,13 @@ health data and needs each participant's explicit consent for a stated purpose, 
 pseudonymised data. A by-hand export avoids the `Tracking` label; an automatic sync to a server carries it.
 
 Not read yet: whether publishing a pooled trial as a study needs an ethics approval (depends on who runs it and where).
+
+The owner then asked whether the UI can generate the consent questions from a shared trial design (648684976); yes
+(posted 648685064), from **GDPR Art. 7** (https://gdpr-info.eu/art-7-gdpr/): "the controller shall be able to
+demonstrate that the data subject has consented"; the request "clearly distinguishable from the other matters ...
+using clear and plain language"; "It shall be as easy to withdraw as to give consent". And **Art. 13**
+(https://gdpr-info.eu/art-13-gdpr/): at collection the controller gives its identity and contact, the purposes and
+legal basis, the recipients, the storage period, the rights of access, erasure and portability, the right to
+withdraw consent, and the right to complain to a supervisory authority. So the design file carries those fields
+(the trial creator, as the receiver, is the controller), the app renders them as an unticked box per trial, keeps
+the design hash and acceptance time as proof, and offers withdrawal in the trial itself.
