@@ -437,9 +437,10 @@ data class PhoneExport(
     fun withHistory(dexcom: List<ExportRow>?, carelink: List<ExportRow>?): PhoneExport {
         val care = carelink ?: carelinkRows
         val dex = dexcom ?: dexcomRows
-        val dexReadings = dex.mapNotNull(ExportRow::toReading)
+        val dexReadings = dex.sortedBy {when(it.source){ExportRow.SOURCE_DEXCOM_CLARITY->0;ExportRow.SOURCE_DEXCOM_SHARE->1;else->2}}
+            .mapNotNull(ExportRow::toReading).distinctBy {it.timeMillis}.sortedBy {it.timeMillis}
         val readings = dexReadings.ifEmpty { care.mapNotNull(ExportRow::toReading) }
-        val treatments = if (carelink == null) pump else care.mapNotNull { row ->
+        val treatments = if (carelink == null && dexcom == null) pump else (care+dex).mapNotNull { row ->
             when (row.kind) {
                 ExportRow.KIND_BOLUS -> Treatment(row.timeMillis, insulin = row.insulinU ?: 0.0, automatic = row.automatic == true)
                 ExportRow.KIND_BASAL_DELIVERY -> Treatment(row.timeMillis, insulin = row.insulinU ?: 0.0, insulinKind = glucowatch.core.InsulinKind.BASAL)
@@ -451,7 +452,7 @@ data class PhoneExport(
             }
         }
         return copy(carelinkRows = care, dexcomRows = dex, glucose = readings, pump = treatments,
-            glucoseSource = if (dexReadings.isNotEmpty()) { if (dexcom != null) "Dexcom Clarity" else glucoseSource }
+            glucoseSource = if (dexReadings.isNotEmpty()) dex.filter {it.toReading()!=null}.map {sourceName(it.source)}.distinct().joinToString(" + ")
                 else if (carelink != null) "CareLink CSV" else if (care.isNotEmpty()) "CareLink" else "no sensor readings",
             hasCareLink = care.isNotEmpty(), hasDexcom = dex.isNotEmpty())
     }
@@ -491,6 +492,16 @@ data class PhoneExport(
     )
 
     companion object {
+        internal fun sourceName(source:String):String=when(source){
+            ExportRow.SOURCE_DEXCOM_SHARE->"Dexcom Share"
+            ExportRow.SOURCE_DEXCOM_CLARITY->"Dexcom Clarity"
+            ExportRow.SOURCE_DEXCOM_NOTIFICATIONS->"Dexcom notifications"
+            ExportRow.SOURCE_CARELINK->"CareLink"
+            "nightscout"->"Nightscout"
+            "phone_log"->"Phone log"
+            "workout"->"Workout recordings"
+            else->if(source.startsWith("health_connect:"))"Health Connect · ${source.substringAfter(':')}"else source
+        }
         fun empty(zone: ZoneId) = PhoneExport(
             emptyList(), emptyList(), emptyList(), "no cached glucose", emptyList(), zone, false, false,
         )

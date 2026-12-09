@@ -8,8 +8,10 @@ import kotlinx.coroutines.withContext
 /** Shared query boundary for workouts and forecast checks; no chart-specific data store. */
 internal class HealthHistoryRepository(private val context:Context) {
     fun account()=ExerciseHistoryStore(context).accountKey(PhoneSettingsStore(context).load())
-    suspend fun rows(from:Long,until:Long):List<ExportRow> {
-        val key=account()
+    suspend fun rows(from:Long,until:Long):List<ExportRow> = withContext(Dispatchers.IO) {
+        val settings=PhoneSettingsStore(context).load()
+        val key=PhoneTracks(context).owner(settings)
+        withContext(Dispatchers.IO){PhoneTracks(context).syncManual()}
         val rows=PhoneRepository(context).historyRows(from,until)
         val manual=withContext(Dispatchers.IO) {FoodLog(context).all().filter {it.timeMillis in from until until}.flatMap {entry->buildList {
             if(entry.carbs>0)add(ExportRow(entry.timeMillis,"phone_log",ExportRow.KIND_MEAL,carbsG=entry.carbs,detail="Entered on this phone"))
@@ -17,7 +19,9 @@ internal class HealthHistoryRepository(private val context:Context) {
                 insulinU=entry.insulin,insulinKind=entry.insulinKind.name,detail="Entered on this phone"))
         }}}
         check(account()==key){"Source changed while reading history."}
-        return (rows+manual).distinctBy {it.source+it.identity()}.sortedBy {it.timeMillis}
+        val result=PhoneTracks(context).healthRows(settings,rows+manual,from,until)
+        check(account()==key){"Source changed while reading history."}
+        result
     }
     fun glucose(rows:List<ExportRow>):List<GlucoseReading> =
         rows.sortedBy {if(it.source==ExportRow.SOURCE_CARELINK)1 else 0}.mapNotNull(ExportRow::toReading).distinctBy {it.timeMillis}.sortedBy {it.timeMillis}

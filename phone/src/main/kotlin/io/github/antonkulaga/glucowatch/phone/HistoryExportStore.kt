@@ -11,7 +11,8 @@ import java.time.LocalDate
 class HistoryExportStore(context: Context) {
     data class NativeFile(val text: String, val order: HistoricalCsv.DateOrder, val index: Int)
     data class Saved(val window: ExportWindow, val pdf: Boolean, val createdAt: Long, val files: Map<ExportPortal, List<NativeFile>>,
-        val includeActivities: Boolean = false, val eventWorkoutIds: List<String> = emptyList(), val csv: Boolean = true)
+        val includeActivities: Boolean = false, val eventWorkoutIds: List<String> = emptyList(), val csv: Boolean = true,
+        val ranges:Map<ExportPortal,List<ExportDates>>?=null)
     private val folder = context.filesDir.resolve("pending-history-export")
     private var sessionId: String? = null
     private val metadata get() = folder.resolve("session.json")
@@ -38,7 +39,7 @@ class HistoryExportStore(context: Context) {
         write(metadata, data.toString().toByteArray(Charsets.UTF_8))
     }
     fun record(portal: ExportPortal, text: String, order: HistoricalCsv.DateOrder, index: Int = 0) = synchronized(lock) {
-        require(index in 0..2)
+        require(index in 0 until ExportWindow.MAX_DAYS)
         require(text.toByteArray(Charsets.UTF_8).size <= HistoricalCsv.MAX_BYTES)
         val data = JSONObject(metadata.readText())
         require(sessionId != null && data.getString("id") == sessionId) { "The export session changed. Start again." }
@@ -54,6 +55,15 @@ class HistoryExportStore(context: Context) {
         sources.put(portal.name, entries)
         write(metadata, data.toString().toByteArray(Charsets.UTF_8))
     }
+    fun ranges(ranges:Map<ExportPortal,List<ExportDates>>) = synchronized(lock) {
+        val data=JSONObject(metadata.readText())
+        require(sessionId!=null&&data.getString("id")==sessionId){"The export session changed."}
+        val saved=JSONObject()
+        ExportPortal.entries.forEach {portal->saved.put(portal.name,org.json.JSONArray().apply {
+            ranges[portal].orEmpty().forEach {put(JSONObject().put("start",it.start.toString()).put("end",it.end.toString()))}
+        })}
+        data.put("ranges",saved);write(metadata,data.toString().toByteArray(Charsets.UTF_8))
+    }
     fun load(settings: PhoneSettings): Saved? = synchronized(lock) { runCatching {
         if (!metadata.isFile) return null
         val data = JSONObject(metadata.readText())
@@ -68,10 +78,10 @@ class HistoryExportStore(context: Context) {
         val files = ExportPortal.entries.filter { sources.has(it.name) }.associateWith { portal ->
             val entries = sources.optJSONArray(portal.name) ?: org.json.JSONArray().put(JSONObject()
                 .put("file", "${portal.name}.csv").put("order", sources.getString(portal.name)).put("index", 0))
-            require(entries.length() in 1..3)
+            require(entries.length() in 1..ExportWindow.MAX_DAYS)
             (0 until entries.length()).map { i ->
                 val entry = entries.getJSONObject(i); val index = entry.getInt("index")
-                require(index in 0..2)
+                require(index in 0 until ExportWindow.MAX_DAYS)
                 val name = entry.getString("file")
                 require(name == "${portal.name}-$index.csv" || name == "${portal.name}.csv")
                 val file = folder.resolve(name)
@@ -83,7 +93,16 @@ class HistoryExportStore(context: Context) {
             data.optBoolean("activities"), (data.optJSONArray("workouts")?.let { array -> (0 until array.length()).map { array.getString(it) } }
                 ?: listOfNotNull(data.optString("workout").takeIf { it.isNotEmpty() })).also { ids ->
                     require(ids.size <= 50 && ids.distinct() == ids && ids.all { it.matches(Regex("[0-9a-f]{64}")) })
-                }, data.optBoolean("csv", !data.getBoolean("pdf")))
+                }, data.optBoolean("csv", !data.getBoolean("pdf")),data.optJSONObject("ranges")?.let {ranges->
+                    ExportPortal.entries.associateWith {portal->val a=ranges.getJSONArray(portal.name)
+                        require(a.length()<=ExportWindow.MAX_DAYS)
+                        (0 until a.length()).map {index->val item=a.getJSONObject(index)
+                            ExportDates(LocalDate.parse(item.getString("start")),LocalDate.parse(item.getString("end"))).also {
+                                require(it.start>=window.start&&it.end<=window.end&&it.start<=it.end)
+                            }
+                        }
+                    }
+                })
     }.getOrElse { clear(); null } }
     fun learnedOrder(settings: PhoneSettings): HistoricalCsv.DateOrder? = runCatching {
         HistoricalCsv.DateOrder.valueOf(preferences.getString(account(settings), "").orEmpty())
@@ -93,7 +112,7 @@ class HistoryExportStore(context: Context) {
     }
     fun clear() = synchronized(lock) {
         sessionId = null
-        (listOf("session.json", "CARELINK.csv", "CLARITY.csv") + ExportPortal.entries.flatMap { p -> (0..2).map { "${p.name}-$it.csv" } }).forEach { name ->
+        (listOf("session.json", "CARELINK.csv", "CLARITY.csv") + ExportPortal.entries.flatMap { p -> (0 until ExportWindow.MAX_DAYS).map { "${p.name}-$it.csv" } }).forEach { name ->
             AtomicFile(folder.resolve(name)).delete()
         }
     }

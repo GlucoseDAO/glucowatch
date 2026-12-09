@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:networkSecurityConfig="@xml/network_security_config">
+        <activity android:name=".StorageUiPreviewActivity" android:exported="true" />
+        <activity android:name=".StorageExportPreviewActivity" android:exported="true" />
+        <activity android:name=".StorageAboutPreviewActivity" android:exported="true" />
+        <activity android:name=".StorageExportFlowPreviewActivity" android:exported="true" />
         <activity android:name=".WorkoutUiPreviewActivity" android:exported="true" />
         <activity android:name=".PredictionUiPreviewActivity" android:exported="true" />
         <activity android:name=".ReportPreviewActivity" android:exported="true" />

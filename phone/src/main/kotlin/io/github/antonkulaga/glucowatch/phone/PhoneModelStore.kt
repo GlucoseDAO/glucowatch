@@ -34,6 +34,17 @@ class PhoneModelStore(context: Context) {
     val defaultProblem: String? get() = prefs.getString("defaultProblem", null)
     val loading: Boolean get() = loadingVersion != null
     val loadProblem: String? get() = lastLoadProblem
+    fun contentRevision():String?=synchronized(PhoneModelStore::class.java){
+        if(!available)return@synchronized null
+        val stamp=version()
+        revisionCache?.takeIf {it.first==stamp}?.let {return@synchronized it.second}
+        val digest=java.security.MessageDigest.getInstance("SHA-256")
+        listOf(file,folder.resolve("history.onnx"),folder.resolve("onnx_meta.json"),folder.resolve("scalers.json")).filter {it.isFile}.forEach {part->
+            digest.update(part.name.toByteArray(Charsets.UTF_8));part.inputStream().use {stream->val buffer=ByteArray(65536);while(true){val n=stream.read(buffer);if(n<0)break;digest.update(buffer,0,n)}}
+        }
+        val revision="sha256:"+digest.digest().joinToString(""){"%02x".format(it)}
+        revisionCache=stamp to revision;revision
+    }
     private fun version() = listOf(file, folder.resolve("history.onnx"), folder.resolve("onnx_meta.json"), folder.resolve("scalers.json"))
         .joinToString { "${it.absolutePath}:${it.lastModified()}:${it.length()}" }
 
@@ -257,6 +268,7 @@ class PhoneModelStore(context: Context) {
     }
 
     private companion object {
+        private var revisionCache:Pair<String,String>?=null
         private var cached: Pair<String, GlucosePredictor>? = null
         private val defaultLock = Mutex()
         private val defaultScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

@@ -4,7 +4,8 @@ import java.io.File
 
 /** A forecast saved at [savedAt], kept so it can be laid over the readings that followed. */
 data class PredictionCheck(val savedAt: Long, val prediction: Prediction,
-    val accountKey: String? = null, val originAt: Long? = null, val originMgdl: Int? = null)
+    val accountKey: String? = null, val originAt: Long? = null, val originMgdl: Int? = null,
+    val modelRevision:String?=null,val readSequence:Long?=null)
 
 /**
  * A short log of forecasts the user asked to keep. Versioned lines include the source

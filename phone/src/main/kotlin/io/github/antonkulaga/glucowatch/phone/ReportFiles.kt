@@ -17,7 +17,7 @@ object ReportFiles {
     fun raw(portal: ExportPortal) = "$RAW/${if (portal == ExportPortal.CLARITY) "Dexcom" else "Medtronic"}"
     const val STRAVA = "$RAW/Strava"
     const val STRAVA_UNEDITED = "$STRAVA/Unedited"
-    fun exports(mime: String) = "$ROOT/Exports/${if (mime == "application/pdf") "PDF" else "CSV"}"
+    fun exports(mime: String) = "$ROOT/Exports/"+when(mime){"application/pdf"->"PDF";"text/csv"->"CSV";else->"Parquet"}
 
     /** MediaStore creates the public directories without broad storage permission. Keep a
      * small useful file in every leaf so even an otherwise empty layout remains visible. */
@@ -28,7 +28,7 @@ object ReportFiles {
         java.io.RandomAccessFile(java.io.File(context.filesDir, "report-layout.lock"), "rw").use { file ->
         file.channel.lock().use {
         val folders = listOf(raw(ExportPortal.CLARITY), raw(ExportPortal.CARELINK), STRAVA,
-            STRAVA_UNEDITED, exports("application/pdf"), exports("text/csv"))
+            STRAVA_UNEDITED, exports("application/pdf"), exports("text/csv"), exports("application/zip"))
         val resolver = context.contentResolver
         folders.forEach { folder ->
             val path = "${Environment.DIRECTORY_DOWNLOADS}/$folder/"
@@ -86,6 +86,10 @@ object ReportFiles {
     fun publish(context: Context, name: String, mime: String, bytes: ByteArray, folder: String): Uri {
         return publishStream(context, name, mime, folder) { it.write(bytes) }
     }
+    fun publishFile(context:Context,name:String,mime:String,file:java.io.File,folder:String,check:()->Unit={}):Uri =
+        publishStream(context,name,mime,folder){out->file.inputStream().use {input->
+            val buffer=ByteArray(65536);while(true){check();val n=input.read(buffer);if(n<0)break;out.write(buffer,0,n)};check()
+        }}
     private fun publishStream(context: Context, name: String, mime: String, folder: String, writer: (java.io.OutputStream) -> Unit): Uri {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)

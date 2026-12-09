@@ -366,6 +366,9 @@ class TrackStore private constructor(private val root: Path) {
     /** Loads commits another process made since this instance last looked. */
     fun refresh(): Generation = locked { current }
 
+    /** Pins the publication lock while a reader consumes one generation's files. Do not publish from [read]. */
+    fun <T> readCommitted(read:(Generation)->T):T = locked {read(current)}
+
     private fun <T> locked(block: () -> T): T = processLock.withLock {
         FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
             channel.lock().use {

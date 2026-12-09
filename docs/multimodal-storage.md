@@ -1,8 +1,13 @@
 # Multimodal storage on the phone: a design
 
-**The plan the owner accepted on 2026-12-07; of it, only the commit layer is built** (the section "Built: the commit layer"). Its visual version, kept current, is a private page of the owner's ("GlucoWatch Track Storage"). Written by the lead seat on 2026-12-07 on the owner's word ("design good
+**The plan the owner accepted on 2026-12-07.** The core store, grid, dense recordings and Parquet writer
+are built, and the phone integration is described in [Phone integration](#phone-integration-2026-12-09).
+The original proposal below is retained as design history: the later **Built** sections and phone
+integration describe the implementation. In particular, the CSV day-file proposal is superseded by
+immutable Avro/TsFile segments and commits. Its visual version is a private page of the owner's
+("GlucoWatch Track Storage"). Written by the lead seat on 2026-12-07 on the owner's word ("design good
 multimodal storage on phone with possibility to combine tracks, similar how I did for Livia glucose
-combined with heart rate and so on"). Nothing in the app follows it yet. A second reader checked the
+combined with heart rate and so on"). A second reader checked the
 first draft against the code and ten of its points were corrected here; the builder seat's
 requirements for the models are folded in. The open decisions are at the end.
 
@@ -11,16 +16,17 @@ requirements for the models are folded in. The open decisions are at the end.
 | Data | Where | How long | Read back as |
 |---|---|---|---|
 | Live glucose and treatments | the source cache (`PhoneRepository`) | 14 days | the chart, the relay to the watch |
+| Normalized numeric history | `filesDir/tracks/{commits,segments,staging,quarantine}` (`PhoneTracks`, core store) | retained; manual entries follow the log's 14-day policy | stored history, shared history queries, Parquet export |
 | Retained health history (glucose, insulin, carbs, pump events) | `filesDir/exercise-history/<account>-<UTC day>.json.gz` (`ExerciseHistoryStore`) | until deleted | `ExportRow` lists, the reports, forecast comparisons |
-| Workouts, with their heart rate, speed, elevation and distance | `filesDir/workouts/strava/`, one JSON per workout, not tied to an account (`WorkoutStore`, `WorkoutJson`) | until deleted | the workout viewer, the workout PDF |
-| Heart rate outside workouts | not stored: one page of up to 5,000 records read from Health Connect while a screen is open (`HeartRateSource`, Android 14 and later) | none | the heart-rate card |
+| Workouts, with their heart rate, speed, elevation and distance | `filesDir/workouts/strava/`, native originals plus compressed JSON; body-owned tracks indexed on import or range read | retained | workout viewer/PDF and stored tracks |
+| Heart rate outside workouts | Health Connect pages retained as body-owned tracks (`HeartRateSource`, Android 14 and later, foreground permission) | retained after collection | heart-rate card and stored history |
 | Steps, sleep | not read | none | nothing |
-| Stored forecasts | one file, the latest 40 (`PredictionChecks`) | the latest 40 | the forecast history |
+| Stored forecasts | forecast tracks with model revision and origin (`PhonePredictionArchive`); old 40-entry file remains a compatibility index | durable tracks, paged history | forecast history and comparisons |
 
-So the app already keeps two kinds of history, each in its own shape, and they can only be joined by
-code written for one screen (the workout comparison). Day-to-day heart rate, steps and sleep have
-nowhere to stay. There is no one place that answers "give me everything known between these two
-times", which is what a model, an export and a chart with two signals all need.
+Provider and workout originals retain rich native metadata. Numeric history is exposed through
+`PhoneTracks` and `HealthHistoryRepository` so history, comparisons and exports share reads rather
+than creating a separate chart archive. Steps and sleep still have no collector; the live model-input
+path has not been migrated to manifest-driven multimodal queries.
 
 ## The model: tracks
 
@@ -672,6 +678,63 @@ debug store check now exercises (seven dense checks); a real watch's counts.
 Not done: an export screen, sharing the files, an import from Parquet (none was asked for in this step);
 the older history (step 3's legacy tracks) is not exported, only the store; delta encoding of the time
 column, which would make dense files smaller.
+
+## Phone integration (2026-12-09)
+
+The normal phone screens now call the store through `phone/.../PhoneTracks.kt`; the earlier
+"nothing in the apps calls it" statements above describe the individual core steps when they landed.
+
+- Provider history keeps its rich original records in the existing compressed compatibility archive.
+  Its normalized numeric tracks are indexed into `files/tracks/` as source/day members. Indexing the
+  same observations again does not add a commit. Corrected values replace the same record identity,
+  and unchanged observations retain their first known arrival. Existing archives are indexed by the
+  selected range when opened/exported; their unknown arrival is approximated by event time.
+- Newly imported workouts publish their signal set as one body-owned member. Existing recordings are
+  indexed on demand. Native originals, aliases and the workout viewer remain in the existing archive.
+- The foreground Health Connect reader reads every page, retains raw heart-rate sample times under
+  the data-origin package and source record, and computes minute display averages on read. First
+  collection looks back up to 14 days; later reads overlap a day. There is no new background permission
+  or steps/sleep/PPG collector. Body history survives a glucose-account change. Revoking collection
+  access does not erase previously saved observations.
+- Numeric manual food/injection entries are exposed as body tracks with the food log's existing
+  fourteen-day policy. Long-acting injections use `long_acting`, never the `basal` rate channel. Photos
+  and notes remain in the food log; no meal/evaluation/blob migration is implied.
+- `PhonePredictionArchive` writes saved checks to `Forecasts`, including the originating reading and
+  model content revision. Older assigned checks are imported with an explicitly unknown revision;
+  unassigned ones still need profile confirmation. The old forty-check file is a compatibility index,
+  not the durable history limit. History is paged. The archive commit recorded at save is a label, not
+  an exact replay snapshot; the live model-input path is unchanged by this UI integration.
+- **About → Troubleshooting → How your data is managed** explains ownership, UTC/source timestamps,
+  commit publication, older-file compatibility, missing versus zero, retained heart rate and export
+  reuse. **Files & storage** shows provider-archive and committed-track counts separately and links to
+  public originals and PDF/CSV/Parquet folders. **Browse stored history** selects a day, signal and
+  source, draws actual observations and offers a time slider with recorded/arrival times.
+- Provider PDF/CSV export reads saved history before opening a portal. The user can export those
+  observations, download dates with no observations from the selected source, or explicitly refresh
+  all selected dates. A day with observations is not claimed to be complete coverage. Missing-date
+  requests and completed files survive browser/process eviction.
+- **Export → Stored tracks (Parquet)** indexes the chosen saved range, pins one committed generation,
+  and writes the core Parquet export. A bundle preserves per-signal files and source/day directories,
+  with coverage/unavailable spans and a README. The bundle is streamed into
+  `Download/GlucoPhone/Exports/Parquet`; originals/photos are not included. No provider is contacted.
+- Profile guards run inside publication as well as around UI reads. Unavailable committed ranges do
+  not fall back to a fake zero or resurrect an older compatible observation; tombstones also filter
+  legacy numeric history. No general deletion UI is introduced: the core's documented limits on
+  copies outside the store still apply.
+
+Android integration checks use isolated synthetic profiles and files: corrected and repeated imports,
+account/body ownership, forty-five retained forecasts and paging, deletion tombstones, stored-date
+reuse, resumable export ranges and MediaStore Parquet publication. UI checks exercise the history
+slider, inventory, foldable explanation, and CSV export from stored data without a portal.
+Physical-phone collector behavior is not established by these checks.
+
+The optimized emulator APK also runs the complete `StoreCheckActivity`: a week of sparse channels,
+720,000 dense samples, compaction, exact-value comparisons, deletion, reopening and Parquet export all
+pass. The phone retains TsFile's message resources and default encryption class, excludes warnings
+for deliberately absent optional codecs, and guards the two primitive array builders used for
+dense values. Optimized Android round trips are checked explicitly. Minification remains enabled.
+The 364 core tests pass, the watch debug build compiles, and the phone release build passes from
+inside its module directory, including R8 and release lint.
 
 ## Decisions for the owner
 

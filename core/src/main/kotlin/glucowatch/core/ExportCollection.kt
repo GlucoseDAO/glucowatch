@@ -1,9 +1,10 @@
 package glucowatch.core
 
 /** Completed services stay completed across retries; pump glucose never substitutes for Clarity. */
-class ExportCollection(content: ExportContent, latest: LatestDevice, window: ExportWindow? = null) {
+class ExportCollection(content: ExportContent, latest: LatestDevice, window: ExportWindow? = null,
+                       private val requestedRanges: Map<ExportPortal,List<ExportDates>>? = null) {
     // CareLink accepts a month at a time. Use 30 inclusive days, even across calendar months.
-    val ranges: Map<ExportPortal, List<ExportDates>> = ExportPortal.entries.associateWith { portal ->
+    val ranges: Map<ExportPortal, List<ExportDates>> = requestedRanges ?: ExportPortal.entries.associateWith { portal ->
         if (window == null) emptyList() else if (portal == ExportPortal.CLARITY) listOf(ExportDates(window.start, window.end))
         else buildList {
             var end = window.end
@@ -16,13 +17,14 @@ class ExportCollection(content: ExportContent, latest: LatestDevice, window: Exp
     val portals = if (ranges.getValue(ExportPortal.CARELINK).size > 1 && content.pump)
         listOf(ExportPortal.CARELINK, ExportPortal.CLARITY).filter { it == ExportPortal.CARELINK || content.sensor }
         else ExportPortal.sequence(content, latest)
+    private val selectedPortals = portals.filter {requestedRanges==null||ranges[it].orEmpty().isNotEmpty()}
     private val completed = mutableMapOf<ExportPortal, MutableSet<Int>>()
-    fun count(portal: ExportPortal) = maxOf(1, ranges.getValue(portal).size)
+    fun count(portal: ExportPortal) = if(requestedRanges!=null)ranges[portal].orEmpty().size else maxOf(1, ranges.getValue(portal).size)
     fun collected(portal: ExportPortal) = completed[portal]?.size ?: 0
     fun pending(portal: ExportPortal) = (0 until count(portal)).firstOrNull { it !in completed[portal].orEmpty() }
     fun target(portal: ExportPortal) = pending(portal)?.let { ranges.getValue(portal).getOrNull(it) }
-    val next: ExportPortal? get() = portals.firstOrNull { !contains(it) }
-    val ready: Boolean get() = portals.all(::contains)
+    val next: ExportPortal? get() = selectedPortals.firstOrNull { !contains(it) }
+    val ready: Boolean get() = selectedPortals.all(::contains)
     fun contains(portal: ExportPortal) = collected(portal) == count(portal)
     /** A renamed duplicate cannot advance collection, nor can new events outside the target chunk. */
     fun validate(portal: ExportPortal, rows: List<ExportRow>, previous: List<ExportRow>, zone: java.time.ZoneId): Int {

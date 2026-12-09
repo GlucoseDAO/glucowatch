@@ -16,6 +16,11 @@ class ExerciseSmokeTest : Instrumentation() {
     override fun onStart() {
         val result = Bundle()
         try {
+            if(options.getString("mode")=="track-storage"){
+                StorageIntegrationCheck.verify(targetContext)
+                result.putString("result","Committed health tracks, corrections, duplicate suppression, profile/body ownership, manual log retention, durable forecasts, export reuse/resume, tombstones and Parquet publication passed. Synthetic state cleared.")
+                finish(Activity.RESULT_OK,result);return
+            }
             if(options.getString("mode")=="predictive-live"){
                 verifyPredictiveLive()
                 result.putString("result","Complete saved rules, native notification fallback, duplicate suppression, acknowledgement, model/stale/demo/missing-rule blocks and channel mute preservation passed. Test state cleared.")

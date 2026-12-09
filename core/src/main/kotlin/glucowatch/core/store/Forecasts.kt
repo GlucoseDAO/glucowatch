@@ -1,6 +1,7 @@
 package glucowatch.core.store
 
 import kotlin.math.abs
+import kotlinx.serialization.json.*
 
 /**
  * One forecast, kept whole: the time it was made, the times it is for and its values. [modelCommit] is the
@@ -17,6 +18,8 @@ class Forecast(
     val readSequence: Long,
     val times: LongArray,
     val values: DoubleArray,
+    val originAt:Long?=null,
+    val originMgdl:Int?=null,
 ) {
     init { require(times.size == values.size) { "A forecast needs one value per time" } }
 }
@@ -36,20 +39,22 @@ object Forecasts {
     const val SIGNAL = "glucose_forecast"
 
     /** Stores [forecast] for [owner] in one commit. Saving the same model's forecast for the same moment again replaces it. */
-    fun save(store: TrackStore, owner: String, forecast: Forecast) {
+    fun save(store: TrackStore, owner: String, forecast: Forecast,guard:()->Boolean={true}) {
         val signal = Signals[SIGNAL]
         val spec = SegmentSpec(owner, signal.id, TrackStore.DERIVED + forecast.model, signal.unit, signal.shape, batch = "forecast",
             member = forecast.madeAt.toString(), input = "${forecast.modelCommit}@${forecast.readSequence}")
         val rows = forecast.times.indices.filter { forecast.values[it].isFinite() }
-            .map { TrackRow(time = forecast.times[it], arrived = forecast.madeAt, value = forecast.values[it]) }
+            .mapIndexed { position,index -> TrackRow(time = forecast.times[index], arrived = forecast.madeAt, value = forecast.values[index],
+                label=if(position==0&&forecast.originAt!=null)buildJsonObject {put("origin_at",forecast.originAt);forecast.originMgdl?.let {v->put("origin_mgdl",v)}}.toString()else null) }
         while (true) {
+            if(!guard())throw StoreConflict("The forecast's source profile changed")
             val generation = store.refresh()
             val older = generation.segments.filter { it.spec.owner == owner && it.spec.source == spec.source && it.spec.signal == spec.signal && it.spec.member == spec.member }
             try {
                 store.publish(if (rows.isEmpty()) emptyList() else listOf(store.writeSegment(spec, rows)), older.map { it.file },
-                    note = "forecast ${forecast.model}", expected = generation.sequence)
+                    note = "forecast ${forecast.model}", expected = generation.sequence,guard=guard)
                 return
-            } catch (_: StoreConflict) {}
+            } catch (_: StoreConflict) {if(!guard())throw StoreConflict("The forecast's source profile changed")}
         }
     }
 
@@ -61,6 +66,7 @@ object Forecasts {
                 segment.spec.member.toLongOrNull()?.let { it >= from && it < until } == true
         }.map { segment ->
             val rows = store.read(segment).sortedBy { it.time }
+            val origin=rows.firstOrNull {it.label!=null}?.label?.let {runCatching {Json.parseToJsonElement(it).jsonObject}.getOrNull()}
             Forecast(
                 model = segment.spec.source.removePrefix(TrackStore.DERIVED),
                 modelCommit = segment.spec.input.substringBeforeLast('@'),
@@ -68,6 +74,8 @@ object Forecasts {
                 readSequence = segment.spec.input.substringAfterLast('@').toLongOrNull() ?: 0,
                 times = LongArray(rows.size) { rows[it].time },
                 values = DoubleArray(rows.size) { rows[it].value ?: Double.NaN },
+                originAt=origin?.get("origin_at")?.jsonPrimitive?.longOrNull,
+                originMgdl=origin?.get("origin_mgdl")?.jsonPrimitive?.intOrNull,
             )
         }.sortedWith(compareBy({ it.madeAt }, { it.model }))
 
