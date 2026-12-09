@@ -172,3 +172,26 @@ sensor. It also shows one missing reading and one corrected reading.
 pooling, signatures and timestamps, relays, randomised arms, and the rest of DOT. DOT suits a later,
 pooled version; for Saturday it adds dependencies (organiser acknowledgements, drand, relays) that a
 person guessing alone on their phone does not need.
+
+## The whole flow, and the Saturday version (2026-12-10)
+
+**The flow, for the app:**
+1. **Made:** an organiser fills a short form (the track, how far ahead, the scoring, where results go). Out
+   comes a trial file and its QR code.
+2. **Exchanged:** people scan the QR or open a link. The app shows the trial in plain words, and they join.
+3. **Played:** each person sees their live line, locks a guess, and the phone scores it when the truth
+   arrives.
+4. **Streamed, if the trial says so:** the phone sends its live values, guesses and scores, under a
+   pseudonym, to the address in the trial. A board page shows everyone's lines, the guesses, a
+   leaderboard, and the crowd's average against the model.
+
+**For Saturday, after the second model's check: one browser round, no app install.**
+- Students have no installed app: the phone app is in no store yet, and an APK installed by hand plus its
+  permissions takes too long.
+- Most phones cannot read a pulse, so it is counted by hand.
+- ntfy's public server can be spammed and rate-limited, and MQTT in a browser needs a bridge.
+- Room Wi-Fi often isolates clients from each other.
+
+So: one Python file on the organiser's laptop, on a phone hotspot, serving a join page, a guess page and the
+board. The laptop's clock times locks and scores. A round: count your pulse, do squats, guess your pulse in
+3 minutes, count again. CGM wearers type glucose in the same page. If the network fails: paper guesses.
