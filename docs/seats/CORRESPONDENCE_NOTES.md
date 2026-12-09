@@ -264,3 +264,32 @@ account depends on its plan (not known here). The owner's call.
 OpenAI, read the same day (648145978): Terms of Use outside the EU (effective 2026-01-01), EU Terms of Use (updated
 2026-01-16) and Services Agreement (updated 2025-12-01) all forbid only using Output "to develop models that compete
 with OpenAI".
+
+## Citizen trials: sharing terms, read 2026-12-09
+
+The owner asked whether users may share trial data with each other (`#glucowatch>distributed citizen trials`, 2026-12-09);
+the builder's first architecture is `docs/citizen-trials.md` on branch `builder`
+([368272a](https://github.com/GlucoseDAO/glucowatch/commit/368272aacb80a58ed3a7c737215a9d8c61aae115)). Read today:
+
+- **F-Droid anti-features** (https://f-droid.org/en/docs/Anti-Features/): these are labels on an app F-Droid ships,
+  not a refusal. `Tracking`: "tracks and/or reports your activity to somewhere, even when it can be turned off", so
+  an automatic upload is labelled even when opt-in. `Tethered Network Services`: "depends entirely on a certain
+  instance of a network service". `Non-Free Network Services`: "promotes or depends entirely on a non-free network
+  service". A file the user exports and sends by hand reports nothing by itself.
+- **GDPR Art. 4(15)** (https://gdpr-info.eu/art-4-gdpr/): "data concerning health" is personal data "which reveal
+  information about his or her health status"; glucose and heart rate are that.
+- **GDPR Art. 9** (https://gdpr-info.eu/art-9-gdpr/): processing health data "shall be prohibited" unless, among
+  others, "the data subject has given explicit consent to the processing of those personal data for one or more
+  specified purposes".
+- **GDPR Recital 26** (https://gdpr-info.eu/recitals/no-26/): pseudonymised data "should be considered to be
+  information on an identifiable natural person"; only anonymous data falls outside the Regulation. A pseudonym and
+  relative times keep a trial folder personal data.
+- **GDPR Art. 89(1)** (https://gdpr-info.eu/art-89-gdpr/): research processing needs "appropriate safeguards",
+  data minimisation, pseudonymisation where it serves, and data that does not identify where that serves the purpose.
+
+What follows (my reading, not legal advice): sharing is possible. Kept on the phone, nothing applies. Whoever
+receives and merges other people's trial folders (the project, a researcher, a user running a pooled trial) handles
+health data and needs each participant's explicit consent for a stated purpose, a way to withdraw, and minimised,
+pseudonymised data. A by-hand export avoids the `Tracking` label; an automatic sync to a server carries it.
+
+Not read yet: whether publishing a pooled trial as a study needs an ethics approval (depends on who runs it and where).
