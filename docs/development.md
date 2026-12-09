@@ -1,326 +1,327 @@
-# Developing GlucoWatch
+# Clone, build and run on a simulator
 
-For installation and everyday use, start with the [README](../README.md).
-This guide covers building locally, running a virtual watch, and testing data sources.
+This guide takes a fresh clone to a running **GlucoPhone** or **GlucoWatch** in the
+Android Emulator. No account, sensor or physical device is needed. Use **Demo data** first.
+For installation on devices, use the separate [phone](install-phone.md) and
+[watch](install-watch.md) guides. For a pull request, continue to [CONTRIBUTING.md](../CONTRIBUTING.md).
 
-## Run it on a computer
+[1. Tools](#1-install-the-tools) · [2. Clone](#2-clone-the-repository) ·
+[3. SDK](#3-configure-the-android-sdk) · [4. Virtual devices](#4-create-the-virtual-devices) ·
+[5. First run](#5-build-and-open-the-app) · [6. Checks](#6-check-your-change)
 
-This is the setup for someone who cloned the repository and wants the watch face on screen.
-The [installation guide](../README.md#install-and-test-from-your-phone) is for released apps
-on your own devices. You do not need Android Studio to use a released APK.
+## 1. Install the tools
 
-Three programs are involved, and they do different jobs:
+| Tool | Purpose | Required version or packages |
+|---|---|---|
+| [Git](https://git-scm.com/downloads) | Clone and contribute | A current Git installation |
+| [JDK 21](https://adoptium.net/temurin/releases/?version=21) | Compile Kotlin/Java | A full JDK, including `javac`, version 21 |
+| [Android Studio](https://developer.android.com/studio) | Install the SDK and create virtual devices | Complete its first-run SDK setup |
+| [uv](https://docs.astral.sh/uv/getting-started/installation/) | Run the repository's Python tools | Uses Python 3.11+ and installs the script dependencies |
 
-- **Android Studio** installs the Android SDK and can start a virtual watch, which is an emulator: a watch in a window on the computer. You can keep editing the code in Cursor. Studio is only there for the SDK and the emulator.
-- **JDK 21** is the Java compiler. Gradle uses it to build the app. Android Studio's own Java is newer than 21, and an old Java 8 on your PATH is not the compiler this project uses.
-- **The system image** is the Wear OS version inside the emulator. Pick the one that matches the watch you are copying. The app itself runs on Wear OS 4 and later.
+You can edit in any editor. Android Studio provides the SDK and Device Manager.
+Use the committed Gradle wrapper; do not install Gradle separately. The repo pins
+Gradle 9.1.0, Android Gradle Plugin 9.0.1 and Kotlin 2.2.21. Gradle can run on Java
+17–25, but compilation requires an installed JDK 21. Using JDK 21 for both is simplest.
 
-### 1. Install Android Studio
-
-Download [Android Studio](https://developer.android.com/studio) and finish the first-run wizard.
-That downloads the SDK. On Windows the SDK is usually
-`%LOCALAPPDATA%\Android\Sdk`. On macOS and Linux it is usually `~/Android/Sdk` or
-`~/Library/Android/sdk`.
-
-### 2. Install JDK 21
-
-Install [Eclipse Temurin 21](https://adoptium.net/temurin/releases/?version=21). On Windows:
+Windows installers for Java and uv, in PowerShell:
 
 ```powershell
 winget install --id EclipseAdoptium.Temurin.21.JDK -e
+winget install --id astral-sh.uv -e
 ```
 
-Open a new terminal after the installer finishes, so the new Java is visible. Gradle looks for a
-JDK 21 on the machine. The wrapper that runs the build can itself be Java 17 through 25.
+Open a new terminal, then check `git --version`, `java -version`, `javac -version` and
+`uv --version`. Both Java commands should report 21. If another Java wins, set `JAVA_HOME`
+to the JDK 21 installation folder and put its `bin` first on `PATH`. In Android Studio,
+select that JDK under **Settings → Build, Execution, Deployment → Build Tools → Gradle** too.
+`uv run` can provision a compatible Python if none is installed.
 
-### 3. Create a virtual watch
+## 2. Clone the repository
 
-On Android Studio's welcome screen: **More Actions → Virtual Device Manager → Create Virtual Device**.
+In PowerShell, Bash or zsh:
 
-Choose **Wear OS**, then **Wear OS Large Round**. That is the round profile used here for a
-Galaxy Watch6 Classic 43 mm (SM-R950) and the other 432 px Galaxy watches. **Small Round** is a
-384 px screen, smaller than that watch. **XL** is the 480 px size (Watch6 Classic 47 mm and the
-Ultra).
+```text
+git clone https://github.com/GlucoseDAO/glucowatch.git
+cd glucowatch
+```
 
-Then choose the system image. The app's minimum is Wear OS 4, so a newer image still runs it.
-Use whichever Wear OS image the wizard will actually download. A current Android Studio often
-offers Wear OS 7.0 (API 37) and refuses older images. That is a fine emulator for this repo.
+Keep this terminal in the repository root for the following commands. If you already
+intend to contribute, you can [fork first](../CONTRIBUTING.md#1-fork-and-create-a-branch)
+and clone your fork instead. No `.env` file is needed for demo data.
 
-If you do get a choice and you want the image to match a watch, the rows are:
+The first setup needs internet to download SDK packages, Gradle and dependencies.
+After installation, **Demo data** itself needs no network or credentials.
 
-| On the real watch | Row in the wizard |
+## 3. Configure the Android SDK
+
+In Android Studio, open **SDK Manager** from **More Actions** on the welcome screen or
+**Tools → SDK Manager** in an open project. Note its **Android SDK Location**.
+Install and accept the licenses for:
+
+- **SDK Platforms:** Android SDK Platform **36** (`compileSdk = 36` in all three apps).
+- **SDK Tools:** Android SDK Build-Tools **36.0.0**, Android SDK Platform-Tools,
+  Android Emulator, and Android SDK Command-line Tools (latest).
+- The phone/Wear OS system images chosen in step 4. A system image is separate from the
+  compile SDK: a newer emulator image does not replace SDK Platform 36.
+
+Set `ANDROID_HOME` to that location and add the tools to this terminal's `PATH`.
+Use your actual SDK location if different.
+
+Windows PowerShell:
+
+```powershell
+$env:ANDROID_HOME = "$env:LOCALAPPDATA/Android/Sdk"
+$env:Path = "$env:ANDROID_HOME/platform-tools;$env:ANDROID_HOME/emulator;$env:Path"
+```
+
+macOS, Bash/zsh:
+
+```bash
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+```
+
+Linux, Bash:
+
+```bash
+export ANDROID_HOME="$HOME/Android/Sdk"
+export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+```
+
+These changes apply to the current terminal. Persist them in your shell/user environment
+if desired. Alternatively, Gradle and the launchers read a gitignored `local.properties`
+in the repository root with `sdk.dir=/absolute/path/to/Android/sdk`. On Windows use forward
+slashes, for example `sdk.dir=C:/Users/you/AppData/Local/Android/Sdk`. `ANDROID_HOME` takes
+precedence for the launchers. Module-local release builds also need to find the SDK;
+setting `ANDROID_HOME` covers those.
+
+Check the setup:
+
+```text
+adb version
+emulator -accel-check
+```
+
+CPU virtualization must be enabled. On Windows, enable **Windows Hypervisor Platform**
+and virtualization in firmware if the acceleration check fails; a restart may be needed.
+Linux uses KVM, macOS uses the platform hypervisor. Follow Android's
+[VM acceleration instructions](https://developer.android.com/studio/run/emulator-acceleration#accel-vm).
+Software **graphics** in our Windows launcher still needs working CPU virtualization.
+
+## 4. Create the virtual devices
+
+An **AVD (Android Virtual Device)** is the saved device configuration and its private storage.
+The **Android Emulator** runs that AVD in a window. A phone AVD runs the phone APK;
+a Wear OS AVD runs the watch APK and face. Create only the device you need first.
+
+Open **More Actions → Virtual Device Manager** on the Studio welcome screen, or
+**Tools → Device Manager**, then **Create Device**. Choose hardware, download a stable
+system image, and set the AVD name on the final configuration screen:
+
+| Target | Hardware profile | System image | AVD name for our launcher |
+|---|---|---|---|
+| Phone | A Pixel or similar phone | Android API 36 is a useful baseline; app minimum is API 29 | `glucowatch_phone` |
+| Watch | Wear OS Large Round, or another round Wear OS profile | Wear OS 4/API 33 or later; choose an available stable Wear OS image | `Wear_OS_Large_Round` |
+
+Choose `x86_64` images on Intel/AMD hosts; choose `arm64-v8a` on Apple Silicon.
+Available images and profile labels depend on your SDK installation. You do not need a
+particular Samsung firmware or a preview OS. An AVD simulates Android/Wear OS, not Samsung's
+complete hardware or software. Android's [AVD guide](https://developer.android.com/studio/run/managing-avds)
+explains the hardware and system-image choices.
+
+The phone launcher also ensures **Google Chrome** is installed for browser flows. On an
+x86_64 phone AVD without Chrome, its first run downloads an official Google API 36 image
+(about **1.9 GB**), verifies its checksum and extracts the browser. The browser/cache stays
+in gitignored `data/output/testing/browser/`, outside the apps' dependencies. Allow extra
+disk space for the archive and extracted image. A phone image with Chrome already installed
+avoids this download. The fallback browser APKs are **x86_64 only**: for an ARM phone AVD
+without Chrome, use the [manual install](#manual-emulator-install) below for demo testing
+and provide a compatible browser separately for portal tests.
+
+Check the saved names:
+
+```text
+emulator -list-avds
+```
+
+The scripts **do not create AVDs**. If your device has another name, pass `--avd` followed
+by the exact name from this list. The watch launcher tries `Wear_OS_Large_Round`, then
+`glucowatch_gw6c`; the phone launcher expects `glucowatch_phone` unless overridden.
+
+A stock round profile is enough for interactive testing. The screenshot tool creates
+matched Galaxy watch sizes, including 432 × 432 px at density 340; see
+[screenshots.md](screenshots.md) rather than changing your interactive AVD to capture store images.
+
+## 5. Build and open the app
+
+Run **one** of these from the repository root, in PowerShell, Bash or zsh:
+
+```text
+uv run scripts/run_emulator.py phone --demo
+```
+
+or, for the watch app **and** face:
+
+```text
+uv run scripts/run_emulator.py watch --demo
+```
+
+The launcher builds the debug APKs, starts or reuses the AVD, waits for boot, installs
+the correct packages and opens the app. Expect the first dependency download/build and
+first boot to take several minutes. Success ends with **App ready on emulator-5554**
+(phone) or **App ready on emulator-5580** (watch). The app should show demo readings and a chart.
+The watch launcher also selects the GlucoWatch face; open the app once if its complications
+are empty. Add tiles through the watch's **Add tiles** screen.
+
+On Windows the launcher uses **software graphics**, two virtual CPU cores, no snapshots,
+and disables guest Vulkan and GuestAngle. Use it instead of the Studio play button on
+machines affected by graphics freezes. Do not retry a failed software launch with
+`-gpu auto` or `-gpu host`. Startup logs are in `data/output/emulator/` (gitignored).
+macOS/Linux keep the emulator's default graphics selection. See Android's
+[graphics guidance](https://developer.android.com/studio/run/emulator-acceleration#accel-graphics).
+
+Leave the window open. After editing code, **rerun the same command** to rebuild,
+reinstall and reopen. App data is preserved; `--demo` changes the selected source to demo.
+Omit `--demo` when you want to keep a real source selected. Close the window to stop the
+emulator, or use `adb -s emulator-5554 emu kill` (phone) / `adb -s emulator-5580 emu kill` (watch).
+
+| Option | Effect |
 |---|---|
-| Wear OS 6.0, system version 16 (Galaxy Watch6 Classic on the current stable software, for example `R950XXS2CZF5`) | API 36, Wear OS 6.0, Android 16 |
-| Wear OS 6.1 | API 36.1 |
-| Wear OS 7.0 | API 37 |
+| `--avd Your_AVD_Name` | Use an existing AVD with a different name |
+| `--no-build` | Install existing debug APKs; code edits are not compiled |
+| `--demo` | Select demo data without clearing app storage |
+| `--dry-run` | Print the emulator command without building or booting |
+| `--headless` | Run without a visible window, for diagnostics |
 
-Download the image and press **Finish**.
+Close an existing headless emulator before requesting a window. The launchers reserve
+`emulator-5554` for the phone and `emulator-5580` for the watch; close another AVD occupying
+that port before switching. Start with one emulator on a resource-constrained machine.
 
-On Windows machines that freeze when the emulator starts, use the software-rendering launcher
-below instead of the Device Manager play button. Otherwise press play; the first boot takes a
-few minutes. Leave the window open.
+### Test the phone–watch relay
 
-The stock Large Round screen is 454 × 454 px at density 320. A real SM-R950 is 432 × 432 px at
-density 340. Large Round is close enough to look at the face. For a capture at the real size,
-`uv run scripts/screenshots.py` builds an emulator at 432 px. See
-[screenshots.md](screenshots.md). That script needs [uv](https://docs.astral.sh/uv/) and
-is optional if you only want the emulator window.
+First get each app running independently. With the default AVD names above:
 
-### 4. Point Gradle at the SDK
-
-A terminal build needs the SDK path. Opening the project in Android Studio writes
-`local.properties` for you. If you never open it there, create that file in the repository root.
-It is gitignored.
-
-Windows:
-
-```
-sdk.dir=C:\\Users\\you\\AppData\\Local\\Android\\Sdk
+```text
+uv run scripts/run_paired.py --demo
 ```
 
-macOS:
+This builds/opens both, bonds their virtual Bluetooth radios, compares and confirms the
+apps' pairing codes, selects **Phone app** on the watch and checks a sync. It uses the
+launchers' default AVD names and has no `--avd` option. Subsequent runs preserve the bond
+and pairing. `--no-build` reuses APKs; `--repair` pairs the apps again. The automation matches
+English UI labels; finish any first-boot setup and use English on both AVDs. If a different
+system image presents other controls, bond the AVDs through their Bluetooth settings and
+follow the [in-app pairing steps](usage.md#connect-your-phone-and-watch) manually.
+The recorded paired emulator check used emulator 37.1 on Linux; results can differ with other images/SDKs.
+The Windows API 36 phone/API 37 watch combination checked on 2026-12-10 launched both apps
+but did not complete a Bluetooth bond; see [verification status](phone-link.md#what-is-verified).
+Standalone testing does not need this optional pairing step. See also
+[reset limits](phone-link.md#two-emulators); do not wipe AVD data for a routine pairing timeout.
+A simulator result does not establish physical radio range or manufacturer background behavior.
 
-```
-sdk.dir=/Users/you/Library/Android/sdk
-```
+## 6. Check your change
 
-Linux:
-
-```
-sdk.dir=/home/you/Android/Sdk
-```
-
-`ANDROID_HOME` set to the same folder works instead of the file.
-
-### 5. Optional login in `.env`
-
-```bash
-cp .env.example .env
-```
-
-On Windows, copy the file in Explorer or with `copy .env.example .env`, then edit it.
-
-A **debug** build of the watch app and the phone app compiles the Dexcom lines in, so a fresh
-install starts logged in to Share. A **release** build leaves those fields empty. `.env` is
-gitignored. The debug APK contains the password in plain text: keep it on your machine.
-
-Leave `GLUCOWATCH_SOURCE` empty. With a Dexcom username and password filled in, the debug app
-uses Dexcom Share. `DEXCOM_REGION` is `eu` (outside the US), `us`, or `jp`.
-
-CareLink (Medtronic) username and password in `.env` are read by the desktop sign-in script only.
-They are not written into an APK. See [carelink.md](carelink.md).
-
-### 6. Build the watch app and the face
-
-From the repository root. This compiles two packages. `app` is the program that fetches glucose
-and draws the chart. `watchface` is the face you select on the watch; it has no Kotlin of its
-own and shows the app's complications. Both have to be installed, or the face has nothing to show.
-
-Windows, in PowerShell:
+Windows PowerShell:
 
 ```powershell
-.\gradlew.bat :app:assembleDebug :watchface:assembleDebug
+.\gradlew.bat --console=plain --max-workers=2 :core:check
+.\gradlew.bat --console=plain --max-workers=2 :app:assembleDebug :watchface:assembleDebug :phone:assembleDebug
 ```
 
-macOS and Linux:
+macOS/Linux:
 
 ```bash
-./gradlew :app:assembleDebug :watchface:assembleDebug
+./gradlew --console=plain --max-workers=2 :core:check
+./gradlew --console=plain --max-workers=2 :app:assembleDebug :watchface:assembleDebug :phone:assembleDebug
 ```
 
-You get `app/build/outputs/apk/debug/app-debug.apk` and
-`watchface/build/outputs/apk/debug/watchface-debug.apk`.
+`:core:check` includes JVM tests and the Android API compatibility check (Animal Sniffer).
+Building an APK does not launch it: rerun the simulator command and check the behavior you
+changed with demo data. For script changes, run the relevant existing tests, for example
+`uv run python -m unittest discover -s scripts -p test_emulator_tools.py`.
+Then [commit, push your branch and open a PR](../CONTRIBUTING.md#3-commit-push-and-open-the-pull-request).
 
-### 7. Install them on the virtual watch
+## Troubleshooting setup
 
-With the emulator window still open:
+| Symptom | Next step |
+|---|---|
+| Java 8/another Java selected, or no matching Java 21 toolchain | Set `JAVA_HOME`/`PATH` to JDK 21; check both `java` and `javac`; check Studio's Gradle JDK |
+| SDK location not found | Set `ANDROID_HOME` in this terminal or root `local.properties` |
+| Missing platform/build tools or license error | Install Platform 36 and Build-Tools 36.0.0 and accept licenses in SDK Manager |
+| No default AVD found | Create it first; inspect `emulator -list-avds`; use `--avd` |
+| Emulator is `offline` | Wait for boot; inspect startup logs; close a failed emulator before restarting |
+| `more than one device/emulator` | Pass the exact target with `adb -s SERIAL`; inspect `adb devices -l` |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Signing certificates differ; read the [switching-builds instructions](install-phone.md#switching-between-debug-and-release) before removing anything |
+| `INSTALL_FAILED_VERSION_DOWNGRADE` | A higher version is installed; prefer a newer matching build; uninstalling clears local data |
+| Host resolves a site, emulator says `ERR_NAME_NOT_RESOLVED` | Follow [emulator DNS diagnosis](emulator-dns.md); restart to apply an override, preserve AVD data |
+| Emulator freezes or portal UI hangs | Keep software graphics; see [phone emulator diagnostics](phone-testing.md); do not wipe data as a routine fix |
 
-```powershell
-adb install -r app\build\outputs\apk\debug\app-debug.apk
-adb install -r watchface\build\outputs\apk\debug\watchface-debug.apk
+### Manual emulator install
+
+Use this if you already manage the emulator yourself or need to bypass x86_64 browser
+provisioning. Build with the step 6 debug command, start the chosen AVD and wait until it
+has booted. On Windows, configure **Software** graphics for that AVD before starting it.
+Run `adb devices -l` and use the exact emulator serial. In the examples below replace
+`emulator-5554` or `emulator-5580` if needed; paths with forward slashes work in both shells.
+
+Phone:
+
+```text
+adb -s emulator-5554 install -r phone/build/outputs/apk/debug/phone-debug.apk
+adb -s emulator-5554 shell am start -n io.github.antonkulaga.glucowatch.phone/.MainActivity
 ```
 
-On macOS and Linux use the same commands with forward slashes. `adb` comes with the SDK, in
-`platform-tools`. If the shell cannot find it, use the full path, or add `platform-tools` to PATH.
+Watch:
 
-On the emulator, long-press the current face, swipe to **GlucoWatch face**, and tap it. Open
-**GlucoWatch** once. With a Dexcom login in `.env`, the status line shows Share and a reading, or
-Dexcom's error. With no login, the face still draws, using demo data.
-
-The phone app is a third APK, `phone/build/outputs/apk/debug/phone-debug.apk`. It goes on a phone
-or a phone emulator, not on this watch. The watch fetches Dexcom or Nightscout by itself. See
-[phone setup](../README.md#connect-your-phone-and-watch).
-
-### Each time you want to see a change
-
-On Windows, the repository launcher builds and opens an existing AVD with software graphics,
-two virtual CPU cores, and snapshots disabled. It uses the SDK's own adb and saves emulator
-startup logs under gitignored `data/output/emulator/`. It keeps the app's saved settings:
-
-```powershell
-uv run scripts/run_emulator.py phone
-uv run scripts/run_emulator.py watch
+```text
+adb -s emulator-5580 install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s emulator-5580 install -r watchface/build/outputs/apk/debug/watchface-debug.apk
+adb -s emulator-5580 shell am start -n io.github.antonkulaga.glucowatch/.ui.MainActivity
 ```
 
-Run one device at a time while investigating a Windows freeze. Rerun the same command after
-editing to rebuild, reinstall, and reopen the app in the running emulator. Close the emulator
-window before switching from a headless screenshot run to interactive testing. `--no-build`
-reuses existing APKs, `--demo` selects demo data, `--avd NAME` selects another existing AVD,
-and `--dry-run` shows the command without starting anything. The default phone AVD is
-`glucowatch_phone`; the default watch is `Wear_OS_Large_Round` or `glucowatch_gw6c`.
-This launcher does not change the installed emulator version or Android Studio's launch settings.
-For token, calendar and CSV checks, see [phone-testing.md](phone-testing.md).
-
-To test the watch on the phone app's data, open both emulators bonded and paired:
-
-```bash
-uv run scripts/run_paired.py
-```
-
-It starts or reuses both through `run_emulator.py`, bonds the watch AVD with the phone AVD over
-the emulator's virtual Bluetooth (netsim), pairs GlucoWatch with GlucoPhone, sets the watch's
-source to **Phone app** and checks that a sync gets through. Later runs keep the bond and the
-pairing and only check the sync. `--demo` relays the phone's demo data; `--repair` pairs the
-apps again. Details and the one state it cannot repair are in
-[phone-link.md](phone-link.md#two-emulators).
-If the PC resolves a portal but the emulator reports an unknown host, follow
-[the emulator DNS guide](emulator-dns.md) for diagnosis and the local resolver override.
-Google recommends [software graphics](https://developer.android.com/studio/run/emulator-acceleration#accel-graphics)
-when automatic or host rendering causes problems. A successful software boot is a workaround,
-not proof of which display driver caused a Windows freeze.
-
-The remaining commands are the manual alternative:
-
-Start the virtual watch yourself and leave its window open. In Android Studio that is
-**Device Manager**, the play button on **Wear OS Large Round**. Wait until a watch face is on
-the screen. A window that is still booting answers `offline` and will refuse the install.
-
-Then, from the repository root in PowerShell:
-
-```powershell
-.\gradlew.bat :app:assembleDebug :watchface:assembleDebug
-$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-& $adb install -r app\build\outputs\apk\debug\app-debug.apk
-& $adb install -r watchface\build\outputs\apk\debug\watchface-debug.apk
-& $adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation set-watchface --es watchFaceId io.github.antonkulaga.glucowatch.watchface
-& $adb shell am start -n io.github.antonkulaga.glucowatch/.ui.MainActivity
-```
-
-The two `install` lines put the new app and the new face on the watch that is already running.
-`-r` replaces the copy already there. The broadcast selects **GlucoWatch face**. The last line
-opens the app, which is the same screen as tapping the face. If `adb` is already on your PATH,
-you can type `adb` instead of `& $adb`.
-
-On macOS and Linux, from the repository root, with the emulator window open:
-
-```bash
-./gradlew :app:assembleDebug :watchface:assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb install -r watchface/build/outputs/apk/debug/watchface-debug.apk
-adb shell am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation set-watchface --es watchFaceId io.github.antonkulaga.glucowatch.watchface
-adb shell am start -n io.github.antonkulaga.glucowatch/.ui.MainActivity
-```
-
-Run the whole block again after the next code change. You do not create a new virtual watch.
+Select **Demo data** in the app. Long-press the watch's face → **Add watch face** →
+**GlucoWatch face**; configure empty slots with GlucoWatch complication providers.
 
 ## Debug defaults in `.env`
 
-Instead of typing your login on the watch, put it in a git-ignored `.env` in the project root:
+This is optional. Prefer entering credentials in the app or using the phone's
+[configuration import](configuration-import.md) when testing your own data.
+To preload debug defaults, copy `.env.example` to `.env` (`Copy-Item .env.example .env`
+in PowerShell; `cp .env.example .env` in Bash), then edit the copy privately.
+Set `GLUCOWATCH_SOURCE` explicitly to `demo`, `share`, `nightscout` or `carelink` as needed.
+The watch also accepts `phone`; use its pairing flow before selecting that source.
+Do not rely on identical automatic source selection between phone, watch and desktop CLI.
+
+Both Android debug builds embed the defaults they support, including **Dexcom, Nightscout,
+CareLink username/password and phone Hugging Face token/model defaults**. They are extractable
+from the APK: keep such APKs private. Release builds write empty developer defaults.
+Environment variables override `.env`. Rebuild/reinstall after changing build-time defaults;
+existing saved app settings may still take precedence. `--demo` selects demo at launch even
+when account defaults exist. Never commit a filled `.env`, private configuration or tokens.
+
+## Check a source from the desktop
+
+These checks contact your selected source and need credentials. Put secrets in `.env`,
+not command arguments. The CLI supports Share, Nightscout and CareLink, not demo.
+From the repository root (replace `./gradlew` with `.\gradlew.bat` in PowerShell):
 
 ```bash
-cp .env.example .env     # then edit it
+./gradlew -q --console=plain :core:run --args="--source share --hours 1 --predict"
+./gradlew -q --console=plain :core:run --args="--source nightscout --hours 3 --predict"
 ```
 
-```ini
-DEXCOM_USERNAME=you@example.com
-DEXCOM_PASSWORD="your password"
-DEXCOM_REGION=eu          # eu (= outside US), us or jp
-NIGHTSCOUT_URL=https://your-site.example
-NIGHTSCOUT_TOKEN=         # access token, empty for a public site
-NIGHTSCOUT_API=v1         # v1 or v3 (v3 needs a token)
-GLUCOWATCH_SOURCE=        # demo, share or nightscout; empty picks share if the Dexcom login is set
-GLUCOWATCH_UNIT=mmol      # mmol or mgdl
-GLUCOWATCH_PREDICTION=false
-GLUCOWATCH_LATEST_DEVICE= # phone export: dexcom_sensor or minimed_pump; the watch ignores this
-GLUCOWATCH_DEVICE_SINCE=  # yyyy-MM-dd, the day that device started
-```
-
-- The desktop check (`:core:run`) uses it and stops asking.
-- **Debug builds** compile the values in as initial settings, so a freshly installed debug APK is
-  already logged in. Changed values are applied again on the next start after a rebuild and
-  reinstall; edits made in the app's Settings are kept until `.env` changes.
-- **Release builds never contain these values** (Gradle writes empty strings), so a release APK
-  is safe to give to friends or publish. The debug APK does contain your password in plain text:
-  keep it to yourself.
-- Environment variables with the same names override the file. A typo in `DEXCOM_REGION`,
-  `NIGHTSCOUT_API`, `GLUCOWATCH_SOURCE`, `GLUCOWATCH_UNIT`, `GLUCOWATCH_PREDICTION`,
-  `GLUCOWATCH_LATEST_DEVICE` or `GLUCOWATCH_DEVICE_SINCE` fails the build with a clear message.
-  The last two are read by the phone debug app. The watch build ignores them.
-
-## Check your source from the desktop
-
-Share must be **on** in the Dexcom app with at least one follower (you can invite yourself and
-accept in the Dexcom Follow app). Then:
-
-```bash
-./gradlew -q --console=plain :core:run --args="--hours 1 --predict"
-# uses .env; without it asks for username and password (not echoed).
-# Override with --region eu|us|jp and --unit mmol|mgdl
-```
-
-Expected: `Login OK (Outside US (EU)), 12 readings in the last 1 h` and the last values.
-
-For Nightscout, the same check also lists boluses, carbs and the loop's status:
-
-```bash
-./gradlew -q --console=plain :core:run --args="--source nightscout --url https://your-site.example --hours 3 --predict"
-# --token <access token>, --api v1|v3; or NIGHTSCOUT_URL / NIGHTSCOUT_TOKEN / NIGHTSCOUT_API in .env
-```
-
-## Send settings over adb (debug builds only)
-
-
-Typing an email on a watch keyboard is tedious; debug builds accept the settings from adb.
-The password is read without echo and does not end up in your shell history:
-
-```bash
-read -r -p "Dexcom user: " DXU; read -r -s -p "Password: " DXP; echo
-adb shell am start -n io.github.antonkulaga.glucowatch/.ui.SettingsActivity \
-  --es source SHARE --es region eu --es unit mmol \
-  --es username "'$DXU'" --es password "'$DXP'" --ez save true
-unset DXP
-```
-
-Nightscout works the same way:
-
-```bash
-adb shell am start -n io.github.antonkulaga.glucowatch/.ui.SettingsActivity \
-  --es source NIGHTSCOUT --es nightscoutUrl https://your-site.example --es nightscoutApi v1 \
-  --es nightscoutToken "'$NS_TOKEN'" --ez prediction true --es predictor loop --ez save true
-```
-
-(Use `adb -e` for the emulator, `adb -s <ip:port>` for a specific watch.) Release builds ignore these extras.
+Share needs sharing enabled and at least one follower. Nightscout needs `NIGHTSCOUT_URL`
+and a read token for private sites. See [source setup](usage.md#connect-your-data) and
+[CareLink](carelink.md) for its browser sign-in workflow.
 
 ## Add a forecast model in source
 
-To plug in your own model, implement `GlucosePredictor` in `core/` and register it:
+Implement `GlucosePredictor` in `core/` and register it in `Predictors.all`, both defined
+in `core/src/main/kotlin/glucowatch/core/Prediction.kt`. `LinearTrendPredictor` is the
+reference implementation. History is ordered oldest first and glucose is in mg/dL;
+return `null` when there is insufficient usable data. Include meaningful core tests.
+For user-imported ONNX models and runtime compatibility, see [prediction.md](prediction.md).
+Do not commit model binaries. See [AGENTS.md](../AGENTS.md) for dependency constraints.
 
-```kotlin
-class MyModel : GlucosePredictor {
-    override val id = "my-model"
-    override val displayName = "My model"
-    override fun predict(history: List<GlucoseReading>, horizonMinutes: Int): Prediction? {
-        // history: oldest first, up to 24 h, mg/dL. Return points every 5 min up to the horizon.
-    }
-}
-
-object Predictors { val all = listOf(LinearTrendPredictor(), MyModel()) }
-```
-
-It then appears as a choice in Settings. `LinearTrendPredictor` is the reference example. You can
-test models on the PC with `:core:run --args="--predict"` against your real Share or Nightscout data.
-With Nightscout there is one more choice, *Loop (Nightscout)*, which shows your loop's own forecast
-instead of running a model on the watch.
-
-For imported phone models and runtime compatibility, see [prediction.md](prediction.md).
-For release builds and signing, see [store-publishing.md](store-publishing.md) and [AGENTS.md](../AGENTS.md).
+Release signing and module-local reproducible builds are maintainer work, separate from
+the debug workflow above: [store publishing](store-publishing.md).

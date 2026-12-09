@@ -56,8 +56,9 @@ the conduit clock is a fallback for older payloads.
    deleted. `--source CARELINK --also ''` selects CareLink alone.
 
 Screenshots and fetched payloads with real data belong under the gitignored `data/output/` and
-must not be published. This integration has emulator/network checks; Bluetooth still needs the
-real-hardware verification described in `phone-link.md`.
+must not be published. This integration has emulator/network checks. Phone–watch pairing, syncing
+and login copy also have an owner-reported hardware check dated 2026-11-04; see the
+[verification status and limits](phone-link.md#what-is-verified) before generalizing to other devices.
 
 The phone can write the cached CareLink rows, alone or next to Dexcom glucose, as CSV, and a
 PDF that adds pump delivery to a Clarity-style glucose summary. The columns and the rules for

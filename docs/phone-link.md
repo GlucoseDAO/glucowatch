@@ -107,10 +107,10 @@ answer, which is enough for a Dexcom or Nightscout round trip.
 
 ## Pairing and encryption
 
-1. Start on **either device**. On the phone, **Watch → Pair a watch** waits for three minutes and
+1. Start on **either device**. On the phone, **Connect → Watch → Pair a watch** waits for three minutes and
    tells the user to open **GlucoWatch → Settings → Pair with phone** on the watch. On the watch,
    **Pair with phone** checks the phone, then retries automatically for up to three minutes while
-   showing **GlucoPhone → Watch → Pair a watch** instructions. A phone that is not yet ready is
+   showing **GlucoPhone → Connect → Watch → Pair a watch** instructions. A phone that is not yet ready is
    retried; the user does not have to press Pair on the watch again after starting the phone.
    Allow Nearby devices on both devices and keep their pairing screens open. Both sides offer
    Cancel; a timeout returns to the start button. The phone still refuses `PAIR` outside its window.
@@ -195,28 +195,23 @@ See [prediction.md](prediction.md) for the local inference comparison and its re
 
 ## The phone screen
 
-Four tabs on a bottom bar, built in code like the watch app's screens, with no layout XML and no
-UI library:
+The scrollable bottom navigation is defined in `phone/…/PhoneNavigation.kt`: **Home**,
+**Connect**, **Model**, **Analysis**, **Alarms**, **Workouts**, **Export** and **About**.
+Screens are built in code with Android views. **Connect** groups **Sensor**, **Pump** and
+**Watch**; pairing is under **Connect → Watch → Pair a watch**.
 
-- **Today.** The latest reading in its colour with its trend arrow, an IN RANGE / LOW / HIGH
-  pill, its age and the current heart rate; the glucose chart; insulin and carbs on board and the
-  last bolus; time in range, the 30-minute change and the forecast; logging a meal or insulin;
-  and the switch for the heart-rate track.
-- **Connect.** Source, login and units — the same fields as before.
-- **Model.** The forecast model, and importing one (above).
-- **Watch.** Pairing, and the watches this phone answers.
+**Home** shows readings, trends, history and treatment context. **Model** selects or imports
+a forecast. The other destinations open their corresponding analysis, alarm, workout,
+export and app-information screens. User setup starts in [usage.md](usage.md).
 
 The chart is `GlucoseChartView`, a plain `View` drawing on a `Canvas`, in the style of the
 GlucoseDAO logo: readings are ball-and-stick atoms — a coloured ball with a dark core — strung on
 bonds. Gaps longer than 20 minutes are left open rather than bridged, the forecast is dashed in
 grey because it is a guess and not a measurement, and logged meals hang off the chain.
 
-The palette is in `phone/…/Brand.kt`: black, `#9AA3A8` grey, `#F0525A` red and white, the same
-values as the watch face in `watchface/src/main/res/raw/watchface.xml`. Colour means one thing
-only — where the glucose sits — as a numeric code running green through yellow and orange to red,
-interpolated between anchors so a run drifting high shades over before it crosses 180. The watch
-app's `ui/Brand.kt` still holds the older teal for its tiles, complications and settings screens;
-that is a separate palette and nothing in `phone/` reads it.
+Both apps use `core/…/GlucosePalette.kt`, with role aliases in their `Brand.kt` files;
+the face repeats its values in `watchface/src/main/res/raw/watchface.xml`. Keep palette
+changes consistent with the [repository UI rules](../AGENTS.md#simulators-and-screenshots).
 
 ## History
 
@@ -317,6 +312,13 @@ data; do not publish them.
   `glucowatch_gw6c` Wear OS 6): the Bluetooth bond, the GlucoWatch pairing and syncs over RFCOMM,
   with the watch showing the phone's Nightscout readings. Before the fix described under
   [Two emulators](#two-emulators), one sync in three got through; after it, ten in ten.
+- On 2026-12-10, the Windows software-graphics launchers built and opened both demo apps
+  on `glucowatch_phone` (API 36) and `Wear_OS_Large_Round` (API 37). The paired script
+  compared/confirmed matching system codes, but the Bluetooth bond did not complete.
+  This combination did not reach the apps' pairing/sync stage. The phone's current
+  **Connect → Watch → Pair a watch** navigation was separately verified. Standalone
+  demo testing works on both; the Linux paired result above does not establish that
+  every Windows/system-image combination will bond.
 - On 2026-11-04 the owner confirmed that pairing, syncing and copying a login all passed
   between their physical phone and watch. This is an owner-reported hardware check; the
   0.1.18 forecast adapter's automated native tests run on the desktop CPU. Emulator results
@@ -339,9 +341,12 @@ the answer, hangs up.
 One state needs a reset. If the phone forgets the watch, the watch keeps its key for the phone:
 it leaves the phone out of its scan and fails a pairing the phone starts ("incorrect PIN or
 passkey"). Wear OS has no Forget for its phone and the watch image is a user build without root,
-so reset the watch emulator once (`emulator -avd glucowatch_gw6c -wipe-data`) and run the
-script again. The script never makes either side forget the other, and says so when it finds
-that state.
+so a reset of the watch AVD is needed **only for this asymmetric-bond state**. A reset deletes
+that virtual watch's apps, credentials and pairing. Use the watch emulator's **Settings → System →
+Reset**, then close it and rerun `uv run scripts/run_paired.py --demo`. Preserve the Windows
+software-graphics settings from the [development guide](development.md#5-build-and-open-the-app);
+do not start an unconfigured emulator command as a reset shortcut. The script never makes
+either side forget the other, and identifies this state before asking for a reset.
 
 ## Known limits
 

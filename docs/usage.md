@@ -1,0 +1,114 @@
+# Set up your data and connect phone to watch
+
+Install [GlucoPhone](install-phone.md) and/or [GlucoWatch](install-watch.md) first.
+For a first try, leave **Demo data** selected: it works without an account or network.
+
+[Data sources](#connect-your-data) · [Phone–watch pairing](#connect-your-phone-and-watch) ·
+[Privacy and troubleshooting](#privacy-and-troubleshooting)
+
+## Connect your data
+
+On GlucoPhone, open **Connect → Sensor**. On GlucoWatch, open **Settings**. Choose a source,
+set your display units and tap **Save & test**.
+
+| Source | What you need | What it provides |
+|---|---|---|
+| Demo data | Nothing | Sample glucose, treatments and a forecast; works offline |
+| Dexcom Share | Dexcom username, password and account region | Glucose and trend; enable Share in the official Dexcom app with at least one follower |
+| Nightscout | Your site's URL and, for a private site, a read token | Glucose, uploaded treatments, insulin/carbs on board and loop forecasts when available |
+| Dexcom G6 notifications (phone only) | Official G6 app on the same phone, Quick Glance on, notification access | New glucose readings collected locally; no Share login or glucose backfill |
+| CareLink (MiniMed) | A care partner account and the account's country | Pump data where uploaded; can also supply glucose, depending on the device |
+
+Abbott FreeStyle Libre support is planned. No release includes it yet.
+
+**Dexcom Share:** choose **Outside US (EU)**, **US**, or **Japan** for your account.
+A wrong region can look like a failed login. Share does not supply insulin or carbs.
+
+**Nightscout:** enter your site's address. Use API v1 unless you specifically need v3;
+API v3 requires a token. For a private site, create a token with the `readable` role under
+**Admin tools → Subjects**. The app reads your site; it does not write treatments back.
+Loop data is displayed only while fresh. See [Nightscout support](nightscout.md).
+
+**G6 notifications:** on the phone's Connect tab, choose Dexcom and enable
+**Use G6 notifications instead of Dexcom Share**. Turn on Quick Glance in G6, tap
+**Allow notification access**, grant access in Android settings, return and tap **Save & test**.
+New readings can take five minutes to arrive. History starts when collection begins;
+notification timestamps may differ from sensor timestamps. For the watch, use **Phone app** as its source.
+
+**Additional insulin sources:** use your own Nightscout or CareLink alongside your CGM to
+show therapy data. Only combine sources belonging to the same person.
+[CareLink setup](carelink.md) explains browser sign-in and the pump data available.
+On the phone, **More → Export data** uses the newest device and the day it started when those
+are already saved, then asks for an interval of 1 to 90 completed days. Select CSV, PDF, or both.
+The managed portal shows the exact dates to select; sign in and download the native CSV yourself.
+The app creates its folder tree, saves the CSV to its provider folder, closes the portal and opens the next source.
+External browsers are an explicit fallback and retain control of their own download location.
+Source files are kept in `Downloads/GlucoPhone/Raw`, split by provider, and generated reports
+in `Downloads/GlucoPhone/Exports/PDF` and `Exports/CSV`. PDFs open in the built-in offline viewer.
+**More → Insulin analysis** recomputes dated, conditional ISF/ICR response points from live sensor/pump history
+while open. Estimates are not connected into an hourly schedule and do not change dosing settings.
+**More → Exercise** imports a complete Strava ZIP or individual FIT, GPX and TCX activities,
+including compressed recordings. Search the saved library and open an activity to compare interactive
+pace, heart rate, glucose, bolus and basal charts. Import historical glucose/pump CSVs to compare the
+hour before, during and after exercise. Missing data stays visible. This page is phone-only.
+**More → Workout imports & reports** edits pace and heart-rate zones and creates separate activity
+reports or includes activities immediately after their day in the general report. [Exercise details](workouts.md).
+On either device, **Alarms & notifications** enables optional low, rapid-fall and high glucose warnings
+with editable thresholds and recent warning history. Enable these separately on the phone and watch,
+and allow notifications. Demo data and stale readings do not trigger warnings; Android can delay
+background checks. Warnings never control the pump. [Warning settings](prediction.md#alarms-and-notifications).
+Fill the newest device and its first day in `.env` (`GLUCOWATCH_LATEST_DEVICE`, `GLUCOWATCH_DEVICE_SINCE`)
+or in the YAML import (`latest_device`, `device_since`).
+The file starts on the device day when the interval reaches further back. [Export files](export.md)
+describes each column. The CSV is the form to use
+for a model: a basal rate is a setting, not a dose.
+
+You can also import an existing configuration with **Connect → Upload .env / YAML** or
+**Import from URL**. See [configuration import](configuration-import.md) and the
+[YAML example](../config.example.yaml). A filled configuration contains credentials; keep it private.
+
+## Connect your phone and watch
+
+First pair your watch with your phone through its usual Wear OS or Galaxy Wearable setup.
+Then pair the two GlucoWatch apps:
+
+1. On the phone, open **GlucoPhone → Connect → Watch → Pair a watch**.
+2. On the watch, open **GlucoWatch → Settings → Pair with phone**.
+   Allow **Nearby devices** on both devices and keep the pairing screens open.
+3. Compare the six-digit codes and tap **Codes match** on both devices.
+4. Choose how the watch gets its readings:
+
+   | Mode | Watch setting | When to use it |
+   |---|---|---|
+   | The phone fetches and relays | Source **Phone app** → **Save & test** | Use the phone's CGM/pump data or G6 notifications; the watch needs Bluetooth range, but no internet or login |
+   | The watch fetches directly | Source **Dexcom Share** or **Nightscout** → **Copy login from phone** → **Save & test** | Enter the login on the phone once, then let the watch use its own network connection |
+
+With **Phone app** as the watch source, choose **Phone app model** under Forecast to
+show the forecast computed by GlucoPhone. The model stays on the phone.
+
+On 2026-11-04 the owner reported successful pairing, syncing and copying a login between
+a physical phone and watch. Other device combinations and background/battery behavior still
+need testing. See [phone link status and limits](phone-link.md#what-is-verified).
+If you report a test result, include device models, OS versions and app versions, and remove
+credentials and personal health data from anything you post publicly.
+
+## Privacy and troubleshooting
+
+Credentials and caches stay in each app's private storage. Source requests go to the services
+you select; there is no project server. The phone–watch exchange is encrypted after you confirm
+pairing. Meal photos, manually logged meals/insulin and phone heart-rate data stay on the phone.
+An imported model runs locally; selecting a Hugging Face model downloads its files without
+uploading your glucose. See the [phone link guide](phone-link.md).
+
+- **No reading:** check the selected source, Dexcom Share/follower setup or Nightscout token,
+  and the status returned by **Save & test**.
+- **Old readings:** check your upstream CGM and internet connection. A successful connection
+  does not make an old reading fresh. In phone relay mode, also check Bluetooth range.
+- **Dexcom works on Wi-Fi but fails on mobile:** use watch Settings → **Connection check**.
+  [Carrier blocking](carrier-blocking.md) explains the errors and available routes.
+  **Resolve over HTTPS** is off by default; use it only for a diagnosed DNS failure.
+- **Emulator reports `ERR_NAME_NOT_RESOLVED`:** if the PC resolves the same site, follow
+  [the emulator DNS guide](emulator-dns.md) for the verified resolver override and restart steps.
+- **Phone sync stops:** check Nearby devices permission and the phone's battery restrictions.
+  Some manufacturers stop background services; see [known limits](phone-link.md#known-limits).
+- **Empty face:** install both the watch app and face, open the app once, then check complication providers.
