@@ -92,6 +92,17 @@ So trials keep their own immutable records (point 2), not plain forecasts.
      Hugging Face dataset, a git repository, or a decentralised relay. The app needs none of them to run.
      Before a pooled destination ships, consent and deletion (GDPR Art. 9), F-Droid's anti-features, and
      any ethics approval need reading first; that reading is correspondence's.
+   - **Consent comes from the protocol** (Anton, 2026-12-09). A trial that shares anything must declare:
+     - who receives the data, and a contact for withdrawal;
+     - the purpose;
+     - which fields leave the phone;
+     - the destination;
+     - how long the data is kept.
+
+     The app turns those fields into a consent screen before joining. It stores the consent (the protocol
+     hash, the time, what was ticked) in the trial's log. Withdrawing stops sharing at once and sends a
+     deletion request to the destination. A protocol that shares but lacks one of these fields cannot be
+     joined. The app produces the form; the receiver stays responsible for the purpose being true.
 8. **Where the parts live.**
    - `core`: `TrialProtocol`, `TrialEntry` with its log and seal, `TrialScorer` (generalising
      `ForecastScore` beyond mg/dL), and the track adapters.
