@@ -106,6 +106,23 @@ So trials keep their own immutable records (point 2), not plain forecasts.
      hash, the time, what was ticked) in the trial's log. Withdrawing stops sharing at once and sends a
      deletion request to the destination. A protocol that shares but lacks one of these fields cannot be
      joined. The app produces the form; the receiver stays responsible for the purpose being true.
+   - **Where pooled data goes, easiest first** (2026-12-09; the second model's check and correspondence's
+     reading of the terms folded in):
+     1. Export by hand through the share menu: works with no new infrastructure and earns no F-Droid label.
+     2. An upload-only drop folder the organiser makes, such as a Nextcloud File Drop link. Participants
+        need no account and cannot see or overwrite each other's files.
+     3. Syncthing, for automatic batches with no server. The organiser keeps one machine online, and
+        discovery uses public relays.
+     4. Hugging Face, as a gated private dataset, or Zenodo, for an anonymised result. These are for the
+        organiser to publish what they pooled, not for raw uploads from phones:
+        - a write token in the protocol would let any participant overwrite the others;
+        - Zenodo's terms send unanonymised health data elsewhere.
+     5. Live ingestion (FHIR `Observation`, or MQTT into a time-series database) comes last: a server, auth
+        and retention to run, and the backend reads every record. Nightscout stays one person's own live
+        view, never a pool.
+
+     Encryption to the organiser's key works end to end for 1 to 3, not for 5. It lowers the risk, not the
+     GDPR duties. An automatic upload, even an opt-in one, earns F-Droid's `Tracking` label.
 8. **Where the parts live.**
    - `core`: `TrialProtocol`, `TrialEntry` with its log and seal, `TrialScorer` (generalising
      `ForecastScore` beyond mg/dL), and the track adapters.
