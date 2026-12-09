@@ -15,11 +15,18 @@ import glucowatch.core.HeartSample
 import java.time.Instant
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
+import glucowatch.core.store.TrackRow
+import glucowatch.core.store.Span
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 
 data class HeartRateSummary(val bpm: Long, val ageMinutes: Long, val change30Minutes: Long?)
 
 /** Reads optional phone Health Connect data in the foreground; nothing is uploaded or relayed. */
 class HeartRateSource(private val context: Context) {
+    private var backfilled=false
     @androidx.annotation.ChecksSdkIntAtLeast(api = 34)
     fun supported() = Build.VERSION.SDK_INT >= 34 && context.getSystemService(HealthConnectManager::class.java) != null
 
@@ -31,18 +38,23 @@ class HeartRateSource(private val context: Context) {
 
     /**
      * Heart-rate samples since [fromMillis], averaged into one-minute buckets so a day of a
-     * watch's high-rate samples stays small enough to draw. Empty without permission.
+     * watch's high-rate samples stays small enough to draw. Previously retained data stays readable without permission.
      */
     suspend fun samples(fromMillis: Long): List<HeartSample> {
-        if (!supported() || !permitted()) return emptyList()
+        val tracks=PhoneTracks(context)
+        if (!supported() || !permitted()) return withContext(Dispatchers.IO){tracks.heartSamples(fromMillis,System.currentTimeMillis()+1)}
         val manager = context.getSystemService(HealthConnectManager::class.java) ?: return emptyList()
         val now = Instant.now()
-        val request = ReadRecordsRequestUsingFilters.Builder(HeartRateRecord::class.java)
-            .setTimeRangeFilter(TimeInstantRangeFilter.Builder()
-                .setStartTime(Instant.ofEpochMilli(fromMillis)).setEndTime(now).build())
-            .setPageSize(5000)
-            .setAscending(true)
-            .build()
+        val from=minOf(fromMillis,now.toEpochMilli()-(if(backfilled)1L else 14L)*86_400_000)
+        var token=-1L
+        val seen=mutableSetOf<Long>()
+        try {
+        do {
+        coroutineContext.ensureActive()
+        val builder=ReadRecordsRequestUsingFilters.Builder(HeartRateRecord::class.java)
+            .setTimeRangeFilter(TimeInstantRangeFilter.Builder().setStartTime(Instant.ofEpochMilli(from)).setEndTime(now).build()).setPageSize(1000)
+        if(token<0)builder.setAscending(true)else builder.setPageToken(token)
+        val request=builder.build()
         val response: ReadRecordsResponse<HeartRateRecord> = suspendCancellableCoroutine { continuation ->
             manager.readRecords(request, context.mainExecutor,
                 object : OutcomeReceiver<ReadRecordsResponse<HeartRateRecord>, HealthConnectException> {
@@ -54,10 +66,22 @@ class HeartRateSource(private val context: Context) {
                     }
                 })
         }
-        return response.records.flatMap(HeartRateRecord::getSamples)
-            .groupBy { it.time.toEpochMilli() / 60_000L }
-            .map { (minute, inMinute) -> HeartSample(minute * 60_000L, inMinute.map { it.beatsPerMinute }.average().toInt()) }
-            .sortedBy { it.timeMillis }
+        withContext(Dispatchers.IO){response.records.forEach {record->
+            ensureActive()
+            val source="health_connect:"+record.metadata.dataOrigin.packageName
+            val member=record.metadata.clientRecordId?.takeIf {it.isNotBlank()}?:record.metadata.id
+            val rows=record.samples.map {sample->TrackRow(sample.time.toEpochMilli(),now.toEpochMilli(),sample.beatsPerMinute.toDouble(),
+                recordId="$member:${sample.time.toEpochMilli()}",offsetMinutes=record.startZoneOffset?.totalSeconds?.div(60))}.sortedBy {it.time}
+            tracks.heartRecord(source,member,rows,listOf(Span(record.startTime.toEpochMilli(),record.endTime.toEpochMilli())))
+        }}
+        token=response.nextPageToken
+        check(token<0||seen.add(token)){"Health Connect repeated a page token."}
+        }while(token>=0)
+        backfilled=true
+        context.getSharedPreferences("track-health",Context.MODE_PRIVATE).edit().remove("error").apply()
+        }catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(e:Exception){context.getSharedPreferences("track-health",Context.MODE_PRIVATE).edit().putString("error","Collection paused (${e.javaClass.simpleName}); existing history is retained.").apply()}
+        return withContext(Dispatchers.IO){tracks.heartSamples(fromMillis,now.toEpochMilli()+1)}
     }
 
     companion object {

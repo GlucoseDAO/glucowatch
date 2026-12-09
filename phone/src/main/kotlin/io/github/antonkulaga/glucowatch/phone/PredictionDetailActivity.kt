@@ -27,7 +27,7 @@ class PredictionDetailActivity:PhoneScreenActivity(PhoneDestination.ANALYSIS) {
             val account=repository.account()
             if(displayedAccount!=account){body.removeAllViews();panel=null;displayedAccount=account}
             val file=File(filesDir,PredictionChecks.FILE_NAME)
-            val checks=withContext(Dispatchers.IO){PredictionChecks.load(file).asReversed()}
+            val checks=withContext(Dispatchers.IO){PhonePredictionArchive(this@PredictionDetailActivity).load(at=if(intent.hasExtra(EXTRA_SAVED_AT))intent.getLongExtra(EXTRA_SAVED_AT,0)else null).asReversed()}
             val check=if(intent.hasExtra(EXTRA_SAVED_AT))checks.firstOrNull {it.savedAt==intent.getLongExtra(EXTRA_SAVED_AT,0)}else checks.getOrNull(intent.getIntExtra(EXTRA_INDEX,0))
             if(check==null){finish();return}
             if(check.accountKey!=account){

@@ -18,9 +18,11 @@ class TrackImports(private val store: TrackStore) {
      * new one no longer has do not stay behind. Returns false, having written nothing, when the member is
      * already there from the same [input]. Rows the person deleted are left out.
      */
-    fun member(owner: String, source: String, member: String, input: String, batch: String, tracks: List<ImportedTrack>): Boolean {
+    fun member(owner: String, source: String, member: String, input: String, batch: String, tracks: List<ImportedTrack>,
+               guard: () -> Boolean = { true }): Boolean {
         require(member.isNotEmpty()) { "A member needs an id that is stable within its archive" }
         while (true) {
+            if (!guard()) throw StoreConflict("The import's source profile changed")
             val generation = store.refresh()
             val older = generation.segments.filter { it.spec.owner == owner && it.spec.source == source && it.spec.member == member }
             if (older.isNotEmpty() && older.all { it.spec.input == input }) return false
@@ -36,9 +38,10 @@ class TrackImports(private val store: TrackStore) {
             // A member with nothing left still needs a commit when it replaces an older import.
             if (adds.isEmpty() && older.isEmpty()) return false
             try {
-                store.publish(adds, older.map { it.file }, note = "import $source $member", expected = generation.sequence)
+                store.publish(adds, older.map { it.file }, note = "import $source $member", expected = generation.sequence, guard = guard)
                 return true
             } catch (_: StoreConflict) {
+                if (!guard()) throw StoreConflict("The import's source profile changed")
                 // Another writer committed meanwhile: look again and decide afresh.
             }
         }
@@ -48,15 +51,16 @@ class TrackImports(private val store: TrackStore) {
      * Ends a complete import of [source]: members the archive no longer holds are retired in one commit.
      * Only for an archive that is the whole of its source; a partial import must not call it.
      */
-    fun complete(owner: String, source: String, members: Set<String>): Int {
+    fun complete(owner: String, source: String, members: Set<String>,guard:()->Boolean={true}): Int {
         while (true) {
+            if(!guard())throw StoreConflict("The import's source profile changed")
             val generation = store.refresh()
             val gone = generation.segments.filter { it.spec.owner == owner && it.spec.source == source && it.spec.member.isNotEmpty() && it.spec.member !in members }
             if (gone.isEmpty()) return 0
             try {
-                store.publish(emptyList(), gone.map { it.file }, note = "import $source complete", expected = generation.sequence)
+                store.publish(emptyList(), gone.map { it.file }, note = "import $source complete", expected = generation.sequence,guard=guard)
                 return gone.map { it.spec.member }.toSet().size
-            } catch (_: StoreConflict) {}
+            } catch (_: StoreConflict) {if(!guard())throw StoreConflict("The import's source profile changed")}
         }
     }
 

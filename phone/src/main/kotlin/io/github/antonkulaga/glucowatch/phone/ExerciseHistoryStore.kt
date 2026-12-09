@@ -19,6 +19,7 @@ class ExerciseHistoryStore(private val context: Context) {
             val file = folder.resolve("${accountKey(settings)}-$day.json")
             val previous = PrivateHistoryFile.read(file)?.let(ExportLog::decode).orEmpty()
             val combined = (values + previous).distinctBy { it.source + it.identity() }.sortedBy { it.timeMillis }
+            PhoneTracks(context).indexHealthDay(combined,settings)
             if(combined!=previous) { PrivateHistoryFile.write(file, ExportLog.encode(combined)); changed = true }
         }
         if(changed)WorkoutUpdates.changed()

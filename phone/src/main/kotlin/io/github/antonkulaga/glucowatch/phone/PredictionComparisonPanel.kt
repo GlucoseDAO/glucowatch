@@ -60,6 +60,7 @@ internal class PredictionComparisonPanel(context:Context):LinearLayout(context) 
         heading.text=ForecastReviewer.title(saved.prediction.modelId)
         val count=value.glucose.count {it.timeMillis in from..minOf(end,System.currentTimeMillis())}
         status.text="Recorded ${stamp.format(Instant.ofEpochMilli(saved.savedAt))}\n${((end-from)/60_000).coerceAtLeast(0)} min forecast · ${value.review.status}\n$count observed glucose samples in this interval"
+        saved.modelRevision?.let {status.append("\nModel revision: $it")}
         if(saved.originAt==null&&saved.prediction.modelId in setOf("onnx","Imported model"))status.append("\nThe exact imported model name was not recorded with this older forecast.")
         cursor=(cursor?:minOf(System.currentTimeMillis(),end)).coerceIn(from,end.coerceAtLeast(from))
         setting=true;slider.progress=(((cursor!!-from).toDouble()/(end-from).coerceAtLeast(1))*1000).roundToInt();setting=false
@@ -84,6 +85,8 @@ internal class PredictionComparisonPanel(context:Context):LinearLayout(context) 
         fun n(v:Double)=String.format(Locale.US,"%.2f",v)
         val lines=mutableListOf("Time: ${stamp.format(Instant.ofEpochMilli(t))}",
             "Model recorded with forecast: ${ForecastReviewer.title(d.check.prediction.modelId)}",
+            "Model revision: ${d.check.modelRevision?:"not recorded with this older forecast"}",
+            "Archive commit at save: ${d.check.readSequence?:"not recorded"} (a label, not a replay snapshot)",
             "Forecast saved: ${stamp.format(Instant.ofEpochMilli(d.check.savedAt))}",
             forecast?.let {"Forecast at ${stamp.format(Instant.ofEpochMilli(it.timeMillis))}: ${d.unit.format(it.mgdl)} ${d.unit.label}"}?:"No forecast point within 2.5 minutes of this time.",
             actual?.let {"Observed at ${stamp.format(Instant.ofEpochMilli(it.timeMillis))}: ${d.unit.format(it.mgdl.toDouble())} ${d.unit.label}"}?:if(t>now)"Future time: observed glucose has not arrived."else"Observed glucose not stored near this time.")

@@ -24,6 +24,9 @@ internal fun historyInventory(context:Context,progress:(String)->Unit={}):Histor
         rows.maxOfOrNull {it.timeMillis}?.let {last=maxOf(last?:it,it)}
     }
     check(store.accountKey(PhoneSettingsStore(context).load())==key){"Source changed during inventory."}
-    return HistoryInventory(glucose,bolus,basal,doses,carbs,first,last,days.size,store.bytes(settings),WorkoutStore(context).entries().size,
-        PredictionChecks.load(context.filesDir.resolve(PredictionChecks.FILE_NAME)).count {it.accountKey==key})
+    val forecasts=PhoneTracks(context).store.refresh().segments.filter {it.spec.owner==key&&it.spec.signal==glucowatch.core.store.Forecasts.SIGNAL}
+        .map {it.spec.member to it.spec.source.removePrefix(glucowatch.core.store.TrackStore.DERIVED)}.toSet()
+    val legacy=PredictionChecks.load(context.filesDir.resolve(PredictionChecks.FILE_NAME)).filter {it.accountKey==key}
+        .map {it.savedAt.toString() to it.prediction.modelId}.toSet()
+    return HistoryInventory(glucose,bolus,basal,doses,carbs,first,last,days.size,store.bytes(settings),WorkoutStore(context).entries().size,(forecasts+legacy).size)
 }

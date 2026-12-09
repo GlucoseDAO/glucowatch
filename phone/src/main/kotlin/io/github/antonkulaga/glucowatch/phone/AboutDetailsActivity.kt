@@ -14,7 +14,7 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
+open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
     private val scope=MainScope();private var loading:Job?=null
     private lateinit var body:LinearLayout
     private val storage get()=intent.getStringExtra("section")=="storage"
@@ -32,7 +32,7 @@ class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
     }
     private fun storage(){
         text("Health history is stored on this phone. There is no GlucoWatch server or shared cloud database. Views use the same local health archive, kept separate for each source/account profile.")
-        title("Stored for this profile",21f)
+        title("Provider archive for this profile",21f)
         text(PhoneSettingsStore(this).load().sourceLabel,14f)
         val totals=text("Counting saved records…")
         loading=scope.launch {
@@ -48,20 +48,42 @@ class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
             catch(e:Exception){totals.text="Inventory unavailable: ${e.message}"}
         }
         text("A date range does not imply complete coverage. A calendar marker records an activity; it does not establish that glucose or pump history was collected on that day.",14f)
+        button("Browse stored history"){startActivity(Intent(this,TrackHistoryActivity::class.java))}
+        button("Export stored tracks (Parquet)"){startActivity(Intent(this,TrackExportActivity::class.java))}
+        title("Track archive",21f)
+        val trackSection=WorkoutDisclosure(this,"Signals & sources","Counts from the committed track archive. Open to inspect each source.").also(body::addView)
+        val trackCounts=text("Reading committed tracks…",parent=trackSection.body)
+        scope.launch {
+            try {
+                val settings=PhoneSettingsStore(this@AboutDetailsActivity).load();val tracks=PhoneTracks(this@AboutDetailsActivity);val key=tracks.owner(settings)
+                val inventory=withContext(Dispatchers.IO){tracks.inventory(settings)}
+                check(tracks.owner(PhoneSettingsStore(this@AboutDetailsActivity).load())==key){"Source changed."}
+                trackCounts.text=if(inventory.isEmpty())"No normalized tracks indexed yet. Older archives stay readable; opening a day or exporting a range indexes its saved files."else
+                    inventory.joinToString("\n\n"){"${it.signal.replace('_',' ')} · ${if(it.body)"phone/body"else"this profile"}\n${it.source}\n${it.rows} stored rows · ${size(it.bytes)}"+(if(it.unavailable>0)" · ${it.unavailable} unavailable files"else"")}
+            }catch(e:CancellationException){throw e}catch(e:Exception){trackCounts.text="Track inventory unavailable: ${e.message}"}
+        }
+        text("Track counts describe normalized observations. Provider/workout originals and older rich event archives are retained for fidelity and compatibility; their counts should not be added to the track counts.",14f)
         button("Load saved glucose / pump files") {scope.launch {try {SavedHealthArchive.recover(this@AboutDetailsActivity,ZoneId.systemDefault());render()}catch(_:CancellationException){}catch(e:Exception){message(e.message?:"Could not load saved history")}}}
         title("Private app storage",21f)
-        text("Live cache: up to 14 days of fetched glucose and pump context. Actual coverage depends on the provider and successful collection.\n\nShared health archive: compressed daily glucose and pump records in app-private storage (exercise-history). Imported CSVs and future successful live collections populate it. It is not automatically trimmed at 14 days.\n\nActivities: native originals and compressed metadata in workouts/strava.\nForecast checks: up to ${PredictionChecks.MAX_CHECKS} saved model forecasts. They refer to the shared health archive for observations.\n\nAndroid Files cannot open private app storage. Uninstalling or clearing app data removes it; public Downloads files remain.",15f)
+        text("Live cache: up to 14 days of fetched glucose and pump context. Actual coverage depends on the provider and successful collection.\n\nTrack archive: files/tracks/commits holds the publication order; segments holds immutable compressed Avro tracks and TsFile dense recordings when supplied. Staging is unfinished work, and quarantine holds damaged commit records. Track files are private and are read in timestamp order, not filename order.\n\nCompatibility history: exercise-history keeps rich provider records, and workouts/strava keeps verified originals and activity metadata. They remain readable alongside the track archive.\n\nHeart rate collected from Health Connect is retained under the phone/body owner. No steps, sleep or raw pulse collector has been enabled by this change.\n\nAndroid Files cannot open private app storage. Uninstalling or clearing app data removes it; public Downloads files remain.",15f)
         button("Open Android app storage settings"){startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName")))}
         title("Folders on your phone",21f)
         text("Public originals and exports are under Download/GlucoPhone. Tap a folder to open it. Files retained from an older installation may need a folder grant or direct selection.",14f)
         listOf("Dexcom originals" to ReportFiles.raw(ExportPortal.CLARITY),"Medtronic originals" to ReportFiles.raw(ExportPortal.CARELINK),
             "Strava activities" to ReportFiles.STRAVA,"Unedited Strava downloads" to ReportFiles.STRAVA_UNEDITED,
-            "PDF exports" to ReportFiles.exports("application/pdf"),"CSV exports" to ReportFiles.exports("text/csv")).forEach {(label,path)->
+            "PDF exports" to ReportFiles.exports("application/pdf"),"CSV exports" to ReportFiles.exports("text/csv"),"Parquet track exports" to ReportFiles.exports("application/zip")).forEach {(label,path)->
             button("$label\nDownload/$path"){openFolder(path)}
         }
         button("Refresh stored counts"){render()}
     }
     private fun troubleshooting(){
+        val explanation=WorkoutDisclosure(this,"How your data is managed","History stays on this phone. Storage and exports reuse the same tracks; gaps are unknown, not zero.").also(body::addView)
+        text("History is kept on this phone as separate tracks: one signal from one source. Glucose and pump tracks belong to the selected account profile. Heart rate and workouts belong to this phone, so changing glucose source does not hide them. Dates are stored in UTC and displayed in your selected time zone.",parent=explanation.body)
+        text("New sparse tracks use compressed Avro segments. High-rate sensor recordings use TsFile when a collector supplies them. A completed commit makes a set of files visible together; interrupted writes are not shown as history. Readings are ordered by their recorded time, with arrival time retained for late data and corrections. Re-importing the same input does not add the same data twice.",15f,explanation.body)
+        text("Older health and workout files remain readable. Their original arrival time was not recorded, so history uses the event time as an approximation. Charts and reports combine the requested tracks when reading; they do not merge sources into a new permanent copy. A gap means unknown, not zero. A workout calendar mark does not establish that glucose or pump measurements exist for that day.",15f,explanation.body)
+        text("Before opening a provider download, Export checks stored history for your selected dates and sources. Reuse those observations when available; collect only dates with no observations when needed. A day with observations can still have gaps: Refresh all selected source dates replaces incomplete source files. PDF and CSV remain available, with Parquet for track exports. Public originals and exports stay in the GlucoPhone download folders; internal history stays private.",15f,explanation.body)
+        text("Heart rate is retained when the foreground Health Connect reader has permission. No background, steps, sleep or raw pulse collector has been enabled. Manual food/injection entries and photos keep their existing fourteen-day policy. Saved forecast tracks retain their model revision and an archive-generation label; this does not restore an exact old set of model inputs.",15f,explanation.body)
+        button("View stored data and folders"){startActivity(Intent(this,AboutDetailsActivity::class.java).putExtra("section","storage"))}
         val state=PhoneRepository(this).state();val manager=getSystemService(NotificationManager::class.java)
         val audio=getSystemService(AudioManager::class.java)
         val age=state.latest?.let {(System.currentTimeMillis()-it.timeMillis)/60_000}
@@ -71,6 +93,7 @@ class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
         text("Current glucose warnings: ${if(AlertPreferences(this).load().enabled)"on"else"off"}\nPredictive alarms: ${if(rules.enabled)"on"else"off"}\n${rules.rules.count {it.enabled&&it.complete}} complete enabled prediction rules\nNotifications: ${if(manager.areNotificationsEnabled())"allowed"else"blocked"}\nDevice alarm volume: ${audio.getStreamVolume(AudioManager.STREAM_ALARM)} / ${audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)}\nDo Not Disturb: ${if(manager.currentInterruptionFilter==NotificationManager.INTERRUPTION_FILTER_ALL)"off"else"active; system policy applies"}\nLatest glucose: ${age?.let {"$it minutes ago"}?:"not available"}\nLast predictive evaluation: ${runtime.getString("status","No evaluation recorded yet.")}")
         val historyStatus=getSharedPreferences("history-ingestion",MODE_PRIVATE).getString("error",null)
         historyStatus?.let {text(it)}
+        getSharedPreferences("track-health",MODE_PRIVATE).getString("error",null)?.let {text("Heart-rate storage: $it")}
         button("Open app notification settings"){startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName))}
         button("Open current-warning channel settings"){AlertNotifications.channel(this);startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName).putExtra(Settings.EXTRA_CHANNEL_ID,AlertNotifications.CHANNEL))}
         button("Open predictive alarm sound settings"){startActivity(Intent(this,AlarmCustomizationActivity::class.java))}
@@ -88,9 +111,9 @@ class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
             .recoverCatching {startActivity(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra(DocumentsContract.EXTRA_INITIAL_URI,uri))}
             .onFailure {message("Open Android Files → Downloads → $path.")}
     }
-    private fun size(n:Long)=String.format(Locale.US,"%.2f MB",n/1_000_000.0)
+    private fun size(n:Long)=if(n<1_000_000)String.format(Locale.US,"%.1f KB",n/1000.0)else String.format(Locale.US,"%.2f MB",n/1_000_000.0)
     private fun title(value:String,size:Float=28f){text(value,size)}
-    private fun text(value:String,size:Float=16f)=TextView(this).apply {text=value;textSize=size;setTextColor(if(size<16)Brand.MUTED else Brand.TEXT);setPadding(0,dp(8),0,dp(8));if(size>=21)setTypeface(null,android.graphics.Typeface.BOLD)}.also(body::addView)
+    private fun text(value:String,size:Float=16f,parent:LinearLayout=body)=TextView(this).apply {text=value;textSize=size;setTextColor(if(size<16)Brand.MUTED else Brand.TEXT);setPadding(0,dp(8),0,dp(8));if(size>=21)setTypeface(null,android.graphics.Typeface.BOLD)}.also(parent::addView)
     private fun button(label:String,action:()->Unit){body.addView(Button(this).apply {text=label;Brand.style(this,false);setOnClickListener {action()}})}
     private fun message(value:String){AlertDialog.Builder(this).setMessage(value).setPositiveButton("Close",null).show()}
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()

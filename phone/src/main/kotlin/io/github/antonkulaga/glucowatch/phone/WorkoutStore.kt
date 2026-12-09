@@ -130,6 +130,7 @@ class WorkoutStore(private val context: Context) {
         val entry = candidate.copy(id = canonicalId, name = existing?.name ?: w.name, uri = uri ?: existing?.uri,
             aliases = existing?.let { (it.aliases + nativeId + it.id) - canonicalId }.orEmpty())
         saveIndex(old.filterNot { it.id == canonicalId } + entry)
+        PhoneTracks(context).indexWorkout(entry,w.copy(id=canonicalId,name=entry.name))
         entry to (existing == null)
     }
     private fun ensurePublicCopy(entry: Entry): Entry {

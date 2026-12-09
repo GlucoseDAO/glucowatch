@@ -22,7 +22,7 @@ class HealthPrivacyActivity : PhoneScreenActivity(PhoneDestination.ABOUT) {
                 setTextColor(Brand.TEXT)
             })
             addView(TextView(this@HealthPrivacyActivity).apply {
-                text = "GlucoPhone reads recent heart-rate samples from Health Connect only while you view the phone dashboard. It shows the latest value and its change over about 30 minutes. Heart-rate data stays on this phone; it is not sent to Dexcom, Nightscout, Hugging Face, or a paired watch. You can revoke access in Health Connect settings."
+                text = "GlucoPhone reads heart rate from Health Connect while the phone dashboard is open, including all pages of available records. It retains those observations in the private track archive for history and exports. On the first read it looks back up to 14 days; later reads overlap the recent day to catch late changes. Display averages are computed when reading; source sample times are retained.\n\nBody tracks belong to this phone and remain available if you change glucose account. Revoking Health Connect access stops new collection; already retained history remains. Data leaves this phone only when you explicitly export or share it. No background Health Connect permission is requested. Clearing app data removes the private archive."
                 textSize = 16f
                 setTextColor(Brand.MUTED)
                 setPadding(0, pad, 0, 0)

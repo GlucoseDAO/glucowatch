@@ -1,0 +1,181 @@
+package io.github.antonkulaga.glucowatch.phone
+
+import android.content.Context
+import glucowatch.core.*
+import glucowatch.core.store.*
+import java.time.*
+import java.util.concurrent.ConcurrentHashMap
+
+/** Phone boundary for the core store. Raw provider/workout originals retain their richer native fields. */
+internal class PhoneTracks(private val context: Context) {
+    data class Inventory(val signal:String,val source:String,val body:Boolean,val rows:Long,val bytes:Long,val from:Long,val until:Long,val unavailable:Int)
+    val folder get() = context.filesDir.resolve("tracks")
+    val store: TrackStore get() = stores.computeIfAbsent(folder.absolutePath) { TrackStore.open(folder.toPath()) }
+    fun owner(settings: PhoneSettings) = ExerciseHistoryStore(context).accountKey(settings)
+    fun owners(settings: PhoneSettings) = setOf(owner(settings), BODY)
+    fun inventory(settings:PhoneSettings):List<Inventory> {
+        syncManual()
+        val generation=store.refresh()
+        return generation.segments.filter {it.spec.owner in owners(settings)&&it.spec.kind==Kind.ROWS}
+            .groupBy {Triple(it.spec.signal,it.spec.source,it.spec.owner==BODY)}.map { (key,segments) ->
+                Inventory(key.first,key.second,key.third,segments.sumOf {it.rows},segments.sumOf {it.bytes},
+                    segments.minOf {it.from},segments.maxOf {it.until},segments.count {it.file in generation.unavailable})
+            }.sortedWith(compareBy({it.body},{it.signal},{it.source}))
+    }
+    private fun guard(settings: PhoneSettings) = owner(settings) == owner(PhoneSettingsStore(context).load())
+
+    /** One source/day is replaceable; unchanged observations retain their original arrival times. */
+    fun indexHealthDay(rows: List<ExportRow>, settings: PhoneSettings, arrived: Long = System.currentTimeMillis()) {
+        check(guard(settings)) { "Source changed while storing tracks." }
+        val imports=TrackImports(store)
+        rows.groupBy { Instant.ofEpochMilli(it.timeMillis).atZone(ZoneOffset.UTC).toLocalDate() }.forEach { (day, values) ->
+            HealthTracks.provider(values,arrived).forEach { (source, tracks) ->
+                val generation=store.refresh()
+                val previous=StoreTracks(store,generation,setOf(owner(settings)))
+                val restored=tracks.map { track ->
+                    val known=previous.read(track.signal,day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+                        day.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),source=source).rows.associateBy {it.recordId}
+                    ImportedTrack(track.signal,track.rows.map { original ->
+                        val row=if(arrived==Long.MIN_VALUE)original.copy(arrived=original.time)else original
+                        known[row.recordId]?.takeIf { old -> old.copy(arrived=row.arrived)==row }?:row
+                    })
+                }
+                val input=Workout.digest(tracks.sortedBy {it.signal}.joinToString("\n") {t->t.signal+":"+t.rows.sortedWith(compareBy({it.time},{it.recordId})).joinToString {it.copy(arrived=0).toString()}}.toByteArray(Charsets.UTF_8))
+                imports.member(owner(settings),source,"health-$day",input,"health-$day",restored) {guard(settings)}
+            }
+        }
+    }
+
+    fun indexWorkout(entry: WorkoutStore.Entry, workout: Workout) {
+        TrackImports(store).member(BODY,WORKOUT,entry.id,entry.digest,"workout-${entry.id}",HealthTracks.workout(workout,System.currentTimeMillis()))
+    }
+
+    /** Numeric manual entries keep the log's existing fourteen-day policy; photos remain in the food log. */
+    fun syncManual() = synchronized(manualLock) {
+        val log=FoodLog(context)
+        while(true){
+            val entries=log.all();val guard={log.all()==entries}
+            try {
+                val imports=TrackImports(store)
+                entries.forEach {entry->
+                    val rows=buildList {
+                        if(entry.carbs>0)add(ImportedTrack("carbs",listOf(TrackRow(entry.timeMillis,entry.timeMillis,entry.carbs,recordId=entry.timeMillis.toString()))))
+                        if(entry.insulin>0)add(ImportedTrack(if(entry.insulinKind==InsulinKind.BASAL)"long_acting"else"bolus",
+                            listOf(TrackRow(entry.timeMillis,entry.timeMillis,entry.insulin,recordId=entry.timeMillis.toString()))))
+                    }
+                    val input=Workout.digest(rows.joinToString {it.signal+it.rows.toString()}.toByteArray(Charsets.UTF_8))
+                    imports.member(BODY,"phone_log",entry.timeMillis.toString(),input,"phone-log",rows,guard)
+                }
+                imports.complete(BODY,"phone_log",entries.map {it.timeMillis.toString()}.toSet(),guard)
+                break
+            }catch(e:StoreConflict){if(guard())throw e}
+        }
+    }
+
+    fun heartRecord(source:String,id:String,rows:List<TrackRow>,covered:List<Span>) {
+        val input=Workout.digest(rows.joinToString {it.copy(arrived=0).toString()}.toByteArray(Charsets.UTF_8))
+        val from=minOf(rows.minOfOrNull {it.time}?:Long.MAX_VALUE,covered.minOfOrNull {it.from}?:Long.MAX_VALUE)
+        val until=maxOf(rows.maxOfOrNull {it.time+1}?:Long.MIN_VALUE,covered.maxOfOrNull {it.until}?:Long.MIN_VALUE)
+        val known=if(from<until)StoreTracks(store,store.refresh(),setOf(BODY)).read("heartrate",from,until,source=source).rows.associateBy {it.recordId}else emptyMap()
+        val kept=rows.map {row->known[row.recordId]?.takeIf {it.copy(arrived=row.arrived)==row}?:row}
+        TrackImports(store).member(BODY,source,id,input,"health-connect-$id",listOf(ImportedTrack("heartrate",kept,covered)))
+    }
+
+    fun heartSamples(from:Long,until:Long):List<HeartSample> {
+        val settings=PhoneSettingsStore(context).load()
+        val read=source(settings,from,until).read("heartrate",from,until,asOf=System.currentTimeMillis())
+        return read.rows.filter {r->read.unavailable.none {r.time in it.from until it.until}}.groupBy {it.time/60_000L}
+            .mapNotNull { (minute,rows)->rows.mapNotNull {it.value}.takeIf {it.isNotEmpty()}?.average()?.let {HeartSample(minute*60_000L,it.toInt())} }
+            .sortedBy {it.timeMillis}
+    }
+
+    /** Existing files stay intact. The small index makes repeated discovery a no-op per unchanged member. */
+    fun prepare(settings: PhoneSettings, from: Long, until: Long, progress:(String)->Unit = {}) {
+        syncManual()
+        val history=ExerciseHistoryStore(context)
+        history.days(settings).filter { day ->
+            val start=day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli();start<until&&start+DAY>from
+        }.forEach {day->
+            check(guard(settings)) {"Source changed while indexing saved history."}
+            progress("Reading saved health history: $day")
+            val start=day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            val rows=history.load(settings,start,start+DAY)
+            indexHealthDay(rows,settings,Long.MIN_VALUE)
+        }
+        val indexed=store.refresh().segments.filter {it.spec.owner==BODY&&it.spec.source==WORKOUT}.groupBy {it.spec.member}
+        val workouts=WorkoutStore(context)
+        workouts.catalog().filter {it.overlaps(from,until)}.forEach { entry ->
+            progress("Reading saved activity: ${entry.name}")
+            if(indexed[entry.id].orEmpty().none {it.spec.input==entry.digest})indexWorkout(entry,workouts.load(entry.id))
+        }
+        check(guard(settings)) {"Source changed while indexing saved history."}
+    }
+
+    fun source(settings: PhoneSettings, from: Long, until: Long): TrackSource {
+        val generation=store.refresh()
+        val primary=StoreTracks(store,generation,owners(settings))
+        val history=ExerciseHistoryStore(context)
+        val raw=history.load(settings,from,until)
+        val workouts=WorkoutStore(context)
+        val activities=workouts.catalog().filter {it.overlaps(from,until)}.map {workouts.load(it.id)}
+        val legacy=LegacyTracks({a,b->raw.filter {it.timeMillis in a until b}}, {a,b->activities.filter {it.startMillis<b&&it.endMillis>=a}})
+        val sources=(generation.segments.filter {it.spec.owner in owners(settings)}.map {it.spec.source}+raw.map {it.source}+WORKOUT).distinct()
+        return object:TrackSource {
+            override fun read(signal:String,from:Long,until:Long,asOf:Long,source:String?):TrackRead {
+                val parts=(source?.let(::listOf)?:sources).map {src->
+                    val fresh=primary.read(signal,from,until,asOf,src)
+                    val old=legacy.read(signal,from,until,asOf,src)
+                    val existing=fresh.rows.map {it.time}.toSet()
+                    val owner=if(src==WORKOUT||src.startsWith("health_connect:"))BODY else owner(settings)
+                    val fallback=old.rows.filter {it.time !in existing&&fresh.unavailable.none {gap->it.time in gap.from until gap.until}&&
+                        generation.tombstones.none {t->t.hides(owner,signal,it.time)}}
+                    TrackRead((fresh.rows+fallback).sortedBy {it.time},fresh.covered,fresh.unavailable)
+                }
+                return TrackRead(parts.flatMap {it.rows}.sortedBy {it.time},Span.merge(parts.flatMap {it.covered}),Span.merge(parts.flatMap {it.unavailable}))
+            }
+        }
+    }
+
+    /** Rich original metadata survives; committed numeric corrections replace observations at the same source/time. */
+    fun healthRows(settings:PhoneSettings,raw:List<ExportRow>,from:Long,until:Long):List<ExportRow> {
+        val generation=store.refresh();val tracks=StoreTracks(store,generation,owners(settings))
+        val result=raw.filter {row->
+            val owner=if(row.source=="phone_log")BODY else owner(settings)
+            generation.tombstones.none {it.hides(owner,HealthTracks.signal(row).orEmpty(),row.timeMillis)}
+        }.toMutableList()
+        val mappings=mapOf("glucose" to ExportRow.KIND_GLUCOSE,"basal" to ExportRow.KIND_REPORTED_BASAL,
+            "bolus" to ExportRow.KIND_BOLUS,"carbs" to ExportRow.KIND_MEAL,"basal_delivered" to ExportRow.KIND_BASAL_DELIVERY,
+            "long_acting" to ExportRow.KIND_BASAL_DELIVERY)
+        generation.segments.filter {it.spec.owner in owners(settings)&&it.spec.signal in mappings}.map {it.spec.source}.distinct().forEach {src->
+            mappings.forEach { (signal,kind) ->
+                val read=tracks.read(signal,from,until,source=src)
+                read.unavailable.forEach {gap->result.removeAll {it.source==src&&(it.kind==kind||signal=="basal"&&it.kind==ExportRow.KIND_TEMP_BASAL)&&it.timeMillis in gap.from until gap.until}}
+                read.rows.groupBy {it.time}.forEach { (time,rows) ->
+                    val originals=result.filter {it.source==src&&it.timeMillis==time&&(it.kind==kind||signal=="basal"&&it.kind==ExportRow.KIND_TEMP_BASAL)}
+                    result.removeAll {it in originals}
+                    rows.forEach {r->
+                        val base=originals.firstOrNull {HealthTracks.recordId(it)==r.recordId}
+                            ?:originals.firstOrNull {it.bolusType==r.label}?:originals.firstOrNull()?:ExportRow(time,src,kind)
+                        result+=when(signal){
+                            "glucose"->base.copy(glucoseMgdl=r.value?.toInt())
+                            "basal"->base.copy(basalRateUPerH=r.value)
+                            "carbs"->base.copy(carbsG=r.value)
+                            "long_acting"->base.copy(insulinU=r.value,insulinKind=InsulinKind.BASAL.name)
+                            else->base.copy(insulinU=r.value)
+                        }
+                    }
+                }
+            }
+        }
+        check(guard(settings)) {"Source changed while reading tracks."}
+        return result.distinctBy {it.source+it.identity()}.sortedBy {it.timeMillis}
+    }
+
+    companion object {
+        const val BODY="body"
+        const val WORKOUT="workout"
+        const val DAY=86_400_000L
+        private val stores=ConcurrentHashMap<String,TrackStore>()
+        private val manualLock=Any()
+    }
+}

@@ -13,6 +13,7 @@ class PredictionHistoryActivity:PhoneScreenActivity(PhoneDestination.ANALYSIS) {
     private val scope=MainScope();private var job:Job?=null
     private lateinit var body:LinearLayout
     private var lastSignature:String?=null
+    private var before=Long.MAX_VALUE
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
         body=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(12),dp(16),dp(24))}
@@ -24,9 +25,11 @@ class PredictionHistoryActivity:PhoneScreenActivity(PhoneDestination.ANALYSIS) {
     private suspend fun load(){
         val repository=HealthHistoryRepository(this);val account=repository.account()
         try {
-            val checks=withContext(Dispatchers.IO){PredictionChecks.load(File(filesDir,PredictionChecks.FILE_NAME)).asReversed().filter {it.accountKey==null||it.accountKey==account}}
+            val pageBefore=before
+            val checks=withContext(Dispatchers.IO){PhonePredictionArchive(this@PredictionHistoryActivity).load(before=pageBefore).asReversed()}
             val loaded=checks.map {it to if(it.accountKey==account)repository.comparison(it)else null}
             check(repository.account()==account){"Source changed."}
+            if(before!=pageBefore)return
             val signature=account+loaded.map {(saved,d)->listOf(saved,d?.review?.status,d?.glucose,d?.rows).hashCode()}.joinToString()
             if(signature==lastSignature)return
             lastSignature=signature
@@ -35,6 +38,7 @@ class PredictionHistoryActivity:PhoneScreenActivity(PhoneDestination.ANALYSIS) {
             text("Prediction comparisons",26f)
             text("Saved forecast: grey dashes · Observed glucose: white. Missing observations stay blank. Tap a forecast for the slider and treatment timeline.",14f)
             if(checks.isEmpty())text("No saved forecasts for this profile. Use Analysis → Predictions → Check prediction to record the selected model's forecast.")
+            if(before!=Long.MAX_VALUE)body.addView(Button(this).apply {text="Newest forecasts";Brand.style(this,false);setOnClickListener {before=Long.MAX_VALUE;lastSignature=null;scope.launch {load()}}})
             val clock=DateTimeFormatter.ofPattern("EEE d MMM yyyy HH:mm").withZone(ZoneId.systemDefault())
             loaded.forEach {(saved,data)->
                 val card=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(0,dp(14),0,dp(14));isClickable=true;isFocusable=true
@@ -47,6 +51,7 @@ class PredictionHistoryActivity:PhoneScreenActivity(PhoneDestination.ANALYSIS) {
                 if(data!=null)card.addView(ImageView(this).apply {setImageBitmap(predictionComparison(saved,data.glucose,resources.displayMetrics.widthPixels-dp(32),dp(190),rows=data.rows,unit=data.unit));contentDescription="Observed glucose and saved model forecast"},LinearLayout.LayoutParams(-1,dp(190)))
                 body.addView(card)
             }
+            if(checks.size==40)body.addView(Button(this).apply {text="Older forecasts";Brand.style(this,false);setOnClickListener {before=checks.last().savedAt;lastSignature=null;scope.launch {load()}}})
             scroll?.post {scroll.scrollTo(0,scrollY)}
         }catch(e:CancellationException){throw e}
         catch(e:Exception){body.removeAllViews();text("Could not load forecast history: ${e.message}")}
