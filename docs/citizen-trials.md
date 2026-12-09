@@ -85,6 +85,13 @@ So trials keep their own immutable records (point 2), not plain forecasts.
      opt-in.
    - An offline validator and merger, keyed by protocol version, pseudonym and occasion id, deduplicates the
      folders and pools estimates per person, reporting how devices and sources differ.
+   - **Sharing is the person's setting, local by default** (Anton, 2026-12-09: "local but also allows user
+     configurating sharing"). Each trial has one or more *destinations*. The first destination is the
+     file export, which needs nothing new. Others plug in behind the same interface, each one opt-in, each
+     carrying only what the person ticked: an HTTPS endpoint the trial's organiser runs (free software), a
+     Hugging Face dataset, a git repository, or a decentralised relay. The app needs none of them to run.
+     Before a pooled destination ships, consent and deletion (GDPR Art. 9), F-Droid's anti-features, and
+     any ethics approval need reading first; that reading is correspondence's.
 8. **Where the parts live.**
    - `core`: `TrialProtocol`, `TrialEntry` with its log and seal, `TrialScorer` (generalising
      `ForecastScore` beyond mg/dL), and the track adapters.
