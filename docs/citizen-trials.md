@@ -207,3 +207,14 @@ board. The laptop's clock times locks and scores. A round: count your pulse, do 
   `{"n":"heart_rate","u":"beats/min","t":1765360000,"v":92}`. Posted over HTTP, with MQTT or Server-Sent
   Events where live updates are wanted. It maps one to one into Open mHealth or FHIR, and into InfluxDB's
   line protocol for Grafana.
+- **Transports behind one interface** (send a record, receive records, find peers); the trial file names the
+  ones it allows:
+  - **First:** Ktor (HTTP and WebSocket, Maven Central) with `NsdManager`, for the room host and the
+    configured endpoint.
+  - **Next:** Nostr through Quartz (`com.vitorpamplona.quartz`, Maven Central, MIT, shipped by Amethyst on
+    F-Droid). Its native secp256k1 library still needs checking against F-Droid's scanner.
+  - **Not without changing the repository rule:** jvm-libp2p, which is not on Maven Central.
+  - **Only for direct live streams:** WebRTC, which needs its native library built from source plus
+    signalling and TURN relays, and iroh, whose Rust library must be built in the F-Droid recipe.
+- **Apache IoTDB** as the receiving end once the app streams. It takes MQTT and REST and loads TsFile files
+  as they are, so live data and phone exports end up in one place. Not run here yet.
