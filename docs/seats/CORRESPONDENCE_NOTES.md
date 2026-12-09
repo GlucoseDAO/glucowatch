@@ -303,3 +303,14 @@ legal basis, the recipients, the storage period, the rights of access, erasure a
 withdraw consent, and the right to complain to a supervisory authority. So the design file carries those fields
 (the trial creator, as the receiver, is the controller), the app renders them as an unticked box per trial, keeps
 the design hash and acceptance time as proof, and offers withdrawal in the trial itself.
+
+Pooling places, read 2026-12-09 for the owner's question on Zenodo or Hugging Face (648685662, posted 648685782):
+**Zenodo terms** (https://about.zenodo.org/terms/, no date on the page): sensitive personal data uploaded "for open
+dissemination" must be "either anonymised to an appropriate degree or fully consent cleared"; uploaders of
+"unanonymised or encrypted/unencrypted sensitive personal data are advised to use bespoke platforms rather than open
+dissemination services like Zenodo". Its policies (https://about.zenodo.org/policies/) offer restricted files shared
+only on the depositor's approval. **Hugging Face content policy** (https://huggingface.co/content-policy, effective
+2025-04-10) restricts content that "violates the privacy of a third party"; repositories may be private, or gated
+(access after "accepting conditions in a click-through form or approval by the Repository maintainers"). Terms of
+Service effective 2022-09-15. Reading: Zenodo for anonymised results, a gated Hugging Face dataset for consented
+raw data; encryption lowers risk but leaves the key holder's GDPR duties in place.
