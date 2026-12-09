@@ -219,3 +219,10 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
 - Gemma 3 4B and MedGemma 4B: scored only once the owner accepts both licences on the Hub (his step, asked).
 - The job script exits with Gradle's code; a wrong expectation in a test of mine cost three runs on
   step 4: walk a test's numbers by hand before submitting.
+
+## 2026-12-10
+- Citizen trials (Anton, `#glucowatch > distributed citizen trials`): design and first prototype in
+  `docs/citizen-trials.md` on branch `builder` (b76a0b6). Proposal only; the lead places it on the roadmap.
+- To file on the kit, `unattended`, once `gh` is logged in again (the token on this machine is invalid,
+  2026-12-09): "watchdog: a team member's file posts in a topic the seat is in are tagged 'not this seat's,
+  nothing asked'". Text kept in the session's scratchpad; rewrite from this line if it is gone.
