@@ -195,3 +195,15 @@ person guessing alone on their phone does not need.
 So: one Python file on the organiser's laptop, on a phone hotspot, serving a join page, a guess page and the
 board. The laptop's clock times locks and scores. A round: count your pulse, do squats, guess your pulse in
 3 minutes, count again. CGM wearers type glucose in the same page. If the network fails: paper guesses.
+
+## Streaming: the endpoint, the host, and the standard (2026-12-10)
+
+- **An endpoint the person configures:** one URL in the trial file. Each event (a live value, a guess or a
+  score) is posted to it as JSON, under a pseudonym, with an optional token. Any receiver works.
+- **Phones in one room:** one phone or laptop hosts; the others find it through Android's own network
+  discovery (`NsdManager`, no Google services). The host shows the board and forwards to the endpoint. True
+  peer-to-peer over the internet is skipped: every way to do it still needs a relay.
+- **The record format:** SenML (RFC 8428), JSON, with UCUM units, for example
+  `{"n":"heart_rate","u":"beats/min","t":1765360000,"v":92}`. Posted over HTTP, with MQTT or Server-Sent
+  Events where live updates are wanted. It maps one to one into Open mHealth or FHIR, and into InfluxDB's
+  line protocol for Grafana.
