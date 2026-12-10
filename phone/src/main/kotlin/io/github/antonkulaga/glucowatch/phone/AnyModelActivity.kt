@@ -27,6 +27,7 @@ import glucowatch.core.anymodel.AnyModelChat
 import glucowatch.core.anymodel.AnyPlace
 import glucowatch.core.anymodel.AnyTurn
 import glucowatch.core.anymodel.AnyValues
+import glucowatch.core.anymodel.HubCatalog
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -231,6 +232,34 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
 
         val phonePanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val hub = field("owner/name or owner/name@revision", base.hub, InputType.TYPE_TEXT_VARIATION_URI)
+        val hubNote = note("")
+        // The organisation's models that fit the phone, asked of the Hub only on this tap.
+        phonePanel.addView(button("Choose one of GlucoseDao's models ▾", tag = "hubChoices") {
+            hubNote.text = "Asking Hugging Face…"
+            scope.launch {
+                val found = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val token = PhoneSettingsStore(application).load().otherModelToken
+                        fun page(address: String) = HuggingFaceDownload.read(java.net.URL(address), token, 4L * 1024 * 1024).toString(Charsets.UTF_8)
+                        HubCatalog.candidates(page(HubCatalog.listingUrl())).take(40).mapNotNull { HubCatalog.choice(page(HubCatalog.detailUrl(it))) }
+                    }
+                }
+                val choices = found.getOrNull()
+                hubNote.text = when {
+                    choices == null -> "⚠ The list could not be read: ${found.exceptionOrNull()?.message ?: "no answer"}. Type the repository below."
+                    choices.isEmpty() -> "No model there fits the phone yet. Type a repository below."
+                    else -> ""
+                }
+                if (!choices.isNullOrEmpty() && !isFinishing) AlertDialog.Builder(this@AnyModelActivity)
+                    .setTitle("GlucoseDao's models for the phone")
+                    .setItems(choices.map { it.label }.toTypedArray()) { _, picked ->
+                        hub.setText(choices[picked].repo)
+                        if (name.text.isBlank()) name.setText(choices[picked].repo.substringAfter('/'))
+                    }
+                    .setNegativeButton("Cancel", null).show()
+            }
+        })
+        phonePanel.addView(hubNote)
         phonePanel.addView(label("Hugging Face repository")); phonePanel.addView(hub)
         phonePanel.addView(note("The repository needs anymodel.json and an .onnx file."))
 
