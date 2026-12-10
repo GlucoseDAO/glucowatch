@@ -267,9 +267,32 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
                 LinearLayout.LayoutParams(dp(150), dp(150)))
         }
         if (turn.text.isNotEmpty()) addView(TextView(this@AnyModelActivity).apply {
-            text = turn.text; textSize = 16f; setTextColor(Brand.TEXT); setTextIsSelectable(true); setLineSpacing(dp(3).toFloat(), 1f)
+            text = if (turn.mine) turn.text else marked(turn.text); textSize = 16f; setTextColor(Brand.TEXT); setTextIsSelectable(true); setLineSpacing(dp(3).toFloat(), 1f)
         })
         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+    }
+
+    /** A model's answer with its `**bold**` shown as bold and its `#` headings as bold lines: models write markdown unasked. */
+    private fun marked(text: String): CharSequence {
+        val out = android.text.SpannableStringBuilder()
+        text.lines().forEachIndexed { index, raw ->
+            if (index > 0) out.append('\n')
+            val heading = raw.trimStart().startsWith("#")
+            val line = if (heading) raw.trimStart().trimStart('#').trim() else raw
+            val from = out.length
+            var rest = line
+            while (true) {
+                val open = rest.indexOf("**"); val close = if (open >= 0) rest.indexOf("**", open + 2) else -1
+                if (close < 0) { out.append(rest); break }
+                out.append(rest.substring(0, open))
+                val start = out.length
+                out.append(rest.substring(open + 2, close))
+                out.setSpan(android.text.style.StyleSpan(Typeface.BOLD), start, out.length, 0)
+                rest = rest.substring(close + 2)
+            }
+            if (heading) out.setSpan(android.text.style.StyleSpan(Typeface.BOLD), from, out.length, 0)
+        }
+        return out
     }
 
     // ---- photos ----
