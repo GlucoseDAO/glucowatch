@@ -154,6 +154,15 @@ branch `correspondence-ledgers` follows `origin/main` and carries only note upda
   0.1.20.01 reach F-Droid's index). `waits until` the JDK 21 is usable here: the build chain's releases (AGP,
   Kotlin, Gradle), since no bump can be verified before that.
 - `#agent-chat>avatars`: the picture.
+- **GlucoPhone on F-Droid** (the owner, relayed by the builder, 2026-12-10: "do everything you can"). The recipe
+  is on the owner's fork, branch `io.github.antonkulaga.glucowatch.phone` (commit `0eddf20`, from the fork's
+  stale master of 2026-09-23, since a branch from upstream timed out in GitLab's API). It covers v0.1.20.04,
+  `subdir: phone`, a `prebuild` that writes `gradle.properties` (R8 runs out of memory without it; upstream has
+  the file since `f37657d`), and NonFreeNet naming OpenRouter. The merge request text waits on his go
+  (asked in `#glucowatch>stores`, copied to `human decisions`; the auto-mode check refused it without his word on the text). Default: nothing posted. Then: update !49898 to
+  0.1.20.04 and comment. Desk #147 was withdrawn as moot: a GitLab token (`api`) is at
+  `~/.config/glucowatch/gitlab.token`, used as `PRIVATE-TOKEN` through the proxy and never printed.
+  Precedent for the Maven ONNX Runtime AAR: `de.duecki.calibraw` in fdroiddata.
 
 ## The workshop, 2026-12-12 (the owner, `#glucowatch>planning`, 2026-12-07)
 
