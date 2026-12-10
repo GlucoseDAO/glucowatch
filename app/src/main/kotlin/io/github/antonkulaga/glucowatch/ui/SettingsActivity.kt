@@ -176,7 +176,7 @@ class SettingsActivity : Activity() {
         }
         loopPredictor = predictor.findViewWithTag(LoopStatus.MODEL_ID)
         phonePredictor = predictor.findViewWithTag(PhoneLink.MODEL_ID)
-        forecastHint = hint("Phone app model shows the forecast from the phone. Pick the GlucoseDao model there. The watch does not download it.")
+        forecastHint = hint("Phone app model shows the forecast from the phone. Pick the model in GlucoPhone, on its Model tab. The watch does not download it. Untick Show forecast to hide it.")
         result = TextView(this).apply { textSize = 12f; gravity = Gravity.CENTER; setTextColor(Brand.TEXT) }
         val save = Button(this).apply {
             text = "Save & test"; Brand.style(this, primary = true)
@@ -297,7 +297,7 @@ class SettingsActivity : Activity() {
         scroll = ScrollView(this).apply { addView(column); attachRotary() }
         setContentView(scroll)
 
-        source.setOnCheckedChangeListener { _, _ -> updateVisibility() }
+        source.setOnCheckedChangeListener { _, _ -> offerPhoneForecast(); updateVisibility() }
         prediction.setOnCheckedChangeListener { _, _ -> updateVisibility() }
         updateVisibility()
 
@@ -507,6 +507,17 @@ class SettingsActivity : Activity() {
         cancelPairing()
         scope.cancel()
         super.onDestroy()
+    }
+
+    /**
+     * A person who makes the phone app the source has set a model up there and expects its forecast here.
+     * With the forecast still off, choosing Phone app turns "Show forecast" on with the phone's model, where
+     * they see it before saving and can untick it. One already on, with any model, is left as it is.
+     */
+    private fun offerPhoneForecast() {
+        if (DataSource.valueOf(selected(source)) != DataSource.PHONE || prediction.isChecked) return
+        check(predictor, PhoneLink.MODEL_ID)
+        prediction.isChecked = true
     }
 
     private fun updateVisibility() {

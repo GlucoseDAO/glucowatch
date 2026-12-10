@@ -152,12 +152,15 @@ class MainActivity : Activity() {
             val state = RefreshReceiver.refreshNow(applicationContext)
             show(state)
             val prediction = state.prediction
-            source.text = if (prediction == null || prediction.points.isEmpty()) {
+            val message = if (prediction == null || prediction.points.isEmpty()) {
                 "No forecast to store. Turn on Show forecast in Settings."
             } else {
                 PredictionChecks.record(File(filesDir, PredictionChecks.FILE_NAME), prediction)
                 "Stored this forecast, ${state.forecastMinutes} min."
             }
+            source.text = message
+            // The line above is small and easy to miss; without this the tap looked as if it did nothing.
+            android.widget.Toast.makeText(this@MainActivity, message, android.widget.Toast.LENGTH_LONG).show()
         }
     }
 

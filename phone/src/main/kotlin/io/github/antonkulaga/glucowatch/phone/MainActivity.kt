@@ -2306,21 +2306,35 @@ open class MainActivity : Activity() {
 
     /** Keep the forecast that is on screen now, so later readings can be laid over it. */
     private fun checkPrediction() {
+        // A large model takes seconds to load and run. Say so at once and keep the work off the screen's
+        // thread: before, the tap looked as if it did nothing until the result came, or not at all.
+        val working = AlertDialog.Builder(this).setMessage("Storing the forecast…").setCancelable(false).show()
+        val shown = chart.forecast
         scope.launch {
-            val state = repository.state()
-            val minutes = repository.defaultForecastMinutes(state)
-            val prediction = (repository.forecast(state, minutes) ?: chart.forecast?.let(repository::present))
-            val message = if (prediction == null || prediction.points.isEmpty()) {
-                "No forecast to store. Pick a model, then check."
-            } else {
-                withContext(Dispatchers.IO) {
-                    repository.archiveAvailable(state)
-                    PhonePredictionArchive(this@MainActivity).save(state,prediction)
+            val message = try {
+                withContext(Dispatchers.Default) {
+                    val state = repository.state()
+                    val minutes = repository.defaultForecastMinutes(state)
+                    val prediction = repository.forecast(state, minutes) ?: shown?.let(repository::present)
+                    if (prediction == null || prediction.points.isEmpty()) {
+                        "No forecast to store. Pick a model on the Model tab and wait for a recent reading, then check again."
+                    } else {
+                        withContext(Dispatchers.IO) {
+                            repository.archiveAvailable(state)
+                            PhonePredictionArchive(this@MainActivity).save(state,prediction)
+                        }
+                        val stored = prediction.points.lastOrNull()?.let { point ->
+                            state.latest?.let { ((point.timeMillis - it.timeMillis) / 60_000L).toInt() }
+                        } ?: minutes
+                        "Stored this forecast, $stored min. Prediction history compares it with later readings."
+                    }
                 }
-                val stored = prediction.points.lastOrNull()?.let { point ->
-                    state.latest?.let { ((point.timeMillis - it.timeMillis) / 60_000L).toInt() }
-                } ?: minutes
-                "Stored this forecast, $stored min. Prediction history compares it with later readings."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Could not store the forecast: ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                working.dismiss()
             }
             AlertDialog.Builder(this@MainActivity)
                 .setMessage(message)
