@@ -363,7 +363,12 @@ def forecast(rec):
     rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     time.sleep(1)
     rec.frame(1800)
-    if not tap_containing('Find ONNX model'):
+    # The button sits below the field once the keyboard is gone: scroll it into view, along the left edge.
+    for _ in range(2):
+        phone.adb('shell', 'input', 'swipe', '90', '1800', '90', '1000', '400')
+        time.sleep(1.2)
+    rec.frame(900)
+    if not tap_text('Find ONNX model', wait=2):
         raise RuntimeError('No Find ONNX model: ' + ' | '.join(texts())[:300])
     seen = wait_for(lambda found: any(t.endswith('.onnx') for t in found) or any(t.startswith(('⚠', 'No matching', 'Could not')) for t in found), 90)
     rec.frame(1500)
