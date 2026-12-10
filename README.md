@@ -89,6 +89,8 @@ watch app and face. There is no iPhone app.
   Tap a meal on the chart to see its photo and numbers. See the [guide](docs/any-model.md).
 - **Any model:** try a model on a photo or text, health or not: a recipe from a photo, a food label read
   out, a chat. Add your own from an online service. See the [guide](docs/any-model.md).
+- **Experimental Garmin watches:** a watch app for Garmin, [gluco-garmin](https://github.com/GlucoseDAO/gluco-garmin),
+  is in development. See [Garmin watches](#garmin-watches-experimental); it needs the extended build.
 - **Pump and loop data:** combine your CGM with your own Nightscout or CareLink insulin data.
 - **Heart rate:** an optional Health Connect track on Android 14 or later, when your phone
   has samples and you grant access.
@@ -110,6 +112,19 @@ watch app and face. There is no iPhone app.
 
 <table>
   <tr>
+    <th>An estimate from a service</th>
+    <th>An estimate made on the phone</th>
+    <th>A saved meal, opened from the chart</th>
+  </tr>
+  <tr>
+    <td><img src="docs/images/anymodel/meal-estimate.png" width="230" alt="The meal dialog with a photo of a pastry and coffee: carbohydrates, fat, protein and weight filled by an online model, with the range of its two readings and what it was unsure of"></td>
+    <td><img src="docs/images/anymodel/meal-on-phone.png" width="230" alt="The meal dialog with a photo of a plate of melon: the four fields filled by an ONNX model installed on the phone, marked as a photo estimate made on this phone"></td>
+    <td><img src="docs/images/anymodel/meal-open.png" width="230" alt="A saved meal opened from the chart: its photo, its numbers, the foods the model saw, and Correct, Remove and Close"></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
     <th>Report overview</th>
     <th>A day in the report</th>
   </tr>
@@ -121,6 +136,7 @@ watch app and face. There is no iPhone app.
 
 All screenshots above use **synthetic demo data**, captured on Galaxy Watch6 Classic
 43 mm and Galaxy S22-sized emulators. Demo heart rates and forecasts are illustrative.
+The meal photos are test photos; their numbers are real answers of the models, on an emulator.
 The report pages are from a synthetic 14-day report rendered by the phone app's own PDF code.
 
 > GlucoWatch and GlucoPhone are not medical devices. Do not use them for treatment decisions.
@@ -132,6 +148,21 @@ updated. History exports open the Dexcom Clarity and CareLink Personal websites,
 sign in yourself. Nightscout and demo data need none of these services. Dexcom, Clarity,
 Medtronic, MiniMed, CareLink, Abbott and FreeStyle Libre are trademarks of their respective
 owners. GlucoWatch is not affiliated with or endorsed by them.
+
+## Garmin watches (experimental)
+
+Garmin support is experimental and is not in a release yet.
+
+- **The watch app** is [gluco-garmin](https://github.com/GlucoseDAO/gluco-garmin), a Connect IQ app in its
+  own repository. It shows the reading, its age and trend, the forecast and alarms that GlucoPhone sends it,
+  and has an offline demo. It is written and follows the same tested rules as the Wear OS app, but it has
+  not yet been compiled or run on a watch.
+- **The phone side is only in the extended build of GlucoPhone**, not in the FOSS build that F-Droid
+  compiles. Talking to a Garmin watch needs Garmin's closed Connect IQ Mobile SDK, and the F-Droid build
+  carries no closed libraries. The extended build is the same app with such parts added; it is not
+  published yet.
+- **What both builds share:** what a watch and the phone say to each other is open and in this repository,
+  [the watch link](docs/watch-link.md), with reference code and test messages any watch app can run.
 
 ## Trials
 

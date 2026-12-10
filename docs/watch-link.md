@@ -156,6 +156,10 @@ The pure JVM reference lives in [`glucowatch.core.watchlink`](../core/src/main/k
 An adapter supplies pairing, persistence, the clock, sensor consent and capture,
 and platform alerts. Persist the receiver state with its prompt and acknowledgement
 history. On the phone, keep received event IDs by pairing and message type.
+The phone's side of one pairing is `PhoneWatchSession` there: it keeps `sent_ms` rising, gives an alarm
+episode one ID and a repeat a new one, echoes acknowledgements, counts each received packet once per ID and
+type, and fits a snapshot to what the watch said it takes (256 bytes until it has said). A transport calls it
+with the phone's state and with each message from the watch. No transport calls it yet.
 Sensor producers determine timestamp provenance and compute motion summaries from
 their captured samples.
 
