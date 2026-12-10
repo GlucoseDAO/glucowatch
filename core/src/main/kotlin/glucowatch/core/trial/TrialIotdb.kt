@@ -11,7 +11,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -106,13 +105,16 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
         }
         if (response.status == 401) throw IotdbFailure("The trial's server refused the user name or the password")
         val json = runCatching { Json.parseToJsonElement(response.body) as JsonObject }.getOrNull()
-        if (response.status !in 200..299) throw IotdbFailure("The trial's server answered ${response.status}: ${json?.get("message")?.jsonPrimitive?.content ?: response.body.take(120)}")
+        if (response.status !in 200..299) throw IotdbFailure("The trial's server answered ${response.status}: ${said(json) ?: response.body.take(120)}")
         return json ?: throw IotdbFailure("The trial's server did not answer as IoTDB does")
     }
 
+    /** The server's own words for what went wrong, when it gave any as plain text. */
+    private fun said(answer: JsonObject?): String? = (answer?.get("message") as? JsonPrimitive)?.content?.take(300)
+
     private fun accepted(answer: JsonObject, what: String) {
-        val code = (answer["code"] as? JsonPrimitive)?.takeIf { !it.isString }?.int
-        if (code != 200) throw IotdbFailure("$what: ${answer["message"]?.jsonPrimitive?.content ?: "refused"}")
+        val code = (answer["code"] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toIntOrNull()
+        if (code != 200) throw IotdbFailure("$what: ${said(answer) ?: "refused"}")
     }
 
     /** True when an IoTDB answers at the address. */
@@ -128,7 +130,7 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
     /** Runs a query and gives IoTDB's own answer: `expressions`, `timestamps` and `values`, one list per column. */
     fun query(sql: String): JsonObject {
         val answer = call("/rest/v2/query", buildJsonObject { put("sql", sql) }.toString())
-        if ("code" in answer && (answer["code"] as? JsonPrimitive)?.content != "200") throw IotdbFailure(answer["message"]?.jsonPrimitive?.content ?: "The query was refused")
+        if ("code" in answer && (answer["code"] as? JsonPrimitive)?.content != "200") throw IotdbFailure(said(answer) ?: "The query was refused")
         return answer
     }
 
@@ -140,6 +142,13 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
         val text = trial.canonical().replace("'", "''")
         val sql = "insert into root.trial_info.${TrialLayout.shortId(trial.id)}(timestamp, protocol) values($nowMs, '$text')"
         accepted(call("/rest/v2/nonQuery", buildJsonObject { put("sql", sql) }.toString()), "The trial was not stored")
+    }
+
+    override fun participants(trialId: String): Set<String> {
+        val root = TrialLayout.trialPath(trialId)
+        val devices = (query("show devices $root.**")["values"] as? JsonArray)?.firstOrNull() as? JsonArray ?: return emptySet()
+        // A device is root.trials.t<id>.p<person>.<track>: the person is the part after the trial's.
+        return devices.mapNotNull { it.jsonPrimitive.content.removePrefix("$root.").substringBefore('.').takeIf { part -> part.startsWith("p") && part.length > 1 }?.drop(1) }.toSet()
     }
 
     private fun run(sql: String, what: String) = accepted(call("/rest/v2/nonQuery", buildJsonObject { put("sql", sql) }.toString()), what)

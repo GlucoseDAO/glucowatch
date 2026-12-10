@@ -38,8 +38,11 @@ data class TrialRules(
     /** The moments, in epoch milliseconds, that a curve locked at [lockedMs] has a point for. */
     fun grid(lockedMs: Long): LongArray = LongArray(points) { lockedMs + (startInS + it.toLong() * stepS) * 1000 }
 
-    /** Half the window, in milliseconds, that a point's truth is read from. */
-    val halfWindowMs: Long get() = maxOf(smoothS, stepS) * 500L
+    /**
+     * Half the window, in milliseconds, that a point's truth is read from: half the smoothing window when the
+     * track is smoothed, else half a step, which is how far the nearest reading may be.
+     */
+    val halfWindowMs: Long get() = (if (smoothS > 0) smoothS else stepS) * 500L
 
     /** When the last point's truth can be known: its moment plus half the window its truth is read from. */
     fun ends(lockedMs: Long): Long = lockedMs + (startInS + horizonS) * 1000L + halfWindowMs

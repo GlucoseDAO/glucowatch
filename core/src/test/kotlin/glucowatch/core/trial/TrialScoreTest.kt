@@ -55,6 +55,21 @@ class TrialScoreTest {
         assertEquals(true, four.scored)
     }
 
+    @Test fun `a smoothed track with long steps averages only its smoothing window`() {
+        val rules = TrialProtocol.parse("""{"title":"x","x-prediction":{"track":"heart_rate","step_s":300,"horizon_s":600,"smooth_s":60,"start_in_s":0}}""").tracks.single()
+        val seen = readings(1200 to 200, 1280 to 80, 1320 to 90, 1400 to 200)
+        assertEquals(85.0, TrialScoring.truthAt(rules, seen, 1_300_000, locked))
+        assertEquals(1_630_000, rules.ends(locked))
+    }
+
+    @Test fun `a kept baseline is not changed by a reading that arrives late`() {
+        val late = readings(990 to 300) + (1..6).map { TrialReading((1000 + 300 * it) * 1000L, 100.0) }
+        val kept = TrialScoring.score(sugar, locked, List(7) { 100.0 }, late, base = 100.0)
+        assertEquals(listOf(100.0, 0.0), listOf(kept.base, kept.baseError))
+        assertEquals(300.0, TrialScoring.score(sugar, locked, List(7) { 100.0 }, late).base)
+        assertNull(TrialScoring.score(sugar, locked, List(7) { 100.0 }, late, base = null).baseError)
+    }
+
     @Test fun `a curve of the wrong length is refused`() {
         assertFailsWith<IllegalArgumentException> { TrialScoring.score(sugar, locked, listOf(100.0, 110.0), emptyList()) }
     }

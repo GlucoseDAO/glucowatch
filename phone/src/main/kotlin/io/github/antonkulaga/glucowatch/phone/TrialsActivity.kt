@@ -194,24 +194,30 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         }
     }
 
-    /** Makes [count] invitations: a login per person, held to that person's branch, and the string that carries it. */
-    private suspend fun invite(entry: TrialEntry, count: Int): String? {
-        val host = entry.host ?: return "Only the host makes invitations"
-        return withContext(Dispatchers.IO) {
-            try {
-                val backend = TrialBackends.open(host)
-                repeat(count) {
-                    val person = TrialSession.newPerson()
-                    val own = backend.invite(entry.trial, person, TrialSession.newPassword())
-                    entry.invitations += TrialInvitation(person, "Person ${entry.invitations.size + 1}", TrialInvite(own, entry.id, person).link())
-                    store.save(entry)
-                }
-                null
-            } catch (e: TrialFailure) { e.message }
+    /**
+     * Makes [count] invitations: a login per person, held to that person's branch, and the string that carries
+     * it. Returns the ones made, in order, and the problem that stopped it early, if any. The list is changed
+     * here, on the screen's thread, so two requests cannot mix their invitations up.
+     */
+    private suspend fun invite(entry: TrialEntry, count: Int, label: String? = null): Pair<List<TrialInvitation>, String?> {
+        val host = entry.host ?: return emptyList<TrialInvitation>() to "Only the host makes invitations"
+        val made = mutableListOf<TrialInvitation>()
+        var problem: String? = null
+        repeat(count) {
+            if (problem != null) return@repeat
+            val person = TrialSession.newPerson()
+            val own = withContext(Dispatchers.IO) {
+                try { TrialBackends.open(host).invite(entry.trial, person, TrialSession.newPassword()) } catch (e: TrialFailure) { problem = e.message; null }
+            } ?: return@repeat
+            val invitation = TrialInvitation(person, label ?: "Person ${entry.invitations.count { it.label.startsWith("Person ") } + 1}", TrialInvite(own, entry.id, person).link())
+            entry.invitations += invitation; made += invitation
+            store.save(entry)
         }
+        return made to problem
     }
 
     private fun showHost(entry: TrialEntry) {
+        val host = entry.host ?: return
         body.addView(caption("You host this trial"))
         body.addView(note("Each person you invite gets one string. It lets them into this trial only, and they write only their own readings."))
         val count = field("How many", "1").apply { inputType = InputType.TYPE_CLASS_NUMBER }
@@ -221,11 +227,22 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             val wanted = count.text.toString().toIntOrNull()?.coerceIn(1, 50) ?: 1
             result.text = "Making $wanted…"; make.isEnabled = false
             scope.launch {
-                val problem = invite(entry, wanted)
-                if (problem != null) { result.text = "⚠ $problem"; make.isEnabled = true } else show()
+                val (_, problem) = invite(entry, wanted)
+                if (problem != null) { result.text = "⚠ $problem"; make.isEnabled = true } else if (current === entry) show()
             }
         }
         body.addView(row(count, make)); body.addView(result)
+        // Who has really sent something, as the server sees it: an invitation handed out is not yet a participant.
+        val joined = note("")
+        body.addView(joined)
+        scope.launch {
+            val people = withContext(Dispatchers.IO) { runCatching { TrialBackends.open(host).participants(entry.id) }.getOrNull() }
+            if (people != null) joined.text = when (people.size) {
+                0 -> "Nobody has sent data yet."
+                1 -> "1 person has sent data."
+                else -> "${people.size} people have sent data."
+            }
+        }
         entry.invitations.forEach { invitation ->
             val mine = invitation.person == entry.session?.person
             body.addView(row(note(if (mine) "${invitation.label} (this phone)" else invitation.label), row(
@@ -241,12 +258,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             body.addView(button("Take part myself", tag = "self") {
                 own.text = "Making your own invitation…"
                 scope.launch {
-                    val before = entry.invitations.size
-                    val problem = invite(entry, 1)
-                    val made = entry.invitations.getOrNull(before)
-                    val invite = made?.let { TrialInvite.parse(it.link) }
-                    if (problem != null || made == null || invite == null) { own.text = "⚠ ${problem ?: "No invitation was made"}"; return@launch }
-                    entry.invitations[before] = made.copy(label = "You"); store.save(entry)
+                    val (made, problem) = invite(entry, 1, label = "You")
+                    val invite = made.firstOrNull()?.let { TrialInvite.parse(it.link) }
+                    if (invite == null) { own.text = "⚠ ${problem ?: "No invitation was made"}"; return@launch }
                     enter(entry, invite, entry.trial.tracks.associate { it.track to TrackChoice(share = true, predict = it.predict) })?.let { own.text = "⚠ $it" }
                 }
             })
@@ -259,15 +273,21 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private fun showJoin(link: String) {
         page = "join"; current = null
         body.removeAllViews()
-        val pasted = field("Paste the trial's string", link, InputType.TYPE_TEXT_VARIATION_URI)
+        // The string holds a login. Opened from a link it is not put on the screen at all, and a pasted one is
+        // shown as dots, so a glance or a screenshot does not give the invitation away.
+        val pasted = field("Paste the trial's string", "", InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val found = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val result = note("")
         body.addView(title("Join a trial"))
-        body.addView(note("Open the string or QR code you got from the host on this phone, or paste it here. There is nothing else to set up."))
-        body.addView(pasted)
+        if (link.isBlank()) {
+            body.addView(note("Open the string or QR code you got from the host on this phone, or paste it here. There is nothing else to set up."))
+            body.addView(pasted)
+        } else {
+            body.addView(note("You opened an invitation. There is nothing else to set up."))
+        }
         val read = button("Read the trial", primary = true) {}
         read.setOnClickListener {
-            val invite = TrialInvite.parse(pasted.text.toString())
+            val invite = TrialInvite.parse(link.ifBlank { pasted.text.toString() })
             when {
                 invite == null -> result.text = "This is not a trial's string. It starts with glucowatch://trial"
                 entries.any { it.id.startsWith(invite.trialId) && it.session != null } -> result.text = "You already take part in this trial."
@@ -329,6 +349,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         entry.mine = invite.endpoint
         entry.session = TrialSession(entry.trial, person ?: TrialSession.newPerson(), choices)
         store.save(entry)
+        // Rows of an earlier time in this trial were promised under other boxes: none of them goes out now.
+        store.saveOutbox(entry.id, emptyList())
         if (entries.none { it.id == entry.id }) entries += entry
         open(entry)
         return null
@@ -348,7 +370,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(button(if (entry.hosted) "Remove this trial from my phone" else "Leave this trial") {
             AlertDialog.Builder(this).setMessage("Sharing stops and this trial's results on this phone are forgotten. What was already sent stays on the server." +
                 if (entry.hosted) " The invitations you made keep working for the people who have them." else "")
-                .setPositiveButton(if (entry.hosted) "Remove" else "Leave") { _, _ -> store.remove(entry.id); entries.remove(entry); page = "list"; show(); startLoop() }
+                .setPositiveButton(if (entry.hosted) "Remove" else "Leave") { _, _ -> entry.session?.stop(System.currentTimeMillis()); store.remove(entry.id); entries.remove(entry); page = "list"; show(); startLoop() }
                 .setNegativeButton("Stay", null).show()
         })
     }
@@ -416,7 +438,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val guesses = chart.guesses ?: return
         val out = try { session.lock(rules.track, guesses, System.currentTimeMillis()) } catch (e: GuessRefused) { hint.text = e.message; return }
         scope.launch {
-            status[entry.id] = words(runner.send(entry, out))
+            status[entry.id] = try { words(runner.send(entry, out)) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                "⚠ ${e.message ?: e.javaClass.simpleName}"
+            }
             if (current === entry) show()
         }
     }
@@ -468,7 +492,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 create(intent.getStringExtra("trialTitle") ?: "Lunch and pulse", tracks, endpoint, TextView(this@TrialsActivity))
                 repeat(40) { if (current == null) delay(500) }
                 val entry = current ?: return@launch
-                invite(entry, 2); show()
+                invite(entry, 2); if (current === entry) show()
                 if ("self" in auto) {
                     body.findViewWithTag<Button>("self")?.performClick()
                     repeat(40) { if (entry.session == null) delay(500) }

@@ -95,6 +95,8 @@ internal class TrialStore(context: Context) {
     }.getOrDefault(emptyList())
 
     fun saveOutbox(id: String, waiting: List<Outgoing>) {
+        // A send that finishes after the person left the trial must not bring its rows back.
+        if (id !in ids()) return
         // A phone that stays offline for days keeps the newest rows; the oldest are dropped first.
         val kept = waiting.filter { it.rows.isNotEmpty() }.takeLast(MAX_BATCHES)
         val array = JSONArray()

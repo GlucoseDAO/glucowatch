@@ -10,6 +10,8 @@ import glucowatch.core.trial.TrialProtocol
 import glucowatch.core.trial.TrialReading
 import glucowatch.core.trial.TrialRules
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -19,6 +21,9 @@ import kotlinx.coroutines.withContext
 internal class TrialRunner(private val context: Context) {
     private val store = TrialStore(context)
     private val repository = PhoneRepository(context)
+
+    /** One send at a time: a round and a just-locked guess would otherwise each save the outbox over the other's. */
+    private val sending = Mutex()
 
     /** What happened in one round, in words for the screen. */
     data class Round(val sent: Int, val waiting: Int, val problem: String?)
@@ -41,7 +46,7 @@ internal class TrialRunner(private val context: Context) {
      * earlier rounds. What cannot be sent now stays in that trial's outbox for the next round. A reading
      * never reaches a trial the person did not tick it for, however many trials run.
      */
-    suspend fun round(entries: List<TrialEntry>, nowMs: Long = System.currentTimeMillis()): Map<String, Round> {
+    suspend fun round(entries: List<TrialEntry>, nowMs: Long = System.currentTimeMillis()): Map<String, Round> = sending.withLock {
         val running = entries.filter { it.running }
         val read = mutableMapOf<String, List<TrialReading>>()
         val result = mutableMapOf<String, Round>()
@@ -51,19 +56,32 @@ internal class TrialRunner(private val context: Context) {
             for (rules in session.trial.tracks) {
                 if (session.choices[rules.track]?.share != true) continue
                 val latest = read.getOrPut(rules.track) { readings(rules.track, nowMs - HISTORY_MS) }
+                // Stop or Leave may have come while the readings were fetched: nothing more is taken then.
+                if (!session.running) break
                 val out = session.onReadings(rules.track, latest, nowMs)
                 if (out.rows.isNotEmpty()) waiting += out
             }
-            store.save(entry)
+            keep(entry, waiting)
             result[entry.id] = deliver(entry, waiting)
         }
-        return result
+        result
     }
 
     /** Sends rows a session produced outside a round (a curve that was just locked), behind whatever waits. */
-    suspend fun send(entry: TrialEntry, out: Outgoing): Round {
-        store.save(entry)
-        return deliver(entry, store.outbox(entry.id) + out)
+    suspend fun send(entry: TrialEntry, out: Outgoing): Round = sending.withLock {
+        val waiting = store.outbox(entry.id) + out
+        keep(entry, waiting)
+        deliver(entry, waiting)
+    }
+
+    /**
+     * Writes the rows that are about to go out, then the session that produced them. Should the app stop
+     * between the two, the rows are sent again, which the server takes as the same rows; the other order
+     * could lose them.
+     */
+    private fun keep(entry: TrialEntry, waiting: List<Outgoing>) {
+        store.saveOutbox(entry.id, waiting)
+        if (store.get(entry.id) != null) store.save(entry)
     }
 
     private suspend fun deliver(entry: TrialEntry, waiting: List<Outgoing>): Round {

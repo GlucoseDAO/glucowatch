@@ -115,6 +115,14 @@ class TrialIotdbTest {
         assertFailsWith<IllegalArgumentException> { IotdbClient(endpoint, Fake { ok }).claim(trial.id, "a1b2c3d4", "x'; drop", 9) }
     }
 
+    @Test fun `the people who sent something are read from the trial's devices`() {
+        val root = "root.trials.t619bf7c9bde5"
+        val fake = Fake { HttpResponse(200, """{"column_names":["Device","IsAligned","Template","TTL(ms)"],"values":[["$root.pa1b2c3d4.glucose","$root.pa1b2c3d4.heart_rate","$root.pe5f6a7b8.glucose"],["false","false","false"],["trial_track","trial_track","trial_track"],["INF","INF","INF"]]}""") }
+        assertEquals(setOf("a1b2c3d4", "e5f6a7b8"), IotdbClient(endpoint, fake).participants(trial.id))
+        assertTrue("show devices $root.**" in fake.seen.single().body!!)
+        assertEquals(emptySet(), IotdbClient(endpoint, Fake { HttpResponse(200, """{"column_names":[],"values":[]}""") }).participants(trial.id))
+    }
+
     @Test fun `reachable is true only when IoTDB answers its ping`() {
         assertTrue(IotdbClient(endpoint, Fake { ok }).reachable())
         assertFalse(IotdbClient(endpoint, Fake { HttpResponse(404, "") }).reachable())

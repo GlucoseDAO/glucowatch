@@ -45,11 +45,17 @@ object TrialScoring {
         return if (window.isEmpty()) last.value else window.sumOf { it.value } / window.size
     }
 
-    /** Sets a curve locked at [lockedMs] against the person's [readings]. [guesses] has one value per grid moment. */
-    fun score(rules: TrialRules, lockedMs: Long, guesses: List<Double>, readings: List<TrialReading>): CurveScore {
+    /**
+     * Sets a curve locked at [lockedMs] against the person's [readings]. [guesses] has one value per grid
+     * moment. [base] is the "no change" value: what the person saw when they locked. A caller that kept it
+     * at the lock passes it, so a reading that reaches the phone later cannot change what "no change" was;
+     * without it, it is read from the readings.
+     */
+    fun score(rules: TrialRules, lockedMs: Long, guesses: List<Double>, readings: List<TrialReading>,
+              base: Double? = lastValue(rules, readings, lockedMs)): CurveScore {
         val moments = rules.grid(lockedMs)
         require(guesses.size == moments.size) { "A curve for this trial has ${moments.size} points, not ${guesses.size}" }
-        val flat = lastValue(rules, readings, lockedMs)
+        val flat = base
         val points = moments.mapIndexed { index, moment ->
             val truth = truthAt(rules, readings, moment, lockedMs)
             ScoredPoint(moment, guesses[index], truth, truth?.let { abs(guesses[index] - it) },

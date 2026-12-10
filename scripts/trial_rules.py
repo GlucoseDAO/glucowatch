@@ -149,15 +149,21 @@ def grid(rules, locked):
     return [start + i * rules['step_s'] for i in range(rules['horizon_s'] // rules['step_s'] + 1)]
 
 
+def half_window(rules):
+    """Half the window a point's truth is read from: half the smoothing window when the track is smoothed,
+    else half a step, which is how far the nearest reading may be."""
+    return (rules['smooth_s'] if rules['smooth_s'] > 0 else rules['step_s']) / 2
+
+
 def ends(rules, locked):
     """When the last point's truth can be known: its moment plus half the window its truth is read from."""
-    return grid(rules, locked)[-1] + max(rules['smooth_s'], rules['step_s']) / 2
+    return grid(rules, locked)[-1] + half_window(rules)
 
 
 def truth_at(rules, readings, moment, after):
     """What really was at [moment], from the readings taken after [after]: their mean in the smoothing window
     around it, or with no smoothing the nearest one within half a step. None when no reading is close enough."""
-    half = max(rules['smooth_s'], rules['step_s']) / 2
+    half = half_window(rules)
     near = [(t, v) for t, v in readings if t > after and abs(t - moment) <= half]
     if not near:
         return None
@@ -178,15 +184,19 @@ def last_value(rules, readings, locked):
     return sum(window) / len(window) if window else max(before)[1]
 
 
-def score(rules, locked, guesses, readings):
+NOT_GIVEN = object()
+
+
+def score(rules, locked, guesses, readings, base=NOT_GIVEN):
     """Sets a locked curve against what happened. [guesses] is one value per moment of the grid; [readings] are
     the person's (time, value) pairs. Returns the points, each with its truth and errors where a reading came,
     and the summary: the mean absolute error of the guess and of "no change" over the points that have a
-    truth. A curve with truth for fewer than half its points is "missing", never a score."""
+    truth. A curve with truth for fewer than half its points is "missing", never a score. [base] is the "no
+    change" value the person saw at the lock, when the caller kept it; without it, it is read from the readings."""
     moments = grid(rules, locked)
     if len(guesses) != len(moments):
         raise ValueError(f'A curve for this trial has {len(moments)} points, not {len(guesses)}')
-    flat = last_value(rules, readings, locked)
+    flat = last_value(rules, readings, locked) if base is NOT_GIVEN else base
     points = []
     for moment, guess in zip(moments, guesses):
         truth = truth_at(rules, readings, moment, locked)

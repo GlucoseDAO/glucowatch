@@ -143,6 +143,19 @@ class ScoreTest(unittest.TestCase):
         four = score(SUGAR, 1000, [100] * 7, [(1000, 100), (1300, 110), (1600, 120), (1900, 130), (2200, 140)])
         self.assertEqual(four['status'], 'scored')
 
+    def test_a_smoothed_track_with_long_steps_averages_only_its_smoothing_window(self):
+        rules = track_rules(normal_trial({'title': 'x', 'x-prediction': {'track': 'heart_rate', 'step_s': 300, 'horizon_s': 600, 'smooth_s': 60, 'start_in_s': 0}}), 'heart_rate')
+        readings = [(1300 - 100, 200), (1300 - 20, 80), (1300 + 20, 90), (1300 + 100, 200)]
+        self.assertEqual(truth_at(rules, readings, 1300, after=1000), 85)
+        self.assertEqual(ends(rules, 1000), 1600 + 30)
+
+    def test_a_kept_baseline_is_not_changed_by_a_reading_that_arrives_late(self):
+        late = [(990, 300)] + [(1000 + 300 * i, 100) for i in range(1, 7)]
+        kept = score(SUGAR, 1000, [100] * 7, late, base=100)
+        self.assertEqual((kept['base'], kept['base_error']), (100, 0))
+        self.assertEqual(score(SUGAR, 1000, [100] * 7, late)['base'], 300)
+        self.assertIsNone(score(SUGAR, 1000, [100] * 7, late, base=None)['base_error'])
+
     def test_a_curve_of_the_wrong_length_is_refused(self):
         with self.assertRaises(ValueError):
             score(SUGAR, 1000, [100, 110], [])

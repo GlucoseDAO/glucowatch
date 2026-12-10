@@ -17,8 +17,11 @@ import kotlinx.serialization.json.put
 /** What one person agreed to give of one track: to share its readings while a session runs, and to draw guesses. */
 data class TrackChoice(val share: Boolean, val predict: Boolean)
 
-/** A curve the person drew and locked, waiting for what really happens. */
-data class OpenCurve(val lockedMs: Long, val guesses: List<Double>)
+/**
+ * A curve the person drew and locked, waiting for what really happens. [base] is the value they saw when they
+ * locked it, kept so that "no change" is judged on what was on the screen then.
+ */
+data class OpenCurve(val lockedMs: Long, val guesses: List<Double>, val base: Double? = null)
 
 /** A finished curve as the person's history keeps it. [error] is null when too few readings came to score it. */
 data class CurveResult(val track: String, val lockedMs: Long, val endsMs: Long, val error: Double?, val baseError: Double?, val known: Int, val of: Int)
@@ -35,8 +38,9 @@ class GuessRefused(message: String) : IllegalStateException(message)
  * It keeps no connection and no clock: the app hands it readings and the time, takes the rows it returns,
  * and writes them to the server, so every rule here can be tested without a phone.
  *
- * Nothing is sent before [start] or after [stop]. Only a track the trial names and the person ticked is
- * shared, and only readings taken while the session runs: the person's earlier history stays on the phone.
+ * Nothing is taken for sharing before [start] or after [stop]. Only a track the trial names and the person
+ * ticked is shared, and only readings taken while the session runs: the person's earlier history, and what
+ * happened while the session was stopped, stay on the phone.
  * A curve can be locked only on fresh data, so it is a guess about the future and never a replay.
  */
 class TrialSession(
@@ -56,8 +60,14 @@ class TrialSession(
         private set
     val running: Boolean get() = startedMs != null && stoppedMs == null
 
+    /** When sharing was last turned on. A reading from before it is never sent, whatever happened earlier. */
+    var sharingSince: Long? = null
+        private set
+
     private val readings = mutableMapOf<String, MutableList<TrialReading>>()
-    private val sentUntil = mutableMapOf<String, Long>()
+
+    /** The times of the readings already handed out, per track, so each goes once even when they arrive out of order. */
+    private val sent = mutableMapOf<String, MutableSet<Long>>()
     private val open = mutableMapOf<String, OpenCurve>()
     private val finished = mutableListOf<CurveResult>()
 
@@ -71,8 +81,10 @@ class TrialSession(
     fun readings(track: String): List<TrialReading> = readings[track].orEmpty()
 
     fun start(nowMs: Long) {
+        if (running) return
         if (startedMs == null) startedMs = nowMs
         stoppedMs = null
+        sharingSince = nowMs
     }
 
     /** Stops sharing and guessing. An open curve is dropped: its truth would have to be sent after the stop. */
@@ -98,8 +110,8 @@ class TrialSession(
      */
     fun onReadings(track: String, latest: List<TrialReading>, nowMs: Long): Outgoing {
         val rules = trial.track(track)
-        val started = startedMs
-        if (rules == null || started == null || !running || choices[track]?.share != true) return Outgoing(track, emptyList())
+        val since = sharingSince
+        if (rules == null || since == null || !running || choices[track]?.share != true) return Outgoing(track, emptyList())
         val kept = readings.getOrPut(track) { mutableListOf() }
         val known = kept.mapTo(HashSet()) { it.timeMs }
         // History from before the start is kept for the chart and for "no change", and never sent.
@@ -108,15 +120,19 @@ class TrialSession(
         val oldest = nowMs - KEEP_MS
         kept.removeAll { it.timeMs < oldest }
 
-        val from = maxOf(sentUntil[track] ?: Long.MIN_VALUE, started - 1)
-        val fresh = kept.filter { it.timeMs > from && it.value >= rules.low && it.value <= rules.high }
+        // A sensor fills gaps late, so a reading may arrive after a newer one: what was sent is remembered by
+        // time, not by a high-water mark, and an older reading that turns up still goes out once.
+        val done = sent.getOrPut(track) { mutableSetOf() }
+        done.removeAll { it < oldest }
+        val fresh = kept.filter { it.timeMs >= since && it.timeMs !in done && it.value >= rules.low && it.value <= rules.high }
         val rows = fresh.map { TrialRow(it.timeMs, mapOf(TrialLayout.VALUE to it.value)) }.toMutableList()
-        if (fresh.isNotEmpty()) sentUntil[track] = fresh.last().timeMs
+        fresh.forEach { done += it.timeMs }
 
         val curve = open[track]
         if (curve != null && nowMs >= settlesAt(rules, curve.lockedMs)) {
-            val score = TrialScoring.score(rules, curve.lockedMs, curve.guesses, kept)
-            score.points.filter { it.truth != null }.forEach {
+            val score = TrialScoring.score(rules, curve.lockedMs, curve.guesses, kept, curve.base)
+            // A curve that is not scored sends no errors: a dashboard must not average what the phone refused to count.
+            if (score.scored) score.points.filter { it.truth != null }.forEach {
                 rows += TrialRow(it.timeMs, mapOf(TrialLayout.TRUTH to it.truth, TrialLayout.ERROR to it.error, TrialLayout.BASE_ERROR to it.baseError))
             }
             finished += CurveResult(track, curve.lockedMs, rules.ends(curve.lockedMs), score.error, score.baseError, score.known, score.points.size)
@@ -140,7 +156,7 @@ class TrialSession(
         if (guesses.any { !it.isFinite() || it < rules.low || it > rules.high }) throw GuessRefused("A guess stays between ${rules.low} and ${rules.high} ${rules.unit}")
         val newest = readings[track]?.lastOrNull { it.timeMs <= nowMs }
         if (newest == null || nowMs - newest.timeMs > freshMs(rules)) throw GuessRefused("No fresh reading yet: a guess needs live data, at most ${freshMs(rules) / 60_000} min old")
-        open[track] = OpenCurve(nowMs, guesses.toList())
+        open[track] = OpenCurve(nowMs, guesses.toList(), TrialScoring.lastValue(rules, readings[track].orEmpty(), nowMs))
         val moments = rules.grid(nowMs)
         return Outgoing(track, moments.indices.map { TrialRow(moments[it], mapOf(TrialLayout.GUESS to guesses[it], TrialLayout.GUESS_MADE to nowMs.toDouble())) })
     }
@@ -160,9 +176,11 @@ class TrialSession(
         startedMs?.let { put("started", it) }
         stoppedMs?.let { put("stopped", it) }
         put("choices", buildJsonObject { choices.forEach { (track, choice) -> put(track, buildJsonObject { put("share", choice.share); put("predict", choice.predict) }) } })
-        put("sent", buildJsonObject { sentUntil.forEach { (track, time) -> put(track, time) } })
+        sharingSince?.let { put("since", it) }
+        put("sent", buildJsonObject { sent.forEach { (track, times) -> put(track, buildJsonArray { times.sorted().forEach { add(JsonPrimitive(it)) } }) } })
         put("open", buildJsonObject { open.forEach { (track, curve) -> put(track, buildJsonObject {
             put("locked", curve.lockedMs); put("guesses", buildJsonArray { curve.guesses.forEach { add(JsonPrimitive(it)) } })
+            curve.base?.let { put("base", it) }
         }) } })
         put("readings", buildJsonObject { readings.forEach { (track, list) -> put(track, buildJsonArray {
             list.forEach { add(buildJsonArray { add(JsonPrimitive(it.timeMs)); add(JsonPrimitive(it.value)) }) }
@@ -196,9 +214,11 @@ class TrialSession(
                 entries("choices").mapValues { (_, v) -> TrackChoice(v.jsonObject["share"]!!.jsonPrimitive.boolean, v.jsonObject["predict"]!!.jsonPrimitive.boolean) })
             session.startedMs = json["started"]?.jsonPrimitive?.long
             session.stoppedMs = json["stopped"]?.jsonPrimitive?.long
-            entries("sent").forEach { (track, v) -> session.sentUntil[track] = v.jsonPrimitive.long }
+            session.sharingSince = json["since"]?.jsonPrimitive?.long ?: session.startedMs
+            entries("sent").forEach { (track, v) -> session.sent[track] = (v as? JsonArray).orEmpty().map { it.jsonPrimitive.long }.toMutableSet() }
             entries("open").forEach { (track, v) ->
-                session.open[track] = OpenCurve(v.jsonObject["locked"]!!.jsonPrimitive.long, v.jsonObject["guesses"]!!.jsonArray.map { it.jsonPrimitive.double })
+                session.open[track] = OpenCurve(v.jsonObject["locked"]!!.jsonPrimitive.long, v.jsonObject["guesses"]!!.jsonArray.map { it.jsonPrimitive.double },
+                    v.jsonObject["base"]?.jsonPrimitive?.double)
             }
             entries("readings").forEach { (track, v) ->
                 session.readings[track] = (v as JsonArray).map { TrialReading(it.jsonArray[0].jsonPrimitive.long, it.jsonArray[1].jsonPrimitive.double) }.toMutableList()

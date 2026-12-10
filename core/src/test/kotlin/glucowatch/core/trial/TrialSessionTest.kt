@@ -97,7 +97,7 @@ class TrialSessionTest {
         s.onReadings("glucose", every5(-30, 0), t0)
         s.lock("glucose", List(7) { 100.0 }, t0)
         val rows = s.onReadings("glucose", every5(-30, 10), t0 + 40 * min).rows
-        assertEquals(2, rows.count { "error" in it.values })
+        assertTrue(rows.none { "error" in it.values || "truth" in it.values }, "an unscored curve sends no errors for a dashboard to average")
         val result = s.results.single()
         assertEquals(listOf(null, 2, 7), listOf(result.error, result.known, result.of))
         assertEquals(Triple(null, null, 0), s.standing("glucose"))
@@ -111,7 +111,28 @@ class TrialSessionTest {
         assertNull(s.openCurve("glucose"))
         s.start(t0 + 20 * min)
         assertEquals(t0, s.startedMs)
-        assertEquals(listOf(5, 10, 15, 20).map { t0 + it * min }, s.onReadings("glucose", every5(-30, 20), t0 + 20 * min).rows.map { it.timeMs })
+        // What was read while the session was stopped (+10 and +15) stays on the phone.
+        assertEquals(listOf(t0 + 20 * min), s.onReadings("glucose", every5(-30, 20), t0 + 20 * min).rows.map { it.timeMs })
+        assertEquals(listOf(t0 + 25 * min), s.onReadings("glucose", every5(-30, 25), t0 + 26 * min).rows.map { it.timeMs })
+    }
+
+    @Test fun `a reading that arrives after a newer one still goes out, once`() {
+        val s = session().apply { start(t0) }
+        fun at(minute: Int) = TrialReading(t0 + minute * min, 100.0 + minute)
+        assertEquals(listOf(t0 + 5 * min, t0 + 15 * min), s.onReadings("glucose", listOf(at(5), at(15)), t0 + 16 * min).rows.map { it.timeMs })
+        assertEquals(listOf(t0 + 10 * min), s.onReadings("glucose", listOf(at(5), at(10), at(15)), t0 + 17 * min).rows.map { it.timeMs })
+        assertTrue(s.onReadings("glucose", listOf(at(5), at(10), at(15)), t0 + 18 * min).rows.isEmpty())
+    }
+
+    @Test fun `no change is what was on the screen at the lock, even when an older reading turns up later`() {
+        val s = session().apply { start(t0) }
+        s.onReadings("glucose", every5(-30, 0) { 100.0 }, t0)
+        s.lock("glucose", List(7) { 100.0 }, t0 + min)
+        assertEquals(100.0, s.openCurve("glucose")!!.base)
+        // A reading from just before the lock, far from what was shown, reaches the phone only now.
+        val late = every5(-30, 35) { 100.0 } + TrialReading(t0 + 30_000, 300.0)
+        s.onReadings("glucose", late, t0 + 39 * min)
+        assertEquals(0.0, s.results.single().baseError)
     }
 
     @Test fun `values outside the track's range and unfinished numbers are never sent`() {

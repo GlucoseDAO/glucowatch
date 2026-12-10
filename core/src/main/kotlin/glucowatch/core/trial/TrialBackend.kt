@@ -40,6 +40,9 @@ interface TrialBackend {
     /** Writes [rows] of one track for one person of one trial. */
     fun insert(trialId: String, person: String, track: String, rows: List<TrialRow>)
 
+    /** The made-up ids of the people who have sent something to the trial so far. */
+    fun participants(trialId: String): Set<String>
+
     /**
      * A host's step: makes a login for one invited [person] that may write only into that person's branch
      * of [trial] and read the rest of it, and returns the endpoint with that login. Needs a login that may
