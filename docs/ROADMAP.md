@@ -21,15 +21,16 @@ channel. Read without building so far: the three modules agree on `versionCode` 
 month added no dependency, repository or binary, and the commit "Release 0.1.20.02" (`1659fa8`) had no
 tag at 16:30 CET on 2026-12-07; the tag `v0.1.20.02` was pushed later that day.
 
-## RM3 — The phone link tried on a real watch and phone, then the phone app's F-Droid request
+## RM3 — The phone link tried on a real watch and phone
 
 **State:** waits until 2026-12-21: look whether a maintainer has tried the link on hardware, and ask if not
-**Owner:** a maintainer (the hardware), then correspondence (the merge request)
+**Owner:** a maintainer (the hardware), the lead (checklist and logs)
 
 `docs/phone-link.md` lists what only hardware shows: collection across real G6 app versions, with the
 screen off and under battery restrictions, and the Bluetooth relay between a physical watch and phone
-(one owner-reported check so far). `AGENTS.md` holds the phone app's `fdroiddata` merge request until
-this is done. The lead prepares the checklist and reads the logs; it cannot run the check.
+(one owner-reported check so far). The phone app's F-Droid request no longer waits for it: opened on the
+owner's word on 2026-12-10, [!61618](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/61618). The
+lead prepares the checklist and reads the logs; it cannot run the check.
 
 ## RM4 — Read glucose from the Dexcom G7 app's notification (issue #5)
 
