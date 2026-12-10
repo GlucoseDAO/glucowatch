@@ -193,9 +193,13 @@ class LinkService : Service() {
         override fun offerPairing(watchId: ByteArray, keys: PairingKeys) =
             PairingWindow.offer(pairingGeneration, PairingWindow.Pending(watchId, watchName, keys))
 
-        override fun keyFor(watchId: ByteArray) = watches.keyFor(watchId)
+        /** The watch whose key opened this request; set before the request is decrypted. */
+        private var asking: String? = null
 
-        override fun snapshot(horizonMinutes: Int) = repository.snapshot(horizonMinutes)
+        override fun keyFor(watchId: ByteArray) = watches.keyFor(watchId).also { if (it != null) asking = watchId.toHex() }
+
+        // Runs only once the request opened with that watch's key, so a stranger cannot stamp a sync.
+        override fun snapshot(horizonMinutes: Int) = repository.snapshot(horizonMinutes).also { asking?.let(watches::synced) }
 
         override fun account() = settings.load().toLink()
 

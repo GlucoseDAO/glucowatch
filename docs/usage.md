@@ -11,6 +11,10 @@ For a first try, leave **Demo data** selected: it works without an account or ne
 On GlucoPhone, open **Connect → Sensor**. On GlucoWatch, open **Settings**. Choose a source,
 set your display units and tap **Save & test**.
 
+On GlucoPhone's **Connect** tab, the **Sensor**, **Pump** and **Watch** cards each show a lamp
+with the reason next to it: green is working, yellow needs a look (a late reading, a source not
+checked yet, a watch that has not synced recently), red is not working, grey is not set up.
+
 | Source | What you need | What it provides |
 |---|---|---|
 | Demo data | Nothing | Sample glucose, treatments and a forecast; works offline |
