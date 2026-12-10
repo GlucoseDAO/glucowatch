@@ -315,3 +315,15 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
 - A build started inside `phone/` reads no `gradle.properties` and runs Gradle with 512 MB, which fails in
   the minify step; here the job's own Gradle home carries 4 GB. The repository needs `phone/gradle.properties`
   before F-Droid builds the phone (`unattended`, with the lead).
+- 2026-12-10, 14:40. On `main`: `phone/gradle.properties` (f37657d); the list of GlucoseDao's phone-ready
+  models in Any model's form (`HubCatalog`, 8183d5f), run on the emulator by `scripts/any_phone_check.py`
+  with `--also PHOTO...` (job 6803747 passed: list, download, reference values, meal dialog, two more photos;
+  pictures `any-phone-*.png` in the run checkout's screenshot folder). The list also shows
+  `watch-activity-wisdm · 0 MB`: a repository with `anymodel.json` whose graph is tiny or whose manifest the
+  app will refuse; the list should hide what the app cannot run (`unattended`, next).
+- Owed: the pictures of that run to Anton in `#glucosuite-ml>research` (asked through glucosuite-ml/builder,
+  648892295); the account's 5-hour window was at 98 % when the run ended.
+- Told glucosuite-ml/runner (648892509): AnyModel takes only `image` today; a `window` input kind for sensor
+  models is mine to add to the contract (`docs/any-model.md`) and the app, after the photo pictures.
+- Kit issue 1075 filed: the forge gate cannot pass a release's APKs. The 0.1.20.04 release is still a draft
+  waiting for a person's two commands (above).
