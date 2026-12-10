@@ -148,7 +148,7 @@ def model(rec):
     if not tap_text(next(t for t in seen if t.startswith(name + ' ·')), wait=2):
         raise RuntimeError('The model was not in the list')
     rec.frame()
-    if not tap_containing('Save'):
+    if not tap_containing('Add this model'):
         raise RuntimeError('No Save: ' + ' | '.join(texts())[:300])
     rec.frame()
     if not tap_text('Download', wait=2):
@@ -330,7 +330,7 @@ def custom(rec):
     rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     time.sleep(1)
     rec.frame(1800)
-    if not tap_containing('Save'):
+    if not tap_containing('Add this model'):
         raise RuntimeError('No Save: ' + ' | '.join(texts())[:300])
     rec.frame()
     if not tap_text('Download', wait=2):
@@ -549,8 +549,8 @@ def foodkey(rec):
     if not tap_containing('Food photos'):
         raise RuntimeError('No Food photos card: ' + ' | '.join(texts())[:300])
     rec.frame(1500)
-    if not tap_containing('Save and test'):
-        raise RuntimeError('No Save and test: ' + ' | '.join(texts())[:300])
+    if not tap_containing('Test again'):
+        raise RuntimeError('No Test again: ' + ' | '.join(texts())[:300])
     seen = wait_for(lambda found: any('takes the key' in t or t.startswith('Saved, but') or 'No key' in t for t in found), 90)
     print('[ui gifs] food key test: ' + ' | '.join(t for t in seen if 'key' in t)[:300], flush=True)
     rec.frame(2200)
@@ -570,8 +570,7 @@ def foodkey(rec):
     for _ in range(4):
         rec._adb('shell', 'input', 'keyevent', '--longpress', 'KEYCODE_DEL')
     rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-    tap_containing('Save and test')
-    time.sleep(2)
+    time.sleep(3)  # saved on its own after the typing stops
     rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     time.sleep(1.5)
     rec.frame(2500)

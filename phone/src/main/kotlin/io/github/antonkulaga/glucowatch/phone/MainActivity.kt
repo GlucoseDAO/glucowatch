@@ -349,7 +349,10 @@ open class MainActivity : Activity() {
         }
         updateModelStatus()
 
-        source.setOnCheckedChangeListener { _, _ -> updateVisibility() }
+        source.setOnCheckedChangeListener { _, _ ->
+            updateVisibility()
+            if (selected(source) == LinkSource.DEMO.name) saveAndTest()
+        }
         updateVisibility()
         updateWatches()
         PairingWindow.listener = {
@@ -509,6 +512,8 @@ open class MainActivity : Activity() {
     }
 
     private lateinit var foodLamp: TextView
+    private var foodTest: Job? = null
+    private var foodTyping: Job? = null
     private lateinit var connectFood: LinearLayout
     private val foodChecks by lazy { getSharedPreferences("food-service-check", MODE_PRIVATE) }
 
@@ -524,7 +529,7 @@ open class MainActivity : Activity() {
             !service.ready -> ConnectionStatus(Light.OFF, "No key: meal photos stay on this phone, without estimates.")
             foodChecks.getString("ok", null) == print -> ConnectionStatus(Light.GREEN, "${service.host} takes the key.")
             foodChecks.getString("failed", null) == print -> ConnectionStatus(Light.RED, "⚠ " + foodChecks.getString("problem", "The key was refused").orEmpty())
-            else -> ConnectionStatus(Light.YELLOW, "Key saved, not tested yet: open and tap Save and test.")
+            else -> ConnectionStatus(Light.YELLOW, "Key saved, being tested…")
         }
     }
 
@@ -1282,6 +1287,7 @@ open class MainActivity : Activity() {
 
     private fun showSection(index: Int) {
         val target = index.takeIf { it in sections.indices } ?: 0
+        if (target != 1 && currentSection == 1 && connectPage in setOf("sensor", "pump")) saveConnectionOnLeaving()
         currentSection = target
         if (target == 4) alarmsPanel.refresh()
         sections.forEachIndexed { i, section -> section.visibility = if (i == target) View.VISIBLE else View.GONE }
@@ -1290,6 +1296,8 @@ open class MainActivity : Activity() {
         scroller.scrollTo(0, 0)
     }
     private fun showConnectPage(page: String) {
+        // D21: what was typed on the sensor or pump page is saved and tested on leaving it, not by a button.
+        if (page != connectPage && connectPage in setOf("sensor", "pump")) saveConnectionOnLeaving()
         connectPage = page
         if (page == "menu") updateLamps()
         connectMenu.visibility = if (page == "menu") View.VISIBLE else View.GONE
@@ -1609,7 +1617,7 @@ open class MainActivity : Activity() {
         fun run(service: glucowatch.core.food.FoodService) {
             estimate.isEnabled = false
             guess.visibility = View.GONE
-            status.text = "Asking ${service.host}, twice…"
+            status.text = "Estimating from the photo… a few seconds."
             scope.launch {
                 // The same photo is read twice, side by side: the two answers together show how far to trust them.
                 val result = withContext(Dispatchers.IO) {
@@ -1843,7 +1851,7 @@ open class MainActivity : Activity() {
             }
         }
         notificationFields = listOf(
-            hint("Reads the official G6 app's ongoing Quick Glance notification on this phone. Enable Quick Glance in G6, allow notification access below, then tap Save & test. No Dexcom login or internet is needed for glucose. New readings can take five minutes to arrive."),
+            hint("Reads the official G6 app's ongoing Quick Glance notification on this phone. Enable Quick Glance in G6, allow notification access below, then come back: the phone saves and tests on leaving this page. No Dexcom login or internet is needed for glucose. New readings can take five minutes to arrive."),
             hint("Android grants access to notifications from all apps; GlucoPhone only processes G6. It stores glucose locally and shares it with your paired watch. Choose Phone app as the watch's source. History starts here; notification times may differ from sensor times."),
             notificationAccess,
         )
@@ -1925,7 +1933,7 @@ open class MainActivity : Activity() {
             shareFields.forEach(::addView)
             nightscoutFields.forEach(::addView)
             addView(label("Units")); addView(unit)
-            addView(Button(this@MainActivity).apply { text = "Save & test"; Brand.style(this, true); setOnClickListener { saveAndTest() } })
+            addView(Button(this@MainActivity).apply { text = "Test again"; Brand.style(this, false); setOnClickListener { saveAndTest(force = true) } })
         })
         connectPump.addView(card().apply {
             addView(cardTitle("Pump connection"))
@@ -1937,7 +1945,7 @@ open class MainActivity : Activity() {
             addView(hint("Combined exports start on this day unless you allow incomplete data. Sensor-only or pump-only exports can use earlier dates."))
             addView(latestDevice)
             addView(label("Device start date")); addView(deviceSince)
-            addView(Button(this@MainActivity).apply { text = "Save & test"; Brand.style(this, true); setOnClickListener { saveAndTest() } })
+            addView(Button(this@MainActivity).apply { text = "Test again"; Brand.style(this, false); setOnClickListener { saveAndTest(force = true) } })
             addView(Button(this@MainActivity).apply { text = "Shared Nightscout connection settings"; Brand.style(this, false); setOnClickListener { showConnectPage("sensor") } })
         })
         connect.addView(result)
@@ -2073,7 +2081,7 @@ open class MainActivity : Activity() {
             textSize = 16f; typeface = Typeface.DEFAULT; isSaveEnabled = false; importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         }
         val name = field("Model", s.foodModel, InputType.TYPE_TEXT_VARIATION_URI)
-        val saved = hint(if (s.foodKey.isBlank()) "No key yet: meal photos stay on this phone." else "A key is set. A photo is sent only when you tap Estimate on a meal.")
+        val saved = hint(if (s.foodKey.isBlank()) "No key yet: meal photos stay on this phone." else "A key is set. A photo is sent only when you tap Estimate on a meal. Changes are saved and tested as you type.")
         return card().apply {
             addView(cardTitle("Food estimates from a photo"))
             addView(hint("A model fills in a meal's carbohydrates, fat and weight from its photo, for you to correct. " +
@@ -2083,22 +2091,36 @@ open class MainActivity : Activity() {
             addView(label("Key")); addView(key)
             addView(label("Advanced: service address. OpenRouter, your own server running open-source models (Ollama, llama.cpp, vLLM), or any service with the same chat format")); addView(url)
             addView(label("Advanced: model (must take pictures)")); addView(name)
-            addView(Button(this@MainActivity).apply {
-                text = "Save and test"; tag = "saveFood"; Brand.style(this, false)
-                setOnClickListener {
-                    val address = url.text.toString().trim().ifBlank { glucowatch.core.food.FoodService.DEFAULT_URL }
-                    if (!address.startsWith("https://") && !address.startsWith("http://")) { saved.text = "The address starts with https://"; return@setOnClickListener }
-                    store.save(store.load().copy(foodUrl = address, foodKey = key.text.toString().trim(),
-                        foodModel = name.text.toString().trim().ifBlank { glucowatch.core.food.FoodService.DEFAULT_MODEL }))
-                    val now = store.load().foodService
-                    if (now.key.isBlank()) { saved.text = "Saved. No key: meal photos stay on this phone."; return@setOnClickListener }
-                    saved.text = "Saved. Asking ${now.host} whether it takes the key…"
-                    scope.launch {
-                        val problem = withContext(Dispatchers.IO) { runCatching { glucowatch.core.food.FoodEstimator(now).check() }.getOrElse { it.message ?: "The test failed" } }
-                        rememberFoodCheck(now, problem)
-                        saved.text = if (problem == null) "Saved. ${now.host} takes the key; estimates come from ${now.model}." else "Saved, but ⚠ $problem"
-                    }
+            // Saved and tested on its own a moment after the typing stops; the lamp on Connect says the result.
+            fun saveFood(quietly: Boolean) {
+                val address = url.text.toString().trim().ifBlank { glucowatch.core.food.FoodService.DEFAULT_URL }
+                if (!address.startsWith("https://") && !address.startsWith("http://")) { saved.text = "The address starts with https://"; return }
+                store.save(store.load().copy(foodUrl = address, foodKey = key.text.toString().trim(),
+                    foodModel = name.text.toString().trim().ifBlank { glucowatch.core.food.FoodService.DEFAULT_MODEL }))
+                val now = store.load().foodService
+                if (now.key.isBlank()) { saved.text = "No key: meal photos stay on this phone, without estimates."; updateLamps(); return }
+                saved.text = "Checking the key…"
+                foodTest?.cancel()
+                foodTest = scope.launch {
+                    val problem = withContext(Dispatchers.IO) { runCatching { glucowatch.core.food.FoodEstimator(now).check() }.getOrElse { it.message ?: "The test failed" } }
+                    rememberFoodCheck(now, problem)
+                    saved.text = if (problem == null) "${now.host} takes the key; estimates come from ${now.model}." else "⚠ $problem"
+                    if (problem != null) android.widget.Toast.makeText(this@MainActivity, "Food photos: $problem", android.widget.Toast.LENGTH_LONG).show()
+                    else if (!quietly) android.widget.Toast.makeText(this@MainActivity, "${now.host} takes the key", android.widget.Toast.LENGTH_SHORT).show()
                 }
+            }
+            val watcher = object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    foodTyping?.cancel()
+                    foodTyping = scope.launch { delay(1_500); saveFood(quietly = true) }
+                }
+            }
+            listOf(key, url, name).forEach { it.addTextChangedListener(watcher) }
+            addView(Button(this@MainActivity).apply {
+                text = "Test again"; tag = "testFood"; Brand.style(this, false)
+                setOnClickListener { foodTyping?.cancel(); saveFood(quietly = false) }
             })
             addView(saved)
             addView(hint("The default is OpenRouter (openrouter.ai), where you make a key, with a small open model. The key stays in this phone's private storage."))
@@ -2723,12 +2745,31 @@ open class MainActivity : Activity() {
         )
     }
 
-    private fun saveAndTest() {
-        val old = store.load()
+    /**
+     * Saves and tests the Connect form when it is left, only if something changed. Not after each pause in typing:
+     * a half-typed Dexcom password sent over and over can lock the Dexcom account.
+     */
+    private fun saveConnectionOnLeaving(quietly: Boolean = false) {
+        if (!::result.isInitialized) return
         val new = connectionSettings() ?: return
+        if (new == store.load()) return
+        saveAndTest(asking = !quietly)
+    }
+
+    override fun onPause() {
+        // Leaving the app counts as leaving the page; no question is asked while the app goes away.
+        if (currentSection == 1 && connectPage in setOf("sensor", "pump")) saveConnectionOnLeaving(quietly = true)
+        super.onPause()
+    }
+
+    private fun saveAndTest(force: Boolean = false, asking: Boolean = true) {
+        val old = store.load()
+        val new = connectionSettings() ?: run { android.widget.Toast.makeText(this, result.text, android.widget.Toast.LENGTH_LONG).show(); return }
+        if (!force && new == old) return
         val providerChanged = old.glucoseProvider != new.glucoseProvider &&
             old.source != LinkSource.DEMO && new.source != LinkSource.DEMO
         if (providerChanged) {
+            if (!asking) return
             AlertDialog.Builder(this)
                 .setTitle("Change glucose source?")
                 .setMessage("You are changing from ${old.sourceLabel} to ${new.sourceLabel}. " +
@@ -2794,6 +2835,11 @@ open class MainActivity : Activity() {
                 state.lastError != null -> "⚠ ${state.lastError}"
                 state.latest == null -> "Connected, but no readings in the last 24 h"
                 else -> "OK. Paired watches get this now."
+            }
+            updateLamps(state)
+            // D21: a failure also comes once as a short message; the lamps on Connect keep the state.
+            state.lastError?.takeIf { new.source != LinkSource.DEMO }?.let {
+                android.widget.Toast.makeText(this@MainActivity, it, android.widget.Toast.LENGTH_LONG).show()
             }
         }
     }

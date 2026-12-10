@@ -8,8 +8,8 @@ For a first try, leave **Demo data** selected: it works without an account or ne
 
 ## Connect your data
 
-On GlucoPhone, open **Connect → Sensor**, choose a source, set your display units and tap
-**Save & test**. On GlucoWatch, open **Settings**, choose a source and set your units, then go
+On GlucoPhone, open **Connect → Sensor**, choose a source and set your display units, then go
+back: the phone saves on leaving, tests the connection and shows the result on the Sensor lamp. On GlucoWatch, open **Settings**, choose a source and set your units, then go
 back: the watch saves on leaving, tests the connection and shows the result.
 
 On GlucoPhone's **Connect** tab, the **Sensor**, **Pump** and **Watch** cards each show a lamp
@@ -36,7 +36,7 @@ Loop data is displayed only while fresh. See [Nightscout support](nightscout.md)
 
 **G6 notifications:** on the phone's Connect tab, choose Dexcom and enable
 **Use G6 notifications instead of Dexcom Share**. Turn on Quick Glance in G6, tap
-**Allow notification access**, grant access in Android settings, return and tap **Save & test**.
+**Allow notification access**, grant access in Android settings, return and go back to Connect: the phone saves and tests on leaving.
 New readings can take five minutes to arrive. History starts when collection begins;
 notification timestamps may differ from sensor timestamps. For the watch, use **Phone app** as its source.
 
@@ -111,7 +111,7 @@ Joining or hosting a shared trial is a separate choice: the selected trial data 
 its host's server after **Start sharing**. See [solo and shared trials](trials.md).
 
 - **No reading:** check the selected source, Dexcom Share/follower setup or Nightscout token,
-  and the status shown by **Save & test** on the phone, or on leaving the watch's Settings.
+  and the Sensor lamp on the phone's Connect tab (tap **Test again** there), or on leaving the watch's Settings.
 - **Old readings:** check your upstream CGM and internet connection. A successful connection
   does not make an old reading fresh. In phone relay mode, also check Bluetooth range.
 - **Dexcom works on Wi-Fi but fails on mobile:** use watch Settings → **Connection check**.

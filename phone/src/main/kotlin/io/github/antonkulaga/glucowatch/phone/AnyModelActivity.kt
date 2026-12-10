@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -139,6 +140,9 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
 
     // ---- add or change a model ----
 
+    private var testJob: kotlinx.coroutines.Job? = null
+    private var typing: kotlinx.coroutines.Job? = null
+
     private fun showForm(existing: AnyModel?) {
         val base = existing ?: template?.copy(id = store.newId(), name = "My " + template!!.name.replaceFirstChar { it.lowercase() }) ?: AnyModel(store.newId(), "")
         body.addView(title(if (existing == null) "Add a model" else "Change ${existing.name}"))
@@ -204,12 +208,15 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         servicePanel.addView(caption("What it should do")); servicePanel.addView(instruction)
         servicePanel.addView(label("API key")); servicePanel.addView(key)
         servicePanel.addView(keyNote)
-        servicePanel.addView(button("Test the key and model", primary = true, tag = "testModel") {
+        // D21: the key and model are tested on their own a moment after typing stops; a failure also comes as a toast.
+        fun test(quietly: Boolean) {
             val tried = base.copy(name = "test", url = url.text.toString().trim().ifBlank { AnyModel.DEFAULT_URL }, model = modelName.text.toString().trim(), place = AnyPlace.SERVICE)
             val useKey = key.text.toString().trim().ifBlank { store.key(tried.host) }
+            if (useKey.isBlank()) { keyNote.text = "No key for ${tried.host} yet: make one on the service's website."; return }
             val withPhoto = boxes[AnyInput.PHOTO]?.isChecked == true
-            keyNote.text = "Asking ${tried.host}…"
-            scope.launch {
+            keyNote.text = "Checking the key…"
+            testJob?.cancel()
+            testJob = scope.launch {
                 val wrong = withContext(Dispatchers.IO) {
                     // A tiny grey square stands in for a photo: enough to learn whether the model takes pictures.
                     val square = if (!withPhoto) null else java.io.ByteArrayOutputStream().also {
@@ -217,9 +224,13 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
                     }.toByteArray()
                     tried.problem() ?: AnyModelChat(tried, useKey).check(square)
                 }
-                keyNote.text = if (wrong == null) "✓ ${tried.host} takes the key, and ${tried.model} answers" + (if (withPhoto) " to a photo." else ".") else "⚠ $wrong"
+                keyNote.text = if (wrong == null) "● ✓ ${tried.host} takes the key, and ${tried.model} answers" + (if (withPhoto) " to a photo." else ".") else "● ⚠ $wrong"
+                keyNote.setTextColor(if (wrong == null) Brand.GREEN else Brand.RED)
+                if (wrong != null) android.widget.Toast.makeText(this@AnyModelActivity, wrong, android.widget.Toast.LENGTH_LONG).show()
+                else if (!quietly) android.widget.Toast.makeText(this@AnyModelActivity, "${tried.host} takes the key", android.widget.Toast.LENGTH_SHORT).show()
             }
-        })
+        }
+        servicePanel.addView(button("Test again", tag = "testModel") { test(quietly = false) })
         servicePanel.addView(button("Advanced: another service or model", tag = "advancedToggle") { advanced.visibility = if (advanced.visibility == View.VISIBLE) View.GONE else View.VISIBLE })
         servicePanel.addView(advanced)
         fun keyState() {
@@ -283,23 +294,50 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
 
         val problem = note("").apply { setTextColor(Brand.TEXT) }
         body.addView(problem)
-        body.addView(button(if (existing == null) "Save" else "Save changes", primary = true, tag = "saveModel") {
-            val made = base.copy(name = name.text.toString().trim(),
-                inputs = if (phone.isChecked) setOf(AnyInput.PHOTO) else boxes.filter { (kind, box) -> kind.built && box.isChecked }.keys,
-                place = if (phone.isChecked) AnyPlace.PHONE else AnyPlace.SERVICE,
-                url = url.text.toString().trim().ifBlank { AnyModel.DEFAULT_URL }, model = modelName.text.toString().trim(),
-                instruction = instruction.text.toString().trim(), hub = hub.text.toString().trim(), action = action.text.toString().trim())
-            val wrong = made.problem()
+        fun made() = base.copy(name = name.text.toString().trim(),
+            inputs = if (phone.isChecked) setOf(AnyInput.PHOTO) else boxes.filter { (kind, box) -> kind.built && box.isChecked }.keys,
+            place = if (phone.isChecked) AnyPlace.PHONE else AnyPlace.SERVICE,
+            url = url.text.toString().trim().ifBlank { AnyModel.DEFAULT_URL }, model = modelName.text.toString().trim(),
+            instruction = instruction.text.toString().trim(), hub = hub.text.toString().trim(), action = action.text.toString().trim())
+        fun keep(model: AnyModel) { if (model.place == AnyPlace.SERVICE && key.text.isNotBlank()) store.setKey(model.host, key.text.toString().trim()) }
+        // D21: a model already added saves each change on its own; a new one is added with one button, as an item.
+        var tested = ""
+        fun changed() {
+            typing?.cancel()
+            typing = scope.launch {
+                delay(1_200)
+                val model = made()
+                val wrong = model.problem()
+                problem.text = wrong?.let { "⚠ $it" }.orEmpty()
+                if (existing != null && wrong == null) { keep(model); store.save(model) }
+                val what = "${url.text}\n${modelName.text}\n${key.text}\n${boxes[AnyInput.PHOTO]?.isChecked}"
+                if (service.isChecked && what != tested) { tested = what; test(quietly = true) }
+            }
+        }
+        val watcher = object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) = changed()
+        }
+        listOf(name, url, modelName, key, instruction, action, hub).forEach { it.addTextChangedListener(watcher) }
+        boxes.values.forEach { it.setOnCheckedChangeListener { _, _ -> changed() } }
+        place.setOnCheckedChangeListener { _, _ -> panels(); changed() }
+        if (existing == null) body.addView(button("Add this model", primary = true, tag = "saveModel") {
+            val model = made()
+            val wrong = model.problem()
             if (wrong != null) { problem.text = "⚠ $wrong"; scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }; return@button }
-            if (made.place == AnyPlace.SERVICE && key.text.isNotBlank()) store.setKey(made.host, key.text.toString())
-            template = null; store.save(made); open(made)
+            keep(model); template = null; store.save(model); open(model)
+        }) else body.addView(button("Done", primary = true, tag = "saveModel") {
+            typing?.cancel()
+            val model = made()
+            if (model.problem() == null) { keep(model); store.save(model); open(model) } else open(existing)
         })
         if (existing != null) body.addView(button("Remove this model") {
             AlertDialog.Builder(this).setTitle("Remove ${existing.name}?")
                 .setPositiveButton("Remove") { _, _ -> store.remove(existing.id); page = "list"; current = null; show() }
                 .setNegativeButton("Keep", null).show()
         })
-        body.addView(button("Cancel") { template = null; if (existing != null) open(existing) else { page = "list"; show() } })
+        if (existing == null) body.addView(button("Cancel") { template = null; page = "list"; show() })
     }
 
     // ---- one model's page ----
