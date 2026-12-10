@@ -11,9 +11,15 @@ Dexcom readings need Share turned on in the official Dexcom app, with at least o
 
 For CareLink, complete Medtronic's browser sign-in on the phone. CareLink is optional; Nightscout and demo data work without it.
 
-Import a private .env or YAML configuration to set up your accounts and automatically download the selected prediction model. The standard phone APK runs supported ONNX models locally and can send their full forecast to a paired watch. A Hugging Face repository name is enough to find the model; an access token is optional. Glucose data stays on your devices.
+Import a private .env or YAML configuration to set up your accounts and automatically download the selected prediction model. The standard phone APK runs supported ONNX models locally and can send their full forecast to a paired watch. A Hugging Face repository name is enough to find the model; an access token is optional. Glucose data stays on your devices, except for the readings a trial you join asks for, sent while you share.
 
 Dexcom Share and CareLink are proprietary services read through undocumented interfaces, so a change on their side can stop that source until an update. History exports open the Dexcom Clarity and CareLink Personal websites, where you sign in yourself. A forecast model is a data file, not an executable. It is downloaded from Hugging Face only when you choose one or import a configuration that names one. Nightscout and demo data need none of these services.
+
+What else can leave the phone, each only when you use it:
+
+* Food estimates and Any model send the one photo or text you give them to OpenRouter by default, or to another address you enter, with your own key. A model installed on the phone needs nothing sent.
+* A trial sends the readings it names to the trial host's server, only after you tap Start sharing and until you stop.
+* With a Hugging Face token saved, the app downloads the selected default model by itself.
 
 Export 1 to 90 completed days as CSV, PDF, or both. Reports combine glucose, insulin and food logs, with daily overlays and imported activities. Import multiple FIT workouts, including pool swims, edit pace and heart-rate zones, and open generated PDFs in the offline viewer. Originals and exports are organized in separate Downloads folders. Recorded pump settings and experimental retrospective insulin-response estimates are labelled separately; they are not dose recommendations.
 
