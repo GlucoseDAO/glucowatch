@@ -153,3 +153,13 @@ trial, or everything. A feature that keeps its own copy elsewhere (settings file
 store's by its own cleanup.
 Rejected: per-feature retention (the food log's 30 days from 2026-09-26, a trial's 26 hours and 200 scores),
 and a store-wide retention setting, which the lead proposed the same evening.
+
+## D20. Wording that F-Droid accepts, and every feature told to people who do not care about FOSS (2026-12-10)
+
+The owner, in `stores`: "We have to be careful in our wording not to be banned by F-Droid but at the same
+give all features for normal people who don't care abous foss everywhere". F-Droid's texts (`fastlane/`)
+describe only what the F-Droid build contains, name each online service it can reach and keep the anti-features
+declared in the recipe; the README, the GitHub release notes and the guides describe every feature, the full
+build's included, each marked with the build it is in. Wording that sounds like a closed or tracking service
+("OpenAI API", "ChatGPT") is avoided in both: name the open option first and the online one as a choice.
+Rejected: one text for both audiences, which either hides features or invites a reviewer's objection.
