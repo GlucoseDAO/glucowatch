@@ -26,15 +26,23 @@ phone does not copy it to the watch, and Obtainium manages only the phone app's 
 
 ## Prepare wireless debugging
 
-Connect the watch and the computer to the same Wi-Fi network.
+Finish the watch's first setup with its phone (Galaxy Wearable on a Galaxy Watch) so Settings opens.
 
-1. Enable **Developer options** on the watch. On a Galaxy Watch, open **Settings → About watch →
-   Software information** and tap **Software version** repeatedly. Other watches usually expose
+1. **Join Wi-Fi on the watch itself.** On a Galaxy Watch: **Settings → Connections → Wi-Fi**, turn it on,
+   join the same network as the computer and check it says *Connected*. Next to its phone a watch keeps
+   Wi-Fi idle and talks over Bluetooth; if Wi-Fi stays inactive, turn the watch's Bluetooth off until the
+   installation is done. Guest and campus networks that isolate devices (eduroam often does) block adb:
+   use a phone hotspot that both join instead.
+
+2. Enable **Developer options** on the watch. On a Galaxy Watch, open **Settings → About watch →
+   Software information** and tap **Software version** five times, until the watch says developer
+   mode is on; **Developer options** then appears at the bottom of Settings. Other watches usually expose
    **Build number** under **Settings → System → About → Versions**.
-2. In **Developer options**, enable **ADB debugging** (if present) and **Wireless debugging**.
-3. Open **Wireless debugging → Pair new device**. This shows a six-digit pairing code and
+3. In **Developer options**, enable **ADB debugging** first, then **Wireless debugging**, and tap
+   **Allow** for the current network.
+4. Open **Wireless debugging → Pair new device**. This shows a six-digit pairing code and
    an IP address with a **pairing port**.
-4. After pairing, return to the main **Wireless debugging** screen for its IP address and
+5. After pairing, return to the main **Wireless debugging** screen for its IP address and
    **connection port**. This is a different port and may change after a restart.
 
 Wireless/adb pairing authorizes the computer. It is separate from the watch's normal phone
@@ -71,7 +79,7 @@ for connection troubleshooting. A pairing port is never the target of an `instal
 
 ## Add the face and tiles
 
-1. Long-press the current watch face → **Add watch face** → **GlucoWatch face**.
+1. Long-press the current watch face, swipe left to the end → **Add watch face** → **GlucoWatch face**.
 2. If a slot is empty, customize the face, tap the slot and choose a GlucoWatch provider
    such as **Glucose** or **Glucose chart**. Open GlucoWatch once to populate it.
 3. Swipe through tiles → **Add tiles**, and choose **Glucose**, **Glucose, time and heart**,
@@ -120,8 +128,9 @@ matter: a signed release installed from a computer is still a release.
 `INSTALL_FAILED_VERSION_DOWNGRADE` indicates a lower version code. Prefer a newer build
 signed with the existing key. `-r` cannot override those requirements.
 
-If you choose to switch signing keys, uninstall the affected package through watch
-**Settings → Apps** and install the desired build. When switching both app and face,
+If you choose to switch signing keys, uninstall the affected package and install the desired build:
+the app through watch **Settings → Apps**, the face with
+`adb -s WATCH_IP:CONNECTION_PORT uninstall io.github.antonkulaga.glucowatch.watchface`. When switching both app and face,
 each needs its own uninstall/reinstall. A conflict in one package does not block the
 other package's installation. **Removing the watch app clears its credentials, cache,
 settings and phone pairing.** Removing the face requires setting it up again.

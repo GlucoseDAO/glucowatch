@@ -12,7 +12,7 @@ Dexcom Share and CareLink are proprietary services read through undocumented int
 
 Install GlucoWatch on the watch. To use its watch face, install the separate GlucoWatch face package on the watch too. The app and tiles work without that face. The watch has no F-Droid app, and installing F-Droid on a phone does not copy these packages to the watch.
 
-Download the watch app APK from its F-Droid page or from https://github.com/GlucoseDAO/glucowatch/releases. Download the separate watch-face APK from the same GitHub release, or from its own F-Droid page once it is published there. Each package is reviewed and published separately. On the watch, open Settings, About watch, Software information, and tap Software version 5 times. In Developer options, turn on ADB debugging and Wireless debugging. The watch and the computer have to be on the same Wi-Fi.
+Download the watch app APK from its F-Droid page or from https://github.com/GlucoseDAO/glucowatch/releases. Download the separate watch-face APK from the same GitHub release, or from its own F-Droid page once it is published there. Each package is reviewed and published separately. On the watch, open Settings, Connections, Wi-Fi and join the same network as the computer; if Wi-Fi stays inactive next to the phone, turn the watch's Bluetooth off until you are done. Open Settings, About watch, Software information, and tap Software version 5 times. In Developer options (at the bottom of Settings), turn on ADB debugging, then Wireless debugging, and tap Allow.
 
 Open Wireless debugging, tap Pair new device, and note the IP address, the pairing port, and the 6-digit code. The main Wireless debugging screen shows a second port. That one is the connection port.
 
@@ -20,9 +20,9 @@ On a computer with Android platform-tools installed:
 
 adb pair <watch-ip>:<pair-port>
 adb connect <watch-ip>:<connect-port>
-adb install -r <the app apk>
-adb install -r <the watch face apk>
+adb -s <watch-ip>:<connect-port> install -r <the app apk>
+adb -s <watch-ip>:<connect-port> install -r <the watch face apk>
 
-Open GlucoWatch, tap Settings, and choose Dexcom Share (username, password and region) or Nightscout (the site's address and, for a private site, an access token with the readable role). Tap Save & test. Long-press the current watch face, swipe to the end, tap Add watch face and choose GlucoWatch face. If a slot is empty, long-press the face, tap Customize, tap the slot, and choose Glucose or Glucose chart. For a tile, swipe left from the face to the end of the tiles, tap Add tiles and choose Glucose, Glucose, time and heart, or Glucose (light). For heart rate on the tile, tap Allow heart rate in GlucoWatch Settings.
+Open GlucoWatch, tap Settings, and choose Dexcom Share (username, password and region) or Nightscout (the site's address and, for a private site, an access token with the readable role). Tap Save & test. Long-press the current watch face, swipe to the end, tap Add watch face and choose GlucoWatch face; allow its heart-rate prompt if you want heart rate on the face. If a slot is empty, long-press the face, tap Customize, tap the slot, and choose Glucose or Glucose chart. For a tile, swipe left from the face to the end of the tiles, tap Add tiles and choose Glucose, Glucose, time and heart, or Glucose (light). For heart rate on the tile, tap Allow heart rate in GlucoWatch Settings.
 
-Turn Wireless debugging off afterwards. It uses extra battery. A newer version is installed the same way: adb install -r replaces the copy already on the watch.
+Turn Wireless debugging and ADB debugging off afterwards, and the watch's Bluetooth back on. Wireless debugging uses extra battery. A newer version is installed the same way: adb install -r replaces the copy already on the watch.
