@@ -86,6 +86,7 @@ def main():
     # machine's IoTDB too, through that proxy. It is started without it; where the network needs a proxy to
     # reach a real source, Android gets it as its own setting, with this machine left out.
     proxy = next((os.environ[k] for k in ('https_proxy', 'HTTPS_PROXY', 'http_proxy', 'HTTP_PROXY') if os.environ.get(k)), '')
+    with_proxy = dict(os.environ)   # for helpers that download, such as the dashboard picture
     for key in ('https_proxy', 'HTTPS_PROXY', 'http_proxy', 'HTTP_PROXY'):
         os.environ.pop(key, None)
     phone.OUT.mkdir(parents=True, exist_ok=True)
@@ -93,8 +94,13 @@ def main():
     captured = []
     through = urllib.parse.urlsplit(proxy).netloc if args.source != 'demo' else ''
     if through:
-        phone.adb('shell', 'settings', 'put', 'global', 'http_proxy', through)
+        # Host, port and the exclusion list are set as three settings: with the short `http_proxy` alone
+        # Android ignored the list and sent the connection to this machine through the proxy too.
+        host, _, port = through.rpartition(':')
+        phone.adb('shell', 'settings', 'put', 'global', 'global_http_proxy_host', host)
+        phone.adb('shell', 'settings', 'put', 'global', 'global_http_proxy_port', port)
         phone.adb('shell', 'settings', 'put', 'global', 'global_http_proxy_exclusion_list', '10.0.2.2,localhost,127.0.0.1')
+        phone.adb('shell', 'settings', 'put', 'global', 'http_proxy', through)
 
     def shot(name):
         phone.shot(name)
@@ -105,7 +111,7 @@ def main():
             return
         out = phone.OUT / f'{name}.png'
         done = subprocess.run(['uv', 'run', '--no-project', '--python', '3.12', '--with', 'playwright', 'python',
-                               str(Path(__file__).with_name('trial_grafana.py')), 'picture', tid, str(out)], capture_output=True, text=True)
+                               str(Path(__file__).with_name('trial_grafana.py')), 'picture', tid, str(out)], capture_output=True, text=True, env=with_proxy)
         print(f'[trial screenshots] {done.stdout.strip() or done.stderr.strip()[-400:]}', flush=True)
 
     try:
@@ -166,7 +172,8 @@ def main():
         if through:
             # The AVD keeps its settings between runs: the next one must not inherit this proxy.
             phone.adb('shell', 'settings', 'put', 'global', 'http_proxy', ':0', check=False)
-            phone.adb('shell', 'settings', 'delete', 'global', 'global_http_proxy_exclusion_list', check=False)
+            for key in ('global_http_proxy_host', 'global_http_proxy_port', 'global_http_proxy_exclusion_list'):
+                phone.adb('shell', 'settings', 'delete', 'global', key, check=False)
         if not args.keep:
             phone.adb('emu', 'kill', check=False)
             phone.wait_until_closed(phone.PORT)
