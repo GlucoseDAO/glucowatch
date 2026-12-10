@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 
 class TrialIotdbTest {
     private val trial = TrialProtocol.parse("""{"title":"Squats and pulse","x-prediction":{"track":"heart_rate"}}""")
-    private val endpoint = IotdbEndpoint("http://iotdb.example:18080/", "phone", "s3cret")
+    private val endpoint = TrialEndpoint("http://iotdb.example:18080/", "phone", "s3cret")
 
     private class Fake(val answer: (HttpRequest) -> HttpResponse) : HttpTransport {
         val seen = mutableListOf<HttpRequest>()

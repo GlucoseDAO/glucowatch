@@ -1,0 +1,62 @@
+package glucowatch.core.trial
+
+import glucowatch.core.HttpTransport
+import glucowatch.core.UrlConnectionTransport
+import java.io.IOException
+
+/**
+ * Where a trial runs: the kind of server, its address and a login that may write there. The person or the
+ * trial's link gives it; the app knows no server by name. [kind] names the backend that speaks to it.
+ */
+data class TrialEndpoint(val url: String, val user: String, val password: String, val kind: String = TrialBackends.IOTDB) {
+    override fun toString() = "TrialEndpoint(kind=$kind, url=$url, user=$user, password=redacted)"
+}
+
+/** One row of a track for the server: a time in epoch milliseconds and the series written at it. A null value is left out. */
+data class TrialRow(val timeMs: Long, val values: Map<String, Double?>)
+
+/** The trial's server refused or could not be reached; the text is for the person. */
+open class TrialFailure(message: String) : IOException(message)
+
+/**
+ * What a trial needs from the place its records go (docs/citizen-trials.md). The rules of a trial, what may
+ * be shared and how a guess is scored, live in [TrialSession] and know nothing of any server; a backend
+ * only stores and returns. Apache IoTDB is the first one ([IotdbClient]).
+ *
+ * Every backend keeps the same things under the same names, so analysis does not depend on the server:
+ * per person and track the series of [TrialLayout] (`value`, `guess`, `guess_made`, `truth`, `error`,
+ * `base_error`), and per trial its file as canonical text.
+ */
+interface TrialBackend {
+    /** True when the server answers at the address. */
+    fun reachable(): Boolean
+
+    /** Stores the trial file, so everyone who knows its id reads the same rules. */
+    fun register(trial: TrialProtocol, nowMs: Long)
+
+    /** The trial file kept for [trialId] (its full id or its first 12 digits), or null when there is none. */
+    fun protocol(trialId: String): TrialProtocol?
+
+    /** Writes [rows] of one track for one person of one trial. */
+    fun insert(trialId: String, person: String, track: String, rows: List<TrialRow>)
+}
+
+/** The backends this build of the app can speak to. A link names one by its kind; no name means IoTDB. */
+object TrialBackends {
+    const val IOTDB = "iotdb"
+    private val KIND = Regex("^[a-z0-9_-]{1,24}$")
+
+    /** A kind as a link may name it: lower-case letters, digits, _ and -. Null for anything else. */
+    fun kind(text: String?): String? = when {
+        text.isNullOrBlank() -> IOTDB
+        else -> text.trim().lowercase().takeIf { KIND.matches(it) }
+    }
+
+    fun knows(kind: String): Boolean = kind == IOTDB
+
+    /** The backend for [endpoint], or a [TrialFailure] that says this app does not know its kind. */
+    fun open(endpoint: TrialEndpoint, transport: HttpTransport = UrlConnectionTransport(8_000, 15_000)): TrialBackend = when (endpoint.kind) {
+        IOTDB -> IotdbClient(endpoint, transport)
+        else -> throw TrialFailure("This trial runs on \"${endpoint.kind}\", which this version of the app does not know. Update the app.")
+    }
+}

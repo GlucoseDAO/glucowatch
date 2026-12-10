@@ -3,8 +3,8 @@ package io.github.antonkulaga.glucowatch.phone
 import android.content.Context
 import glucowatch.core.DemoData
 import glucowatch.core.link.LinkSource
-import glucowatch.core.trial.IotdbClient
-import glucowatch.core.trial.IotdbFailure
+import glucowatch.core.trial.TrialBackends
+import glucowatch.core.trial.TrialFailure
 import glucowatch.core.trial.Outgoing
 import glucowatch.core.trial.TrialProtocol
 import glucowatch.core.trial.TrialReading
@@ -63,14 +63,14 @@ internal class TrialRunner(private val context: Context) {
         var problem: String? = null
         val left = waiting.toMutableList()
         withContext(Dispatchers.IO) {
-            val client = IotdbClient(endpoint)
+            val client = try { TrialBackends.open(endpoint) } catch (e: TrialFailure) { problem = e.message; return@withContext }
             while (left.isNotEmpty()) {
                 val batch = left.first()
                 try {
                     batch.rows.chunked(400).forEach { client.insert(session.trial.id, session.person, batch.track, it) }
                     sent += batch.rows.size
                     left.removeAt(0)
-                } catch (e: IotdbFailure) {
+                } catch (e: TrialFailure) {
                     problem = e.message
                     break
                 } catch (e: IllegalArgumentException) {

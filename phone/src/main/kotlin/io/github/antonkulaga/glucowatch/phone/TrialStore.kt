@@ -1,7 +1,7 @@
 package io.github.antonkulaga.glucowatch.phone
 
 import android.content.Context
-import glucowatch.core.trial.IotdbEndpoint
+import glucowatch.core.trial.TrialEndpoint
 import glucowatch.core.trial.Outgoing
 import glucowatch.core.trial.TrialRow
 import glucowatch.core.trial.TrialSession
@@ -15,12 +15,13 @@ import org.json.JSONObject
 internal class TrialStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("trials", Context.MODE_PRIVATE)
 
-    var endpoint: IotdbEndpoint?
+    var endpoint: TrialEndpoint?
         get() = prefs.getString("url", null)?.takeIf { it.isNotBlank() }?.let {
-            IotdbEndpoint(it, prefs.getString("user", "").orEmpty(), prefs.getString("password", "").orEmpty())
+            TrialEndpoint(it, prefs.getString("user", "").orEmpty(), prefs.getString("password", "").orEmpty(),
+                prefs.getString("kind", null) ?: glucowatch.core.trial.TrialBackends.IOTDB)
         }
         set(value) {
-            prefs.edit().putString("url", value?.url).putString("user", value?.user).putString("password", value?.password).apply()
+            prefs.edit().putString("url", value?.url).putString("user", value?.user).putString("password", value?.password).putString("kind", value?.kind).apply()
         }
 
     /** The session as it was last saved, or null when the phone is in no trial or the saved text is unreadable. */

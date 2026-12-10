@@ -16,9 +16,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import glucowatch.core.trial.BadTrial
 import glucowatch.core.trial.GuessRefused
-import glucowatch.core.trial.IotdbClient
-import glucowatch.core.trial.IotdbEndpoint
-import glucowatch.core.trial.IotdbFailure
+import glucowatch.core.trial.TrialEndpoint
+import glucowatch.core.trial.TrialBackends
+import glucowatch.core.trial.TrialFailure
 import glucowatch.core.trial.TrackChoice
 import glucowatch.core.trial.TrialInvite
 import glucowatch.core.trial.TrialProtocol
@@ -130,7 +130,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(url); body.addView(user); body.addView(password)
         body.addView(note("The address of an Apache IoTDB you or the organiser runs. Readings go only there."))
         body.addView(button("Create", primary = true) {
-            val endpoint = IotdbEndpoint(url.text.toString().trim(), user.text.toString().trim(), password.text.toString())
+            val endpoint = TrialEndpoint(url.text.toString().trim(), user.text.toString().trim(), password.text.toString())
             val tracks = boxes.filter { it.second.isChecked }.mapNotNull { (track, _, predictBox) -> TrialRunner.rulesFor(track, predictBox.isChecked) }
             when {
                 name.text.isBlank() -> result.text = "Give the trial a title."
@@ -143,12 +143,12 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(button("Back") { page = "home"; show() })
     }
 
-    private fun create(name: String, tracks: List<TrialRules>, endpoint: IotdbEndpoint, result: TextView) {
+    private fun create(name: String, tracks: List<TrialRules>, endpoint: TrialEndpoint, result: TextView) {
         val trial = try { TrialProtocol.parse(TrialProtocol.of(name.trim(), "", "", tracks).canonical()) } catch (e: BadTrial) { result.text = e.message; return }
         result.text = "Storing the trial on the server…"
         scope.launch {
             val problem = withContext(Dispatchers.IO) {
-                try { IotdbClient(endpoint).register(trial, System.currentTimeMillis()); null } catch (e: IotdbFailure) { e.message }
+                try { TrialBackends.open(endpoint).register(trial, System.currentTimeMillis()); null } catch (e: TrialFailure) { e.message }
             }
             if (problem != null) { result.text = "⚠ $problem"; return@launch }
             store.endpoint = endpoint
@@ -171,7 +171,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             result.text = "Reading the trial from its server…"
             found.removeAllViews()
             scope.launch {
-                val trial = withContext(Dispatchers.IO) { runCatching { IotdbClient(invite.endpoint).protocol(invite.trialId) } }
+                val trial = withContext(Dispatchers.IO) { runCatching { TrialBackends.open(invite.endpoint).protocol(invite.trialId) } }
                 val protocol = trial.getOrNull()
                 when {
                     trial.isFailure -> result.text = "⚠ ${trial.exceptionOrNull()?.message}"
@@ -186,7 +186,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     }
 
     /** What a trial asks for, with the person's own boxes: they join with what they tick, never more. */
-    private fun offer(into: LinearLayout, trial: TrialProtocol, endpoint: IotdbEndpoint) {
+    private fun offer(into: LinearLayout, trial: TrialProtocol, endpoint: TrialEndpoint) {
         into.addView(caption(trial.title))
         if (trial.summary.isNotBlank()) into.addView(note(trial.summary))
         if (trial.organizer.isNotBlank()) into.addView(note("Run by ${trial.organizer}"))

@@ -11,11 +11,15 @@ import java.net.URLEncoder
  * Everyone in a trial writes with the same participants' login, so whoever holds the link can write into
  * that trial. That suits a workshop or friends; a login per person is the step after.
  */
-data class TrialInvite(val endpoint: IotdbEndpoint, val trialId: String) {
-    /** The link, as `glucowatch://trial?s=...&t=...&u=...&p=...`, each value percent-encoded. */
-    fun link(): String = "$SCHEME://$HOST?s=${enc(endpoint.url)}&t=${enc(trialId)}&u=${enc(endpoint.user)}&p=${enc(endpoint.password)}"
+data class TrialInvite(val endpoint: TrialEndpoint, val trialId: String) {
+    /**
+     * The link, as `glucowatch://trial?s=...&t=...&u=...&p=...`, each value percent-encoded. A trial on a
+     * backend other than IoTDB names it as `&k=...`; a link without `k` is an IoTDB one.
+     */
+    fun link(): String = "$SCHEME://$HOST?s=${enc(endpoint.url)}&t=${enc(trialId)}&u=${enc(endpoint.user)}&p=${enc(endpoint.password)}" +
+        if (endpoint.kind == TrialBackends.IOTDB) "" else "&k=${enc(endpoint.kind)}"
 
-    override fun toString() = "TrialInvite(server=${endpoint.url}, trial=$trialId)"
+    override fun toString() = "TrialInvite(kind=${endpoint.kind}, server=${endpoint.url}, trial=$trialId)"
 
     companion object {
         const val SCHEME = "glucowatch"
@@ -26,7 +30,7 @@ data class TrialInvite(val endpoint: IotdbEndpoint, val trialId: String) {
 
         /**
          * Reads a link, or the same text pasted with spaces or line breaks around it. Null when it is not a
-         * trial link, names no server that starts with http, or its id is not a trial id.
+         * trial link, names no server that starts with http, its id is not a trial id, or its backend is not a name.
          */
         fun parse(text: String): TrialInvite? {
             val link = text.trim()
@@ -38,7 +42,8 @@ data class TrialInvite(val endpoint: IotdbEndpoint, val trialId: String) {
             }.toMap()
             val server = fields["s"]?.trim()?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) } ?: return null
             val id = fields["t"]?.lowercase()?.takeIf { ID.matches(it) } ?: return null
-            return TrialInvite(IotdbEndpoint(server, fields["u"].orEmpty(), fields["p"].orEmpty()), id)
+            val kind = TrialBackends.kind(fields["k"]) ?: return null
+            return TrialInvite(TrialEndpoint(server, fields["u"].orEmpty(), fields["p"].orEmpty(), kind), id)
         }
     }
 }

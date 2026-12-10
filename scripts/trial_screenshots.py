@@ -14,6 +14,7 @@ Output goes to the gitignored data/output/screenshots/phone-galaxy-s22/, as tria
 """
 import argparse
 import json
+import os
 import sys
 import tempfile
 import time
@@ -79,9 +80,19 @@ def main():
     invite = link(args.app_url, tid, 'phone', args.phone_password)
     print(f'[trial screenshots] trial {tid[:12]} at {trial_path(tid)}', flush=True)
 
+    # The emulator takes http_proxy from the environment and would then send every connection, the one to this
+    # machine's IoTDB too, through that proxy. It is started without it; where the network needs a proxy to
+    # reach a real source, Android gets it as its own setting, with this machine left out.
+    proxy = next((os.environ[k] for k in ('https_proxy', 'HTTPS_PROXY', 'http_proxy', 'HTTP_PROXY') if os.environ.get(k)), '')
+    for key in ('https_proxy', 'HTTPS_PROXY', 'http_proxy', 'HTTP_PROXY'):
+        os.environ.pop(key, None)
     phone.OUT.mkdir(parents=True, exist_ok=True)
     phone.boot()
     captured = []
+    through = urllib.parse.urlsplit(proxy).netloc if args.source != 'demo' else ''
+    if through:
+        phone.adb('shell', 'settings', 'put', 'global', 'http_proxy', through)
+        phone.adb('shell', 'settings', 'put', 'global', 'global_http_proxy_exclusion_list', '10.0.2.2,localhost,127.0.0.1')
 
     def shot(name):
         phone.shot(name)
@@ -140,6 +151,10 @@ def main():
         standing = db.query(f'select count(value), count(guess), count(error) from {trial_path(tid)}.** align by device')
         print('[trial screenshots] on the server: ' + json.dumps(standing.get('values', []))[:900], flush=True)
     finally:
+        if through:
+            # The AVD keeps its settings between runs: the next one must not inherit this proxy.
+            phone.adb('shell', 'settings', 'put', 'global', 'http_proxy', ':0', check=False)
+            phone.adb('shell', 'settings', 'delete', 'global', 'global_http_proxy_exclusion_list', check=False)
         if not args.keep:
             phone.adb('emu', 'kill', check=False)
             phone.wait_until_closed(phone.PORT)
