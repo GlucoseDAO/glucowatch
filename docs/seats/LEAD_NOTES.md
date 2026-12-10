@@ -303,3 +303,8 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   Lesson of the day: three seats answered the same question three times; a question in another seat's area
   (stores, verification, issues: correspondence; trials, models: builder) is left to it, even when a fact
   is at hand.
+- 2026-12-11 01:00, a rule for myself after a person got three answers to one message for the fourth time in two
+  days: **a person's bug report or feature request in this repo's channel is the correspondence seat's to triage
+  and the builder's to answer; the lead does not answer it.** The lead answers only what is its own (the plan,
+  decisions, the README and the app's frame, landing and checks) or what nobody else can, and then only after
+  waiting a minute for the owning seat. A fact at hand is not a reason to post.
