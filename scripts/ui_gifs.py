@@ -463,11 +463,16 @@ def install(rec):
     rec.frame(2000)
     # Down to the release's files, as a person scrolls, and the phone APK tapped there.
     found = False
-    for _ in range(14):
-        if tag in texts():
-            found = tap_text(tag, wait=2)
+    for _ in range(20):
+        # A web page lists text far below the screen too: tap the link only once it is in view.
+        x, y = centre_of(tag)
+        if 350 < y < 2000:
+            time.sleep(1)
+            rec.frame(1800)
+            phone.adb('shell', 'input', 'tap', str(x), str(y))
+            found = True
             break
-        rec._adb('shell', 'input', 'swipe', '540', '1700', '540', '700', '400')
+        rec._adb('shell', 'input', 'swipe', '540', '1700', '540', '900', '500')
         time.sleep(1.5)
     if found:
         rec.frame(2000)
