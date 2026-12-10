@@ -431,7 +431,57 @@ def solo(rec):
     rec.frame(3500)
 
 
-SCENARIOS = {'model': model, 'meal': meal, 'trial': trial, 'custom': custom, 'forecast': forecast, 'solo': solo}
+INSTALL_PAGE = 'https://github.com/GlucoseDAO/glucowatch/releases/latest'
+# The buttons a person presses, in the order the screens come; each screen's frame is kept as a still too.
+INSTALL_STEPS = ['Download anyway', 'Download', 'Keep', 'Open', 'Settings', 'Allow from this source', 'Install', 'Update', 'Open']
+
+
+def install(rec):
+    """Installing the phone APK from the release page as a person does: each warning and screen on the way."""
+    from install_phone_browser import ensure_chrome
+    ensure_chrome(phone.ADB, phone.SERIAL)
+    rec._adb('uninstall', phone.PKG, check=False)
+    rec._adb('shell', 'pm', 'clear', 'com.android.chrome', check=False)
+    rec._adb('shell', 'rm', '-f', '/sdcard/Download/glucowatch-phone-*.apk', check=False)
+    tag = INSTALL_ASSET
+    # The release page first, so the picture shows where the file comes from.
+    rec._adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', INSTALL_PAGE, 'com.android.chrome')
+    time.sleep(12)
+    for skip in ('Use without an account', 'No thanks', 'Accept & continue', 'Continue', 'No, thanks', 'Got it'):
+        tap_text(skip, wait=3)
+    rec.frame(2000)
+    rec._adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', f'https://github.com/GlucoseDAO/glucowatch/releases/latest/download/{tag}', 'com.android.chrome')
+    time.sleep(8)
+    log = []
+    done = False
+    for step in range(18):
+        seen = texts()
+        log.append(' | '.join(seen)[:300])
+        print(f'[install] screen {step}: ' + log[-1], flush=True)
+        rec.frame(2200)
+        if any(t in ('App installed.', 'App installed') for t in seen):
+            done = True
+            tap_text('Open', wait=4)
+            rec.frame(2500)
+            break
+        pressed = False
+        for label in INSTALL_STEPS:
+            if label in seen and tap_text(label, wait=4):
+                pressed = True
+                if label == 'Allow from this source':
+                    rec.frame(1800)
+                    rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+                    time.sleep(3)
+                break
+        if not pressed:
+            time.sleep(6)
+    (FRAMES / 'install' / 'screens.txt').write_text('\n'.join(log))
+    if not done:
+        raise RuntimeError('The install did not finish; screens are in data/output/gifs/install/screens.txt')
+
+
+SCENARIOS = {'model': model, 'meal': meal, 'trial': trial, 'custom': custom, 'forecast': forecast, 'solo': solo, 'install': install}
+INSTALL_ASSET = None
 TRIAL_SERVER = None
 
 
@@ -441,10 +491,12 @@ def main():
     parser.add_argument('--scenario', nargs='*', choices=list(SCENARIOS), default=list(SCENARIOS))
     parser.add_argument('--trial-server', default='http://10.0.2.2:18080', help='the trial IoTDB as the emulator reaches it')
     parser.add_argument('--trial-login', nargs=2, metavar=('USER', 'PASSWORD'), help='a host login on that server; needed for the trial scenario')
+    parser.add_argument('--install-asset', default='glucowatch-phone-0.1.22.apk', help='the phone APK on the latest release, for the install scenario')
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true')
     args = parser.parse_args()
-    global PHOTO, TRIAL_SERVER
+    global PHOTO, TRIAL_SERVER, INSTALL_ASSET
+    INSTALL_ASSET = args.install_asset
     if 'trial' in args.scenario:
         if not args.trial_login:
             sys.exit('The trial scenario needs --trial-login USER PASSWORD (scripts/trial_iotdb.py setup makes one)')
