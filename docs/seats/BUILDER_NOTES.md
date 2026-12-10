@@ -293,3 +293,15 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   Dexcom and the direct path to the local server could not both be made to hold in one emulator. Dexcom alone
   works; trials on demo data work. `demo --replay FILE.csv` plays a recorded person instead (the owner's
   fallback: Livia's published record).
+- 2026-12-10, afternoon (a new session; the account has credits again, Fable 5.2). On `main` (`a6d2910`):
+  the meal dialog filled by the on-phone food model, checked on the emulator (`scripts/any_phone_check.py`
+  now ends with it; job 6802438 passed); `PhoneWatchSession` in core, the phone's side of one watch pairing,
+  12 tests, called by no transport yet; README: three meal screenshots (the owner, 648862157: a UI picture
+  with a test photo inside may be shown) and "Garmin watches (experimental)", which says the phone side is
+  only in the extended build.
+- The owner, 2026-12-10, in the session: gluco-garmin's README must carry screenshots of its screens from
+  Garmin's simulator. `unattended`, the first step once the device files are here (still missing; nothing
+  compiles or runs in the simulator without them).
+- Open, the owner's: where the extended build lives. A closed SDK may not sit on `main` (AGENTS.md), so the
+  Garmin transport needs a branch never tagged or a repository of its own; asked in the session, default a
+  separate repository that builds this one's `phone/` and `core/` with the transport added.
