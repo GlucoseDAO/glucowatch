@@ -175,7 +175,12 @@ internal class TrialCurveView(context: Context) : View(context) {
         val rules = rules ?: return false
         if (open != null || grid.isEmpty()) return false
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { parent?.requestDisallowInterceptTouchEvent(true); lastColumn = -1; place(rules, event.x, event.y) }
+            MotionEvent.ACTION_DOWN -> {
+                // Only the part ahead of "now" takes a drawing. A touch on the past is left to the page, so a
+                // finger that lands on the chart can still scroll.
+                if (event.x < firstColumnEdge()) return false
+                parent?.requestDisallowInterceptTouchEvent(true); lastColumn = -1; place(rules, event.x, event.y)
+            }
             MotionEvent.ACTION_MOVE -> {
                 for (i in 0 until event.historySize) place(rules, event.getHistoricalX(i), event.getHistoricalY(i))
                 place(rules, event.x, event.y)
@@ -186,10 +191,12 @@ internal class TrialCurveView(context: Context) : View(context) {
         return true
     }
 
+    /** Where the drawable part begins: half a column before the first point of the curve. */
+    private fun firstColumnEdge() = x(grid.first()) - (x(grid.last()) - x(grid.first())) / (2f * (grid.size - 1).coerceAtLeast(1))
+
     private fun place(rules: TrialRules, px: Float, py: Float) {
         val column = grid.indices.minByOrNull { abs(x(grid[it]) - px) } ?: return
-        // Left of the first column is the past: a touch there draws nothing.
-        if (px < x(grid.first()) - (x(grid.last()) - x(grid.first())) / grid.size.coerceAtLeast(2)) return
+        if (px < firstColumnEdge()) return
         val value = valueAt(py).coerceIn(rules.low.toDouble(), rules.high.toDouble()).roundToInt().toDouble()
         val before = lastColumn
         if (before >= 0 && before != column && drawn[before] != null) {

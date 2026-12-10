@@ -57,7 +57,8 @@ def open_trials(auto=None, data=None, fresh=True, extras=None):
 
 
 def swipe_up():
-    phone.adb('shell', 'input', 'swipe', '540', '1900', '540', '700', '500')
+    # Along the left edge: the right part of a chart takes a touch as drawing.
+    phone.adb('shell', 'input', 'swipe', '90', '1900', '90', '700', '500')
     time.sleep(1.5)
 
 
