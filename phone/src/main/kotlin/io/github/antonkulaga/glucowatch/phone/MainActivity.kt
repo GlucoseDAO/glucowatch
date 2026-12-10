@@ -1611,7 +1611,7 @@ open class MainActivity : Activity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: android.text.Editable?) {
-                if (scaling) return
+                if (scaling || !mass.hasFocus()) return
                 val was = basis ?: return
                 val oldMass = was[0]?.takeIf { it > 0 } ?: return
                 val newMass = read(mass)?.takeIf { it > 0 } ?: return
