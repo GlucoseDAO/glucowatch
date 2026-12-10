@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="330" viewBox="0 0 960 330" font-family="Helvetica, Arial, sans-serif">
+  <title>Bring your own model: publish it on Hugging Face, add it by name, run it on the phone</title>
+  <rect x="0" y="0" width="960" height="330" rx="18" fill="#111417"/>
+  <text x="32" y="46" fill="#ffffff" font-size="24" font-weight="bold">Bring your own model</text>
+  <text x="32" y="72" fill="#9AA3A8" font-size="15">Any model you can export to ONNX runs on the phone, offline, with no code in the app.</text>
+
+  <g>
+    <rect x="32" y="96" width="276" height="176" rx="14" fill="#1c2125" stroke="#2f363b"/>
+    <circle cx="62" cy="128" r="18" fill="#4caf50"/>
+    <text x="62" y="134" fill="#111417" font-size="18" font-weight="bold" text-anchor="middle">1</text>
+    <text x="90" y="134" fill="#ffffff" font-size="18" font-weight="bold">Publish it</text>
+    <text x="50" y="168" fill="#d7dcdf" font-size="14">A Hugging Face repository with</text>
+    <text x="50" y="192" fill="#d7dcdf" font-size="14">two files at the top:</text>
+    <rect x="50" y="204" width="110" height="26" rx="6" fill="#2a3136"/>
+    <text x="105" y="222" fill="#ffffff" font-size="13" text-anchor="middle" font-family="Menlo, monospace">model.onnx</text>
+    <rect x="168" y="204" width="124" height="26" rx="6" fill="#2a3136"/>
+    <text x="230" y="222" fill="#ffffff" font-size="13" text-anchor="middle" font-family="Menlo, monospace">anymodel.json</text>
+    <text x="50" y="256" fill="#9AA3A8" font-size="13">The JSON says what goes in and out.</text>
+  </g>
+  <path d="M314 184 L332 184" stroke="#9AA3A8" stroke-width="3"/>
+  <path d="M332 177 L342 184 L332 191 Z" fill="#9AA3A8"/>
+
+  <g>
+    <rect x="348" y="96" width="276" height="176" rx="14" fill="#1c2125" stroke="#2f363b"/>
+    <circle cx="378" cy="128" r="18" fill="#4caf50"/>
+    <text x="378" y="134" fill="#111417" font-size="18" font-weight="bold" text-anchor="middle">2</text>
+    <text x="406" y="134" fill="#ffffff" font-size="18" font-weight="bold">Add it by name</text>
+    <text x="366" y="168" fill="#d7dcdf" font-size="14">Any model → Add a model →</text>
+    <text x="366" y="190" fill="#d7dcdf" font-size="14">On this phone, then type:</text>
+    <rect x="366" y="204" width="240" height="26" rx="6" fill="#2a3136"/>
+    <text x="378" y="222" fill="#ffffff" font-size="13" font-family="Menlo, monospace">your-name/your-model</text>
+    <text x="366" y="256" fill="#9AA3A8" font-size="13">or pick one from GlucoseDao's list.</text>
+  </g>
+  <path d="M630 184 L648 184" stroke="#9AA3A8" stroke-width="3"/>
+  <path d="M648 177 L658 184 L648 191 Z" fill="#9AA3A8"/>
+
+  <g>
+    <rect x="664" y="96" width="264" height="176" rx="14" fill="#1c2125" stroke="#2f363b"/>
+    <circle cx="694" cy="128" r="18" fill="#ffc107"/>
+    <text x="694" y="134" fill="#111417" font-size="18" font-weight="bold" text-anchor="middle">3</text>
+    <text x="722" y="134" fill="#ffffff" font-size="18" font-weight="bold">Run it</text>
+    <text x="682" y="168" fill="#d7dcdf" font-size="14">Download once, then take or</text>
+    <text x="682" y="190" fill="#d7dcdf" font-size="14">pick a photo and tap Run.</text>
+    <text x="682" y="222" fill="#ffffff" font-size="14">→ named numbers, e.g. carbs in g</text>
+    <text x="682" y="256" fill="#9AA3A8" font-size="13">A food model also fills meals.</text>
+  </g>
+
+  <rect x="32" y="286" width="896" height="32" rx="10" fill="#1c2125"/>
+  <text x="48" y="307" fill="#ffffff" font-size="14"><tspan font-weight="bold">Forecasts too:</tspan> a glucose forecast model in ONNX is imported from a file or Hugging Face under Model.</text>
+</svg>

@@ -1,13 +1,22 @@
 # GlucoWatch & GlucoPhone
 
-See the glucose from your CGM on your Wear OS watch and Android phone. Log meals, get forecasts, and run
-small experiments on yourself, alone or with a group: [citizen science](#trials) with the wearables you
-already have.
+[![Latest release](https://img.shields.io/github/v/release/GlucoseDAO/glucowatch?label=release)](https://github.com/GlucoseDAO/glucowatch/releases/latest)
+[![F-Droid](https://img.shields.io/f-droid/v/io.github.antonkulaga.glucowatch?label=F-Droid)](https://f-droid.org/packages/io.github.antonkulaga.glucowatch/)
+[![License: Apache-2.0](https://img.shields.io/github/license/GlucoseDAO/glucowatch)](LICENSE)
+![Phone: Android 10+](https://img.shields.io/badge/phone-Android%2010%2B-3ddc84)
+![Watch: Wear OS 4+](https://img.shields.io/badge/watch-Wear%20OS%204%2B-4285f4)
+![No Google Play Services](https://img.shields.io/badge/Google%20Play%20Services-not%20needed-555)
+[![Last commit](https://img.shields.io/github/last-commit/GlucoseDAO/glucowatch)](https://github.com/GlucoseDAO/glucowatch/commits/main)
 
-A CGM (continuous glucose monitor) is a small sensor on the arm that reads blood sugar every few minutes.
-The apps show it, chart it and try to forecast it. Around that: meals and insulin, heart rate and workouts,
-models you can run on the phone, and **trials**, small experiments many people run on themselves by the same
-rules. Without a sensor, both apps run on built-in demo data, so anyone can try them.
+Your health on your Android phone and Wear OS watch, from what you already wear and eat: heart rate and
+workouts from the watch, meals from a photo, and blood glucose (blood sugar) if you wear a glucose sensor.
+Log meals, get forecasts, run models you choose on the phone, and run small experiments on yourself, alone
+or with a group: [citizen science](#trials) with the wearables you already have.
+
+**No glucose sensor? The apps still work.** Meals with photo estimates, heart rate, workouts, models and
+heart-rate trials need none, and built-in demo glucose shows everything else. If you do wear one: a CGM
+(continuous glucose monitor) is a small patch on the arm that reads blood sugar every few minutes, and the
+apps show it, chart it and try to forecast it, on the phone and on the watch.
 
 - **GlucoWatch** shows glucose on a Wear OS watch: an app, a watch face and three tiles (swipe-in screens).
   It fetches readings itself; the phone app is optional.
@@ -24,7 +33,7 @@ Free and open source (Apache-2.0). There is no project server, and nothing needs
 |---|---|
 | Try it with no sensor and no account | Install GlucoPhone ([phone installation](docs/install-phone.md)); it opens on demo data |
 | Clone, build and run on a simulator | [Development: setup through first run](docs/development.md) |
-| Change the code and open a pull request | [Contributing: fork, branch, checks and PR](CONTRIBUTING.md) |
+| Change the code and open a pull request | [Contributing: fork, branch, checks and PR](CONTRIBUTING.md); [tasks for newcomers](#try-it-tell-us-build-with-us) |
 | Install on an Android phone | [Phone installation](docs/install-phone.md) |
 | Install on a Wear OS watch, including the face | [Watch installation](docs/install-watch.md), from a computer |
 | Connect real data or pair the apps | [Data sources and phone–watch setup](docs/usage.md) |
@@ -158,6 +167,34 @@ Obtainium on a phone does not install the watch packages.
   </tr>
 </table>
 
+### Bring your own model
+
+Any model you can export to ONNX can run on the phone, offline, without a line of code in the app: a food
+estimator, a classifier for photos of anything, your own research model. Publish it on Hugging Face with a
+short description file, type its name in the app, and run it.
+
+<img src="docs/images/anymodel/bring-your-own-model.svg" width="900" alt="Bring your own model in three steps: 1 publish a Hugging Face repository with model.onnx and anymodel.json at the top, the JSON saying what goes in and out; 2 in the app, Any model, Add a model, On this phone, type your-name/your-model or pick one from GlucoseDao's list; 3 download once, take or pick a photo and tap Run to get named numbers. Glucose forecast models in ONNX are imported under Model.">
+
+<table>
+  <tr>
+    <th>Adding a model from the list and running it</th>
+  </tr>
+  <tr>
+    <td><img src="docs/images/gifs/model.gif" width="300" alt="Animation: Any model, Add a model, On this phone, choose the food model from GlucoseDao's list, Save, Download, then Run model on a photo shows the numbers"></td>
+  </tr>
+</table>
+
+- **What the description file says:** which file is the model, what it takes (a photo, its size and range)
+  and what it returns (named numbers with units and limits). The [Any model guide](docs/any-model.md#an-onnx-model-on-the-phone)
+  has a complete example to copy.
+- **Pinned and private:** a download is pinned to one Hub commit; private repositories work with your Hub
+  token. After the download the model never needs the network.
+- **A food model fills meals:** one whose task is `food-estimate` fills a meal's carbohydrates, fat,
+  protein and weight when you tap Estimate.
+- **Glucose forecasts** have their own format: import an ONNX forecast model from a file or Hugging Face under
+  **Model**, as the [prediction guide](docs/prediction.md) describes.
+- **Online models too:** under **Any model** a model can also run on a service you choose, as described above.
+
 All screenshots above use **synthetic demo data**, captured on Galaxy Watch6 Classic
 43 mm and Galaxy S22-sized emulators. Demo heart rates and forecasts are illustrative.
 The meal photos are test photos; their numbers are real answers of the models, on an emulator. A yellow ring in
@@ -275,6 +312,22 @@ server, so join trials of hosts you trust.
 
 The [trials guide](docs/trials.md) has the steps for each role, the scoring in detail, what is stored on
 the server and how, and how to run the server and its dashboard.
+
+## Try it, tell us, build with us
+
+We want people to try the apps on their own phones and watches, and to tell us what breaks. Most of what
+is here has run on emulators and on a few of our own devices, not on yours.
+
+- **Try it on your devices:** an Android phone, a Wear OS watch, or a Garmin watch with the experimental
+  [gluco-garmin](https://github.com/GlucoseDAO/gluco-garmin) app. Demo data needs no sensor and no account.
+- **Report what you see:** [open an issue](https://github.com/GlucoseDAO/glucowatch/issues/new) with your
+  phone or watch model, the app version (About), what you did and what happened; a screenshot helps.
+  Garmin problems go to [gluco-garmin's issues](https://github.com/GlucoseDAO/gluco-garmin/issues). Do not
+  post screenshots that show your own health data.
+- **Pick a task:** issues marked [help wanted](https://github.com/GlucoseDAO/glucowatch/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22)
+  are written for newcomers, students included: each says what to build, where in the code to start, and
+  how to check it. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the pull-request steps, and the
+  [development guide](docs/development.md) runs everything on an emulator, with no device needed.
 
 ## Words used here
 
