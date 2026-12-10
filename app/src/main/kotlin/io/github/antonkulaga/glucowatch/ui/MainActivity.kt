@@ -30,6 +30,8 @@ import io.github.antonkulaga.glucowatch.chart.ChartRenderer
 import io.github.antonkulaga.glucowatch.data.DataSource
 import io.github.antonkulaga.glucowatch.data.GlucoseRepository
 import io.github.antonkulaga.glucowatch.data.GlucoseState
+import io.github.antonkulaga.glucowatch.data.PhonePairingStore
+import io.github.antonkulaga.glucowatch.data.SettingsStore
 import io.github.antonkulaga.glucowatch.data.RefreshReceiver
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -39,6 +41,9 @@ import java.io.File
 /** Current value, full chart and status; tapping any complication opens this screen. */
 class MainActivity : Activity() {
     private val scope = MainScope()
+
+    /** Check prediction sent the user to Settings to turn the forecast on; check again on return. */
+    private var checkOnReturn = false
     private lateinit var value: TextView
     private lateinit var status: TextView
     private lateinit var chips: LinearLayout
@@ -129,6 +134,10 @@ class MainActivity : Activity() {
         super.onResume()
         scroll.requestFocus()
         show(GlucoseRepository(this).state())
+        if (checkOnReturn) {
+            checkOnReturn = false
+            if (SettingsStore(this).load().predictionEnabled) return checkPrediction()
+        }
         refresh()
     }
 
@@ -147,13 +156,26 @@ class MainActivity : Activity() {
      * so a 2-hour phone model is stored past the part visible on the face.
      */
     private fun checkPrediction() {
+        val store = SettingsStore(this)
+        val settings = store.load()
+        if (!settings.predictionEnabled) {
+            if (settings.source == DataSource.PHONE && PhonePairingStore(this).load() != null) {
+                // The phone is the source and is paired: its model is the forecast to check, so turn it on.
+                store.save(settings.copy(predictionEnabled = true, predictorId = PhoneLink.MODEL_ID))
+            } else {
+                // Which forecast to use is the user's choice here; open it ready, and check once they come back.
+                checkOnReturn = true
+                startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_FORECAST, true))
+                return
+            }
+        }
         source.text = "Storing forecast…"
         scope.launch {
             val state = RefreshReceiver.refreshNow(applicationContext)
             show(state)
             val prediction = state.prediction
             val message = if (prediction == null || prediction.points.isEmpty()) {
-                "No forecast to store. Turn on Show forecast in Settings."
+                "No forecast yet. Check the source and the forecast in Settings."
             } else {
                 PredictionChecks.record(File(filesDir, PredictionChecks.FILE_NAME), prediction)
                 "Stored this forecast, ${state.forecastMinutes} min."

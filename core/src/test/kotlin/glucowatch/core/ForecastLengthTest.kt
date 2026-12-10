@@ -19,6 +19,14 @@ class ForecastLengthTest {
         assertEquals(45, ForecastLength.minutes(60, 45))
     }
 
+    @Test fun `the chosen length outlives a switch to a shorter model and back`() {
+        val chosen = 240
+        assertEquals(120, ForecastLength.minutes(chosen, 120))
+        assertEquals(240, ForecastLength.minutes(chosen, 600))
+        assertEquals(120, ForecastLength.minutes(chosen, null))
+        assertEquals(240, ForecastLength.minutes(chosen, 600))
+    }
+
     @Test fun `a trend line follows the choice up to two hours`() {
         assertEquals(60, ForecastLength.minutes(60, null))
         assertEquals(120, ForecastLength.minutes(240, null))

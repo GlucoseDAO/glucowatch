@@ -85,8 +85,8 @@ paragraphs stand and the questions go.
 - On purpose: yes. `AGENTS.md` and `docs/store-publishing.md` are written around F-Droid's build, and the app
   is in F-Droid's index at 0.1.19 on 2026-12-07 (`docs/upstreams/STORES.md`). The face's request is still open
   and the phone app is not requested.
-- Another way than adb: the repository knows none. `README.md` ("Install the watch app and face from your
-  phone") uses Wear Installer 2, which itself needs ADB and wireless debugging on the watch for a few minutes.
+- Another way than adb: the repository knows none. `docs/install-watch.md` uses adb from a computer since
+  2026-12-10; Wear Installer 2, documented before, failed to pair in a maintainer's test and was dropped.
 - **A claim of ours their project may contradict:** `README.md:132-135` says "Wear OS does not let an app on
   the watch install other apps", which is why Obtainium on the watch is ruled out. An F-Droid client that
   runs on the watch would be exactly such an app. Whether theirs installs on a watch without adb was not
@@ -100,9 +100,9 @@ paragraphs stand and the questions go.
 > (`io.github.antonkulaga.glucowatch`), the watch face has its own request still in review, and the phone
 > app is not submitted yet. We keep the tree free of Play Services so that this stays possible.
 >
-> We do not know a way onto the watch that avoids adb. What we document is Wear Installer 2 on the phone,
-> which still needs ADB debugging and wireless debugging switched on on the watch for the few minutes of the
-> install. Our README even says that Wear OS does not let an app on the watch install other apps. If
+> We do not know a way onto the watch that avoids adb. What we document is adb from a computer, with ADB
+> debugging and wireless debugging switched on on the watch for the few minutes of the install. Our README
+> once said that Wear OS does not let an app on the watch install other apps. If
 > OpenWrist installs an APK on the watch itself, without adb, we would like to know how it gets that
 > permission and on which watches you tried it, and we will correct that line.
 >

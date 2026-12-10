@@ -4,50 +4,52 @@ GlucoPhone requires **Android 10 or later (API 29)**. You can use it without a w
 This guide covers a released APK and, separately, installing your own debug build.
 For the watch packages, follow [watch installation](install-watch.md).
 
-[Release install](#install-a-release) · [Updates](#update-a-release) ·
-[Local debug build](#install-your-local-debug-build) · [Signing conflicts](#switching-between-debug-and-release)
-
 ## Install a release
 
-1. On the phone, open the [latest GitHub release](https://github.com/GlucoseDAO/glucowatch/releases/latest)
-   and expand **Assets**.
-2. Download **`glucowatch-phone-<version>.apk`**. The other two APKs belong on a watch.
-3. Open the downloaded APK. If Android asks, allow that browser/file manager to
-   **Install unknown apps**, then finish installation. You can revoke that permission afterward.
-4. Open **GlucoPhone**. A fresh release starts with **Demo data**. Check that the dashboard
-   shows a reading and chart before connecting an account.
-5. For your data, open **Connect** and follow [source setup](usage.md#connect-your-data).
-   For a watch, install the [watch app and optional face](install-watch.md), then [pair the apps](usage.md#connect-your-phone-and-watch).
+**With the computer you use for the watch (recommended).** For apps from developers it has not
+verified, Google is rolling out an "advanced flow" with a one-time 24-hour wait before a phone can
+install them from a browser or another app. Google says installs with adb from a computer skip it.
 
-You do not need Android Studio, a JDK, uv or a computer to install the release on your phone.
-If Android refuses to replace an existing install, read [switching builds](#switching-between-debug-and-release).
+1. Download `glucowatch-phone-<version>.apk` from the
+   [latest release](https://github.com/GlucoseDAO/glucowatch/releases/latest) (under **Assets**)
+   into the `platform-tools` folder, and open a terminal there. Steps 1 to 4 of the
+   [watch guide](install-watch.md) show how.
+2. On the phone, unlock **Developer options**: on most phones **Settings → About phone**, then tap
+   **Build number** seven times.
+3. In **Developer options**, turn on **USB debugging**.
+4. Connect the phone to the computer with a USB cable and tap **Allow** on the phone.
+5. On the computer, with your version number:
 
-### Optional: manage phone updates with Obtainium
-
-[Obtainium](https://obtainium.imranr.dev/) can install GlucoPhone and check its GitHub releases.
-It installs on the **phone running Obtainium**; it does not transfer the watch packages.
-
-1. Install Obtainium from its [official releases](https://github.com/ImranR98/Obtainium/releases/latest).
-   Choose an APK compatible with your phone; use the universal APK if unsure.
-2. In Obtainium → **Add App**, enter `https://github.com/GlucoseDAO/glucowatch`.
-3. Set **Filter APKs by Regular Expression** to:
-
-   ```text
-   ^glucowatch-phone-.*\.apk$
+   ```bash
+   ./adb -d install -r glucowatch-phone-0.1.20.04.apk
    ```
 
-4. Add the app and tap **Install**. Allow Obtainium to **Install unknown apps** if Android asks.
-   If an APK chooser appears, choose `glucowatch-phone-<version>.apk`.
+   It prints `Success`. `-d` means the phone on the cable.
+6. Turn **USB debugging** off and unplug the phone.
+7. Open **GlucoPhone**. It starts with **Demo data**, so you see a reading and a chart right away.
+8. For your own data, open the **Connect** tab and follow [source setup](usage.md#connect-your-data).
 
-The filter selects the phone APK from a release containing all three packages. See
-[Obtainium's source options](https://wiki.obtainium.imranr.dev/sources/).
+**Without a computer.**
+
+1. On the phone, open the [latest release](https://github.com/GlucoseDAO/glucowatch/releases/latest)
+   and tap `glucowatch-phone-<version>.apk` under **Assets**. The other two files belong on a watch.
+2. Tap the downloaded file. If Android asks, allow your browser to **Install unknown apps**, go back
+   and tap **Install**. Where Google's developer verification has reached the phone, Android may
+   first ask you to turn on installs from unverified developers and wait 24 hours; the computer
+   install avoids that.
+3. Continue with steps 7 and 8 above.
+
+[Obtainium](https://obtainium.imranr.dev/) can also install GlucoPhone and check for updates. Its
+developers have said it will stop working on phones with Google's developer verification, so do
+not depend on it. If you use it: **Add App** → `https://github.com/GlucoseDAO/glucowatch`, and set
+**Filter APKs by Regular Expression** to `^glucowatch-phone-.*\.apk$`.
 
 ## Update a release
 
-Download the newer phone APK and open it, or install the update from Obtainium.
-An update with the same signing certificate and an equal or higher `versionCode` preserves
-app storage. **Do not uninstall as part of a routine update.** Update any watch packages
-from the same release using the [watch guide](install-watch.md#update-the-watch-packages).
+Install the newer phone APK the same way you installed the first one. Your settings and history
+stay. **Do not uninstall first.** Update the watch from the same release:
+[watch guide, Updating](install-watch.md#update-the-watch-packages). If Android refuses, read
+[switching builds](#switching-between-debug-and-release).
 
 ## Install your local debug build
 

@@ -112,7 +112,7 @@ class PhoneConnection(context: Context) {
                 last = e
             }
         }
-        throw IOException("GlucoPhone did not answer. On the phone, open GlucoPhone → Watch → Pair a watch and allow Nearby devices.", last)
+        throw IOException("GlucoPhone did not answer. On the phone, open GlucoPhone: ${PhoneLink.PHONE_PAIR_PATH}, and allow Nearby devices.", last)
     }
 
     private fun <T> connect(device: BluetoothDevice, timeoutMs: Long, block: (BluetoothDevice, InputStream, OutputStream) -> T): T {

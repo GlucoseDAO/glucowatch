@@ -101,7 +101,7 @@ class PhoneLinkTest {
     fun `a phone that is not pairing turns the watch away`() {
         val phone = FakePhone(open = false)
         val e = assertFailsWith<LinkException> { connect(phone) { i, o -> WatchLinkClient(watchId).pair(i, o) } }
-        assertTrue("Pair a watch" in e.message!!)
+        assertTrue(PhoneLink.PHONE_PAIR_PATH in e.message!!, e.message)
         assertNull(phone.offered)
     }
 

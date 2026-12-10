@@ -28,6 +28,9 @@ object PhoneLink {
     const val SERVICE_NAME = "GlucoWatch"
     // Version 3 adds the pump's percent-of-profile flag to relayed treatments.
     const val VERSION = 3
+
+    /** Where pairing starts in GlucoPhone, as the watch tells the user. Keep it in step with the phone's Connect tab. */
+    const val PHONE_PAIR_PATH = "Connect tab → Watch → Pair a watch"
     const val ID_BYTES = 16
 
     /** [Prediction.modelId] of a forecast made on the phone; also the watch setting that selects it. */
@@ -194,7 +197,7 @@ object PhoneLinkServer {
     }
 
     private fun pair(link: Frames, handler: PhoneLinkHandler, watchId: ByteArray, commitment: ByteArray) {
-        if (!handler.pairingOpen()) throw LinkException("On the phone, open GlucoPhone → Watch → Pair a watch. Leave this watch searching while you do that.")
+        if (!handler.pairingOpen()) throw LinkException("On the phone, open GlucoPhone: ${PhoneLink.PHONE_PAIR_PATH}. Leave this watch searching while you do that.")
         val own = PairingKeyPair.generate()
         link.ok { write(handler.phoneId); writeBlob(own.publicKey); writeText(handler.phoneName) }
         val watchPublic = link.receive().read { readBlob() }
