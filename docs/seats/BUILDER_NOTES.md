@@ -338,3 +338,12 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   `$DATA_ROOT/jobs/ui-gif-trial.sbatch WORKTREE PHOTO` starts a local IoTDB). The owner asked that stills
   repeating a GIF go: removed from README, `docs/any-model.md` and `docs/trials.md`. Release 0.1.20.04 is
   published (Livia's signed uploads, checked). Meals: "Choose an image" beside the camera (e652d7d).
+- 2026-12-10, 21:10, D19 (nothing on the phone expires). On `main`: trials keep every batch in the track store
+  (`core/.../trial/TrialArchive.kt`, owner `trial:<id16>:<person>`, source `trial`, signals `trial_*`); the
+  phone's queue is `pending:<trial>` batch ids, acknowledged one by one; "Send everything again" replays a
+  trial (0ae5ad1). Meals: `FoodLog` no longer expires; `PhoneTracks.syncManual` mirrors every field (signals
+  `fat`, `protein`, `meal_weight`, `energy`, `meal`, `meal_photo`); Any model results under source
+  `any_model` (signals `model_value`, `model_answer`) (7b5e68b). Emulator: a shared trial ran through the new
+  path ("Everything is sent"). Open, `unattended`: the Parquet export picker likely shows the body-owned
+  meal and model signals already (owners(settings) includes body); trial owners are not exported yet, and
+  the session's own 26 h and 200-score caps remain as the screen's working memory (the archive keeps all).
