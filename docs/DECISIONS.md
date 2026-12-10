@@ -141,3 +141,15 @@ maintainers'.
 Rejected: a seat pushing only its own branch and handing over to the lead for landing, which kept finished
 work out of the owner's sight. The seats' primings still describe that arrangement and are to be brought in
 line through the seat-builder.
+
+## D19. Nothing on the phone expires; data goes only when the person deletes it (2026-12-10)
+
+The owner, in `stores`, on learning that meals vanish after 30 days: "How the fuck we still loose after 30
+days? I thought the whole idea of storage system was to keep stuff on device until user wants to delete
+explicitly", then "Please make fixes to storage". Every record the phone makes or receives (readings, meals
+with all their fields and photos, trial readings, guesses, scores and send queues, model results) is kept
+in the track store with no age limit and no count cap, and leaves only on an explicit delete: one meal, one
+trial, or everything. A feature that keeps its own copy elsewhere (settings files) must not delete the
+store's by its own cleanup.
+Rejected: per-feature retention (the food log's 30 days from 2026-09-26, a trial's 26 hours and 200 scores),
+and a store-wide retention setting, which the lead proposed the same evening.
