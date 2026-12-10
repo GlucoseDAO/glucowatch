@@ -487,7 +487,7 @@ def install(rec):
         log.append(' | '.join(seen)[:300])
         print(f'[install] screen {step}: ' + log[-1], flush=True)
         rec.frame(2200)
-        if any(t in ('App installed.', 'App installed') for t in seen):
+        if any(t.strip().rstrip('.').lower() == 'app installed' for t in seen):
             done = True
             tap_text('Open', wait=4)
             rec.frame(2500)
@@ -498,7 +498,9 @@ def install(rec):
             time.sleep(4)
             continue
         for label in INSTALL_STEPS:
-            if label in seen and tap_text(label, wait=4):
+            # Dialog buttons may be in capitals ("SETTINGS"): matched without regard to case.
+            shown = next((t for t in seen if t.strip().lower() == label.lower()), None)
+            if shown is not None and tap_text(shown, wait=4):
                 pressed = True
                 if label == 'Allow from this source':
                     rec.frame(1800)
