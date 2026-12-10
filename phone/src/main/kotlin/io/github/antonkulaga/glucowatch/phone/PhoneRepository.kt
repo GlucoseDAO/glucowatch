@@ -227,8 +227,10 @@ class PhoneRepository(context: Context) {
         }.onFailure { Log.w(TAG, "Dexcom Share backfill failed", it) }
     }
 
-    fun defaultForecastMinutes(state: PhoneState): Int =
-        if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor()?.defaultHorizonMinutes ?: 30 else 30
+    /** How far the phone forecasts now: the person's chosen length, held to what the selected predictor supports. */
+    fun defaultForecastMinutes(state: PhoneState): Int = glucowatch.core.ForecastLength.minutes(
+        state.settings.forecastMinutes,
+        if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor()?.defaultHorizonMinutes else null)
 
     /** For a watch's sync: fresh data (at most [FRESH_MS] old) and, if asked, a forecast from the phone's model. */
     fun snapshot(horizonMinutes: Int): LinkSnapshot {

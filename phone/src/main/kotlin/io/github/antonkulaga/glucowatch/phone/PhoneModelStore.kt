@@ -7,6 +7,8 @@ import glucowatch.core.HuggingFaceAuth
 import glucowatch.core.GlucosePredictor
 import glucowatch.core.GlucoseDaoContract
 import glucowatch.core.DebugDefaults
+import glucowatch.core.DownloadMeter
+import glucowatch.core.ModelProgress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +23,21 @@ import java.io.InputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+
+/**
+ * Where a model import stands, for whichever screen is open: an import started on the Model tab, and the
+ * default model's own download in the background. [current] is null when nothing is being imported.
+ */
+internal object ModelImportProgress {
+    @Volatile var current: ModelProgress? = null
+        private set
+    @Volatile var listener: ((ModelProgress?) -> Unit)? = null
+
+    fun report(progress: ModelProgress?) {
+        current = progress
+        listener?.invoke(progress)
+    }
+}
 
 /** Private user imports, validated locally before replacing the selected model. */
 class PhoneModelStore(context: Context) {
@@ -77,9 +94,11 @@ class PhoneModelStore(context: Context) {
 
     suspend fun importFile(uri: Uri): String = withContext(Dispatchers.IO) {
         val stream = app.contentResolver.openInputStream(uri) ?: error("Could not open model file")
-        stream.use { input -> install(uri.lastPathSegment?.substringAfterLast('/') ?: "local .onnx file") { temp ->
-            copyBounded(input, temp.resolve("model.onnx"))
-        } }
+        try {
+            stream.use { input -> install(uri.lastPathSegment?.substringAfterLast('/') ?: "local .onnx file") { temp ->
+                copyBounded(input, temp.resolve("model.onnx"), "the file", null)
+            } }
+        } finally { ModelImportProgress.report(null) }
     }
 
     suspend fun listHuggingFace(input: String, token: String = ""): Listing = withContext(Dispatchers.IO) {
@@ -104,6 +123,8 @@ class PhoneModelStore(context: Context) {
 
     suspend fun importHuggingFace(model: HuggingFaceModel, file: String, token: String = "",
         eligible: (() -> Boolean)? = null): String = withContext(Dispatchers.IO) {
+        try {
+        ModelImportProgress.report(ModelProgress(ModelProgress.Stage.LISTING))
         // Pin model and preprocessing files to one commit, even if main moves during the download.
         val info = read(URL(model.listingUrl), token).toString(Charsets.UTF_8)
         val revision = JSONObject(info).optString("sha").takeIf { it.isNotEmpty() }
@@ -124,11 +145,14 @@ class PhoneModelStore(context: Context) {
         install("${model.repo} · $graph · ${revision.take(8)}", eligible) { temp ->
             metadata?.let { temp.resolve("onnx_meta.json").writeBytes(it) }
             scalers?.let { temp.resolve("scalers.json").writeBytes(it) }
-            download(URL(pinned.downloadUrl(graph)), token) { copyBounded(it, temp.resolve("model.onnx")) }
-            if (contract?.stream != null) download(URL(pinned.downloadUrl(directory + "history.onnx")), token) {
-                copyBounded(it, temp.resolve("history.onnx"))
+            download(URL(pinned.downloadUrl(graph)), token) { stream, length ->
+                copyBounded(stream, temp.resolve("model.onnx"), graph.substringAfterLast('/'), length)
+            }
+            if (contract?.stream != null) download(URL(pinned.downloadUrl(directory + "history.onnx")), token) { stream, length ->
+                copyBounded(stream, temp.resolve("history.onnx"), "history.onnx", length)
             }
         }
+        } finally { ModelImportProgress.report(null) }
     }
 
     /** A supplied organization key enables the default once; explicit choices always win.
@@ -169,17 +193,21 @@ class PhoneModelStore(context: Context) {
     fun importDebugBundle(): String {
         require(PhoneModelRuntime.supportsBundles) { "Development bundle imports are disabled" }
         val input = app.filesDir.resolve("debug-model")
-        return install("private emulator bundle") { temp ->
-            listOf("model.onnx", "history.onnx", "onnx_meta.json", "scalers.json").forEach { name ->
-                input.resolve(name).takeIf(File::isFile)?.inputStream()?.use { copyBounded(it, temp.resolve(name)) }
+        try {
+            return install("private emulator bundle") { temp ->
+                listOf("model.onnx", "history.onnx", "onnx_meta.json", "scalers.json").forEach { name ->
+                    val source = input.resolve(name).takeIf(File::isFile) ?: return@forEach
+                    source.inputStream().use { copyBounded(it, temp.resolve(name), name, source.length()) }
+                }
             }
-        }
+        } finally { ModelImportProgress.report(null) }
     }
 
     private fun read(start: URL, token: String, limit: Long = PhoneModelRuntime.MAX_BYTES): ByteArray =
-        download(start, token, limit) { readBounded(it, limit) }
+        download(start, token, limit) { stream, _ -> readBounded(stream, limit) }
 
-    private fun <T> download(start: URL, token: String, limit: Long = PhoneModelRuntime.MAX_BYTES, consume: (InputStream) -> T): T {
+    /** [consume] gets the body and its length as the server stated it, or -1 when it did not. */
+    private fun <T> download(start: URL, token: String, limit: Long = PhoneModelRuntime.MAX_BYTES, consume: (InputStream, Long) -> T): T {
         var url = start
         var redirects = 0
         while (true) {
@@ -202,7 +230,8 @@ class PhoneModelStore(context: Context) {
                 require(status != 404) { "Hugging Face has no such repo, revision or file" }
                 require(status == 200) { "Hugging Face returned HTTP $status" }
                 require(connection.contentLengthLong <= limit) { "Model exceeds the import size limit" }
-                return connection.inputStream.use(consume)
+                val length = connection.contentLengthLong
+                return connection.inputStream.use { consume(it, length) }
             } finally { connection.disconnect() }
         }
     }
@@ -219,7 +248,9 @@ class PhoneModelStore(context: Context) {
         return bytes.toByteArray()
     }
 
-    private fun copyBounded(stream: InputStream, target: File) {
+    /** Copies a model file to [target], reporting how far it is as [part]; [total] is its size when known. */
+    private fun copyBounded(stream: InputStream, target: File, part: String, total: Long?) {
+        val meter = DownloadMeter(part, total, report = ModelImportProgress::report)
         target.outputStream().use { output ->
             val chunk = ByteArray(8192)
             var bytes = 0L
@@ -229,8 +260,10 @@ class PhoneModelStore(context: Context) {
                 bytes += count
                 require(bytes <= PhoneModelRuntime.MAX_BYTES) { "Model exceeds the import size limit" }
                 output.write(chunk, 0, count)
+                meter.add(count)
             }
         }
+        meter.done()
     }
 
     private fun install(source: String, eligible: (() -> Boolean)? = null, write: (File) -> Unit): String {
@@ -240,6 +273,7 @@ class PhoneModelStore(context: Context) {
             write(temp)
             require(temp.resolve("model.onnx").length() + temp.resolve("history.onnx").length() <= PhoneModelRuntime.MAX_BYTES) { "Model bundle exceeds the import size limit" }
             listOf("onnx_meta.json", "scalers.json").forEach { require(temp.resolve(it).length() <= 1024 * 1024) }
+            ModelImportProgress.report(ModelProgress(ModelProgress.Stage.CHECKING))
             checked = PhoneModelRuntime.load(temp.resolve("model.onnx"), temp.resolve("onnx_meta.json"), temp.resolve("scalers.json"))
             // Validation may resolve a large graph. Only the final swap takes the store lock,
             // so the UI can continue using the old model (or no model) during an import.

@@ -25,6 +25,8 @@ data class PhoneSettings(
     val unit: GlucoseUnit = runCatching { GlucoseUnit.parse(BuildConfig.DEV_GLUCOWATCH_UNIT) }.getOrDefault(GlucoseUnit.MMOL),
     val predictorId: String = LinearTrendPredictor.ID,
     val automaticModel: Boolean = true,
+    /** How far ahead to forecast, in minutes; [glucowatch.core.ForecastLength.MODEL] leaves it to the model. */
+    val forecastMinutes: Int = glucowatch.core.ForecastLength.MODEL,
     val huggingFaceToken: String = BuildConfig.DEV_HF_TOKEN,
     /** Independently editable token for other models; the same debug HF_TOKEN seeds both pickers. */
     val otherModelToken: String = BuildConfig.DEV_HF_TOKEN,
@@ -106,6 +108,7 @@ class PhoneSettingsStore(context: Context) {
             unit = enumOr(prefs.getString("unit", null), d.unit),
             predictorId = prefs.getString("predictor", d.predictorId)!!,
             automaticModel = prefs.getBoolean("automaticModel", !prefs.contains("predictor")),
+            forecastMinutes = prefs.getInt("forecastMinutes", d.forecastMinutes),
             huggingFaceToken = prefs.getString("huggingFaceToken", d.huggingFaceToken)!!,
             otherModelToken = prefs.getString("otherModelToken", d.otherModelToken).orEmpty(),
             modelAddress = prefs.getString("modelAddress", d.modelAddress)!!,
@@ -154,6 +157,7 @@ class PhoneSettingsStore(context: Context) {
             .putString("unit", s.unit.name)
             .putString("predictor", s.predictorId)
             .putBoolean("automaticModel", s.automaticModel)
+            .putInt("forecastMinutes", s.forecastMinutes)
             .putString("huggingFaceToken", s.huggingFaceToken)
             .putString("otherModelToken", s.otherModelToken)
             .putString("modelAddress", s.modelAddress)

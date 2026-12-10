@@ -165,6 +165,9 @@ open class MainActivity : Activity() {
     private lateinit var latestDevice: RadioGroup
     private lateinit var deviceSince: EditText
     private lateinit var predictor: RadioGroup
+    private lateinit var forecastLength: RadioGroup
+    private lateinit var modelProgress: android.widget.ProgressBar
+    private lateinit var modelProgressText: TextView
     private lateinit var result: TextView
     private lateinit var shareFields: List<View>
     private lateinit var dexcomNotifications: CheckBox
@@ -1590,6 +1593,9 @@ open class MainActivity : Activity() {
 
     private fun buildModel(model: LinearLayout, s: PhoneSettings) {
         predictor = radios(Predictors.all.map { it.id to it.displayName } + (OnnxPredictor.ID to "Imported ONNX"), s.predictorId)
+        val lengths = glucowatch.core.ForecastLength.choices
+        forecastLength = radios(lengths.map { it.toString() to glucowatch.core.ForecastLength.label(it) },
+            (s.forecastMinutes.takeIf { it in lengths } ?: glucowatch.core.ForecastLength.MODEL).toString())
         modelInput = field("owner/model or Hugging Face link", s.modelAddress, InputType.TYPE_TEXT_VARIATION_URI)
         modelToken = field("Optional access token", s.huggingFaceToken, InputType.TYPE_TEXT_VARIATION_PASSWORD)
         otherModelToken = field("Optional access token", s.otherModelToken, InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -1602,10 +1608,18 @@ open class MainActivity : Activity() {
         ownFiles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         modelStatus = hint("")
         modelForecastNote = hint("")
+        modelProgressText = hint("").apply { visibility = View.GONE }
+        modelProgress = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000; visibility = View.GONE
+            progressTintList = android.content.res.ColorStateList.valueOf(Brand.TEXT)
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(Brand.TEXT)
+        }
         model.addView(card().apply {
             addView(cardTitle("Glucose prediction"))
             addView(hint("Choose Linear trend or an imported ONNX model. Paired watches can use this forecast by selecting Phone app model."))
             addView(predictor)
+            addView(label("Forecast length"))
+            addView(forecastLength)
             addView(modelForecastNote)
         })
         modelMenu = LinearLayout(this).apply {
@@ -1644,6 +1658,7 @@ open class MainActivity : Activity() {
             addView(cardTitle("Imported ONNX"))
             addView(modelMenu); addView(catalogPanel); addView(ownPanel)
             addView(modelStatus)
+            addView(modelProgressText); addView(modelProgress)
             removeButton = Button(this@MainActivity).apply {
                 text = "Remove imported model"; Brand.style(this, false); setOnClickListener { removeModel() }
             }
@@ -1651,7 +1666,24 @@ open class MainActivity : Activity() {
         }
         model.addView(importCard)
         predictor.setOnCheckedChangeListener { _, _ -> saveModelChoice() }
+        forecastLength.setOnCheckedChangeListener { _, _ ->
+            store.save(store.load().copy(forecastMinutes = selected(forecastLength).toInt()))
+            render(repository.state())
+        }
         importCard.visibility = if (s.predictorId == OnnxPredictor.ID) View.VISIBLE else View.GONE
+        ModelImportProgress.listener = { progress -> runOnUiThread { showModelProgress(progress) } }
+        showModelProgress(ModelImportProgress.current)
+    }
+
+    /** A bar that moves while a model file comes down, and sweeps while its size is unknown or it is checked. */
+    private fun showModelProgress(progress: glucowatch.core.ModelProgress?) {
+        val shown = if (progress == null) View.GONE else View.VISIBLE
+        modelProgress.visibility = shown; modelProgressText.visibility = shown
+        if (progress == null) return
+        modelProgressText.text = progress.label
+        val fraction = progress.fraction
+        modelProgress.isIndeterminate = fraction == null
+        if (fraction != null) modelProgress.progress = (fraction * 1000).toInt()
     }
 
     private fun buildWatch(watch: LinearLayout) {
@@ -1912,6 +1944,7 @@ open class MainActivity : Activity() {
         historyDialog?.setOnDismissListener(null)
         stopExportDownloadWatch()
         PairingWindow.listener = null
+        ModelImportProgress.listener = null
         scope.cancel()
         historyTempFiles.forEach { it.delete() }; historyTempFiles.clear()
         super.onDestroy()
@@ -2164,7 +2197,7 @@ open class MainActivity : Activity() {
             val model = modelStore.predictor() as? glucowatch.core.GlucoseDaoPredictor
             when {
                 model != null -> listOfNotNull(model.displayName,
-                    "Supports ${model.contract.horizonSteps * 5} min · showing ${model.defaultHorizonMinutes} min",
+                    "Supports ${model.contract.horizonSteps * 5} min · showing ${repository.defaultForecastMinutes(state)} min",
                     if (model.contract.channels.any { it.contains("carb") }) "Inputs: glucose, basal U/h, bolus U, carbs g"
                     else "Inputs: glucose, basal U/h, bolus U (no carb channel)",
                     model.lastProblem).joinToString(" · ")
