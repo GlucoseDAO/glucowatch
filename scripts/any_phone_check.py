@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Check an on-phone ONNX photo model end to end on the emulator, against the model's own reference pair.
+
+The app downloads the model from its Hugging Face repository as a person would (Any model, On this phone),
+runs it on the repository's reference photo, and the numbers on the screen are compared with the expected
+values and tolerances the model's authors measured. Needs an emulator that reaches huggingface.co.
+
+    uv run scripts/any_phone_check.py OWNER/NAME REFERENCE.png REFERENCE.json [--no-build] [--keep]
+
+REFERENCE.json holds `order`, `expected` and `tolerance` lists. Output: any-phone-*.png in the gitignored
+data/output/screenshots/phone-galaxy-s22/, and exit 0 only when every value is within its tolerance.
+"""
+import argparse
+import json
+import shlex
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import phone_screenshots as phone
+from food_screenshots import tap_text, texts
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('repo')
+    parser.add_argument('photo', type=Path)
+    parser.add_argument('reference', type=Path)
+    parser.add_argument('--no-build', action='store_true')
+    parser.add_argument('--keep', action='store_true')
+    args = parser.parse_args()
+    reference = json.loads(args.reference.read_text())
+    phone.OUT.mkdir(parents=True, exist_ok=True)
+    phone.boot()
+    ok = False
+    try:
+        phone.install(not args.no_build)
+        phone.adb('shell', 'rm', '-rf', '/sdcard/Download/GlucoPhone', check=False)
+        phone.start_source('demo')
+        # The photo goes in byte for byte: a re-encoded copy would not give the reference numbers.
+        command = f'run-as {phone.PKG} sh -c ' + shlex.quote('umask 077; cat > files/debug-reference.png')
+        subprocess.run([phone.ADB, '-s', phone.SERIAL, 'shell', command], input=args.photo.read_bytes(), capture_output=True, check=True)
+
+        def start(*extras):
+            phone.adb('shell', 'am', 'start', '-S', '-W', '-n', f'{phone.PKG}/.MainActivity', '--es', 'source', 'DEMO',
+                      '--es', 'phoneDestination', 'ANY_MODEL', '--es', 'anyAuto', 'phone', '--es', 'anyHub', args.repo, *extras)
+            time.sleep(3)
+
+        start()
+        phone.shot('any-phone-1-before')
+        if not tap_text('Download', wait=2):
+            raise RuntimeError('No Download button: ' + ' | '.join(texts())[:300])
+        began = time.time()
+        seen = []
+        while time.time() - began < 900:
+            seen = texts()
+            if 'Take a photo' in seen or any(t.startswith('⚠') for t in seen):
+                break
+            if int(time.time() - began) % 30 < 4:
+                print('[any phone] ' + ' | '.join(t for t in seen if '%' in t or 'MB' in t or '…' in t)[:160], flush=True)
+            time.sleep(4)
+        print(f'[any phone] download took {time.time() - began:.0f}s; screen: ' + ' | '.join(seen)[:300], flush=True)
+        phone.shot('any-phone-2-downloaded')
+        if 'Take a photo' not in seen:
+            raise RuntimeError('The model was not installed')
+
+        start('--es', 'anyPhoto', 'debug-reference.png')
+        if not tap_text('Run model', wait=1):
+            raise RuntimeError('No Run model button: ' + ' | '.join(texts())[:300])
+        began = time.time()
+        while time.time() - began < 180:
+            seen = texts()
+            if any('mass_g' in t for t in seen) or any(t.startswith('⚠') for t in seen):
+                break
+            time.sleep(2)
+        print(f'[any phone] the run took about {time.time() - began:.0f}s', flush=True)
+        phone.shot('any-phone-3-result')
+        shown = {}
+        for block in seen:
+            for line in block.splitlines():
+                parts = line.split()
+                if len(parts) >= 2 and parts[0].endswith(('_g', 'kcal')):
+                    try:
+                        shown[parts[0].removesuffix('_g')] = float(parts[1])
+                    except ValueError:
+                        pass
+        print(f'[any phone] shown: {shown}', flush=True)
+        ok = bool(shown)
+        for name, expected, tolerance in zip(reference['order'], reference['expected'], reference['tolerance']):
+            value = shown.get(name)
+            good = value is not None and abs(value - expected) <= tolerance
+            ok = ok and good
+            print(f'[any phone] {name}: shown {value}, expected {expected} ± {tolerance}: {"ok" if good else "OFF"}', flush=True)
+    finally:
+        if not args.keep:
+            phone.adb('emu', 'kill', check=False)
+            phone.wait_until_closed(phone.PORT)
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == '__main__':
+    main()

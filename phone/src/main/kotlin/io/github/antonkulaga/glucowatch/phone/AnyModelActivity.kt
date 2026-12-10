@@ -513,6 +513,16 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     private fun automate(auto: String) {
         if (auto == "form") { page = "form"; show(); return }
         if ("wipe" in auto) store.all().forEach { store.remove(it.id) }
+        // An on-phone model from the Hub repository in `anyHub`; `anyPhoto` selects a photo for it once it is installed.
+        intent.getStringExtra("anyHub")?.let { hub ->
+            val phone = store.all().firstOrNull { it.id == "auto-phone" }
+                ?: AnyModel("auto-phone", "Food model on this phone", inputs = setOf(AnyInput.PHOTO), place = AnyPlace.PHONE, hub = hub).also(store::save)
+            open(phone)
+            intent.getStringExtra("anyPhoto")?.let { name ->
+                filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { phonePhoto = ImageDecoder.createSource(it); show() }
+            }
+            return
+        }
         val model = AnyModel.examples.firstOrNull { it.id in auto } ?: run { show(); return }
         store.save(model); open(model)
         intent.getStringExtra("anyPhoto")?.let { name -> filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let(::attach) }
