@@ -42,7 +42,8 @@ class GuessRefused(message: String) : IllegalStateException(message)
  * ticked is shared, and only readings taken while the session runs: the person's earlier history, and what
  * happened while the session was stopped, stay on the phone.
  * A curve can be locked only on fresh data, so it is a guess about the future and never a replay.
- * With [localOnly], the same rules run locally and no reading, guess or score becomes an outgoing row.
+ * With [localOnly], the same rules run and the same rows come out, so the phone keeps them for good (D19);
+ * the phone never sends a local-only session's rows.
  */
 class TrialSession(
     val trial: TrialProtocol,
@@ -127,7 +128,7 @@ class TrialSession(
         // time, not by a high-water mark, and an older reading that turns up still goes out once.
         val done = sent.getOrPut(track) { mutableSetOf() }
         done.removeAll { it < oldest }
-        val fresh = if (localOnly) emptyList() else kept.filter { it.timeMs >= since && it.timeMs !in done && it.value >= rules.low && it.value <= rules.high }
+        val fresh = kept.filter { it.timeMs >= since && it.timeMs !in done && it.value >= rules.low && it.value <= rules.high }
         val rows = fresh.map { TrialRow(it.timeMs, mapOf(TrialLayout.VALUE to it.value)) }.toMutableList()
         fresh.forEach { done += it.timeMs }
 
@@ -135,7 +136,7 @@ class TrialSession(
         if (curve != null && nowMs >= settlesAt(rules, curve.lockedMs)) {
             val score = TrialScoring.score(rules, curve.lockedMs, curve.guesses, kept, curve.base)
             // A curve that is not scored sends no errors: a dashboard must not average what the phone refused to count.
-            if (!localOnly && score.scored) score.points.filter { it.truth != null }.forEach {
+            if (score.scored) score.points.filter { it.truth != null }.forEach {
                 rows += TrialRow(it.timeMs, mapOf(TrialLayout.TRUTH to it.truth, TrialLayout.ERROR to it.error, TrialLayout.BASE_ERROR to it.baseError))
             }
             finished += CurveResult(track, curve.lockedMs, rules.ends(curve.lockedMs), score.error, score.baseError, score.known, score.points.size)
@@ -160,7 +161,6 @@ class TrialSession(
         val newest = readings[track]?.lastOrNull { it.timeMs <= nowMs }
         if (newest == null || nowMs - newest.timeMs > freshMs(rules)) throw GuessRefused("No fresh reading yet: a guess needs live data, at most ${freshMs(rules) / 60_000} min old")
         open[track] = OpenCurve(nowMs, guesses.toList(), TrialScoring.lastValue(rules, readings[track].orEmpty(), nowMs))
-        if (localOnly) return Outgoing(track, emptyList())
         val moments = rules.grid(nowMs)
         return Outgoing(track, moments.indices.map { TrialRow(moments[it], mapOf(TrialLayout.GUESS to guesses[it], TrialLayout.GUESS_MADE to nowMs.toDouble())) })
     }

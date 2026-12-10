@@ -56,6 +56,34 @@ class TrialArchiveTest {
         assertEquals(1, TrialArchive.ids(store, other).size)
     }
 
+    @Test fun `a solo trial keeps readings older than a day and every result in the store, past the session's own limits`() {
+        val store = store()
+        val trial = TrialProtocol.parse("""{"title":"Alone","x-tracks":[{"track":"glucose"}]}""")
+        val session = TrialSession(trial, "p1", mapOf("glucose" to TrackChoice(true, true)), localOnly = true)
+        val solo = TrialArchive.owner(trial.id, "p1")
+        val start = base
+        session.start(start)
+        fun keep(out: Outgoing, at: Long) { if (out.rows.isNotEmpty()) TrialArchive.keep(store, solo, out, at) }
+        // 201 rounds of 40 minutes (over five days): readings every five minutes, a guess at each round's start
+        // that is scored by its end. The session itself keeps 26 hours of readings and 200 results.
+        val rounds = TrialSession.KEPT_RESULTS + 1
+        for (round in 0 until rounds) {
+            val at = start + round * 40 * minute
+            val history = (0..40 step 5).map { TrialReading(at - 40 * minute + it * minute, 110.0) }
+            keep(session.onReadings("glucose", history, at), at)
+            keep(session.lock("glucose", List(trial.track("glucose")!!.points) { 112.0 }, at), at)
+            val later = (5..39 step 5).map { TrialReading(at + it * minute, 110.0) }
+            keep(session.onReadings("glucose", history + later, at + 39 * minute), at + 39 * minute)
+        }
+        val kept = TrialArchive.ids(store, solo).mapNotNull { TrialArchive.read(store, solo, it) }
+        val readingTimes = kept.flatMap { out -> out.rows.filter { TrialLayout.VALUE in it.values }.map { it.timeMs } }
+        val scored = kept.count { out -> out.rows.any { TrialLayout.TRUTH in it.values } }
+        assertEquals(start, readingTimes.min(), "the first reading, from days ago, is still kept")
+        assertTrue(readingTimes.max() - readingTimes.min() > TrialSession.KEEP_MS)
+        assertEquals(rounds, scored, "every scored guess, the 201st included")
+        assertEquals(TrialSession.KEPT_RESULTS, session.results.size, "the session's own list stays the screen's short memory")
+    }
+
     @Test fun `a batch with nothing usable keeps nothing and reads back as nothing`() {
         val store = store()
         val empty = Outgoing("glucose", listOf(TrialRow(base, mapOf(TrialLayout.VALUE to Double.NaN))))

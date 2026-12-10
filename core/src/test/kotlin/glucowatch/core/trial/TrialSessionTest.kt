@@ -172,33 +172,34 @@ class TrialSessionTest {
         assertTrue(Regex("^[0-9a-f]{16}$").matches(TrialSession.newDevice(java.util.Random(5))))
     }
 
-    @Test fun `solo sessions keep and score a locked curve across restart without producing server rows`() {
+    @Test fun `solo sessions hand out the same rows as shared ones, for the phone to keep, and score across restart`() {
         val s = TrialSession(trial, "a1b2c3d4", mapOf("glucose" to TrackChoice(true, true)), localOnly = true)
-        assertTrue(s.onReadings("glucose", every5(-30, 0), t0).rows.isEmpty())
+        assertTrue(s.onReadings("glucose", every5(-30, 0), t0).rows.isEmpty(), "nothing before Start")
         assertTrue(s.readings("glucose").isEmpty(), "not started yet")
         s.start(t0)
-        assertTrue(s.onReadings("glucose", every5(-30, 0), t0).rows.isEmpty())
+        assertEquals(listOf(t0), s.onReadings("glucose", every5(-30, 0), t0).rows.map { it.timeMs })
         assertTrue(s.readings("glucose").isNotEmpty())
-        assertTrue(s.lock("glucose", List(7) { 100.0 + it * 5 }, t0).rows.isEmpty())
+        assertEquals(7, s.lock("glucose", List(7) { 100.0 + it * 5 }, t0).rows.size)
         assertFailsWith<GuessRefused> { s.lock("glucose", List(7) { 100.0 }, t0 + min) }
         val again = TrialSession.fromJson(s.toJson())
         assertTrue(again.localOnly && again.running)
         assertEquals(s.openCurve("glucose"), again.openCurve("glucose"))
-        assertTrue(again.onReadings("glucose", every5(-30, 35), t0 + 39 * min).rows.isEmpty())
+        val settled = again.onReadings("glucose", every5(-30, 35), t0 + 39 * min).rows
+        assertTrue(settled.any { TrialLayout.TRUTH in it.values }, "the score comes out as rows too")
         assertNull(again.openCurve("glucose"))
         assertEquals(0.0, again.results.single().error)
         assertEquals(6, again.results.single().known, "the reading at lock time is the baseline, not future truth")
         assertEquals(again.results, TrialSession.fromJson(again.toJson()).results)
-        assertTrue(again.lock("glucose", List(7) { 135.0 }, t0 + 39 * min).rows.isEmpty(), "another guess is allowed after the previous one settles")
+        assertEquals(7, again.lock("glucose", List(7) { 135.0 }, t0 + 39 * min).rows.size, "another guess is allowed after the previous one settles")
         again.stop(t0 + 40 * min)
-        assertTrue(again.onReadings("glucose", every5(-30, 45), t0 + 45 * min).rows.isEmpty())
+        assertTrue(again.onReadings("glucose", every5(-30, 45), t0 + 45 * min).rows.isEmpty(), "nothing after Stop")
         assertNull(again.openCurve("glucose"))
     }
 
     @Test fun `solo mode preserves per-track selection and live-data requirements`() {
         val s = TrialSession(trial, "a1b2c3d4", mapOf("glucose" to TrackChoice(false, true), "heart_rate" to TrackChoice(true, false)), localOnly = true)
         s.start(t0)
-        assertTrue(s.onReadings("glucose", every5(-30, 0), t0).rows.isEmpty())
+        assertTrue(s.onReadings("glucose", every5(-30, 0), t0).rows.isEmpty(), "glucose is not ticked")
         assertTrue(s.readings("glucose").isEmpty())
         assertFalse(s.choices.getValue("glucose").predict)
         assertFailsWith<GuessRefused> { s.lock("glucose", List(7) { 100.0 }, t0) }
