@@ -564,7 +564,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         // An on-phone model from the Hub repository in `anyHub`; `anyPhoto` selects a photo for it once it is installed.
         intent.getStringExtra("anyHub")?.let { hub ->
             val phone = store.all().firstOrNull { it.id == "auto-phone" || (it.place == AnyPlace.PHONE && it.hub == hub) }
-                ?: AnyModel("auto-phone", "Food model on this phone", inputs = setOf(AnyInput.PHOTO), place = AnyPlace.PHONE, hub = hub).also(store::save)
+                ?: AnyModel("auto-phone", hub.trimEnd('/').substringAfterLast('/').removeSuffix(".json").ifEmpty { "Model on this phone" }, inputs = setOf(AnyInput.PHOTO), place = AnyPlace.PHONE, hub = hub).also(store::save)
             open(phone)
             intent.getStringExtra("anyPhoto")?.let { name ->
                 filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { phonePhoto = ImageDecoder.createSource(it); show() }
