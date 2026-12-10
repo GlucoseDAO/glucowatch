@@ -4,8 +4,8 @@ The watch app and face require **Wear OS 4 or later (API 33)**. They are two sep
 packages. The watch can fetch directly without GlucoPhone; a phone relay is optional.
 For the Android phone app, use [phone installation](install-phone.md).
 
-[Files](#choose-the-watch-files) · [From a phone](#install-a-release-from-your-phone) ·
-[From a computer](#install-a-release-from-a-computer) · [Face and tiles](#add-the-face-and-tiles) ·
+[Files](#choose-the-watch-files) ·
+[Install from a computer](#install-a-release-from-a-computer) · [Face and tiles](#add-the-face-and-tiles) ·
 [Local debug build](#install-your-local-debug-build) · [Updates](#update-the-watch-packages)
 
 ## Choose the watch files
@@ -21,44 +21,32 @@ and expand **Assets**:
 
 Use the same release for the watch app and face, and for GlucoPhone if used. You may use
 GlucoWatch's tiles or complications with another face without installing our face package.
-Choose **one** installation route below: a phone with Wear Installer 2, or a computer with adb.
+Installation uses `adb` from a computer on the same Wi-Fi as the watch. Installing an APK on the
+phone does not copy it to the watch, and Obtainium manages only the phone app's updates.
 
 ## Prepare wireless debugging
 
-For either route, connect the watch and the installing phone/computer to the same Wi-Fi network.
+Finish the watch's first setup with its phone (Galaxy Wearable on a Galaxy Watch) so Settings opens.
 
-1. Enable **Developer options** on the watch. On a Galaxy Watch, open **Settings → About watch →
-   Software information** and tap **Software version** repeatedly. Other watches usually expose
+1. **Join Wi-Fi on the watch itself.** On a Galaxy Watch: **Settings → Connections → Wi-Fi**, turn it on,
+   join the same network as the computer and check it says *Connected*. Next to its phone a watch keeps
+   Wi-Fi idle and talks over Bluetooth; if Wi-Fi stays inactive, turn the watch's Bluetooth off until the
+   installation is done. Guest and campus networks that isolate devices (eduroam often does) block adb:
+   use a phone hotspot that both join instead.
+
+2. Enable **Developer options** on the watch. On a Galaxy Watch, open **Settings → About watch →
+   Software information** and tap **Software version** five times, until the watch says developer
+   mode is on; **Developer options** then appears at the bottom of Settings. Other watches usually expose
    **Build number** under **Settings → System → About → Versions**.
-2. In **Developer options**, enable **ADB debugging** (if present) and **Wireless debugging**.
-3. Open **Wireless debugging → Pair new device**. This shows a six-digit pairing code and
+3. In **Developer options**, enable **ADB debugging** first, then **Wireless debugging**, and tap
+   **Allow** for the current network.
+4. Open **Wireless debugging → Pair new device**. This shows a six-digit pairing code and
    an IP address with a **pairing port**.
-4. After pairing, return to the main **Wireless debugging** screen for its IP address and
+5. After pairing, return to the main **Wireless debugging** screen for its IP address and
    **connection port**. This is a different port and may change after a restart.
 
-Wireless/adb pairing authorizes the installer. It is separate from the watch's normal phone
+Wireless/adb pairing authorizes the computer. It is separate from the watch's normal phone
 setup and from [GlucoPhone's Bluetooth pairing](usage.md#connect-your-phone-and-watch).
-
-## Install a release from your phone
-
-1. Download the two watch APKs to the phone's **Downloads** folder.
-2. Install [Wear Installer 2](https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2)
-   on the phone. Follow its [Wear OS 4+ instructions](https://freepoc.org/wear-installer-2-help-page/)
-   if the screens differ from the following steps.
-3. Complete [wireless debugging setup](#prepare-wireless-debugging). In Wear Installer 2,
-   enter the watch IP → **Done** → menu → **Pair with watch** → **Enable**.
-   While **Pair new device** is open on the watch, enter its six-digit code, a space,
-   then the pairing port in Wear Installer 2 and tap **Done**.
-4. Return to the watch's main Wireless debugging screen. Enter its **connection port**
-   in Wear Installer 2's port field.
-5. Choose **Custom APK**, select `glucowatch-<version>.apk` and install. Repeat for
-   `glucowatch-watchface-<version>.apk`.
-6. Open **GlucoWatch** on the watch. Turn off **Wireless debugging** and **ADB debugging**
-   when installation is finished; normal fetching and Bluetooth relay do not need them.
-7. Continue with [face and tile setup](#add-the-face-and-tiles).
-
-Obtainium can manage the phone app's updates, but does not send these packages to the watch.
-Wear Installer 2 only needs to be installed on the phone.
 
 ## Install a release from a computer
 
@@ -91,7 +79,7 @@ for connection troubleshooting. A pairing port is never the target of an `instal
 
 ## Add the face and tiles
 
-1. Long-press the current watch face → **Add watch face** → **GlucoWatch face**.
+1. Long-press the current watch face, swipe left to the end → **Add watch face** → **GlucoWatch face**.
 2. If a slot is empty, customize the face, tap the slot and choose a GlucoWatch provider
    such as **Glucose** or **Glucose chart**. Open GlucoWatch once to populate it.
 3. Swipe through tiles → **Add tiles**, and choose **Glucose**, **Glucose, time and heart**,
@@ -140,8 +128,9 @@ matter: a signed release installed from a computer is still a release.
 `INSTALL_FAILED_VERSION_DOWNGRADE` indicates a lower version code. Prefer a newer build
 signed with the existing key. `-r` cannot override those requirements.
 
-If you choose to switch signing keys, uninstall the affected package through watch
-**Settings → Apps** and install the desired build. When switching both app and face,
+If you choose to switch signing keys, uninstall the affected package and install the desired build:
+the app through watch **Settings → Apps**, the face with
+`adb -s WATCH_IP:CONNECTION_PORT uninstall io.github.antonkulaga.glucowatch.watchface`. When switching both app and face,
 each needs its own uninstall/reinstall. A conflict in one package does not block the
 other package's installation. **Removing the watch app clears its credentials, cache,
 settings and phone pairing.** Removing the face requires setting it up again.
@@ -151,7 +140,7 @@ Keep a working GlucoPhone install; a watch-only debug test does not require wipi
 ## Update the watch packages
 
 Download the new watch app and face from the same release. Enable wireless debugging,
-reconnect with the current **connection port**, and repeat either installation route.
-Pair the installer again only if needed. Install both over the existing matching releases;
+reconnect with the current **connection port**, and repeat the computer route.
+Pair the computer again only if needed. Install both over the existing matching releases;
 **do not uninstall during a routine update**. Open GlucoWatch once, then disable debugging.
 If you use GlucoPhone too, update it from the same release and check relay sync.

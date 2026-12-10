@@ -4,7 +4,7 @@ This package contains the watch face only. Install the separate GlucoWatch app o
 
 Requires Wear OS 4 or later. Heart rate is optional: grant the watch face permission when prompted if you want it displayed. The face can still be used without that permission.
 
-Download this watch-face APK and the GlucoWatch app from their separate F-Droid pages when available, or from https://github.com/GlucoseDAO/glucowatch/releases. The two packages are reviewed and published separately. Install both on the watch using Android platform-tools or a compatible Wear OS installer; installing an APK on the phone does not copy it to the watch.
+Download this watch-face APK and the GlucoWatch app from their separate F-Droid pages when available, or from https://github.com/GlucoseDAO/glucowatch/releases. The two packages are reviewed and published separately. Install both on the watch with adb from Android platform-tools on a computer; installing an APK on the phone does not copy it to the watch.
 
 After installing, long-press the watch face, choose Add watch face, and select GlucoWatch face. To set an empty glucose slot, open Customize, tap the slot, and choose Glucose or Glucose chart from GlucoWatch.
 
