@@ -305,3 +305,13 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
 - Open, the owner's: where the extended build lives. A closed SDK may not sit on `main` (AGENTS.md), so the
   Garmin transport needs a branch never tagged or a repository of its own; asked in the session, default a
   separate repository that builds this one's `phone/` and `core/` with the transport added.
+- 2026-12-10, release 0.1.20.04 (the owner: "please release", 648867642; the key is in `~/.config/glucowatch/`
+  since 13:03, certificate as AGENTS.md says). Commit `8430f0e` on `main`, tag `v0.1.20.04` pushed. Built twice
+  (`$DATA_ROOT/jobs/release-build.sbatch`, job 6802895; identical files), signed, each compared with the second
+  build; the signed files and `notes.md` are in `$DATA_ROOT/release/0.1.20.04/`. The GitHub release exists as a
+  **draft** with the face APK, the example config and the checksums. The forge gate refused the watch APK (it
+  reads path-like strings inside the binary) and the phone APK (over 10 MB): a person uploads those two and
+  publishes the draft. To file on the kit, `unattended`: the gate cannot pass a release's APKs.
+- A build started inside `phone/` reads no `gradle.properties` and runs Gradle with 512 MB, which fails in
+  the minify step; here the job's own Gradle home carries 4 GB. The repository needs `phone/gradle.properties`
+  before F-Droid builds the phone (`unattended`, with the lead).
