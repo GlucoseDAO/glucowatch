@@ -109,3 +109,13 @@ repository.
 Done the same day: the repository is [GlucoseDAO/glucosuite-ml](https://github.com/GlucoseDAO/glucosuite-ml) (the owner's name for it: "glucosuite-ml
 or similar"), created private until he says otherwise, with the 20 files and their history; they were removed
 here in one commit. `scripts/benchmark_predictions.py` stays: it benchmarks the app's own forecasters.
+
+
+## D16. The owner's test accounts are shared for testing; their screenshots may be posted (2026-12-10)
+
+The owner, in `general chat`, after two seats held back screenshots of his Nightscout as health data: "the
+nightscout I gave is shared for testing. Fix agents.md". The Nightscout and the Dexcom login he puts in `.env`
+are test accounts: a seat runs the apps against them and posts the screenshots in the project's chat and
+issues without asking again. Store images still come from `demo` only. Another person's real data is still
+not published without their word.
+Rejected: treating every real reading as unpublishable, which stopped screenshots the owner had asked for.

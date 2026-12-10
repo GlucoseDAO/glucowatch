@@ -206,8 +206,9 @@ these folders and PNGs first, so only the last run's captures remain:
 | `overview.png` | one row per scenario: the face and the three tiles |
 | `raw/` | the unclipped 432 × 432 captures |
 
-Screenshots from `dexcom` and `nightscout` show real glucose data. Do not publish them without
-asking the person the data belongs to.
+Screenshots from `dexcom` and `nightscout` show real glucose data. The accounts the owner puts in `.env`
+are test accounts he shares for testing, so those screenshots may be posted in the project's chat and issues
+(`DECISIONS.md`, D16). Anyone else's data is not published without asking the person it belongs to.
 
 ## Requirements
 
