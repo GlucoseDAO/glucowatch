@@ -209,7 +209,12 @@ class PhoneModelStore(context: Context) {
             // The size goes with it: the screen paces its estimate of a check it cannot measure by the model's size.
             ModelImportProgress.report(ModelProgress(ModelProgress.Stage.CHECKING,
                 bytes = temp.resolve("model.onnx").length() + temp.resolve("history.onnx").length()))
-            checked = PhoneModelRuntime.load(temp.resolve("model.onnx"), temp.resolve("onnx_meta.json"), temp.resolve("scalers.json"))
+            // The check can take minutes on a small phone. At background priority (which the runtime's own threads
+            // inherit) it yields the processor to the screen, so the tabs answer meanwhile.
+            val priority = android.os.Process.getThreadPriority(0)
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            checked = try { PhoneModelRuntime.load(temp.resolve("model.onnx"), temp.resolve("onnx_meta.json"), temp.resolve("scalers.json")) }
+                finally { android.os.Process.setThreadPriority(priority) }
             // Validation may resolve a large graph. Only the final swap takes the store lock,
             // so the UI can continue using the old model (or no model) during an import.
             synchronized(PhoneModelStore::class.java) {
