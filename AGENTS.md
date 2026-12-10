@@ -5,6 +5,25 @@ user's Nightscout itself, or takes them from the phone app over Bluetooth. There
 server. License is Apache-2.0 (`LICENSE`). This is not a medical
 device.
 
+## Start here
+
+This file records repository constraints for agents and maintainers. Step-by-step commands
+for contributors and users live in the guides below; keep them consistent with the code.
+
+| Task | Guide |
+|---|---|
+| Clone, SDK/JDK setup, AVD creation, first simulator run | [docs/development.md](docs/development.md) |
+| Fork, branch, checks, commit and pull request | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Install/update the phone app, or test a local build on a phone | [docs/install-phone.md](docs/install-phone.md) |
+| Install/update the watch app and face, or test a local build on a watch | [docs/install-watch.md](docs/install-watch.md) |
+| Connect sources and pair the apps | [docs/usage.md](docs/usage.md) |
+| Release signing and store requirements | [docs/store-publishing.md](docs/store-publishing.md) |
+
+Use demo data for a first run and public screenshots. Do not mix emulator instructions,
+physical-device installation and release publishing in one walkthrough. Check SDK versions,
+launcher options, APK paths and defaults against their source before documenting them.
+An emulator check is not a hardware check; preserve the distinction in test reports.
+
 ## Modules
 
 | Module | Id | Role |
@@ -12,25 +31,35 @@ device.
 | `core/` | JVM library | Dexcom Share and Nightscout clients, `SourceSync` (the fetch both apps use), glucose and treatment models, `GlucosePredictor`, demo data, the phone link protocol (`link/`), desktop CLI (`:core:run`) |
 | `app/` | `io.github.antonkulaga.glucowatch` | Wear app, minSdk 33 (Wear OS 4). Fetches on a schedule, caches readings, settings, five complications, three tiles |
 | `watchface/` | `io.github.antonkulaga.glucowatch.watchface` | Watch Face Format XML, minSdk 33 (Wear OS 4). No Kotlin sources. Shows the app's complications |
-| `phone/` | `io.github.antonkulaga.glucowatch.phone` | Optional phone app, minSdk 29. Fetches for the watch and relays over Bluetooth RFCOMM, or hands the watch its login. No Play Services |
+| `phone/` | `io.github.antonkulaga.glucowatch.phone` | Optional Android app, minSdk 29. Standalone dashboard, source setup, local forecasts, history/exports and Bluetooth RFCOMM relay. No Play Services |
+| `android-shared/` | Shared source directory | Android UI, alarms, reports and utilities compiled by phone and watch |
+| `onnx-inference/` | Shared source directory | ONNX inference adapter compiled by phone builds and watch debug builds |
+| `scripts/` | Python developer tools | Emulator launchers, captures, replay and checks; run with `uv run` from the repo root |
 
 `versionCode` and `versionName` live in `app/build.gradle.kts`, `watchface/build.gradle.kts` and
 `phone/build.gradle.kts`. Keep the three modules on the same pair. A store that publishes a higher `versionCode` is the only
 one that can update that install until the others catch up.
 
-Release builds write empty Dexcom fields into `BuildConfig`. Debug builds compile `.env` in as
-defaults. `.env` is gitignored and contains a password. Never commit it, and never put those
-values on a release path.
+## Credentials and source behavior
 
-Credentials at runtime stay in the app's private storage on the watch or the phone. They are sent
-only to Dexcom, to the user's Nightscout, or between a watch and a phone the user paired, sealed
-with the pairing key. Regions: `shareous1.dexcom.com` (outside US), `share2.dexcom.com`
-(US), `share.dexcom.jp`.
+Release builds write empty developer defaults into `BuildConfig`. Debug builds compile supported
+`.env`/environment values in, including Dexcom/Nightscout credentials, CareLink username/password
+and phone Hugging Face defaults. Debug APKs can expose these values; keep them private.
+`.env` is optional and gitignored. Never commit it or put filled defaults on a release path.
+Set the debug source explicitly when needed; phone, watch and CLI defaults are not identical.
+
+Credentials at runtime stay in the app's private storage and are used for their selected service,
+including Dexcom, the user's Nightscout, CareLink or an explicit model download. Phone–watch
+credentials are sent only between devices the user paired, sealed with the pairing key.
+Dexcom regions: `shareous1.dexcom.com` (outside US), `share2.dexcom.com` (US), `share.dexcom.jp`.
+Follow [configuration import](docs/configuration-import.md), [CareLink](docs/carelink.md) and
+[model download](docs/prediction.md) rules for each source's tokens and redirects.
 
 The phone app and its link (why RFCOMM and not the Wearable Data Layer, pairing, encryption,
-permissions, what is not yet verified on hardware) are in `docs/phone-link.md`. The Data Layer is
-Play Services; do not add it. Changing `PhoneLink.SERVICE_UUID` or the message layout breaks every
-installed pairing, so bump `PhoneLink.VERSION` instead.
+permissions and dated emulator/hardware verification) are in `docs/phone-link.md`. The Data Layer is
+Play Services; do not add it. Keep `PhoneLink.SERVICE_UUID` and installed pairing compatibility.
+Bump `PhoneLink.VERSION` for incompatible message-layout changes; changing the UUID is not
+an alternative to protocol versioning.
 
 Nightscout support (API v1 and v3, tokens, what each loop uploads, freshness rules) is described in
 `docs/nightscout.md`. Nightscout is free software the user runs, so it is not a second proprietary
@@ -54,14 +83,16 @@ Share service acceptable to F-Droid (`NonFreeNet`). A build that only works when
 fails inclusion.
 
 Forecast is optional. New models implement `GlucosePredictor` in `core/` and are registered on
-`Predictors`. Ship the implementation as source. A downloaded or committed binary model
-(`.tflite`, `.onnx`, a blob in `libs/`) is a non-free dependency as far as the F-Droid scanner
-is concerned.
+`Predictors`. Ship bundled implementations as source; do not commit binary models (`.tflite`,
+`.onnx`, blobs in `libs/`). User-initiated runtime imports are a separate existing feature,
+described in `docs/prediction.md`; do not confuse those with models bundled in the tagged tree.
 
 ## Build
 
-Gradle 9.1.0, Android Gradle Plugin 9.0.1. The wrapper runs on Java 17–25. Compilation needs a
-JDK 21 `javac` on the machine (`jvmToolchain(21)`). Repositories are only `google()`,
+Gradle 9.1.0, Android Gradle Plugin 9.0.1, Kotlin 2.2.21. All APK modules compile against
+Android SDK 36; install Platform 36 and Build-Tools 36.0.0. The wrapper runs on Java 17–25.
+Compilation needs JDK 21 `javac` on the machine (`jvmToolchain(21)`). Use JDK 21 for both
+wrapper and compilation for a straightforward setup. Repositories are only `google()`,
 `mavenCentral()`, and `gradlePluginPortal()`, with `FAIL_ON_PROJECT_REPOS`.
 
 F-Droid's build server is already on Java 21. Do not add `sudo`, a JDK download, or
@@ -70,11 +101,18 @@ F-Droid's build server is already on Java 21. Do not add `sudo`, a JDK download,
 Release minify stays on for all three modules. The face has no code; R8 is what drops the Kotlin
 stdlib AGP still packages.
 
+For normal development, run `:core:check` (tests plus Android API compatibility) and build
+`:app:assembleDebug :watchface:assembleDebug :phone:assembleDebug` from the root. See
+[development.md](docs/development.md#6-check-your-change) for PowerShell and Bash commands.
+Keep unrelated local files out of commits. Contributors use a fork branch and PR unless the
+maintainer explicitly requests a direct commit to `main`.
+
 Check before a tag. The last three commands are the same builds F-Droid runs (the phone one once
-its recipe exists):
+its recipe exists). This block is Bash; on Windows use `gradlew.bat`, run each release command
+from its module directory, and set `ANDROID_HOME` so all module roots can find the SDK:
 
 ```bash
-./gradlew :core:test
+./gradlew :core:check
 (cd app && ../gradlew assembleRelease)
 (cd watchface && ../gradlew assembleRelease)
 (cd phone && ../gradlew assembleRelease)
@@ -86,7 +124,13 @@ The Wear runtime keeps a user's complication providers by the position of each `
 in `watchface/src/main/res/raw/watchface.xml`, not by `slotId`. Keep the elements in `slotId`
 order and add new slots at the end, or an update swaps providers on every installed face.
 
-## Screenshots
+## Simulators and screenshots
+
+Create the AVDs first using [development.md](docs/development.md#4-create-the-virtual-devices).
+The launchers do not create AVDs. Use `--demo` for an account-free test; `--no-build` skips
+compilation. The phone launcher may provision Chrome with a roughly 1.9 GB image download
+on x86_64; its fallback browser APKs are not suitable for ARM AVDs. The development guide
+has the manual alternative.
 
 On Windows, open an interactive simulator with `uv run scripts/run_emulator.py phone` or
 `uv run scripts/run_emulator.py watch`. The shared launcher uses software graphics, two CPU
@@ -95,9 +139,10 @@ This workstation has repeatedly frozen during emulator launches that selected ho
 Vulkan/OpenGL. Do not automatically retry a failed software launch with `-gpu auto` or
 `-gpu host`. The capture scripts use the same Windows startup settings. Keep emulator console
 ports even and between 5554 and 5584 so adb's port (console + 1) stays in the recommended range.
-`uv run scripts/run_paired.py` opens both emulators bonded over the emulator's virtual Bluetooth,
-with GlucoWatch paired to GlucoPhone and syncing; `docs/phone-link.md` has what it checks and the
-one state that needs a reset of the watch emulator.
+`uv run scripts/run_paired.py` opens both emulators and attempts virtual Bluetooth bonding,
+app pairing and a sync. `docs/phone-link.md` records the successful Linux combination, the
+Windows API 37 watch bond failure, and the one asymmetric-bond state that needs a reset.
+Do not treat every pairing timeout as that reset condition.
 
 For emulator-only `ERR_NAME_NOT_RESOLVED` when the host resolves the same names, use the
 diagnosis and verified local DNS workaround in `docs/emulator-dns.md`. DNS overrides require
@@ -138,17 +183,19 @@ The recipe is not in this repo. It is a merge request in `fdroiddata`, one packa
 
 - app: https://gitlab.com/fdroid/fdroiddata/-/merge_requests/49882 (merged 2026-10-31; the recipe is now
   `metadata/io.github.antonkulaga.glucowatch.yml` in `fdroiddata`)
-- watch face: https://gitlab.com/fdroid/fdroiddata/-/merge_requests/49898 (open, no activity since 2026-10-08)
+- watch face: https://gitlab.com/fdroid/fdroiddata/-/merge_requests/49898 (check the live request for its current state)
 - phone app: not requested yet. It needs its own merge request with `subdir: phone` and the same
-  `NonFreeNet` anti-feature as the app, because it reads Dexcom Share too. Open it only after the
-  link is checked on real hardware (`docs/phone-link.md`).
+  `NonFreeNet` anti-feature as the app, because it reads Dexcom Share too. An owner-reported
+  hardware link check is recorded for 2026-11-04 in `docs/phone-link.md`; this does not mean
+  a phone recipe has been submitted. Store submission remains separate maintainer work.
 
 `commit` is the full hash of the tag. `Binaries` points at the signed GitHub release.
 `AllowedAPKSigningKeys` is the SHA-256 of the release certificate. Store text and screenshots
 come from `fastlane/metadata/android/en-US/` here. Bump a tag and they update; do not open a
-new metadata request for a routine version. Both packages read that root directory, so the watch
-face's page currently shows the app's text and images. The lookup rules and the fix are in
-`docs/store-publishing.md`.
+new metadata request for a routine version. Both watch packages can read the root directory;
+`watchface/fastlane/metadata/android/en-US/` supplies face-specific overrides. Do not infer the
+live store listing from those files alone: index-publisher behavior matters. Lookup rules and
+historical listing issues are in `docs/store-publishing.md`.
 
 The phone app's store text is in `phone/fastlane/metadata/android/en-US/`, which F-Droid reads
 after the root directory for that package only.
@@ -207,10 +254,11 @@ build types, or Play tooling. Play will not accept the app as it is: it asks for
 watch (Wear OS rule WO-P6) and it declares `USE_EXACT_ALARM`. The phone app's "Copy login from
 phone" is the way around WO-P6, but a Play build would still have to drop the login fields on the watch.
 
-IzzyOnDroid and Obtainium distribute the GitHub release APK. They do not compile the tag.
-IzzyOnDroid may rebuild it later to compare bytes; a mismatch does not by itself reject the app.
-Play reviews a bundle you upload and does not compile the repo. Galaxy Store sells apps for Galaxy
-Watch4 and later only in China. Everywhere else, Samsung sends watch apps to Play.
+Obtainium installs the selected GitHub release APK on the device running Obtainium; it does
+not transfer the watch packages from a phone. Do not imply current IzzyOnDroid availability;
+consult the dated store-policy notes in `docs/store-publishing.md` and `docs/upstreams/STORES.md`.
+Play reviews an uploaded bundle rather than compiling this repository. Store eligibility and
+regional availability change; verify the relevant store's current rules before publishing.
 
 One install can move between stores only when every store signs with the same certificate.
 That keystore is `~/.config/glucowatch/release.keystore` (password beside it in
