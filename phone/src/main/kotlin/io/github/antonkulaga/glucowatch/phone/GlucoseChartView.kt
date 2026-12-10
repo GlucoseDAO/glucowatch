@@ -258,7 +258,10 @@ class GlucoseChartView(context: Context) : View(context) {
         val end = plotEnd(now)
         val hasBasal = treatments.any { it.isBasal && it.timeMillis in start..end }
         val top = dp(if (hasBasal) 40f else 22f)
-        val bottom = height - dp(22f)
+        // Meals get a row of their own under the time axis, so a picture never lies on the curve. The row is
+        // there only while a meal is in the window.
+        val mealRow = if (food.any { it.timeMillis in start..end }) dp(MEAL_ROW) else 0f
+        val bottom = height - dp(22f) - mealRow
         if (right <= left || bottom <= top) return
 
         val samples = readings.filter { it.timeMillis in start..end }
@@ -303,7 +306,7 @@ class GlucoseChartView(context: Context) : View(context) {
         if (hasBasal) drawBasal(canvas, left, right, start, end, ::x)
         drawForecast(canvas, samples.lastOrNull(), points, ::x, ::y)
         if (live) drawLatest(canvas, samples.lastOrNull(), ::x, ::y)
-        drawClock(canvas, start, end, ::x)
+        drawClock(canvas, start, end, bottom + dp(16f), ::x)
         if (!live) drawDate(canvas, windowEnd(now))
         inspectMs?.let { drawInspect(canvas, it, top, bottom, start, end, ::x, ::y) }
         canvas.restore()
@@ -614,9 +617,9 @@ class GlucoseChartView(context: Context) : View(context) {
     }
 
     /**
-     * Meals logged on the phone: an atom on the curve, a faint bond down to a small picture in a row at the
-     * chart's foot, and the carbs beside the picture. The pictures are kept small and out of the curve's way:
-     * the chart is for reading glucose, and a tap on a picture opens the meal.
+     * Meals logged on the phone: an atom on the curve, a faint bond down to the axis, and under the time
+     * labels a small picture with the carbs beside it. The pictures stay out of the plot: the chart is for
+     * reading glucose, and a tap on a picture opens the meal.
      */
     private fun drawFood(
         canvas: Canvas, left: Float, right: Float, bottom: Float,
@@ -626,7 +629,7 @@ class GlucoseChartView(context: Context) : View(context) {
         val visible = food.filter { it.timeMillis in start..end }.takeLast(MAX_FOOD)
         if (visible.isEmpty()) return
         val size = dp(26f)
-        val row = bottom - size - dp(3f)
+        val row = bottom + dp(22f)
         visible.forEach { entry ->
             val at = x(entry.timeMillis).coerceIn(left + size / 2, right - size / 2)
             val level = y(valueAt(entry.timeMillis) ?: Brand.TARGET_LOW.toDouble())
@@ -634,7 +637,7 @@ class GlucoseChartView(context: Context) : View(context) {
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(1f)
             paint.color = Brand.CARBS and 0x55FFFFFF.toInt()
-            canvas.drawLine(at, level + dp(5f), at, row, paint)
+            canvas.drawLine(at, level + dp(5f), at, bottom, paint)
             atom(canvas, at, level, Brand.CARBS, dp(3.6f))
             paint.style = Paint.Style.FILL
             paint.textSize = dp(10f)
@@ -679,7 +682,7 @@ class GlucoseChartView(context: Context) : View(context) {
         .minByOrNull { abs(it.timeMillis - timeMillis) }
         ?.takeIf { abs(it.timeMillis - timeMillis) <= within }
 
-    private fun drawClock(canvas: Canvas, start: Long, end: Long, x: (Long) -> Float) {
+    private fun drawClock(canvas: Canvas, start: Long, end: Long, baseline: Float, x: (Long) -> Float) {
         paint.pathEffect = null
         paint.style = Paint.Style.FILL
         paint.textSize = dp(10f)
@@ -689,7 +692,7 @@ class GlucoseChartView(context: Context) : View(context) {
             val text = if (midnight) weekday.format(Date(mark)) else clock.format(Date(mark))
             paint.color = if (midnight) Brand.TEXT else Brand.MUTED
             val at = x(mark) - paint.measureText(text) / 2
-            if (at >= 0 && at + paint.measureText(text) <= width) canvas.drawText(text, at, height - dp(6f), paint)
+            if (at >= 0 && at + paint.measureText(text) <= width) canvas.drawText(text, at, baseline, paint)
         }
     }
 
@@ -767,6 +770,8 @@ class GlucoseChartView(context: Context) : View(context) {
         const val HEART_GAP_MS = 10 * 60_000L
         const val TREATMENT_READING_WINDOW_MS = 10 * 60_000L
         const val MAX_FOOD = 8
+        /** The height in dp of the row under the time axis that holds the meals' pictures. */
+        const val MEAL_ROW = 30f
 
         val MGDL_LEVELS = listOf(50.0, 100.0, 150.0, 220.0, 250.0, 300.0, 350.0)
         val MMOL_LEVELS = listOf(3.0, 6.0, 8.0, 12.0, 14.0, 17.0, 19.0)
