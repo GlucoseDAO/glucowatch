@@ -366,7 +366,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         val results = TextView(this).apply {
             setTextColor(Brand.TEXT); textSize = 16f; setTextIsSelectable(true)
             text = phoneAnswer?.mapNotNull { item ->
-                item.value?.let { "${item.name} $it ${item.unit}".trimEnd() }
+                item.shown?.let { "${item.name} $it" }
             }?.joinToString("\n").orEmpty()
         }
         body.addView(results)

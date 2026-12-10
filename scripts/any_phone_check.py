@@ -146,7 +146,9 @@ def main():
                 parts = line.split()
                 if len(parts) >= 2:
                     try:
-                        shown[parts[0]] = shown[parts[0].removesuffix('_g')] = float(parts[1])
+                        # A share is shown as a percentage ("99.96 %"): back to 0..1 for the reference.
+                        value = float(parts[1]) / (100 if parts[2:3] == ['%'] else 1)
+                        shown[parts[0]] = shown[parts[0].removesuffix('_g')] = value
                     except ValueError:
                         pass
         print(f'[any phone] shown: {shown}', flush=True)
