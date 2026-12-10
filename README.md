@@ -167,16 +167,17 @@ Garmin support is experimental and is not in a release yet.
 
 <table>
   <tr>
-    <th>Join with one invitation link</th>
+    <th>Host a trial, share an invitation, and join with it</th>
     <th>Draw a guess on your own chart</th>
-    <th>Host and take part in several</th>
   </tr>
   <tr>
-    <td><img src="docs/images/trials/join.png" width="250" alt="Join a trial: what the trial asks for, with Share and Predict boxes for glucose and heart rate"></td>
-    <td><img src="docs/images/trials/guess-locked.png" width="250" alt="A running trial with a locked guess drawn ahead of now on the glucose and heart-rate charts"></td>
-    <td><img src="docs/images/trials/my-trials.png" width="250" alt="The Trials screen listing one trial I host and one I take part in, both running"></td>
+    <td><img src="docs/images/gifs/trial.gif" width="300" alt="Animation: Host a trial with a title and a server, Create, Make invitations, Share or Copy the invitation; then Join a trial, paste the link, Read the trial, Join and Start sharing"></td>
+    <td><img src="docs/images/trials/guess-locked.png" width="300" alt="A running trial with a locked guess drawn ahead of now on the glucose and heart-rate charts"></td>
   </tr>
 </table>
+
+In the animation one emulator plays both the host and the participant, against a trial server on the same
+computer; on two phones the participant opens the shared link instead of pasting it.
 
 A trial is a game with your own readings: draw how you think your glucose or heart rate will go on, and
 see how close you were, beside a plain "no change" guess. Play alone, or with others on a server its host

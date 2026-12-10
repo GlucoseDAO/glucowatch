@@ -8,7 +8,11 @@ This page explains how the parts connect, how to host a trial, how to take part,
 The design and its history are in [citizen-trials.md](citizen-trials.md). This is not medical advice, and a
 trial does not change how the app shows or alarms on your glucose.
 
-The screenshots are from the emulator on demo data.
+The animation and screenshots are from the emulator on demo data. The animation shows the whole path once:
+hosting, sharing an invitation, and joining with it.
+
+
+<img src="images/gifs/trial.gif" width="300" alt="Animation: a host makes a trial and shares an invitation; a participant pastes it, joins and starts sharing">
 
 ## How the parts connect
 
@@ -64,13 +68,11 @@ You need a trial server and its host login (see [Run a trial server](#run-a-tria
 4. Enter the server's address and the host login, and tap **Create**. The app stores the trial's rules on the
    server.
 
-<img src="images/trials/host-a-trial.png" width="300" alt="Host a trial: a title, Share and Predict boxes for glucose and heart rate, and the server">
 
 5. On the trial's page, choose how many people to invite and tap **Make invitations**. Each invitation is one
    link. Send each person their own, with **Share** or **Copy**.
 6. To play yourself, tap **Take part myself**. You join through an invitation of your own, like everyone else.
 
-<img src="images/trials/host-invitations.png" width="300" alt="The host's view of a trial: make invitations, then each invitation with Share and Copy">
 
 The page also says how many people have sent data so far, and marks each invitation once its person has.
 
@@ -87,7 +89,6 @@ You need nothing but the invitation link the host sent you.
    ticked for data you share.
 3. Tap **Join**, and **Start** when you are ready.
 
-<img src="images/trials/join.png" width="300" alt="Join a trial: what the trial asks for, with your own boxes">
 
 4. For each kind of data with guesses, drag a finger across the right part of the chart to draw how you think
    the line will go on, then tap **Lock in my guess**. A guess can be locked only while your data is fresh, so
@@ -120,7 +121,6 @@ The trial's host can set other lengths and steps; the rules of a trial are fixed
 You can host trials and take part in trials, several at a time. The Trials screen lists them as **Trials I
 host** and **Trials I take part in**.
 
-<img src="images/trials/my-trials.png" width="300" alt="My trials: the ones I host and the ones I take part in">
 
 What keeps them apart:
 
