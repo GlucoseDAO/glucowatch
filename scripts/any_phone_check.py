@@ -89,6 +89,7 @@ def main():
     parser.add_argument('--keep', action='store_true')
     args = parser.parse_args()
     reference = json.loads(args.reference.read_text())
+    names = reference['order']
     phone.OUT.mkdir(parents=True, exist_ok=True)
     phone.boot()
     ok = False
@@ -133,18 +134,19 @@ def main():
         began = time.time()
         while time.time() - began < 180:
             seen = texts()
-            if any('mass_g' in t for t in seen) or any(t.startswith('⚠') for t in seen):
+            if any(n in t for t in seen for n in names) or any(t.startswith('⚠') for t in seen):
                 break
             time.sleep(2)
         print(f'[any phone] the run took about {time.time() - began:.0f}s', flush=True)
         phone.shot('any-phone-3-result')
+        # Each line on the page is "<name> <value> <unit>"; a reference may name values with or without "_g".
         shown = {}
         for block in seen:
             for line in block.splitlines():
                 parts = line.split()
-                if len(parts) >= 2 and parts[0].endswith(('_g', 'kcal')):
+                if len(parts) >= 2:
                     try:
-                        shown[parts[0].removesuffix('_g')] = float(parts[1])
+                        shown[parts[0]] = shown[parts[0].removesuffix('_g')] = float(parts[1])
                     except ValueError:
                         pass
         print(f'[any phone] shown: {shown}', flush=True)
@@ -156,27 +158,32 @@ def main():
             print(f'[any phone] {name}: shown {value}, expected {expected} ± {tolerance}: {"ok" if good else "OFF"}', flush=True)
 
         # The same installed model behind "Estimate" in the meal dialog: the fields must carry its numbers.
-        phone.adb('shell', 'am', 'start', '-S', '-W', '-n', f'{phone.PKG}/.MainActivity', '--es', 'source', 'DEMO',
-                  '--es', 'debugMealPhoto', 'debug-reference.png', '--ez', 'debugMealEstimate', 'true')
-        began = time.time()
-        while time.time() - began < 180:
-            seen = texts()
-            if any(t.startswith('⚠') for t in seen):
-                break
-            time.sleep(2)
-        phone.shot('any-phone-4-meal')
-        print('[any phone] the meal dialog says: ' + ' | '.join(seen)[:500].replace('\n', ' / '), flush=True)
-        on_phone = any('made on this phone' in t for t in seen)
-        print(f'[any phone] meal dialog estimated on this phone: {"ok" if on_phone else "OFF"}', flush=True)
-        ok = ok and on_phone
-        fields = {t.strip() for t in seen}
-        expected = dict(zip(reference['order'], reference['expected']))
-        for name in ('carbs', 'fat', 'protein', 'mass'):
-            # The dialog shows whole grams; either neighbour of the reference value counts.
-            wanted = {str(int(expected[name])), str(int(expected[name]) + 1)}
-            good = bool(wanted & fields)
-            ok = ok and good
-            print(f'[any phone] meal dialog {name}: wanted one of {sorted(wanted)}: {"ok" if good else "OFF"}', flush=True)
+        # Only a food model fills meals; for any other model this part is skipped.
+        food = {'carbs', 'mass'} <= set(reference['order'])
+        if not food:
+            print('[any phone] not a food model: the meal dialog part is skipped', flush=True)
+        if food:
+            phone.adb('shell', 'am', 'start', '-S', '-W', '-n', f'{phone.PKG}/.MainActivity', '--es', 'source', 'DEMO',
+                      '--es', 'debugMealPhoto', 'debug-reference.png', '--ez', 'debugMealEstimate', 'true')
+            began = time.time()
+            while time.time() - began < 180:
+                seen = texts()
+                if any(t.startswith('⚠') for t in seen):
+                    break
+                time.sleep(2)
+            phone.shot('any-phone-4-meal')
+            print('[any phone] the meal dialog says: ' + ' | '.join(seen)[:500].replace('\n', ' / '), flush=True)
+            on_phone = any('made on this phone' in t for t in seen)
+            print(f'[any phone] meal dialog estimated on this phone: {"ok" if on_phone else "OFF"}', flush=True)
+            ok = ok and on_phone
+            fields = {t.strip() for t in seen}
+            expected = dict(zip(reference['order'], reference['expected']))
+            for name in ('carbs', 'fat', 'protein', 'mass'):
+                # The dialog shows whole grams; either neighbour of the reference value counts.
+                wanted = {str(int(expected[name])), str(int(expected[name]) + 1)}
+                good = bool(wanted & fields)
+                ok = ok and good
+                print(f'[any phone] meal dialog {name}: wanted one of {sorted(wanted)}: {"ok" if good else "OFF"}', flush=True)
         ok = ok and chosen
 
         for number, photo in enumerate(args.also, 1):
