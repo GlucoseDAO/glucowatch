@@ -178,10 +178,6 @@ class SettingsActivity : Activity() {
         phonePredictor = predictor.findViewWithTag(PhoneLink.MODEL_ID)
         forecastHint = hint("Phone app model shows the forecast from the phone. Pick the model in GlucoPhone, on its Model tab. The watch does not download it. Untick Show forecast to hide it.")
         result = TextView(this).apply { textSize = 12f; gravity = Gravity.CENTER; setTextColor(Brand.TEXT) }
-        val save = Button(this).apply {
-            text = "Save & test"; Brand.style(this, primary = true)
-            setOnClickListener { if (DataSource.valueOf(selected(source)) == DataSource.PHONE) withBluetooth(::saveAndTest) else saveAndTest() }
-        }
 
         shareFields = listOf(
             label("Account"), username, revealable(password), label("Region"), region,
@@ -283,7 +279,7 @@ class SettingsActivity : Activity() {
                 text = "Current glucose warnings"; Brand.style(this, primary = false)
                 setOnClickListener { startActivity(android.content.Intent(this@SettingsActivity, GlucoseAlertsActivity::class.java)) }
             },
-            label("Heart rate"), heartButton, heartStatus, save, result,
+            label("Heart rate"), heartButton, heartStatus, result,
             Button(this).apply {
                 text = "Connection check"; Brand.style(this, primary = false)
                 setOnClickListener { startActivity(android.content.Intent(this@SettingsActivity, DiagnosticsActivity::class.java)) }
@@ -297,11 +293,37 @@ class SettingsActivity : Activity() {
         scroll = ScrollView(this).apply { addView(column); attachRotary() }
         setContentView(scroll)
 
-        source.setOnCheckedChangeListener { _, _ -> offerPhoneForecast(); updateVisibility() }
+        source.setOnCheckedChangeListener { _, _ -> offerPhoneForecast(); askForSource(); updateVisibility() }
         prediction.setOnCheckedChangeListener { _, _ -> updateVisibility() }
         updateVisibility()
 
-        if (isDebuggable && intent.getBooleanExtra("save", false)) saveAndTest()
+        if (isDebuggable && intent.getBooleanExtra("save", false)) save()?.let { test(it, result::setText) }
+    }
+
+    /**
+     * Settings are saved whenever this screen is left: Back, a swipe, or a screen opened from here.
+     * After a change, leaving also tests the connection and shows the outcome as a toast, so there is no
+     * Save button to forget.
+     */
+    override fun onPause() {
+        super.onPause()
+        val changed = save() ?: return
+        if (!isFinishing) return
+        val app = applicationContext
+        android.widget.Toast.makeText(app, "Saved. Testing the connection…", android.widget.Toast.LENGTH_SHORT).show()
+        test(changed) { android.widget.Toast.makeText(app, it, android.widget.Toast.LENGTH_LONG).show() }
+    }
+
+    /**
+     * A source that needs a permission asks for it when it is chosen: leaving the screen, where the
+     * settings are saved, cannot wait for a dialog.
+     */
+    private fun askForSource() {
+        val chosen = DataSource.valueOf(selected(source))
+        if (chosen == DataSource.PHONE) withBluetooth {}
+        if (chosen != DataSource.DEMO && selected(staleAlert) != StaleAlert.OFF.name &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -314,7 +336,7 @@ class SettingsActivity : Activity() {
             val action = afterBluetooth
             afterBluetooth = null
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) action?.invoke()
-            else phoneResult.text = "⚠ Allow Nearby devices for GlucoWatch on this watch, then tap Pair with phone again."
+            else phoneResult.text = "⚠ Allow Nearby devices for GlucoWatch on this watch. The phone app source and pairing need it."
         }
         if (requestCode == REQUEST_NOTIFICATIONS) {
             updateAlertPermission()
@@ -349,7 +371,7 @@ class SettingsActivity : Activity() {
                 }
             }.onSuccess { token ->
                 useCareLink(token)
-                carelinkStatus.text = "Got the CareLink sign-in (${token.country}). Tap Save & test."
+                carelinkStatus.text = "Got the CareLink sign-in (${token.country}). It is used once you leave Settings."
             }.onFailure { carelinkStatus.text = "⚠ ${it.message}" }
         }
     }
@@ -451,7 +473,7 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** Puts the phone's login into the fields. Nothing is saved until Save & test. */
+    /** Puts the phone's login into the fields. It is saved when the user leaves Settings. */
     private fun fillFrom(account: LinkAccount) {
         when (account.source) {
             LinkSource.CARELINK -> {
@@ -474,7 +496,7 @@ class SettingsActivity : Activity() {
             }
         }
         check(source, account.source.name)
-        phoneResult.text = "Copied the phone's ${DataSource.valueOf(account.source.name).label} login. Tap Save & test to use it."
+        phoneResult.text = "Copied the phone's ${DataSource.valueOf(account.source.name).label} login. It is used once you leave Settings."
     }
 
     /** Wear OS 6 asks per health data type; older watches have the one body-sensors permission. */
@@ -543,14 +565,18 @@ class SettingsActivity : Activity() {
         predictor.visibility = if (prediction.isChecked && choices > 1) View.VISIBLE else View.GONE
     }
 
-    private fun saveAndTest() {
+    /** Stores what the screen shows; returns the new settings, or null when nothing changed. */
+    private fun save(): Settings? {
+        if (!::scroll.isInitialized) return null
         val old = store.load()
-        val proxyText = shareProxy.text.toString().trim()
+        var proxyText = shareProxy.text.toString().trim()
         if (DataSource.valueOf(selected(source)) == DataSource.SHARE && proxyText.isNotEmpty()) {
             val problem = runCatching { ProxyEndpoint.parse(proxyText) }.exceptionOrNull()?.message
             if (problem != null) {
+                // Keep the rest; an unusable proxy must not stop the login from being saved.
                 proxyResult.text = "⚠ $problem"
-                return
+                android.widget.Toast.makeText(applicationContext, "Proxy not saved: $problem", android.widget.Toast.LENGTH_LONG).show()
+                proxyText = old.shareProxy
             }
         }
         val new = old.copy(
@@ -571,18 +597,20 @@ class SettingsActivity : Activity() {
             predictorId = selected(predictor),
             staleAlert = StaleAlert.valueOf(selected(staleAlert)),
         )
-        val repo = GlucoseRepository(this)
-        if (new.accountKey != old.accountKey) repo.clearCache()
+        if (new == old) return null
+        if (new.accountKey != old.accountKey) GlucoseRepository(this).clearCache()
         store.save(new)
-        if (new.source != DataSource.DEMO && new.staleAlert != StaleAlert.OFF &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
-        result.text = "Testing…"
-        scope.launch {
-            val state = RefreshReceiver.refreshNow(applicationContext)
+        return new
+    }
+
+    /** Fetches with [new] and hands [show] a one-line verdict. Runs past this screen, which is usually closing. */
+    private fun test(new: Settings, show: (String) -> Unit) {
+        val app = applicationContext
+        testScope.launch {
+            val state = RefreshReceiver.refreshNow(app)
             val latest = state.latest
             val latestAge = state.ageMinutes()
-            result.text = when {
+            show(when {
                 state.lastError != null -> "⚠ ${state.lastError}"
                 latest == null && new.source == DataSource.NIGHTSCOUT -> "Connected, but no readings in the last 24 h"
                 latest == null && new.source == DataSource.PHONE -> "Connected, but the phone has no readings yet"
@@ -593,7 +621,7 @@ class SettingsActivity : Activity() {
                 else -> "OK: ${new.unit.format(latest.mgdl.toDouble())} ${new.unit.label}, ${state.ageMinutes()} min ago" +
                     state.loop?.let { "\nLoop reported ${it.ageMinutes()} min ago" }.orEmpty() +
                     (if (new.extras.isNotEmpty()) "\nInsulin and carbs also from " + new.extras.joinToString(" and ") { it.label } else "")
-            }
+            })
         }
     }
 
@@ -649,6 +677,8 @@ class SettingsActivity : Activity() {
 
     private companion object {
         const val REQUEST_HEART_RATE = 1
+        /** Outlives the screen, so the test started on leaving can still report. */
+        private val testScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main)
         const val REQUEST_BLUETOOTH = 2
         const val REQUEST_NOTIFICATIONS = 3
     }

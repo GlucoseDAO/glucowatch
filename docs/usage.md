@@ -8,8 +8,9 @@ For a first try, leave **Demo data** selected: it works without an account or ne
 
 ## Connect your data
 
-On GlucoPhone, open **Connect → Sensor**. On GlucoWatch, open **Settings**. Choose a source,
-set your display units and tap **Save & test**.
+On GlucoPhone, open **Connect → Sensor**, choose a source, set your display units and tap
+**Save & test**. On GlucoWatch, open **Settings**, choose a source and set your units, then go
+back: the watch saves on leaving, tests the connection and shows the result.
 
 On GlucoPhone's **Connect** tab, the **Sensor**, **Pump** and **Watch** cards each show a lamp
 with the reason next to it: green is working, yellow needs a look (a late reading, a source not
@@ -84,8 +85,8 @@ Then pair the two GlucoWatch apps:
 
    | Mode | Watch setting | When to use it |
    |---|---|---|
-   | The phone fetches and relays | Source **Phone app** → **Save & test** | Use the phone's CGM/pump data or G6 notifications; the watch needs Bluetooth range, but no internet or login |
-   | The watch fetches directly | Source **Dexcom Share** or **Nightscout** → **Copy login from phone** → **Save & test** | Enter the login on the phone once, then let the watch use its own network connection |
+   | The phone fetches and relays | Source **Phone app**, then go back | Use the phone's CGM/pump data or G6 notifications; the watch needs Bluetooth range, but no internet or login |
+   | The watch fetches directly | Source **Dexcom Share** or **Nightscout** → **Copy login from phone**, then go back | Enter the login on the phone once, then let the watch use its own network connection |
 
 With **Phone app** as the watch source, choose **Phone app model** under Forecast to
 show the forecast computed by GlucoPhone. The model stays on the phone.
@@ -106,7 +107,7 @@ An imported model runs locally; selecting a Hugging Face model downloads its fil
 uploading your glucose. See the [phone link guide](phone-link.md).
 
 - **No reading:** check the selected source, Dexcom Share/follower setup or Nightscout token,
-  and the status returned by **Save & test**.
+  and the status shown by **Save & test** on the phone, or on leaving the watch's Settings.
 - **Old readings:** check your upstream CGM and internet connection. A successful connection
   does not make an old reading fresh. In phone relay mode, also check Bluetooth range.
 - **Dexcom works on Wi-Fi but fails on mobile:** use watch Settings → **Connection check**.
