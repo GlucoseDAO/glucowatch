@@ -131,7 +131,7 @@ owners. GlucoWatch is not affiliated with or endorsed by them.
 
 <table>
   <tr>
-    <th>Join with one string</th>
+    <th>Join with one invitation link</th>
     <th>Draw a guess on your own chart</th>
     <th>Host and take part in several</th>
   </tr>
@@ -150,14 +150,14 @@ chooses.
 flowchart LR
     sensor["Sensor and watch"] -->|"glucose, heart rate"| phone["GlucoPhone<br/>Trials: what is shared,<br/>guesses, scoring"]
     host["Host's phone"] -->|"the trial's rules,<br/>a login per invited person"| server[("Trial server<br/>Apache IoTDB")]
-    host -.->|"one string per person"| phone
+    host -.->|"one invitation link per person"| phone
     phone -->|"between Start and Stop,<br/>only the data ticked"| server
     server -->|"read-only"| board["Dashboards<br/>Grafana, Python"]
 ```
 
 - **A host** makes the trial, says which data it asks for and which is guessed, and invites people: one
-  string per person.
-- **A participant** opens their string, ticks what they share, and starts. There is nothing to set up.
+  invitation link per person.
+- **A participant** opens their invitation link, ticks what they share, and starts. There is nothing to set up.
 - **Nothing leaves the phone** before Start or after Stop, and only the data ticked for that trial.
 - **The server is an Apache IoTDB that the host runs.** The project still has no server of its own; the
   repository has a tool that sets one up, with a starter Grafana dashboard.

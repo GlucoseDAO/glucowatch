@@ -25,7 +25,7 @@ flowchart LR
     server[("Trial server<br/>Apache IoTDB")]
     board["Dashboards and analysis<br/>Grafana, Python, a notebook"]
     host -->|"the trial's rules,<br/>one login per invited person"| server
-    host -.->|"one string per person<br/>(chat, QR code)"| phone
+    host -.->|"one invitation link per person<br/>(chat, QR code)"| phone
     phone -->|"only between Start and Stop,<br/>only the data ticked:<br/>readings, guesses, scores"| server
     server -->|"read-only login"| board
 ```
@@ -45,7 +45,7 @@ name: the address travels inside the invitation.
 
 | What | When | Where it goes |
 |---|---|---|
-| Readings of a kind of data you ticked **Share** for | Only between **Start** and **Stop**, and only readings taken in that time | Your own branch of that trial on its server |
+| Readings of a kind of data you ticked **Share** for | Only readings taken between **Start sharing** and **Stop sharing**; the last of them may be delivered a moment after you stop | Your own branch of that trial on its server |
 | The curve you drew, when you lock it | At the moment you lock it | The same branch |
 | How far off the guess was, and how far off "no change" was | When the guessed time has passed | The same branch |
 | Anything else: your history from before Start, other kinds of data, your name, your source's login | Never | Nowhere |
@@ -67,19 +67,21 @@ You need a trial server and its host login (see [Run a trial server](#run-a-tria
 <img src="images/trials/host-a-trial.png" width="300" alt="Host a trial: a title, Share and Predict boxes for glucose and heart rate, and the server">
 
 5. On the trial's page, choose how many people to invite and tap **Make invitations**. Each invitation is one
-   string. Send each person their own, with **Share** or **Copy**.
+   link. Send each person their own, with **Share** or **Copy**.
 6. To play yourself, tap **Take part myself**. You join through an invitation of your own, like everyone else.
 
-On the trial's page the host sees each invitation with **Share** and **Copy**, and how many people have sent data so far.
+<img src="images/trials/host-invitations.png" width="300" alt="The host's view of a trial: make invitations, then each invitation with Share and Copy">
+
+The page also says how many people have sent data so far, and marks each invitation once its person has.
 
 An invitation lets its holder into this one trial, and they can write only their own readings there. The
 people you invite never see the server's address or any login.
 
 ## Take part in a trial
 
-You need nothing but the string the host sent you.
+You need nothing but the invitation link the host sent you.
 
-1. Open the string on your phone (tap it in a chat, or scan its QR code), or open **Trials**, tap **Join a
+1. Open the invitation link on your phone (tap it in a chat, or scan its QR code), or open **Trials**, tap **Join a
    trial** and paste it.
 2. The app shows what the trial asks for. Untick anything you do not want to share. **Predict** can only be
    ticked for data you share.
@@ -95,7 +97,7 @@ You need nothing but the string the host sent you.
 
 5. When the guessed time has passed, the result appears: how far off you were on average, and how far off "no
    change" was.
-6. **Stop** ends the sharing. **Leave this trial** forgets it on your phone.
+6. **Stop sharing** ends the sharing. **Leave this trial** forgets it on your phone.
 
 Sharing runs while the Trials screen is open. If you leave the screen, the readings taken meanwhile are sent
 when you open it again, and a guess that fell due is scored then.
@@ -147,7 +149,7 @@ uv run scripts/trial_iotdb.py setup        # the trial layout and three logins; 
 |---|---|---|
 | `host` | People who make trials | Store trials and make invitations. It can also change other logins: give it only to people who may administer this server. |
 | `student` | Dashboards and analysis | Read every trial. It is refused when it writes. |
-| `phone` | A group string shared by everyone, when per-person invitations are not wanted | Write into any trial. |
+| `phone` | A group link shared by everyone, when per-person invitations are not wanted | Write into any trial. |
 
 For phones outside your own network the server needs a public address and https. Android refuses plain http
 in a release build of the app.
