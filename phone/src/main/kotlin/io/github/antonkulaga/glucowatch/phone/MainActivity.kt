@@ -48,6 +48,9 @@ import glucowatch.core.ExportPortal
 import glucowatch.core.ExportRequest
 import glucowatch.core.ExportWindow
 import glucowatch.core.GlucoseUnit
+import glucowatch.core.ConnectionLights
+import glucowatch.core.ConnectionStatus
+import glucowatch.core.Light
 import glucowatch.core.LatestDevice
 import glucowatch.core.NightscoutApi
 import glucowatch.core.OnnxPredictor
@@ -153,6 +156,9 @@ open class MainActivity : Activity() {
     private var connectPage = "menu"
     private var analysisPage = "menu"
     private lateinit var connectMenu: LinearLayout
+    private lateinit var sensorLamp: TextView
+    private lateinit var pumpLamp: TextView
+    private lateinit var watchLamp: TextView
     private lateinit var connectSensor: LinearLayout
     private lateinit var connectPump: LinearLayout
     private lateinit var scroller: ScrollView
@@ -348,6 +354,7 @@ open class MainActivity : Activity() {
         updateWatches()
         PairingWindow.listener = {
             updatePairing()
+            updateLamps()
             // Pairing ran out with no watch paired: nothing left to listen for.
             if (!PairingWindow.isOpen && PairingWindow.pending == null) LinkService.update(this)
         }
@@ -459,6 +466,45 @@ open class MainActivity : Activity() {
         addView(TextView(this@MainActivity).apply {
             text = getString(R.string.app_name); textSize = 24f; setTextColor(Brand.TEXT); typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(0, -2, 1f))
+    }
+
+    /** A menu card with a status lamp under its description; returns the lamp for [showLamp]. */
+    private fun lampChoice(parent: LinearLayout, title: String, description: String, action: () -> Unit): TextView {
+        val lamp = TextView(this).apply { textSize = 14f; setTextColor(Brand.TEXT); setPadding(0, dp(8), 0, 0) }
+        parent.addView(card().apply {
+            addView(cardTitle("$title  ›")); addView(hint(description)); addView(lamp)
+            isClickable = true; isFocusable = true; contentDescription = title; setOnClickListener { action() }
+        })
+        return lamp
+    }
+
+    private fun showLamp(lamp: TextView, status: ConnectionStatus) {
+        val (color, word) = when (status.light) {
+            Light.GREEN -> Brand.GREEN to "Connected"
+            Light.YELLOW -> Brand.YELLOW to "Check"
+            Light.RED -> Brand.RED to "Not working"
+            Light.OFF -> Brand.MUTED to "Not set up"
+        }
+        lamp.text = android.text.SpannableStringBuilder().apply {
+            append("●  ", android.text.style.ForegroundColorSpan(color), android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            append(status.text)
+        }
+        // The colour alone says nothing to a screen reader or to colour-blind eyes.
+        lamp.contentDescription = "$word. ${status.text}"
+    }
+
+    private fun updateLamps(state: PhoneState = repository.state()) {
+        if (!::sensorLamp.isInitialized) return
+        showLamp(sensorLamp, repository.sensorStatus(state))
+        showLamp(pumpLamp, repository.pumpStatus(state))
+        showLamp(watchLamp, ConnectionLights.watch(
+            paired = watches.all().size,
+            pairing = PairingWindow.isOpen || PairingWindow.pending != null,
+            problem = LinkService.problem
+                ?: "Allow Nearby devices for GlucoPhone in the phone's app permissions.".takeIf { !LinkService.hasPermission(this) },
+            lastSyncMillis = watches.lastSync(),
+            now = System.currentTimeMillis(),
+        ))
     }
 
     private fun menuChoice(parent: LinearLayout, title: String, description: String, action: () -> Unit) {
@@ -1215,6 +1261,7 @@ open class MainActivity : Activity() {
     }
     private fun showConnectPage(page: String) {
         connectPage = page
+        if (page == "menu") updateLamps()
         connectMenu.visibility = if (page == "menu") View.VISIBLE else View.GONE
         connectSensor.visibility = if (page == "sensor") View.VISIBLE else View.GONE
         connectPump.visibility = if (page == "pump") View.VISIBLE else View.GONE
@@ -1727,9 +1774,9 @@ open class MainActivity : Activity() {
         connectMenu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also(connect::addView)
         connectSensor = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }.also(connect::addView)
         connectPump = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }.also(connect::addView)
-        menuChoice(connectMenu, "Sensor", "Choose and configure the glucose source.") { showConnectPage("sensor") }
-        menuChoice(connectMenu, "Pump", "Insulin sources, pump sign-in and device dates.") { showConnectPage("pump") }
-        menuChoice(connectMenu, "Watch", "Pair, sync and manage communication with GlucoWatch.") { showSection(3) }
+        sensorLamp = lampChoice(connectMenu, "Sensor", "Choose and configure the glucose source.") { showConnectPage("sensor") }
+        pumpLamp = lampChoice(connectMenu, "Pump", "Insulin sources, pump sign-in and device dates.") { showConnectPage("pump") }
+        watchLamp = lampChoice(connectMenu, "Watch", "Pair, sync and manage communication with GlucoWatch.") { showSection(3) }
         source = radios(LinkSource.entries.map { it.name to if (it == LinkSource.SHARE) "Dexcom" else PhoneSettings(source = it).sourceLabel }, s.source.name)
         dexcomNotifications = CheckBox(this).apply {
             text = "Use G6 notifications instead of Dexcom Share"
@@ -2401,6 +2448,7 @@ open class MainActivity : Activity() {
     // ---------------------------------------------------------------- rendering
 
     private fun render(state: PhoneState) {
+        updateLamps(state)
         val latest = state.latest
         val u = state.settings.unit
         val now = System.currentTimeMillis()
@@ -2822,6 +2870,7 @@ open class MainActivity : Activity() {
                         watches.remove(watch.id)
                         LinkService.update(this@MainActivity)
                         updateWatches()
+                        updateLamps()
                     }
                 })
             })

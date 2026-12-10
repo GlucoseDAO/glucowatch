@@ -6,6 +6,8 @@ import android.security.NetworkSecurityPolicy
 import android.util.Log
 import glucowatch.core.CacheFormat
 import glucowatch.core.CombinedSourceSync
+import glucowatch.core.ConnectionLights
+import glucowatch.core.ConnectionStatus
 import glucowatch.core.ExportCsv
 import glucowatch.core.ExportLog
 import glucowatch.core.ExportRow
@@ -104,12 +106,17 @@ class PhoneRepository(context: Context) {
                     }
                     fun selected(of: LinkSource) = SyncSource(settings.label(of), settings.account(of, carelink)!!,
                         syncCache(settings, of), problem(settings, of))
-                    val errors = CombinedSourceSync(retainMs = HISTORY_MS, includeProfiles = settings.predictorId == OnnxPredictor.ID)
-                        .fetch(if (settings.usesDexcomNotifications) null else selected(settings.source),
-                            settings.extras.map(::selected), CHART_HOURS, now)
+                    val primary = if (settings.usesDexcomNotifications) null else selected(settings.source)
+                    val extras = settings.extras.associateWith(::selected)
+                    val failures = CombinedSourceSync(retainMs = HISTORY_MS, includeProfiles = settings.predictorId == OnnxPredictor.ID)
+                        .failures(primary, extras.values.toList(), CHART_HOURS, now)
+                    fun failure(of: SyncSource?) = failures.firstOrNull { it.first === of }?.second
                     backfillNotifications(settings, now)
                     store(settings) {
-                        putString("error", errors.joinToString("\n").ifEmpty { null })
+                        putString("error", failures.joinToString("\n") { (source, message) -> "${source.label}: $message" }.ifEmpty { null })
+                        // Kept per source, so each Connect card can say which connection failed.
+                        putString(SOURCE_ERROR, failure(primary))
+                        extras.forEach { (of, source) -> putString(prefix(settings, of) + SOURCE_ERROR, failure(source)) }
                         putLong("fetchedAt", now)
                         putString(PLAN, settings.configurationKey)
                     }
@@ -236,7 +243,10 @@ class PhoneRepository(context: Context) {
     fun snapshot(horizonMinutes: Int): LinkSnapshot {
         val state = runBlocking { refresh(maxAgeMs = FRESH_MS) }
         val settings = state.settings
-        val forecast = if (horizonMinutes <= 0 || state.readings.isEmpty()) null else forecast(state, horizonMinutes)
+        // The watch asks for as much as it can draw; the person's chosen length on the phone caps it, so the
+        // watch shows the same window as the phone's chart.
+        val forecast = if (horizonMinutes <= 0 || state.readings.isEmpty()) null
+            else forecast(state, minOf(horizonMinutes, defaultForecastMinutes(state)))
         // The phone keeps two weeks for its own chart; the watch caches a day, so send it a day.
         // That keeps the Bluetooth message the size it always was.
         val dayAgo = System.currentTimeMillis() - SourceSync.DAY_MS
@@ -249,6 +259,38 @@ class PhoneRepository(context: Context) {
             forecast = forecast,
             error = state.lastError.takeIf { settings.source != LinkSource.DEMO },
         )
+    }
+
+    /** The last fetch's failure for [of], only while it belongs to the current settings. */
+    private fun sourceError(settings: PhoneSettings, of: LinkSource): String? =
+        cached(settings, prefix(settings, of) + SOURCE_ERROR).takeIf { cache.getString(PLAN, null) == settings.configurationKey }?.ifEmpty { null }
+
+    /** The lamp on Connect → Sensor. */
+    fun sensorStatus(state: PhoneState, now: Long = System.currentTimeMillis()): ConnectionStatus {
+        val settings = state.settings
+        val notifications = settings.usesDexcomNotifications
+        return ConnectionLights.sensor(
+            demo = settings.source == LinkSource.DEMO,
+            label = if (notifications) "G6 notifications" else settings.label(settings.source),
+            problem = if (notifications) null else problem(settings, settings.source),
+            error = if (notifications) notificationProblem(settings, state.latest, now) else sourceError(settings, settings.source),
+            // Notifications arrive by themselves; there is no fetch to wait for.
+            lastFetchMillis = if (notifications) now else state.lastFetchMillis,
+            latestReadingMillis = state.latest?.timeMillis,
+            now = now,
+        )
+    }
+
+    /**
+     * The lamp on Connect → Pump: each source insulin comes from, by its own last fetch. A main source
+     * that carries insulin (Nightscout, CareLink) counts too, so choosing it alone does not leave the lamp off.
+     */
+    fun pumpStatus(state: PhoneState): ConnectionStatus {
+        val settings = state.settings
+        val insulin = listOf(settings.source).filter { it in PhoneSettings.THERAPY_SOURCES } + settings.extras
+        return ConnectionLights.pump(insulin.map { of ->
+            ConnectionLights.Pump(settings.label(of), problem(settings, of) ?: sourceError(settings, of))
+        }, state.lastFetchMillis)
     }
 
     private fun problem(settings: PhoneSettings, of: LinkSource): String? = when (of) {
@@ -390,6 +432,7 @@ class PhoneRepository(context: Context) {
         private const val ACCOUNT = "account"
         private const val PLAN = "plan"
         private const val EXTRA = "also:"
+        private const val SOURCE_ERROR = "sourceError"
 
         /** The watch shows up to this many hours; the phone keeps the same treatment window. */
         private const val CHART_HOURS = 6
@@ -535,6 +578,19 @@ class PairedWatches(context: Context) {
 
     fun remove(id: String) {
         prefs.edit().remove(id).apply()
+        link.edit().remove(SYNC + id).apply()
+    }
+
+    /** Records that [id] fetched a snapshot. Kept in the link file: every string in [prefs] is read as a watch. */
+    fun synced(id: String, now: Long = System.currentTimeMillis()) {
+        link.edit().putLong(SYNC + id, now).apply()
+    }
+
+    /** The newest sync of any watch still paired, or null when none has synced through this phone. */
+    fun lastSync(): Long? = all().mapNotNull { watch -> link.getLong(SYNC + watch.id, 0L).takeIf { it > 0 } }.maxOrNull()
+
+    private companion object {
+        const val SYNC = "sync."
     }
 }
 
