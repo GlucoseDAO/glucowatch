@@ -19,6 +19,8 @@ hosting, sharing an invitation, and joining with it.
 
 ## Play on my own
 
+<img src="images/gifs/solo.gif" width="300" alt="Animation: Play on my own, the length chooser at 1 hour, Create solo trial, Start trial, the chart with the last three hours, a sideways drag back to earlier readings and back, a guess drawn across the next hour and locked">
+
 No host, invitation or trial server is needed. This is a private game on the phone:
 
 1. Open **Trials → Play on my own**.
