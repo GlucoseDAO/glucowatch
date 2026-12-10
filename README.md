@@ -41,7 +41,10 @@ Download the APKs under **Assets** in the [latest release](https://github.com/Gl
 The `-phone-` file goes on the Android phone; the watch app and optional face go on the watch.
 Follow [phone installation](docs/install-phone.md) and [watch installation](docs/install-watch.md)
 for the steps. The watch apps go on from a computer with adb; the guide shows how to turn on
-Developer options and wireless debugging. Obtainium on a phone does not install the watch packages.
+Developer options and wireless debugging. A phone app, Wear Installer 2, can do it without a computer, but
+it works on some phone and watch combinations and fails on others: give it ten minutes at most
+([optional phone route](docs/install-watch.md#install-a-release-from-your-phone-optional)).
+Obtainium on a phone does not install the watch packages.
 
 ## On your watch
 

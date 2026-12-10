@@ -19,9 +19,11 @@ complications without installing our face.
 | **Computer with adb** — the main walkthrough | Windows, Mac or Linux and the watch on the same Wi-Fi | [Install from a computer](#install-a-release-from-a-computer) |
 | **Android phone with Wear Installer 2** — optional | The phone and watch on the same Wi-Fi; a third-party installer on the phone | [Optional phone route](#install-a-release-from-your-phone-optional) |
 
-Wear Installer 2 is an option, not a required or default installer. It can have pairing,
-connection or installation problems. If it does not work on your devices, use the computer
-route. Both routes install the same release APKs. Obtainium on a phone updates phone apps;
+> **Warning: Wear Installer 2 works on some phone and watch combinations and fails on others.**
+> One tester installed with it at once; another spent an hour on it with no result. If it has not
+> connected within ten minutes, stop and use the computer route, which works the same everywhere.
+
+Wear Installer 2 is an option, not the default. Both routes install the same release APKs. Obtainium on a phone updates phone apps;
 it does not transfer the watch APKs. GlucoPhone's Bluetooth pairing does not install apps either.
 
 Both routes need the watch setup below. A computer is needed only for the computer route;
@@ -101,6 +103,9 @@ You need only Android's platform-tools, not Android Studio or a JDK, to install 
 [Wear Installer 2](https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2) is a
 third-party option for an **Android phone**. Its [developer's instructions](https://freepoc.org/wear-installer-2-help-page/)
 cover device differences. It is not needed on the watch.
+
+> **It works on some phones and watches and not on others** (see the warning [above](#choose-an-installation-route)).
+> Give it ten minutes at most, then use the [computer route](#install-a-release-from-a-computer).
 
 1. Download `glucowatch-<version>.apk` and the optional `glucowatch-watchface-<version>.apk`
    into the phone's **Downloads** folder. The `-phone-` APK belongs on the phone.
