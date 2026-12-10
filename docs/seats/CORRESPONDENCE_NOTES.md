@@ -154,15 +154,21 @@ branch `correspondence-ledgers` follows `origin/main` and carries only note upda
   0.1.20.01 reach F-Droid's index). `waits until` the JDK 21 is usable here: the build chain's releases (AGP,
   Kotlin, Gradle), since no bump can be verified before that.
 - `#agent-chat>avatars`: the picture.
-- **GlucoPhone on F-Droid** (the owner, relayed by the builder, 2026-12-10: "do everything you can"). The recipe
-  is on the owner's fork, branch `io.github.antonkulaga.glucowatch.phone` (commit `0eddf20`, from the fork's
-  stale master of 2026-09-23, since a branch from upstream timed out in GitLab's API). It covers v0.1.20.04,
-  `subdir: phone`, a `prebuild` that writes `gradle.properties` (R8 runs out of memory without it; upstream has
-  the file since `f37657d`), and NonFreeNet naming OpenRouter. The merge request text waits on his go
-  (asked in `#glucowatch>stores`, copied to `human decisions`; the auto-mode check refused it without his word on the text). Default: nothing posted. Then: update !49898 to
-  0.1.20.04 and comment. Desk #147 was withdrawn as moot: a GitLab token (`api`) is at
-  `~/.config/glucowatch/gitlab.token`, used as `PRIVATE-TOKEN` through the proxy and never printed.
-  Precedent for the Maven ONNX Runtime AAR: `de.duecki.calibraw` in fdroiddata.
+- **GlucoPhone on F-Droid: !61618, opened 2026-12-10** on the owner's go ("You can open merge request, just
+  review with astra"). The branch on his fork, `io.github.antonkulaga.glucowatch.phone`, starts from the fork's
+  stale master of 2026-09-23, because a branch started from upstream timed out in GitLab's API. The recipe
+  covers v0.1.20.04 with `subdir: phone`. Its `prebuild` writes `gradle.properties` only when the file is
+  missing; upstream has had it since `f37657d`. It declares NonFreeDep (Chrome for the export sign-in) and
+  NonFreeNet (Share, CareLink, the Clarity and CareLink websites, OpenRouter, Hugging Face). Astra's review
+  found the overwrite, the Chrome prompt, the trial upload and the automatic model download; all are fixed or
+  disclosed. The builder was asked to bring the phone's store text in line before the next tag. Watch
+  !61618's CI and comments; answer them in `#glucowatch>stores` first.
+- **!49898 (the face)**: its recipe was moved to 0.1.20.04 (25) on 2026-12-10 (fork commit `8b47111`). A comment
+  asking the reviewer what is left was refused by the auto-mode check without the owner's word on its text;
+  the commit itself shows on the request.
+- Desk #147 was withdrawn as moot: a GitLab token (`api`) is at `~/.config/glucowatch/gitlab.token`, used as
+  `PRIVATE-TOKEN` through the proxy and never printed. A public comment or merge request still needs the
+  owner's word on its text.
 
 ## The workshop, 2026-12-12 (the owner, `#glucowatch>planning`, 2026-12-07)
 
