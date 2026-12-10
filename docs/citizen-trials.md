@@ -10,6 +10,47 @@ code), health data stays on the phone unless the person exports it, and demo dat
 
 Reviewed once by a second model family (Codex, 2026-12-09); its changes are folded in below.
 
+## Where this stands (2026-12-10)
+
+The sections below this one are the design as it grew over one day of discussion. Where they disagree with
+this section, this section holds.
+
+**Decided with the owner:**
+- **A guess is a drawn curve,** as in sugar-sugar: the person draws how their line will go on, and the
+  drawing snaps to a grid. The curve starts now or a short moment ahead (`start_in_s`) and covers
+  `horizon_s`.
+- **Noisy tracks are judged smoothed.** Heart rate is scored against the mean of the readings in a window
+  (`smooth_s`) around each point; glucose against the nearest reading.
+- **Apache IoTDB is the receiving server,** not a server of our own. It is the database TsFile was built
+  for, it takes data by REST and MQTT, and students connect to it to build dashboards. The app has one
+  setting: an IoTDB address with a user and a password. It talks to IoTDB's REST API over plain HTTP, which
+  adds no library to the app.
+- **Streaming is a session.** A trial is started and stopped; the watch reads heart rate continuously only
+  while a session runs, so the battery drains only on live records.
+- **No Docker.** IoTDB is plain Java and is started with the Java a developer already has.
+- **The workshop build is installed from a GitHub release through Obtainium.** F-Droid's recipe builds
+  every version tag, so that release must not carry anything F-Droid refuses.
+
+**Built and tested:**
+- `scripts/trial_rules.py`: the trial file, its id, the grid, the truth and the score. This is the
+  reference the Kotlin code must agree with.
+- `scripts/trial_iotdb.py`: a local IoTDB for developers and the setup of a real one: `start`, `setup`,
+  `trial`, `demo`, `board`, `stop`. Its docstring holds the layout of a trial in IoTDB.
+- `scripts/trial_hub.py`: a small dependency-free hub with a browser page and a board, from before IoTDB
+  was chosen. It still has single-point guesses. It is kept as the possible doorway for people without
+  the app (an iPhone, no watch), to be moved to drawn curves and to forward to IoTDB if that is wanted.
+
+**Tried on a real IoTDB 2.0.12 (one node, started in 8 s, about 730 MB of memory):**
+- REST and MQTT inserts, the typed template per track, the writing user and the read-only user (refused
+  when it writes), the leaderboard query, a wrong login refused.
+- **It did not load a TsFile written by the phone's store:** the store names its device `signal`, and
+  IoTDB accepts only paths under `root.`. An export that writes IoTDB-style paths is needed before phone
+  files can be loaded; live streaming does not need it.
+
+**Not built yet:** the trial code in `core` (the same rules in Kotlin, the IoTDB sender), the Trials screen
+on the phone, live heart rate from the watch, and a server students can reach from the internet (the
+owner's to choose; this development machine has no public address).
+
 ## Built on what exists
 
 - **The track store** (`core/.../store/TrackStore.kt`) is append-only.
