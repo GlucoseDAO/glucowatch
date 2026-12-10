@@ -369,10 +369,10 @@ class SettingsActivity : Activity() {
         val pairing = pairings.load()
         val pending = pendingPairing != null
         phoneStatus.text = when {
-            pairingSearch != null -> "Waiting for phone (3 min).\nOn the phone: GlucoPhone → Watch → Pair a watch."
+            pairingSearch != null -> "Waiting for phone (3 min).\nIn GlucoPhone: ${PhoneLink.PHONE_PAIR_PATH}."
             pending -> "Compare the code with GlucoPhone, then confirm on both devices."
             else -> pairing?.let { "Paired with ${it.phoneName}." }
-                ?: "Not paired. Start here or in GlucoPhone → Watch on your phone."
+                ?: "Not paired. Start here, or in GlucoPhone: Connect tab → Watch."
         }
         pairButton.text = if (pairing == null) "Pair with phone" else "Pair again"
         pairButton.visibility = if (pending || pairingSearch != null) View.GONE else View.VISIBLE
@@ -411,7 +411,7 @@ class SettingsActivity : Activity() {
                 pendingPairing = pairing
                 codeView.text = code
                 phoneResult.text = "Check that ${pairing.phoneName} shows the same code, then confirm on both."
-            }.onFailure { phoneResult.text = "⚠ ${it.message}\nTap Pair with phone to wait again. On the phone use GlucoPhone → Watch → Pair a watch." }
+            }.onFailure { phoneResult.text = "⚠ ${it.message}\nTap Pair with phone to wait again. In GlucoPhone: ${PhoneLink.PHONE_PAIR_PATH}." }
             updatePhone()
         }
     }
