@@ -129,17 +129,18 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             body.addView(caption("Trials I take part in"))
             joined.forEach { entry -> body.addView(button(line(entry), tag = "open:${entry.id}") { open(entry) }) }
         }
+        if (entries.any { it.running }) body.addView(note("A trial shares while this screen is open. What is read meanwhile is sent when you come back."))
         body.addView(caption(if (entries.isEmpty()) "Begin" else "More"))
         body.addView(button("Join a trial", primary = true) { page = "join"; show() })
-        body.addView(note("You got a trial's string or QR code from its host."))
+        body.addView(note("You got an invitation link or QR code from a trial's host."))
         body.addView(button("Host a trial") { page = "make"; show() })
         body.addView(note("You have a server for it, and invite others or play alone."))
         body.addView(note("This is a game with your own readings, not medical advice."))
     }
 
     private fun line(entry: TrialEntry): String = entry.trial.title + "  ·  " + when {
-        entry.running -> "running"
-        entry.session != null -> "stopped"
+        entry.running -> "sharing"
+        entry.session != null -> "not sharing"
         else -> "${entry.invitations.size} invited"
     }
 
@@ -164,6 +165,17 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(url); body.addView(user); body.addView(password)
         body.addView(note("An Apache IoTDB you run, with a login that may make invitations. Readings go only there. " +
             "The people you invite never see this address or login."))
+        body.addView(button("Test the server") {
+            val endpoint = TrialEndpoint(url.text.toString().trim(), user.text.toString().trim(), password.text.toString())
+            if (!endpoint.url.startsWith("http")) { result.text = "The server address starts with https:// (or http:// on your own network)."; return@button }
+            result.text = "Asking the server…"
+            scope.launch {
+                val problem = withContext(Dispatchers.IO) {
+                    try { TrialBackends.open(endpoint).participants("000000000000"); null } catch (e: TrialFailure) { e.message }
+                }
+                result.text = if (problem == null) "The server answers and takes this login." else "⚠ $problem"
+            }
+        })
         body.addView(button("Create", primary = true) {
             val endpoint = TrialEndpoint(url.text.toString().trim(), user.text.toString().trim(), password.text.toString())
             val tracks = boxes.filter { it.second.isChecked }.mapNotNull { (track, _, predictBox) -> TrialRunner.rulesFor(track, predictBox.isChecked) }
@@ -219,7 +231,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private fun showHost(entry: TrialEntry) {
         val host = entry.host ?: return
         body.addView(caption("You host this trial"))
-        body.addView(note("Each person you invite gets one string. It lets them into this trial only, and they write only their own readings."))
+        body.addView(note("Each person you invite gets one invitation link. It lets them into this trial only, and they write only their own readings."))
         val count = field("How many", "1").apply { inputType = InputType.TYPE_CLASS_NUMBER }
         val result = note("")
         val make = button("Make invitations", primary = true) {}
@@ -233,24 +245,31 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         }
         body.addView(row(count, make)); body.addView(result)
         // Who has really sent something, as the server sees it: an invitation handed out is not yet a participant.
+        val labels = mutableMapOf<String, TextView>()
         val joined = note("")
         body.addView(joined)
         scope.launch {
             val people = withContext(Dispatchers.IO) { runCatching { TrialBackends.open(host).participants(entry.id) }.getOrNull() }
-            if (people != null) joined.text = when (people.size) {
-                0 -> "Nobody has sent data yet."
-                1 -> "1 person has sent data."
-                else -> "${people.size} people have sent data."
+            if (people != null) {
+                joined.text = when (people.size) {
+                    0 -> "Nobody has sent data yet."
+                    1 -> "1 person has sent data."
+                    else -> "${people.size} people have sent data."
+                }
+                // Beside each invitation: whether its person has started sharing.
+                labels.forEach { (person, label) -> if (person in people) label.text = "${label.text} · has sent data" }
             }
         }
         entry.invitations.forEach { invitation ->
             val mine = invitation.person == entry.session?.person
-            body.addView(row(note(if (mine) "${invitation.label} (this phone)" else invitation.label), row(
+            val label = note(if (mine) "${invitation.label} (this phone)" else invitation.label)
+            labels[invitation.person] = label
+            body.addView(row(label, row(
                 button("Share", tag = "share:${invitation.person}") {
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, invitation.link), "Invitation to ${entry.trial.title}"))
                 }, button("Copy", tag = "copy:${invitation.person}") {
                     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Trial invitation", invitation.link))
-                    statusView?.text = "${invitation.label}'s string is copied"
+                    statusView?.text = "${invitation.label}'s invitation link is copied"
                 })))
         }
         if (entry.session == null) {
@@ -275,12 +294,12 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.removeAllViews()
         // The string holds a login. Opened from a link it is not put on the screen at all, and a pasted one is
         // shown as dots, so a glance or a screenshot does not give the invitation away.
-        val pasted = field("Paste the trial's string", "", InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val pasted = field("Paste the invitation link", "", InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val found = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val result = note("")
         body.addView(title("Join a trial"))
         if (link.isBlank()) {
-            body.addView(note("Open the string or QR code you got from the host on this phone, or paste it here. There is nothing else to set up."))
+            body.addView(note("Open the invitation link or QR code you got from the host on this phone, or paste the link here. There is nothing else to set up."))
             body.addView(pasted)
         } else {
             body.addView(note("You opened an invitation. There is nothing else to set up."))
@@ -289,7 +308,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         read.setOnClickListener {
             val invite = TrialInvite.parse(link.ifBlank { pasted.text.toString() })
             when {
-                invite == null -> result.text = "This is not a trial's string. It starts with glucowatch://trial"
+                invite == null -> result.text = "This is not an invitation link. One starts with glucowatch://trial"
                 entries.any { it.id.startsWith(invite.trialId) && it.session != null } -> result.text = "You already take part in this trial."
                 else -> {
                     result.text = "Reading the trial from its server…"
@@ -316,7 +335,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         into.addView(caption(trial.title))
         if (trial.summary.isNotBlank()) into.addView(note(trial.summary))
         if (trial.organizer.isNotBlank()) into.addView(note("Run by ${trial.organizer}"))
-        into.addView(note("While your trial runs, the readings you tick go to the trial's server under a made-up id. This trial asks for:"))
+        into.addView(note("You choose what you give. While you are sharing, the readings you tick go to the trial's server. " +
+            "The host and the people with the trial's dashboard see them under a made-up id, never your name. " +
+            "Predict also sends the guesses you draw and how close they were. This trial asks for:"))
         val known = TrialRunner.available.toMap()
         val boxes = trial.tracks.map { rules ->
             val has = rules.track in known
@@ -363,8 +384,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val session = entry.session
         body.addView(title(entry.trial.title))
         body.addView(note(status[entry.id].orEmpty()).also { statusView = it })
-        if (session != null) showSession(entry, session)
+        // A host looks for the invitations first; their own chart comes after.
         if (entry.hosted) showHost(entry)
+        if (session != null) showSession(entry, session)
         body.addView(caption("This trial"))
         body.addView(note("Trial ${entry.id.take(12)}" + (entry.mine ?: entry.host)?.let { " · on ${it.url.substringAfter("://").substringBefore('/')}" }.orEmpty()))
         body.addView(button(if (entry.hosted) "Remove this trial from my phone" else "Leave this trial") {
@@ -377,9 +399,10 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
 
     private fun showSession(entry: TrialEntry, session: TrialSession) {
         val trial = entry.trial
-        body.addView(note(if (session.running) "Running since ${clock.format(Instant.ofEpochMilli(session.startedMs!!))} · you are p${session.person}"
-            else "Not running: nothing is being shared · you are p${session.person}"))
-        body.addView(button(if (session.running) "Stop" else "Start", primary = true) {
+        body.addView(note(if (session.running) "Sharing since ${clock.format(Instant.ofEpochMilli(session.sharingSince ?: session.startedMs!!))}, while this screen is open · others see you as p${session.person}"
+            else "Not sharing: nothing leaves this phone · others see you as p${session.person}"))
+        body.addView(note("This changes nothing else in the app: your glucose, alarms and forecasts work as before."))
+        body.addView(button(if (session.running) "Stop sharing" else "Start sharing", primary = true, tag = if (session.running) "Stop" else "Start") {
             val now = System.currentTimeMillis()
             if (session.running) session.stop(now) else session.start(now)
             store.save(entry)
@@ -423,13 +446,18 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         }
     }
 
+    /** The clock times a curve locked at [lockedMs] covers, as "02:41 to 02:56". */
+    private fun span(rules: TrialRules, lockedMs: Long): String = rules.grid(lockedMs).let {
+        "${clock.format(Instant.ofEpochMilli(it.first()))} to ${clock.format(Instant.ofEpochMilli(it.last()))}"
+    }
+
     private fun guessHint(session: TrialSession, rules: TrialRules): String {
         val open = session.openCurve(rules.track)
         val minutes = { seconds: Int -> if (seconds % 60 == 0) "${seconds / 60} min" else "$seconds s" }
         return when {
-            open != null -> "Your guess is locked. The result comes at ${clock.format(Instant.ofEpochMilli(session.settlesAt(rules, open.lockedMs)))}."
-            !session.running -> "Start the trial to draw a guess."
-            else -> "Drag across the right part of the chart: the next ${minutes(rules.horizonS)}" +
+            open != null -> "Your guess is locked. It covers ${span(rules, open.lockedMs)}, and the result comes at ${clock.format(Instant.ofEpochMilli(session.settlesAt(rules, open.lockedMs)))}."
+            !session.running -> "Start sharing to draw a guess."
+            else -> "Drag across the right part of the chart to guess ${span(rules, System.currentTimeMillis())}: ${minutes(rules.horizonS)}" +
                 (if (rules.startInS > 0) ", starting in ${minutes(rules.startInS)}" else "") + "."
         }
     }
@@ -475,8 +503,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
 
     private fun words(round: TrialRunner.Round): String = when {
         round.problem != null -> "⚠ ${round.problem}" + if (round.waiting > 0) " ${round.waiting} readings wait on the phone." else ""
-        round.sent > 0 -> "Sent ${round.sent} at ${clock.format(Instant.now())}"
-        else -> "Up to date at ${clock.format(Instant.now())}"
+        round.sent > 0 -> "Sent ${round.sent} readings to the trial at ${clock.format(Instant.now())}"
+        else -> "Everything is sent · checked at ${clock.format(Instant.now())}"
     }
 
     // ---- development: screenshots drive this screen without touches ----
