@@ -403,9 +403,11 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
                         val answer = installed.run(photo)
                         phoneAnswer = answer
                         if (answer.none { it.value != null }) phoneProblem = "⚠ No usable values"
-                        else withContext(Dispatchers.IO) {
-                            runCatching { PhoneTracks(this@AnyModelActivity).keepModelResult(model.id, System.currentTimeMillis(),
-                                values = answer.mapNotNull { v -> v.value?.let { v.name to it.toDouble() } }) }
+                        withContext(Dispatchers.IO) {
+                            val details = org.json.JSONArray().also { list -> answer.forEach { v -> list.put(org.json.JSONObject()
+                                .put("name", v.name).put("unit", v.unit).put("value", v.value ?: org.json.JSONObject.NULL)) } }.toString()
+                            PhoneTracks(this@AnyModelActivity).keepModelResult(model.id, System.currentTimeMillis(),
+                                values = answer.mapNotNull { v -> v.value?.let { v.name to it.toDouble() } }, details = details)
                         }
                     }
                 })
@@ -441,13 +443,17 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         attached = null; busy = true; show()
         val sent = turns.toList()
         scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { AnyModelChat(model, key).ask(sent) } }
+            val (result, saveProblem) = withContext(Dispatchers.IO) {
+                val answer = runCatching { AnyModelChat(model, key).ask(sent) }
+                val saved = answer.getOrNull()?.let { text -> runCatching {
+                    PhoneTracks(this@AnyModelActivity).keepModelResult(model.id, System.currentTimeMillis(), text = text)
+                } }
+                answer to saved?.exceptionOrNull()
+            }
             busy = false
+            saveProblem?.let { toastLine("The model answered, but its result could not be saved: ${it.message}") }
             if (current?.id != model.id || page != "model") return@launch
             turns += AnyTurn(false, result.getOrElse { "⚠ ${it.message ?: "No answer came"}" })
-            result.getOrNull()?.let { text ->
-                withContext(Dispatchers.IO) { runCatching { PhoneTracks(this@AnyModelActivity).keepModelResult(model.id, System.currentTimeMillis(), text = text) } }
-            }
             show()
         }
     }

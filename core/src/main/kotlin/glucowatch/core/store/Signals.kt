@@ -74,6 +74,9 @@ object Signals {
         // online model's text answer as the label. The unit is the model's own, given in its manifest.
         Signal("model_value", "model", Shape.EVENT, Fill.AS_STORED),
         Signal("model_answer", "text", Shape.EVENT, Fill.AS_STORED),
+        Signal("model_result", "json", Shape.EVENT, Fill.AS_STORED),
+        // Private trial history, including unscored curves. These are never server send batches.
+        Signal("trial_curve", "json", Shape.EVENT, Fill.AS_STORED),
         // A trial's own copy of what it sent or will send (glucowatch.core.trial.TrialArchive): one signal per
         // column, the trial's track (glucose, heart rate) in each row's label, so the unit is that track's.
         Signal("trial_value", "track", Shape.SAMPLE, Fill.AS_STORED),

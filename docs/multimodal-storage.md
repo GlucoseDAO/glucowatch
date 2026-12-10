@@ -15,8 +15,11 @@ requirements for the models are folded in. The open decisions are at the end.
 
 | Data | Where | How long | Read back as |
 |---|---|---|---|
-| Live glucose and treatments | the source cache (`PhoneRepository`) | 14 days | the chart, the relay to the watch |
-| Normalized numeric history | `filesDir/tracks/{commits,segments,staging,quarantine}` (`PhoneTracks`, core store) | retained; manual entries follow the log's 14-day policy | stored history, shared history queries, Parquet export |
+| Live glucose and treatments | the source cache (`PhoneRepository`), with available observations archived before trimming | 14-day screen cache; archive until explicitly deleted | the chart, the relay to the watch, stored history |
+| Normalized numeric history | `filesDir/tracks/{commits,segments,staging,quarantine}` (`PhoneTracks`, core store) | until explicitly deleted; no age or count limit | stored history, shared history queries, Parquet export |
+| Logged meals and insulin | private food log, all fields mirrored into tracks; photos in `filesDir/food/` | until explicitly deleted; no 30-day expiry | food log and stored tracks; photos remain private files |
+| Trial readings, guesses and scores | per-trial tracks; private chart history and full curve/result metadata stored separately from send batches | until explicitly deleting the trial; 26-hour/200-result screen caches do not expire the archive | recent trial charts/results, durable track records, shared batch retry/resend |
+| Any model results | `model_value`, `model_result` (names, units and missing values), `model_answer` tracks | until explicitly deleted | stored tracks; supplied prompts/photos are not copied into these result tracks |
 | Retained health history (glucose, insulin, carbs, pump events) | `filesDir/exercise-history/<account>-<UTC day>.json.gz` (`ExerciseHistoryStore`) | until deleted | `ExportRow` lists, the reports, forecast comparisons |
 | Workouts, with their heart rate, speed, elevation and distance | `filesDir/workouts/strava/`, native originals plus compressed JSON; body-owned tracks indexed on import or range read | retained | workout viewer/PDF and stored tracks |
 | Heart rate outside workouts | Health Connect pages retained as body-owned tracks (`HeartRateSource`, Android 14 and later, foreground permission) | retained after collection | heart-rate card and stored history |
@@ -27,6 +30,17 @@ Provider and workout originals retain rich native metadata. Numeric history is e
 `PhoneTracks` and `HealthHistoryRepository` so history, comparisons and exports share reads rather
 than creating a separate chart archive. Steps and sleep still have no collector; the live model-input
 path has not been migrated to manifest-driven multimodal queries.
+
+As of **0.1.22**, retention follows [D19](DECISIONS.md#d19-nothing-on-the-phone-expires-data-goes-only-when-the-person-deletes-it-2026-12-10).
+Syncing a feature's settings copy never sweeps away archive members missing from that copy. Explicit meal
+deletion removes only that meal and its photo; explicit trial deletion removes that trial's archived
+participants on this phone. Shared trial queues migrate from older JSON storage before the old payload is
+removed. Acknowledged payloads stay archived, and an interrupted pending-list write is recovered from the
+archive at the next trial round. Private chart history is never eligible for a server resend.
+
+An upgrade preserves data still present on the device. It cannot restore records or photos already
+deleted by an older version. Uninstalling the app or clearing its Android storage also removes its private
+data. Export needed history before either action; Parquet exports contain tracks, not original photos.
 
 ## The model: tracks
 

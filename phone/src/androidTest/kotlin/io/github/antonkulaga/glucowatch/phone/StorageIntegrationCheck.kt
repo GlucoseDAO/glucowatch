@@ -58,6 +58,34 @@ internal object StorageIntegrationCheck {
             check(StoreTracks(tracks.store,tracks.store.refresh(),setOf(PhoneTracks.BODY)).read("long_acting",meal.timeMillis,meal.timeMillis+1).rows.single().value==2.0)
             log.remove(meal.timeMillis);tracks.syncManual()
             check(StoreTracks(tracks.store,tracks.store.refresh(),setOf(PhoneTracks.BODY)).read("long_acting",meal.timeMillis,meal.timeMillis+1).rows.isEmpty())
+            val foodPrefs=isolated.getSharedPreferences("food",0)
+            val oldTime=now-90*86_400_000L
+            val photo=folder.resolve("food/old-meal.jpg").apply {parentFile!!.mkdirs();writeBytes(byteArrayOf(1,2,3))}
+            val pendingPhoto=folder.resolve("food/pending-camera.jpg").apply {writeBytes(byteArrayOf(4,5,6))}
+            val oldText=listOf(oldTime.toString(),"23.0",photo.name,"old; note, with punctuation","1.5","BOLUS","10.0","12.0","250.0","320.0","1")
+                .joinToString(",") {android.net.Uri.encode(it)}
+            check(foodPrefs.edit().putString("entries",oldText).commit())
+            val old=log.all().single()
+            check(old.fat==10.0&&old.protein==12.0&&old.mass==250.0&&old.kcal==320.0&&old.estimated)
+            log.add(15.0,"new meal",null)
+            tracks.syncManual()
+            check(photo.isFile&&pendingPhoto.isFile&&log.all().any {it.timeMillis==oldTime}) {"An old meal or another camera photo expired during a new save"}
+            val allText=foodPrefs.getString("entries","")!!
+            foodPrefs.edit().remove("entries").commit() // Simulate a feature cache being lost or cleaned.
+            tracks.syncManual()
+            val durable=StoreTracks(tracks.store,tracks.store.refresh(),setOf(PhoneTracks.BODY))
+            check(durable.read("energy",oldTime,oldTime+1).rows.single().value==320.0) {"Feature cleanup removed the durable meal"}
+            check(durable.read("meal",oldTime,oldTime+1).rows.single().label==old.note)
+            check(durable.read("meal_photo",oldTime,oldTime+1).rows.single().label==photo.name)
+            foodPrefs.edit().putString("entries",allText).commit()
+            log.remove(oldTime);tracks.syncManual()
+            check(!photo.exists()&&pendingPhoto.isFile)
+            check(StoreTracks(tracks.store,tracks.store.refresh(),setOf(PhoneTracks.BODY)).read("energy",oldTime,oldTime+1).rows.isEmpty())
+            tracks.keepModelResult("synthetic-model",oldTime,values=listOf("number" to 12.0),details="[{\"name\":\"number\",\"unit\":\"g\",\"value\":12},{\"name\":\"missing\",\"unit\":\"g\",\"value\":null}]")
+            tracks.keepModelResult("synthetic-online",oldTime+1,text="Synthetic saved answer")
+            val models=StoreTracks(tracks.store,tracks.store.refresh(),setOf(PhoneTracks.BODY))
+            check(models.read("model_result",oldTime,oldTime+1).rows.single().label!!.contains("\"value\":null"))
+            check(models.read("model_answer",oldTime,oldTime+2).rows.single().label=="Synthetic saved answer")
             val archive=PhonePredictionArchive(isolated)
             val state=PhoneState(settings,listOf(GlucoseReading(start,155,Trend.Flat)),emptyList(),null,null,now)
             repeat(45){i->val at=now-3_000_000+i*60_000;archive.save(state,Prediction("Synthetic selected model",listOf(PredictedPoint(at+300_000,150.0))),at)}

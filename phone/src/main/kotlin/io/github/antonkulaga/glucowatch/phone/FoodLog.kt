@@ -52,15 +52,17 @@ class FoodLog(context: Context) {
     fun photoFile(name: String): File? = photos.resolve(name).takeIf { it.isFile && it.parentFile == photos }
 
     fun add(carbs: Double, note: String, photo: File?, insulin: Double = 0.0, insulinKind: InsulinKind = InsulinKind.BOLUS,
-            fat: Double? = null, protein: Double? = null, mass: Double? = null, kcal: Double? = null, estimated: Boolean = false): FoodEntry {
+            fat: Double? = null, protein: Double? = null, mass: Double? = null, kcal: Double? = null, estimated: Boolean = false): FoodEntry = synchronized(lock) {
         val shrunk = photo?.takeIf { it.isFile }?.let(::shrink)
         val entry = FoodEntry(System.currentTimeMillis(), carbs, shrunk?.name, note.trim(), insulin, insulinKind, fat, protein, mass, kcal, estimated)
         write(all() + entry)
-        return entry
+        entry
     }
 
     /** Replaces the entry logged at [changed]'s time with [changed]: the person corrected a meal. Its photo stays. */
-    fun update(changed: FoodEntry) = write(all().map { if (it.timeMillis == changed.timeMillis) changed.copy(photo = it.photo, note = changed.note.trim()) else it })
+    fun update(changed: FoodEntry) = synchronized(lock) {
+        write(all().map { if (it.timeMillis == changed.timeMillis) changed.copy(photo = it.photo, note = changed.note.trim()) else it })
+    }
 
     /**
      * A copy of a photo small enough to send for an estimate: at most [UPLOAD_PIXELS] on its longer side, as
@@ -80,8 +82,15 @@ class FoodLog(context: Context) {
         return java.io.ByteArrayOutputStream().also { scaled.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
     }
 
-    /** [write] deletes any photo no kept entry names, so the removed meal's photo goes with it. */
-    fun remove(timeMillis: Long) = write(all().filterNot { it.timeMillis == timeMillis })
+    /** Only an explicit removal retires this member and this meal's photo; no sweep of other files. */
+    fun remove(timeMillis: Long) = synchronized(lock) {
+        val entries = all()
+        val removed = entries.filter { it.timeMillis == timeMillis }
+        glucowatch.core.store.TrackImports(PhoneTracks(app).store).removeMember(PhoneTracks.BODY, "phone_log", timeMillis.toString())
+        val kept = entries.filterNot { it.timeMillis == timeMillis }
+        write(kept)
+        removed.mapNotNull { it.photo }.filter { name -> kept.none { it.photo == name } }.forEach { photoFile(it)?.delete() }
+    }
 
     /** Thumbnail-sized JPEG in place of the camera's full-resolution file, to keep storage small. */
     private fun shrink(source: File): File? {
@@ -104,10 +113,7 @@ class FoodLog(context: Context) {
     }
 
     private fun write(entries: List<FoodEntry>) {
-        // A photo goes only with its entry, when the person removes that meal.
-        val names = entries.mapNotNull(FoodEntry::photo).toSet()
-        photos.listFiles()?.forEach { if (it.name !in names) it.delete() }
-        prefs.edit().putString(ENTRIES, encode(entries)).apply()
+        check(prefs.edit().putString(ENTRIES, encode(entries)).commit()) { "Could not save meals" }
     }
 
     /**
@@ -138,9 +144,10 @@ class FoodLog(context: Context) {
         )
     }
 
-    private companion object {
-        const val ENTRIES = "entries"
-        const val MAX_PIXELS = 640
-        const val UPLOAD_PIXELS = 1024
+    companion object {
+        internal val lock = Any()
+        private const val ENTRIES = "entries"
+        private const val MAX_PIXELS = 640
+        private const val UPLOAD_PIXELS = 1024
     }
 }
