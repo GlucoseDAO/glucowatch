@@ -1,0 +1,1 @@
+Version aligned with GlucoWatch and GlucoPhone 0.1.21 (26). The watch app saves Settings when you go back, helps enable forecasts for Check prediction, and follows the phone's forecast length. Phone adds local solo trials and connection indicators. Watch face layout, complication slot order and Bluetooth pairing stay compatible.
