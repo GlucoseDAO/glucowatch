@@ -8,8 +8,9 @@ real server the same way. Nothing of IoTDB is kept in the repository: `start` do
 into the gitignored `data/output/iotdb/` and checks its checksum. Standard library only; IoTDB itself needs Java 8+.
 
     uv run scripts/trial_iotdb.py start                      # download once, turn on REST and MQTT, start
-    uv run scripts/trial_iotdb.py setup                      # the databases, the template and the two users
+    uv run scripts/trial_iotdb.py setup                      # the databases, the template and the three logins
     uv run scripts/trial_iotdb.py trial trial.json           # register a trial file; prints its id and path
+    uv run scripts/trial_iotdb.py invite TRIAL --count 5 --password HOST    # one string per invited person
     uv run scripts/trial_iotdb.py demo TRIAL --people 6      # made-up people: an hour of history, then live
     uv run scripts/trial_iotdb.py board TRIAL                # a leaderboard in the terminal, a start for your own
     uv run scripts/trial_iotdb.py stop
@@ -24,6 +25,7 @@ How a trial is laid out, so every tool finds the same thing. Each person has one
     root.trials.t<id>.p<person>.<track>.error        |guess - truth| at that moment
     root.trials.t<id>.p<person>.<track>.base_error   the same for "no change", a flat line at the last value seen
     root.trial_info.t<id>.protocol                   the trial file itself, as text
+    root.trial_claims.t<id>.p<person>.device         which phone took a per-person invitation
 <id> is the first 12 hex digits of the trial file's SHA-256. A guess sits on the same time axis as the
 readings, so a chart overlays the drawn curve and the real line with no extra work. One device template,
 set once on `root.trials`, gives every track of every trial the same typed series, so a phone can start a new
@@ -43,6 +45,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -245,20 +248,29 @@ def setup(args):
     exists = ('already', 'exist', 'has been')
     db.run('create database root.trials', exists)
     db.run('create database root.trial_info', exists)
+    db.run('create database root.trial_claims', exists)
     db.run(TEMPLATE_SQL, exists + ('Duplicated',))
     db.run(f'set device template {TEMPLATE} to root.trials', exists + ('Template',))
-    for name, password in (('phone', phone), ('student', student)):
+    host = args.host_password or 'Host-' + secrets.token_urlsafe(9)
+    for name, password in (('host', host), ('phone', phone), ('student', student)):
         made = db.run(f"create user {name} '{password}'", exists)
         if made.get('code') != 200:
             db.run(f"alter user {name} set password '{password}'")
     db.run('grant write_data, read_data, write_schema, read_schema on root.trials.** to user phone')
     db.run('grant write_data, read_data, write_schema, read_schema on root.trial_info.** to user phone')
+    # A host makes a login per invited person and ties it to that person's branch. Creating logins needs
+    # SECURITY, which is broad: a host can change other logins too. Give the host login only to people who
+    # may administer this server.
+    db.run('grant security on root.** to user host')
+    for database in ('root.trials', 'root.trial_info', 'root.trial_claims'):
+        db.run(f'grant write_data, read_data, write_schema, read_schema on {database}.** to user host with grant option')
     db.run('grant read_data, read_schema on root.trials.** to user student')
     db.run('grant read_data, read_schema on root.trial_info.** to user student')
     if args.new_root_password:
         db.run(f"alter user root set password '{args.new_root_password}'")
     print(f'IoTDB at {args.url} is set up for trials.')
-    print(f'  phones write as    phone   / {phone}')
+    print(f'  a host makes trials and invitations as   host / {host}   (may administer logins: keep it to yourself)')
+    print(f'  phones write as    phone   / {phone}   (one shared login, for a group link)')
     print(f'  students read as   student / {student}')
     if args.new_root_password:
         print('  the root password was changed')
@@ -285,6 +297,33 @@ def register(args):
         else:
             print(f'  {rules["track"]}: shared only')
     return tid
+
+
+def claim_path(tid, who):
+    return f'root.trial_claims.{short(tid)}.p{who}'
+
+
+def invitation(db, tid, app_url, who=None, password=None):
+    """A host's step: a login for one invited person, held to that person's branch of the trial, and the one
+    string that carries it. The same statements the app's host view sends (core, IotdbClient.invite)."""
+    who = who or f'{secrets.randbits(32):08x}'
+    password = password or 'T-' + ''.join(secrets.choice('abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(20)) + '-9x'
+    user, branch = f'u{who}', person_path(tid, who)
+    db.run(f"create user {user} '{password}'")
+    db.run(f'grant write_data, write_schema on {branch}.** to user {user}')
+    db.run(f'grant read_data, read_schema on {trial_path(tid)}.** to user {user}')
+    db.run(f'grant read_data, read_schema on root.trial_info.** to user {user}')
+    db.run(f'grant write_data, write_schema, read_data, read_schema on {claim_path(tid, who)}.** to user {user}')
+    quote = lambda text: urllib.parse.quote(text, safe='')
+    return f'glucowatch://trial?s={quote(app_url)}&t={tid}&u={quote(user)}&p={quote(password)}&w={who}'
+
+
+def invite(args):
+    db = Iotdb(args.url, args.user, args.password)
+    tid, spec = find_trial(db, args.trial)
+    print(f'{args.count} invitation(s) to "{spec["title"]}", one string per person:')
+    for _ in range(args.count):
+        print(invitation(db, tid, args.app_url or args.url))
 
 
 def find_trial(db, wanted):
@@ -441,6 +480,7 @@ def main(argv=None):
     sub.set_defaults(run=stop)
     sub = commands.add_parser('setup', help='the databases and the two users')
     server(sub)
+    sub.add_argument('--host-password')
     sub.add_argument('--phone-password')
     sub.add_argument('--student-password')
     sub.add_argument('--new-root-password', help='change root\'s password; do this on any server others can reach')
@@ -451,6 +491,14 @@ def main(argv=None):
     sub.add_argument('--user', default='root')
     sub.add_argument('--password', default='root')
     sub.set_defaults(run=register)
+    sub = commands.add_parser('invite', help='one string per invited person, each with its own login')
+    sub.add_argument('trial')
+    sub.add_argument('--count', type=int, default=1)
+    sub.add_argument('--url', default=DEFAULT_URL)
+    sub.add_argument('--app-url', help='the server\'s address as the phones reach it, when it differs from --url')
+    sub.add_argument('--user', default='host')
+    sub.add_argument('--password', required=True)
+    sub.set_defaults(run=invite)
     sub = commands.add_parser('demo', help='made-up participants')
     server(sub)
     sub.add_argument('trial')

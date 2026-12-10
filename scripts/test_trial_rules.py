@@ -11,10 +11,10 @@ SUGAR = track_rules(normal_trial({'title': 'Lunch', 'x-prediction': {'track': 'g
 # The same file and id are asserted in core's TrialProtocolTest, so the two languages cannot drift apart.
 SHARED = {'title': 'Squats and pulse', 'x-prediction': {'track': 'heart_rate'}}
 SHARED_CANONICAL = ('{"dot":"0.1","organizer":"","summary":"","title":"Squats and pulse","type":"Protocol",'
-                    '"x-tracks":[{"high":230,"horizon_s":180,"low":30,"predict":true,"smooth_s":30,"start_in_s":60,'
+                    '"x-nonce":"","x-tracks":[{"high":230,"horizon_s":180,"low":30,"predict":true,"smooth_s":30,"start_in_s":60,'
                     '"step_s":15,"track":"heart_rate","unit":"beats/min"}]}')
-MIXED_ID = '8f6f37fb842507ba54a24f86356b4be746a212e6f0d44a2ad84f82146940d0f3'
-SHARED_ID = 'e1fec5b02b6cf93561fb22a3442740f34ae5bb072835a7fa66f1ce9cca1780f2'
+MIXED_ID = 'bb5175ae42ee7ee283d8c9ceb359ef3f1578cd8f0b5de1c7175710308b1f582b'
+SHARED_ID = '619bf7c9bde595e564983d30b355b4cb4e9680e4c2a2165c7b2a13a1c43b3aa2'
 
 
 class FileTest(unittest.TestCase):
@@ -65,6 +65,14 @@ class FileTest(unittest.TestCase):
             track_rules(one, 'sleep')
         shared_only = dict(one, **{'x-tracks': [dict(t, predict=False) for t in one['x-tracks']]})
         self.assertNotEqual(trial_id(normal_trial(shared_only)), trial_id(one))
+
+    def test_a_random_part_makes_two_trials_of_the_same_rules_two_trials(self):
+        salted = normal_trial(dict(SHARED, **{'x-nonce': 'k3j9x0q2ab'}))
+        self.assertEqual(trial_id(salted), '08435c114ce1ec24a4c3fffeee96c05ddd923c3fa4207c18ff7cc9434331d030')
+        self.assertNotEqual(trial_id(salted), SHARED_ID)
+        for bad in ('with space', 'x' * 33, 7, 'é'):
+            with self.assertRaises(BadTrial):
+                normal_trial(dict(SHARED, **{'x-nonce': bad}))
 
     def test_bad_files_say_which_field(self):
         cases = [({}, 'title'), ({'title': 'x'}, 'x-tracks'), ({'title': 'x', 'x-prediction': {'track': 'a b'}}, 'track'), ({'title': 'x', 'x-prediction': {'track': 7}}, 'track'),

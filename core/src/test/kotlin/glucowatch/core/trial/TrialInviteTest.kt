@@ -6,7 +6,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 class TrialInviteTest {
-    private val id = "e1fec5b02b6cf93561fb22a3442740f34ae5bb072835a7fa66f1ce9cca1780f2"
+    private val id = "619bf7c9bde595e564983d30b355b4cb4e9680e4c2a2165c7b2a13a1c43b3aa2"
     private val invite = TrialInvite(TrialEndpoint("https://trials.example:8443/iotdb", "phone", "p&ss w=rd+1/é"), id)
 
     @Test fun `a link carries the server, the trial and the login, and reads back the same`() {
@@ -17,8 +17,8 @@ class TrialInviteTest {
     }
 
     @Test fun `a short id is enough to join, and upper case is the same trial`() {
-        val short = TrialInvite.parse("GlucoWatch://trial?s=http://10.0.2.2:18080&t=E1FEC5B02B6C&u=phone&p=x")!!
-        assertEquals("e1fec5b02b6c", short.trialId)
+        val short = TrialInvite.parse("GlucoWatch://trial?s=http://10.0.2.2:18080&t=619BF7C9BDE5&u=phone&p=x")!!
+        assertEquals("619bf7c9bde5", short.trialId)
         assertEquals(TrialEndpoint("http://10.0.2.2:18080", "phone", "x"), short.endpoint)
     }
 
@@ -38,6 +38,14 @@ class TrialInviteTest {
         val refused = kotlin.test.assertFailsWith<TrialFailure> { TrialBackends.open(other.endpoint) }
         assertEquals(true, "does not know" in refused.message!!)
         assertEquals(true, TrialBackends.open(invite.endpoint) is IotdbClient)
+    }
+
+    @Test fun `an invitation for one person names that person and reads back`() {
+        val own = TrialInvite(TrialEndpoint("https://x", "ua1b2c3d4", "T-secret-9x"), id, person = "a1b2c3d4")
+        assertEquals("glucowatch://trial?s=https%3A%2F%2Fx&t=$id&u=ua1b2c3d4&p=T-secret-9x&w=a1b2c3d4", own.link())
+        assertEquals(own, TrialInvite.parse(own.link()))
+        assertNull(TrialInvite.parse(invite.link())!!.person)
+        assertNull(TrialInvite.parse("glucowatch://trial?s=https://x&t=$id&w=a.b"))
     }
 
     @Test fun `a login may be missing, and the password never shows in a log line`() {

@@ -8,6 +8,8 @@ draws how it will go on (docs/citizen-trials.md). This module is the reference f
 
 The file, as JSON:
     {"dot": "0.1", "type": "Protocol", "title": ..., "summary": ..., "organizer": ...,
+     "x-nonce": "k3j9x0q2ab",    random letters and digits a host's app adds, so two trials with the same
+                                 title and rules are still two trials; empty when a file is written by hand
      "x-tracks": [
        {"track": "glucose" | "heart_rate" | another name,   "unit": "mg/dL",
         "predict": true,      people draw guesses for this track; false means it is only shared
@@ -28,6 +30,7 @@ import re
 
 ID_RE = re.compile(r'^[A-Za-z0-9_]{1,32}$')
 BLANKS = re.compile(r'[ \t\n\r]+')
+NONCE_RE = re.compile(r'^[A-Za-z0-9]{0,32}$')
 
 DEFAULTS = {
     'heart_rate': dict(unit='beats/min', start_in_s=60, horizon_s=180, step_s=15, smooth_s=30, low=30, high=230),
@@ -109,6 +112,9 @@ def normal_trial(body):
         raise BadTrial('A trial needs "x-tracks", a list of at least one track')
     if len(listed) > 16:
         raise BadTrial('A trial has at most 16 tracks')
+    nonce = body.get('x-nonce', '')
+    if not isinstance(nonce, str) or not NONCE_RE.match(nonce):
+        raise BadTrial('x-nonce is at most 32 letters and digits')
     tracks = sorted((normal_track(item) for item in listed), key=lambda t: t['track'])
     names = [t['track'] for t in tracks]
     if len(set(names)) != len(names):
@@ -119,6 +125,7 @@ def normal_trial(body):
         'title': title,
         'summary': text(body.get('summary'), 400),
         'organizer': text(body.get('organizer'), 80),
+        'x-nonce': nonce,
         'x-tracks': tracks,
     }
 

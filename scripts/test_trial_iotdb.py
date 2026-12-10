@@ -14,9 +14,9 @@ TID = trial_id(SPEC)
 
 class LayoutTest(unittest.TestCase):
     def test_paths_carry_the_short_id_a_letter_first_and_one_device_per_track(self):
-        self.assertEqual(trial_path(TID), 'root.trials.te1fec5b02b6c')
-        self.assertEqual(person_path(TID, 'a1b2c3d4'), 'root.trials.te1fec5b02b6c.pa1b2c3d4')
-        self.assertEqual(track_path(TID, 'a1b2c3d4', 'heart_rate'), 'root.trials.te1fec5b02b6c.pa1b2c3d4.heart_rate')
+        self.assertEqual(trial_path(TID), 'root.trials.t619bf7c9bde5')
+        self.assertEqual(person_path(TID, 'a1b2c3d4'), 'root.trials.t619bf7c9bde5.pa1b2c3d4')
+        self.assertEqual(track_path(TID, 'a1b2c3d4', 'heart_rate'), 'root.trials.t619bf7c9bde5.pa1b2c3d4.heart_rate')
 
     def test_a_person_id_or_a_track_cannot_smuggle_a_path(self):
         for bad in ('a.b', 'a b', "a'", '**', '', 'é'):

@@ -1,40 +1,88 @@
 package io.github.antonkulaga.glucowatch.phone
 
 import android.content.Context
-import glucowatch.core.trial.TrialEndpoint
 import glucowatch.core.trial.Outgoing
+import glucowatch.core.trial.TrialBackends
+import glucowatch.core.trial.TrialEndpoint
+import glucowatch.core.trial.TrialProtocol
 import glucowatch.core.trial.TrialRow
 import glucowatch.core.trial.TrialSession
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** An invitation a host made: the person it is for, a name the host gave it, and the string to hand over. */
+internal data class TrialInvitation(val person: String, val label: String, val link: String)
+
 /**
- * The trial this phone takes part in, kept in the app's private storage: the server and its login, the
- * person's session, and the rows that still wait to be sent. One trial at a time.
+ * One trial as this phone knows it. A phone may host a trial ([host] is the login that made it and makes
+ * invitations), take part in it ([session], writing with [mine]), or both: a host takes part through an
+ * invitation they make for themselves, like everyone else.
+ */
+internal class TrialEntry(
+    val trial: TrialProtocol,
+    var host: TrialEndpoint? = null,
+    var mine: TrialEndpoint? = null,
+    var session: TrialSession? = null,
+    val invitations: MutableList<TrialInvitation> = mutableListOf(),
+) {
+    val id: String get() = trial.id
+    val hosted: Boolean get() = host != null
+    val running: Boolean get() = session?.running == true
+}
+
+/**
+ * The trials this phone hosts or takes part in, kept in the app's private storage: each with its logins, the
+ * person's session and the rows that still wait to be sent. Trials do not share anything with each other:
+ * each has its own made-up person id, its own boxes and its own guesses.
  */
 internal class TrialStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("trials", Context.MODE_PRIVATE)
 
-    var endpoint: TrialEndpoint?
-        get() = prefs.getString("url", null)?.takeIf { it.isNotBlank() }?.let {
-            TrialEndpoint(it, prefs.getString("user", "").orEmpty(), prefs.getString("password", "").orEmpty(),
-                prefs.getString("kind", null) ?: glucowatch.core.trial.TrialBackends.IOTDB)
-        }
-        set(value) {
-            prefs.edit().putString("url", value?.url).putString("user", value?.user).putString("password", value?.password).putString("kind", value?.kind).apply()
-        }
+    /** A random token this phone keeps, to tell its own claim on an invitation from another phone's. */
+    val device: String
+        get() = prefs.getString("device", null) ?: TrialSession.newDevice().also { prefs.edit().putString("device", it).apply() }
 
-    /** The session as it was last saved, or null when the phone is in no trial or the saved text is unreadable. */
-    fun session(): TrialSession? = prefs.getString("session", null)?.let { runCatching { TrialSession.fromJson(it) }.getOrNull() }
+    /** The server a host used last, offered again when they make the next trial. */
+    var lastHost: TrialEndpoint?
+        get() = prefs.getString("lastHost", null)?.let { runCatching { endpoint(JSONObject(it)) }.getOrNull() }
+        set(value) { prefs.edit().putString("lastHost", value?.let(::json)?.toString()).apply() }
 
-    fun save(session: TrialSession) { prefs.edit().putString("session", session.toJson()).apply() }
+    private fun ids(): List<String> = prefs.getString("ids", "").orEmpty().split(',').filter { it.isNotBlank() }
 
-    /** Leaves the trial: the session and what waited to be sent are forgotten; the server's address is kept. */
-    fun leave() { prefs.edit().remove("session").remove("outbox").apply() }
+    /** Every trial of this phone, in the order they were added. One whose saved text is unreadable is skipped. */
+    fun all(): List<TrialEntry> = ids().mapNotNull(::get)
 
-    /** Rows that were not sent yet, oldest first. They survive a restart, so a lost connection loses nothing. */
-    fun outbox(): List<Outgoing> = runCatching {
-        val array = JSONArray(prefs.getString("outbox", "[]"))
+    fun get(id: String): TrialEntry? = prefs.getString("trial:$id", null)?.let { text ->
+        runCatching {
+            val o = JSONObject(text)
+            TrialEntry(TrialProtocol.parse(o.getString("trial")), o.optJSONObject("host")?.let(::endpoint), o.optJSONObject("mine")?.let(::endpoint),
+                o.optString("session").takeIf { it.isNotEmpty() }?.let { TrialSession.fromJson(it) },
+                o.optJSONArray("invitations")?.let { list ->
+                    (0 until list.length()).map { i -> list.getJSONObject(i).let { TrialInvitation(it.getString("person"), it.getString("label"), it.getString("link")) } }.toMutableList()
+                } ?: mutableListOf())
+        }.getOrNull()
+    }
+
+    fun save(entry: TrialEntry) {
+        val o = JSONObject().put("trial", entry.trial.canonical())
+        entry.host?.let { o.put("host", json(it)) }
+        entry.mine?.let { o.put("mine", json(it)) }
+        entry.session?.let { o.put("session", it.toJson()) }
+        o.put("invitations", JSONArray().also { list ->
+            entry.invitations.forEach { list.put(JSONObject().put("person", it.person).put("label", it.label).put("link", it.link)) }
+        })
+        val known = ids()
+        prefs.edit().putString("trial:${entry.id}", o.toString()).putString("ids", (if (entry.id in known) known else known + entry.id).joinToString(",")).apply()
+    }
+
+    /** Forgets a trial on this phone: its logins, session, invitations and what waited to be sent. */
+    fun remove(id: String) {
+        prefs.edit().remove("trial:$id").remove("outbox:$id").putString("ids", ids().filter { it != id }.joinToString(",")).apply()
+    }
+
+    /** Rows of one trial that were not sent yet, oldest first. They survive a restart, so a lost connection loses nothing. */
+    fun outbox(id: String): List<Outgoing> = runCatching {
+        val array = JSONArray(prefs.getString("outbox:$id", "[]"))
         (0 until array.length()).map { i ->
             val item = array.getJSONObject(i)
             val rows = item.getJSONArray("rows")
@@ -46,7 +94,7 @@ internal class TrialStore(context: Context) {
         }
     }.getOrDefault(emptyList())
 
-    fun saveOutbox(waiting: List<Outgoing>) {
+    fun saveOutbox(id: String, waiting: List<Outgoing>) {
         // A phone that stays offline for days keeps the newest rows; the oldest are dropped first.
         val kept = waiting.filter { it.rows.isNotEmpty() }.takeLast(MAX_BATCHES)
         val array = JSONArray()
@@ -57,8 +105,11 @@ internal class TrialStore(context: Context) {
                 }
             }))
         }
-        prefs.edit().putString("outbox", array.toString()).apply()
+        prefs.edit().putString("outbox:$id", array.toString()).apply()
     }
+
+    private fun json(e: TrialEndpoint) = JSONObject().put("url", e.url).put("user", e.user).put("password", e.password).put("kind", e.kind)
+    private fun endpoint(o: JSONObject) = TrialEndpoint(o.getString("url"), o.optString("user"), o.optString("password"), o.optString("kind").ifEmpty { TrialBackends.IOTDB })
 
     companion object { const val MAX_BATCHES = 2000 }
 }

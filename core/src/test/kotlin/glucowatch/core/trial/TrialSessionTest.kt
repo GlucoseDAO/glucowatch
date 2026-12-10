@@ -142,4 +142,11 @@ class TrialSessionTest {
         assertNotEquals(one, TrialSession.newPerson(java.util.Random(2)))
         TrialLayout.personPath(trial.id, one)
     }
+
+    @Test fun `generated passwords and device tokens fit what the server and the link accept`() {
+        val password = TrialSession.newPassword(java.util.Random(3))
+        assertTrue(Regex("^T-[A-Za-z0-9]{20}-9x$").matches(password), password)
+        assertNotEquals(password, TrialSession.newPassword(java.util.Random(4)))
+        assertTrue(Regex("^[0-9a-f]{16}$").matches(TrialSession.newDevice(java.util.Random(5))))
+    }
 }

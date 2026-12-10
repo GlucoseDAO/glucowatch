@@ -23,7 +23,7 @@ import urllib.parse
 from pathlib import Path
 
 import phone_screenshots as phone
-from trial_iotdb import DEFAULT_URL, Failed, Iotdb, short, trial_path
+from trial_iotdb import DEFAULT_URL, Failed, Iotdb, invitation, short, trial_path
 from trial_rules import canonical, normal_trial, trial_id
 
 # Short curves, so one run of the emulator sees a guess locked and scored: glucose 15 min in CGM steps,
@@ -44,8 +44,10 @@ def link(server, tid, user, password):
     return f'glucowatch://trial?s={quote(server)}&t={tid}&u={quote(user)}&p={quote(password)}'
 
 
-def open_trials(auto=None, data=None, fresh=True):
+def open_trials(auto=None, data=None, fresh=True, extras=None):
     args = ['shell', 'am', 'start', '-W'] + (['-S'] if fresh else []) + ['-n', f'{phone.PKG}/.TrialsActivity']
+    for key, value in (extras or {}).items():
+        args += ['--es', key, "'" + value + "'"]
     if data:
         # The shell on the device splits on &, so the link is quoted for it.
         args += ['-a', 'android.intent.action.VIEW', '-d', "'" + data + "'"]
@@ -64,6 +66,7 @@ def main():
     parser.add_argument('--url', default=DEFAULT_URL, help='the IoTDB as this machine reaches it')
     parser.add_argument('--app-url', default='http://10.0.2.2:18080', help='the same IoTDB as the emulator reaches it')
     parser.add_argument('--phone-password', required=True)
+    parser.add_argument('--host-password', required=True, help='the host login makes the invitations, here and in the app')
     parser.add_argument('--source', choices=('demo', 'dexcom'), default='demo')
     parser.add_argument('--results-after', type=int, default=0, help='minutes to wait for the guesses to be scored')
     parser.add_argument('--dashboard', action='store_true', help='also capture the trial\'s Grafana dashboard (scripts/trial_grafana.py is running)')
@@ -79,7 +82,11 @@ def main():
         db.run(f"insert into root.trial_info.{short(tid)}(timestamp, protocol) values({int(time.time() * 1000)}, '{text}')")
     except Failed as failure:
         sys.exit(f'The trial could not be stored on {args.url}: {failure}')
-    invite = link(args.app_url, tid, 'phone', args.phone_password)
+    try:
+        invite = invitation(Iotdb(args.url, 'host', args.host_password), tid, args.app_url)
+    except Failed as failure:
+        sys.exit(f'No invitation could be made on {args.url}: {failure}')
+    as_host = {'trialServer': args.app_url, 'trialUser': 'host', 'trialPassword': args.host_password, 'trialTitle': 'Squats'}
     print(f'[trial screenshots] trial {tid[:12]} at {trial_path(tid)}', flush=True)
 
     # The emulator takes http_proxy from the environment and would then send every connection, the one to this
@@ -93,14 +100,35 @@ def main():
     phone.boot()
     captured = []
     through = urllib.parse.urlsplit(proxy).netloc if args.source != 'demo' else ''
+    keys = ('global_http_proxy_host', 'global_http_proxy_port', 'global_http_proxy_exclusion_list')
+
+    def clear_proxy():
+        # The AVD keeps its settings between runs: no run may inherit another's proxy.
+        phone.adb('shell', 'settings', 'put', 'global', 'http_proxy', ':0', check=False)
+        for key in keys:
+            phone.adb('shell', 'settings', 'delete', 'global', key, check=False)
+
+    clear_proxy()
     if through:
-        # Host, port and the exclusion list are set as three settings: with the short `http_proxy` alone
-        # Android ignored the list and sent the connection to this machine through the proxy too.
+        # Android applies a proxy with its exclusion list only when it reads the three settings at start-up.
+        # Set through the short `http_proxy`, the list is dropped and the connection to this machine's
+        # server goes to the proxy too. So: the three settings, then a restart of the device.
         host, _, port = through.rpartition(':')
-        phone.adb('shell', 'settings', 'put', 'global', 'global_http_proxy_host', host)
-        phone.adb('shell', 'settings', 'put', 'global', 'global_http_proxy_port', port)
-        phone.adb('shell', 'settings', 'put', 'global', 'global_http_proxy_exclusion_list', '10.0.2.2,localhost,127.0.0.1')
-        phone.adb('shell', 'settings', 'put', 'global', 'http_proxy', through)
+        for key, value in zip(keys, (host, port, '10.0.2.2,localhost,127.0.0.1')):
+            phone.adb('shell', 'settings', 'put', 'global', key, value)
+        phone.adb('reboot')
+        time.sleep(10)
+        deadline = time.time() + 240
+        while time.time() < deadline:
+            if phone.running() and phone.adb('shell', 'getprop', 'sys.boot_completed', check=False).strip() == '1':
+                break
+            time.sleep(3)
+        else:
+            sys.exit('The emulator did not come back after the restart that applies the proxy')
+        time.sleep(8)
+        phone.adb('shell', 'wm', 'size', '1080x2340')
+        phone.adb('shell', 'wm', 'density', '425')
+        print('[trial screenshots] proxy on the device: ' + phone.adb('shell', 'dumpsys', 'connectivity', check=False).split('Global proxy')[-1][:160].replace('\n', ' '), flush=True)
 
     def shot(name):
         phone.shot(name)
@@ -124,15 +152,16 @@ def main():
 
         open_trials(auto='leave')
         time.sleep(2)
-        shot('trials-2-welcome')
-        open_trials(auto='leave,make')
+        shot('trials-2-empty')
+        open_trials(auto='leave,make', extras=as_host)
         time.sleep(2)
-        shot('trials-3-make')
+        shot('trials-3-host-a-trial')
+        # A participant: one string from the host, nothing else.
         open_trials(data=invite)
         time.sleep(6)
         shot('trials-4-join')
         open_trials(auto='leave,start', data=invite)
-        time.sleep(14)
+        time.sleep(16)
         shot('trials-5-running')
         open_trials(auto='guess')
         time.sleep(16)
@@ -140,6 +169,15 @@ def main():
         swipe_up()
         shot('trials-7-guess-locked-lower')
         dashboard('trials-grafana-guess-locked')
+        # A host, on the same phone: makes another trial, invites two people and takes part.
+        open_trials(auto='host,self,start', extras=as_host)
+        time.sleep(22)
+        shot('trials-8-host')
+        swipe_up(); swipe_up()
+        shot('trials-9-host-invitations')
+        open_trials()
+        time.sleep(3)
+        shot('trials-10-my-trials')
         if args.results_after > 0:
             print(f'[trial screenshots] waiting {args.results_after} min for the guesses to be scored', flush=True)
             deadline = time.time() + args.results_after * 60
@@ -147,13 +185,21 @@ def main():
                 # A touch now and then keeps the screen on, and with it the sharing.
                 phone.adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP', check=False)
                 time.sleep(30)
-            open_trials(fresh=False)
+            open_trials(data=None, fresh=False)
             time.sleep(25)
-            phone.adb('shell', 'input', 'swipe', '540', '700', '540', '1900', '400')
-            time.sleep(1)
-            shot('trials-8-results')
+            shot('trials-11-my-trials-later')
+            phone.adb('shell', 'uiautomator', 'dump', '/sdcard/window.xml')
+            import re
+            import xml.etree.ElementTree as ET
+            tree = ET.fromstring(phone.adb('shell', 'cat', '/sdcard/window.xml'))
+            row = next((n for n in tree.iter('node') if n.attrib.get('text', '').startswith(spec['title'])), None)
+            if row is not None:
+                nums = list(map(int, re.findall(r'\d+', row.attrib['bounds'])))
+                phone.adb('shell', 'input', 'tap', str((nums[0] + nums[2]) // 2), str((nums[1] + nums[3]) // 2))
+                time.sleep(25)
+            shot('trials-12-results')
             swipe_up()
-            shot('trials-9-results-lower')
+            shot('trials-13-results-lower')
             dashboard('trials-grafana-results')
 
         width, gap = 330, 24
@@ -169,11 +215,7 @@ def main():
         standing = db.query(f'select count(value), count(guess), count(error) from {trial_path(tid)}.** align by device')
         print('[trial screenshots] on the server: ' + json.dumps(standing.get('values', []))[:900], flush=True)
     finally:
-        if through:
-            # The AVD keeps its settings between runs: the next one must not inherit this proxy.
-            phone.adb('shell', 'settings', 'put', 'global', 'http_proxy', ':0', check=False)
-            for key in ('global_http_proxy_host', 'global_http_proxy_port', 'global_http_proxy_exclusion_list'):
-                phone.adb('shell', 'settings', 'delete', 'global', key, check=False)
+        clear_proxy()
         if not args.keep:
             phone.adb('emu', 'kill', check=False)
             phone.wait_until_closed(phone.PORT)

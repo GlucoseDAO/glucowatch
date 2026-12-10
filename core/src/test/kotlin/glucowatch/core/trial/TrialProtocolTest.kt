@@ -11,15 +11,15 @@ import kotlin.test.assertTrue
 class TrialProtocolTest {
     private val pulse = """{"title": "Squats and pulse", "x-prediction": {"track": "heart_rate"}}"""
     private val pulseCanonical = """{"dot":"0.1","organizer":"","summary":"","title":"Squats and pulse","type":"Protocol",""" +
-        """"x-tracks":[{"high":230,"horizon_s":180,"low":30,"predict":true,"smooth_s":30,"start_in_s":60,""" +
+        """"x-nonce":"","x-tracks":[{"high":230,"horizon_s":180,"low":30,"predict":true,"smooth_s":30,"start_in_s":60,""" +
         """"step_s":15,"track":"heart_rate","unit":"beats/min"}]}"""
-    private val pulseId = "e1fec5b02b6cf93561fb22a3442740f34ae5bb072835a7fa66f1ce9cca1780f2"
+    private val pulseId = "619bf7c9bde595e564983d30b355b4cb4e9680e4c2a2165c7b2a13a1c43b3aa2"
 
     @Test fun `the canonical form and the id match the Python reference`() {
         val trial = TrialProtocol.parse(pulse)
         assertEquals(pulseCanonical, trial.canonical())
         assertEquals(pulseId, trial.id)
-        assertEquals("dc856ed93e2876d23e2a8fab4610e51ddf3ae5eb01d6433ba8d369f1de725f92",
+        assertEquals("ddbced6a4b1a9624056bb3f78721f07febbcdd920382c18782df538b18446e3a",
             TrialProtocol.parse("""{"title":"Lunch","x-prediction":{"track":"glucose"}}""").id)
     }
 
@@ -27,8 +27,8 @@ class TrialProtocolTest {
         val trial = TrialProtocol.parse("""{"title":"Пульс «после» приседаний \"x\" \\ y","summary":"line\u0001bell","organizer":"Lab",
             "x-prediction":{"track":"steps","unit":"count","horizon_s":600,"step_s":60,"smooth_s":120,"start_in_s":30,"low":0,"high":5000}}""")
         assertEquals("""{"dot":"0.1","organizer":"Lab","summary":"line\u0001bell","title":"Пульс «после» приседаний \"x\" \\ y","type":"Protocol",""" +
-            """"x-tracks":[{"high":5000,"horizon_s":600,"low":0,"predict":true,"smooth_s":120,"start_in_s":30,"step_s":60,"track":"steps","unit":"count"}]}""", trial.canonical())
-        assertEquals("33d9e2c9ef29a88f239ebdfc38e9985c3e41d6aca24ca234ef92c742b2939e61", trial.id)
+            """"x-nonce":"","x-tracks":[{"high":5000,"horizon_s":600,"low":0,"predict":true,"smooth_s":120,"start_in_s":30,"step_s":60,"track":"steps","unit":"count"}]}""", trial.canonical())
+        assertEquals("00b39690b3086f1b626a4021c5605708a9225744997adf7948c5df1def13233a", trial.id)
     }
 
     @Test fun `key order, spacing and fields of the wrong kind do not change the id`() {
@@ -54,7 +54,7 @@ class TrialProtocolTest {
         val one = TrialProtocol.parse("""{"title":"Lunch and pulse","x-tracks":[{"track":"heart_rate","predict":false},{"track":"glucose"},{"track":"steps","unit":"count","predict":false}]}""")
         val two = TrialProtocol.parse("""{"title":"Lunch and pulse","x-tracks":[{"track":"steps","unit":"count","predict":false},{"track":"glucose","predict":true},{"track":"heart_rate","predict":false}]}""")
         assertEquals(listOf("glucose", "heart_rate", "steps"), one.tracks.map { it.track })
-        assertEquals("8f6f37fb842507ba54a24f86356b4be746a212e6f0d44a2ad84f82146940d0f3", one.id)
+        assertEquals("bb5175ae42ee7ee283d8c9ceb359ef3f1578cd8f0b5de1c7175710308b1f582b", one.id)
         assertEquals(one.id, two.id)
         assertEquals(listOf("glucose"), one.predicted.map { it.track })
         assertEquals("count", one.track("steps")!!.unit)
@@ -64,6 +64,19 @@ class TrialProtocolTest {
             TrialRules("steps", "count", 0, 1800, 300, 0, 0, 1000, predict = false)))
         assertEquals(one.id, built.id)
         assertNotEquals(one.id, TrialProtocol.of(one.title, "", "", one.tracks.map { it.copy(predict = false) }).id)
+    }
+
+    @Test fun `a random part makes two trials of the same rules two trials`() {
+        val salted = TrialProtocol.parse("""{"title":"Squats and pulse","x-nonce":"k3j9x0q2ab","x-prediction":{"track":"heart_rate"}}""")
+        assertEquals("08435c114ce1ec24a4c3fffeee96c05ddd923c3fa4207c18ff7cc9434331d030", salted.id)
+        assertEquals(salted, TrialProtocol.parse(salted.canonical()))
+        val fresh = TrialProtocol.newNonce(java.util.Random(1))
+        assertTrue(Regex("^[a-z0-9]{10}$").matches(fresh))
+        assertNotEquals(fresh, TrialProtocol.newNonce(java.util.Random(2)))
+        assertNotEquals(pulseId, TrialProtocol.of("Squats and pulse", "", "", TrialProtocol.parse(pulse).tracks, fresh).id)
+        for (bad in listOf("\"with space\"", "\"${"x".repeat(33)}\"", "7", "\"é\"")) {
+            assertFailsWith<BadTrial>(bad) { TrialProtocol.parse("""{"title":"x","x-nonce":$bad,"x-prediction":{"track":"glucose"}}""") }
+        }
     }
 
     @Test fun `any changed rule is another trial`() {

@@ -9,7 +9,6 @@ import glucowatch.core.trial.Outgoing
 import glucowatch.core.trial.TrialProtocol
 import glucowatch.core.trial.TrialReading
 import glucowatch.core.trial.TrialRules
-import glucowatch.core.trial.TrialSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -37,28 +36,40 @@ internal class TrialRunner(private val context: Context) {
     }
 
     /**
-     * One round: reads every track of the trial, lets the session pick what is new, and sends it together with
-     * anything that waited from earlier rounds. What cannot be sent now stays in the outbox for the next round.
+     * One round for every running trial of this phone: each kind of data is read once and handed to each
+     * trial's session, which picks what that trial was promised; the rows go out with whatever waited from
+     * earlier rounds. What cannot be sent now stays in that trial's outbox for the next round. A reading
+     * never reaches a trial the person did not tick it for, however many trials run.
      */
-    suspend fun round(session: TrialSession, nowMs: Long = System.currentTimeMillis()): Round {
-        val waiting = store.outbox().toMutableList()
-        for (rules in session.trial.tracks) {
-            val latest = readings(rules.track, nowMs - HISTORY_MS)
-            val out = session.onReadings(rules.track, latest, nowMs)
-            if (out.rows.isNotEmpty()) waiting += out
+    suspend fun round(entries: List<TrialEntry>, nowMs: Long = System.currentTimeMillis()): Map<String, Round> {
+        val running = entries.filter { it.running }
+        val read = mutableMapOf<String, List<TrialReading>>()
+        val result = mutableMapOf<String, Round>()
+        for (entry in running) {
+            val session = entry.session ?: continue
+            val waiting = store.outbox(entry.id).toMutableList()
+            for (rules in session.trial.tracks) {
+                if (session.choices[rules.track]?.share != true) continue
+                val latest = read.getOrPut(rules.track) { readings(rules.track, nowMs - HISTORY_MS) }
+                val out = session.onReadings(rules.track, latest, nowMs)
+                if (out.rows.isNotEmpty()) waiting += out
+            }
+            store.save(entry)
+            result[entry.id] = deliver(entry, waiting)
         }
-        store.save(session)
-        return deliver(session, waiting)
+        return result
     }
 
-    /** Sends rows the session produced outside a round (a curve that was just locked), behind whatever waits. */
-    suspend fun send(session: TrialSession, out: Outgoing): Round {
-        store.save(session)
-        return deliver(session, store.outbox() + out)
+    /** Sends rows a session produced outside a round (a curve that was just locked), behind whatever waits. */
+    suspend fun send(entry: TrialEntry, out: Outgoing): Round {
+        store.save(entry)
+        return deliver(entry, store.outbox(entry.id) + out)
     }
 
-    private suspend fun deliver(session: TrialSession, waiting: List<Outgoing>): Round {
-        val endpoint = store.endpoint ?: return Round(0, waiting.sumOf { it.rows.size }, "No server is set for this trial").also { store.saveOutbox(waiting) }
+    private suspend fun deliver(entry: TrialEntry, waiting: List<Outgoing>): Round {
+        val session = entry.session
+        val endpoint = entry.mine
+        if (session == null || endpoint == null) return Round(0, waiting.sumOf { it.rows.size }, "This trial has no login on this phone").also { store.saveOutbox(entry.id, waiting) }
         var sent = 0
         var problem: String? = null
         val left = waiting.toMutableList()
@@ -78,7 +89,7 @@ internal class TrialRunner(private val context: Context) {
                 }
             }
         }
-        store.saveOutbox(left)
+        store.saveOutbox(entry.id, left)
         return Round(sent, left.sumOf { it.rows.size }, problem)
     }
 

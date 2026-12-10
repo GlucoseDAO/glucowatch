@@ -182,6 +182,13 @@ class TrialSession(
         /** A pseudonym for a new participant: eight hex digits, new for every trial, so trials cannot be linked. */
         fun newPerson(random: java.util.Random = java.security.SecureRandom()): String = "%08x".format(random.nextInt())
 
+        /** A password for an invited person's login, made by the host's phone and carried only in that person's string. */
+        fun newPassword(random: java.util.Random = java.security.SecureRandom()): String =
+            "T-" + (1..20).map { "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"[random.nextInt(56)] }.joinToString("") + "-9x"
+
+        /** A random token this phone keeps, to tell "my claim" from another phone's. */
+        fun newDevice(random: java.util.Random = java.security.SecureRandom()): String = "%08x%08x".format(random.nextInt(), random.nextInt())
+
         fun fromJson(text: String): TrialSession {
             val json = Json.parseToJsonElement(text).jsonObject
             fun entries(key: String): Map<String, kotlinx.serialization.json.JsonElement> = (json[key] as? JsonObject).orEmpty()

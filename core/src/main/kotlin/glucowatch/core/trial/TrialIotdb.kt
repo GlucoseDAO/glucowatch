@@ -30,6 +30,7 @@ class IotdbFailure(message: String) : TrialFailure(message)
  *     root.trials.t<id>.p<person>.<track>.error        |guess - truth| at that moment
  *     root.trials.t<id>.p<person>.<track>.base_error   the same for "no change"
  *     root.trial_info.t<id>.protocol                   the trial file itself, as text
+ *     root.trial_claims.t<id>.p<person>.device         which phone took a per-person invitation
  *
  * <id> is the first 12 hex digits of the trial's id; <person> is a pseudonym of letters and digits.
  */
@@ -50,6 +51,12 @@ object TrialLayout {
     fun personPath(trialId: String, person: String): String {
         require(plain(person)) { "A person id is letters and digits" }
         return "${trialPath(trialId)}.p$person"
+    }
+
+    /** Where the phone that took an invitation leaves its mark; outside the templated branch, so it can hold text. */
+    fun claimPath(trialId: String, person: String): String {
+        require(plain(person)) { "A person id is letters and digits" }
+        return "root.trial_claims.${shortId(trialId)}.p$person"
     }
 
     /** The device one person's readings and guesses of one track are written to. */
@@ -133,6 +140,35 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
         val text = trial.canonical().replace("'", "''")
         val sql = "insert into root.trial_info.${TrialLayout.shortId(trial.id)}(timestamp, protocol) values($nowMs, '$text')"
         accepted(call("/rest/v2/nonQuery", buildJsonObject { put("sql", sql) }.toString()), "The trial was not stored")
+    }
+
+    private fun run(sql: String, what: String) = accepted(call("/rest/v2/nonQuery", buildJsonObject { put("sql", sql) }.toString()), what)
+
+    /**
+     * The participant's login is `u<person>`. It may write under `root.trials.t<id>.p<person>` and under
+     * its own claim branch, and read the trial and the trial files. On IoTDB 2.0 creating a login needs the
+     * SECURITY right, which is broad (its holder can change other logins): it suits a host who runs the
+     * server or shares it with hosts they trust (docs/citizen-trials.md).
+     */
+    override fun invite(trial: TrialProtocol, person: String, password: String): TrialEndpoint {
+        val branch = TrialLayout.personPath(trial.id, person)
+        val user = "u$person"
+        require(password.isNotEmpty() && password.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }) { "A generated password is letters, digits and -" }
+        run("create user $user '$password'", "The invitation could not be made")
+        run("grant write_data, write_schema on $branch.** to user $user", "The invitation could not be limited to its branch")
+        run("grant read_data, read_schema on ${TrialLayout.trialPath(trial.id)}.** to user $user", "The invitation could not be given the trial to read")
+        run("grant read_data, read_schema on root.trial_info.** to user $user", "The invitation could not be given the trial's rules to read")
+        run("grant write_data, write_schema, read_data, read_schema on ${TrialLayout.claimPath(trial.id, person)}.** to user $user", "The invitation could not be given its claim")
+        return endpoint.copy(user = user, password = password)
+    }
+
+    override fun claim(trialId: String, person: String, device: String, nowMs: Long): Boolean {
+        require(device.isNotEmpty() && device.all { it in 'a'..'f' || it in '0'..'9' }) { "A device token is hex digits" }
+        val path = TrialLayout.claimPath(trialId, person)
+        run("insert into $path(timestamp, device) values($nowMs, '$device')", "The invitation could not be claimed")
+        val values = query("select device from $path order by time limit 1")["values"] as? JsonArray ?: return true
+        val first = (values.firstOrNull() as? JsonArray)?.firstOrNull()?.jsonPrimitive?.content
+        return first == null || first == device
     }
 
     /** The trial file kept on this server for [trialId], or null when it was never registered there. */

@@ -50,7 +50,7 @@ data class TrialRules(
  * rules, and a changed rule is another trial. `scripts/trial_rules.py` is the same thing in Python; both are
  * tested on the same files and must give the same canonical text and id.
  */
-data class TrialProtocol(val title: String, val summary: String, val organizer: String, val tracks: List<TrialRules>) {
+data class TrialProtocol(val title: String, val summary: String, val organizer: String, val tracks: List<TrialRules>, val nonce: String = "") {
 
     /** The tracks people draw guesses for; the others are only shared. */
     val predicted: List<TrialRules> get() = tracks.filter { it.predict }
@@ -63,7 +63,8 @@ data class TrialProtocol(val title: String, val summary: String, val organizer: 
         append("{\"dot\":\"0.1\",\"organizer\":").append(quote(organizer))
         append(",\"summary\":").append(quote(summary))
         append(",\"title\":").append(quote(title))
-        append(",\"type\":\"Protocol\",\"x-tracks\":[")
+        append(",\"type\":\"Protocol\",\"x-nonce\":").append(quote(nonce))
+        append(",\"x-tracks\":[")
         tracks.forEachIndexed { index, rules ->
             if (index > 0) append(',')
             append("{\"high\":").append(rules.high)
@@ -88,6 +89,7 @@ data class TrialProtocol(val title: String, val summary: String, val organizer: 
         private val TRACK = Regex("^[A-Za-z0-9_]{1,32}$")
         private val BLANKS = Regex("[ \t\n\r]+")
         private val WHOLE = Regex("^-?[0-9]{1,9}$")
+        private val NONCE = Regex("^[A-Za-z0-9]{0,32}$")
 
         private class Defaults(val unit: String, val startInS: Int, val horizonS: Int, val stepS: Int, val smoothS: Int, val low: Int, val high: Int)
 
@@ -107,15 +109,27 @@ data class TrialProtocol(val title: String, val summary: String, val organizer: 
             val listed = if (named != null) (named as? JsonArray)?.toList() else (body["x-prediction"] as? JsonObject)?.let { listOf(it) }
             if (listed.isNullOrEmpty()) throw BadTrial("A trial needs \"x-tracks\", a list of at least one track")
             if (listed.size > 16) throw BadTrial("A trial has at most 16 tracks")
-            return of(title, text(body["summary"], 400), text(body["organizer"], 80), listed.map(::track))
+            val nonce = when (val raw = body["x-nonce"]) {
+                null -> ""
+                else -> (raw as? JsonPrimitive)?.takeIf { it.isString && NONCE.matches(it.content) }?.content ?: throw BadTrial("x-nonce is at most 32 letters and digits")
+            }
+            return of(title, text(body["summary"], 400), text(body["organizer"], 80), listed.map(::track), nonce)
         }
 
         /** A trial from its parts, as the app's own screens make one: the tracks sorted by name, each named once. */
-        fun of(title: String, summary: String, organizer: String, tracks: List<TrialRules>): TrialProtocol {
+        fun of(title: String, summary: String, organizer: String, tracks: List<TrialRules>, nonce: String = ""): TrialProtocol {
             val sorted = tracks.sortedBy { it.track }
             if (sorted.map { it.track }.toSet().size != sorted.size) throw BadTrial("A track is named once in a trial")
-            return TrialProtocol(title, summary, organizer, sorted)
+            if (!NONCE.matches(nonce)) throw BadTrial("x-nonce is at most 32 letters and digits")
+            return TrialProtocol(title, summary, organizer, sorted, nonce)
         }
+
+        /**
+         * The random part a host's app gives a new trial, so that two trials with the same title and rules,
+         * on one server, are still two trials: ten letters and digits.
+         */
+        fun newNonce(random: java.util.Random = java.security.SecureRandom()): String =
+            (1..10).map { "abcdefghijklmnopqrstuvwxyz0123456789"[random.nextInt(36)] }.joinToString("")
 
         /** The rules a known track gets when a trial says nothing else; null for a track the rules do not know. */
         fun defaultsFor(track: String, predict: Boolean = true): TrialRules? = defaults[track]?.let {

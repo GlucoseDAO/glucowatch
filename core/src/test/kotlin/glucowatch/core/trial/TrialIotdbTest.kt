@@ -22,9 +22,9 @@ class TrialIotdbTest {
     private val ok = HttpResponse(200, """{"code":200,"message":"SUCCESS_STATUS"}""")
 
     @Test fun `paths carry the short id and one device per track, and no id can smuggle a path`() {
-        assertEquals("root.trials.te1fec5b02b6c", TrialLayout.trialPath(trial.id))
-        assertEquals("root.trials.te1fec5b02b6c.pa1b2c3d4", TrialLayout.personPath(trial.id, "a1b2c3d4"))
-        assertEquals("root.trials.te1fec5b02b6c.pa1b2c3d4.heart_rate", TrialLayout.trackPath(trial.id, "a1b2c3d4", "heart_rate"))
+        assertEquals("root.trials.t619bf7c9bde5", TrialLayout.trialPath(trial.id))
+        assertEquals("root.trials.t619bf7c9bde5.pa1b2c3d4", TrialLayout.personPath(trial.id, "a1b2c3d4"))
+        assertEquals("root.trials.t619bf7c9bde5.pa1b2c3d4.heart_rate", TrialLayout.trackPath(trial.id, "a1b2c3d4", "heart_rate"))
         for (bad in listOf("a.b", "a b", "a'", "**", "", "é")) {
             assertFailsWith<IllegalArgumentException>(bad) { TrialLayout.personPath(trial.id, bad) }
             assertFailsWith<IllegalArgumentException>(bad) { TrialLayout.trackPath(trial.id, "a1", bad) }
@@ -48,7 +48,7 @@ class TrialIotdbTest {
         val request = fake.seen.single()
         assertEquals("POST" to "http://iotdb.example:18080/rest/v2/insertRecords", request.method to request.url)
         assertEquals("Basic cGhvbmU6czNjcmV0", request.headers["Authorization"])
-        assertTrue("root.trials.te1fec5b02b6c.pa1b2c3d4.heart_rate" in request.body!!)
+        assertTrue("root.trials.t619bf7c9bde5.pa1b2c3d4.heart_rate" in request.body!!)
         assertFalse("s3cret" in endpoint.toString())
     }
 
@@ -82,6 +82,39 @@ class TrialIotdbTest {
         assertTrue("Anna''s lunch" in sql)
     }
 
+    @Test fun `an invitation makes a login held to the person's branch, in the order the server needs`() {
+        val fake = Fake { ok }
+        val made = IotdbClient(endpoint, fake).invite(trial, "a1b2c3d4", "T-abc-9x")
+        assertEquals(TrialEndpoint("http://iotdb.example:18080/", "ua1b2c3d4", "T-abc-9x"), made)
+        val sent = fake.seen.map { kotlinx.serialization.json.Json.decodeFromString<String>((kotlinx.serialization.json.Json.parseToJsonElement(it.body!!) as kotlinx.serialization.json.JsonObject)["sql"]!!.toString()) }
+        assertEquals(listOf(
+            "create user ua1b2c3d4 'T-abc-9x'",
+            "grant write_data, write_schema on root.trials.t619bf7c9bde5.pa1b2c3d4.** to user ua1b2c3d4",
+            "grant read_data, read_schema on root.trials.t619bf7c9bde5.** to user ua1b2c3d4",
+            "grant read_data, read_schema on root.trial_info.** to user ua1b2c3d4",
+            "grant write_data, write_schema, read_data, read_schema on root.trial_claims.t619bf7c9bde5.pa1b2c3d4.** to user ua1b2c3d4"), sent)
+        assertTrue(fake.seen.all { it.headers["Authorization"] == "Basic cGhvbmU6czNjcmV0" })
+        assertFailsWith<IllegalArgumentException> { IotdbClient(endpoint, Fake { ok }).invite(trial, "a1b2c3d4", "it's") }
+        assertFailsWith<IllegalArgumentException> { IotdbClient(endpoint, Fake { ok }).invite(trial, "a.b", "T-abc-9x") }
+    }
+
+    @Test fun `a login that may not create others is told so`() {
+        val refused = assertFailsWith<IotdbFailure> {
+            IotdbClient(endpoint, Fake { HttpResponse(200, """{"code":803,"message":"No permissions for this operation, please add privilege SECURITY"}""") }).invite(trial, "a1b2c3d4", "T-abc-9x")
+        }
+        assertTrue("could not be made" in refused.message!! && "SECURITY" in refused.message!!)
+    }
+
+    @Test fun `the first phone to claim an invitation holds it and a second one does not`() {
+        fun first(device: String) = HttpResponse(200, """{"expressions":["root.trial_claims.t619bf7c9bde5.pa1b2c3d4.device"],"timestamps":[5],"values":[["$device"]]}""")
+        val mine = Fake { if ("nonQuery" in it.url) ok else first("00aa11bb22cc33dd") }
+        assertTrue(IotdbClient(endpoint, mine).claim(trial.id, "a1b2c3d4", "00aa11bb22cc33dd", 9))
+        assertTrue("insert into root.trial_claims.t619bf7c9bde5.pa1b2c3d4(timestamp, device) values(9, '00aa11bb22cc33dd')" in mine.seen.first().body!!)
+        assertTrue("order by time limit 1" in mine.seen.last().body!!)
+        assertFalse(IotdbClient(endpoint, Fake { if ("nonQuery" in it.url) ok else first("ffff000011112222") }).claim(trial.id, "a1b2c3d4", "00aa11bb22cc33dd", 9))
+        assertFailsWith<IllegalArgumentException> { IotdbClient(endpoint, Fake { ok }).claim(trial.id, "a1b2c3d4", "x'; drop", 9) }
+    }
+
     @Test fun `reachable is true only when IoTDB answers its ping`() {
         assertTrue(IotdbClient(endpoint, Fake { ok }).reachable())
         assertFalse(IotdbClient(endpoint, Fake { HttpResponse(404, "") }).reachable())
@@ -89,10 +122,10 @@ class TrialIotdbTest {
     }
 
     @Test fun `the trial file kept on the server is read back, and one that does not hash to its id is refused`() {
-        fun stored(text: String) = HttpResponse(200, """{"expressions":["Timeseries","Value","DataType"],"timestamps":[1],"values":[["root.trial_info.te1fec5b02b6c.protocol"],[${kotlinx.serialization.json.JsonPrimitive(text)}],["TEXT"]]}""")
+        fun stored(text: String) = HttpResponse(200, """{"expressions":["Timeseries","Value","DataType"],"timestamps":[1],"values":[["root.trial_info.t619bf7c9bde5.protocol"],[${kotlinx.serialization.json.JsonPrimitive(text)}],["TEXT"]]}""")
         val fake = Fake { stored(trial.canonical()) }
         assertEquals(trial, IotdbClient(endpoint, fake).protocol(trial.id))
-        assertTrue("root.trial_info.te1fec5b02b6c" in fake.seen.single().body!!)
+        assertTrue("root.trial_info.t619bf7c9bde5" in fake.seen.single().body!!)
         val other = TrialProtocol.parse("""{"title":"Another","x-prediction":{"track":"heart_rate"}}""")
         assertNull(IotdbClient(endpoint, Fake { stored(other.canonical()) }).protocol(trial.id))
         assertNull(IotdbClient(endpoint, Fake { HttpResponse(200, """{"expressions":[],"timestamps":[],"values":[]}""") }).protocol(trial.id))

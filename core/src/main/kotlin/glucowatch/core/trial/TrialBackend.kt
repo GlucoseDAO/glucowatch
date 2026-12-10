@@ -39,6 +39,20 @@ interface TrialBackend {
 
     /** Writes [rows] of one track for one person of one trial. */
     fun insert(trialId: String, person: String, track: String, rows: List<TrialRow>)
+
+    /**
+     * A host's step: makes a login for one invited [person] that may write only into that person's branch
+     * of [trial] and read the rest of it, and returns the endpoint with that login. Needs a login that may
+     * create others; a [TrialFailure] says so when this one may not.
+     */
+    fun invite(trial: TrialProtocol, person: String, password: String): TrialEndpoint
+
+    /**
+     * Marks an invitation as taken by this phone ([device], a random token the phone keeps) and says whether
+     * this phone holds it: the first phone to claim an invitation does, a second one does not. It guards
+     * against one string used on two phones by mistake, not against a person who means to cheat.
+     */
+    fun claim(trialId: String, person: String, device: String, nowMs: Long): Boolean
 }
 
 /** The backends this build of the app can speak to. A link names one by its kind; no name means IoTDB. */
