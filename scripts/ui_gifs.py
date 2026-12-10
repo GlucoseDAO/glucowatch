@@ -164,17 +164,69 @@ def model(rec):
     rec.frame(3000)
 
 
+def tap_description(prefix, wait=2):
+    """Tap the first element whose content description starts with [prefix] (the photo picker's thumbnails)."""
+    for node in nodes():
+        if node.attrib.get('content-desc', '').startswith(prefix):
+            left, top, right, bottom = bounds(node)
+            phone.adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
+            time.sleep(wait)
+            return True
+    return False
+
+
+def field_after(label):
+    """The centre of the input that follows the text [label] in the meal dialog."""
+    found = False
+    for node in nodes():
+        if node.attrib.get('text') == label:
+            found = True
+        elif found and node.attrib.get('class') == 'android.widget.EditText':
+            left, top, right, bottom = bounds(node)
+            return (left + right) // 2, (top + bottom) // 2
+    return None
+
+
 def meal(rec):
-    """Log a meal from a photo: the installed model fills the numbers, the meal lands on the chart and opens."""
-    place(PHOTO, 'gif-meal.jpg')
+    """Log a meal from an image on the phone: the model fills the numbers, the person corrects one and saves."""
+    # The photo goes into the phone's pictures, as one taken earlier would be; the picker then offers it.
+    image = Image.open(PHOTO).convert('RGB')
+    image.thumbnail((1600, 1600))
+    local = FRAMES / 'meal.jpg'
+    image.save(local, 'JPEG', quality=90)
+    rec._adb('push', str(local), '/sdcard/Pictures/meal.jpg')
+    rec._adb('shell', 'content', 'call', '--method', 'scan_volume', '--uri', 'content://media', '--arg', 'external_primary', check=False)
+    rec._adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE', '-d', 'file:///sdcard/Pictures/meal.jpg', check=False)
+    time.sleep(3)
     start()
     rec.frame(1500)
-    start('--es', 'debugMealPhoto', 'gif-meal.jpg')
+    if not tap_containing('Log a meal'):
+        raise RuntimeError('No Log a meal: ' + ' | '.join(texts())[:300])
+    rec.frame()
+    if not tap_text('Choose an image', wait=4):
+        raise RuntimeError('No Choose an image: ' + ' | '.join(texts())[:300])
+    rec.frame(1500)
+    if not tap_description('Photo', wait=4):
+        raise RuntimeError('No photo in the picker: ' + ' | '.join(n.attrib.get('content-desc', '') for n in nodes())[:400])
+    wait_for(lambda found: 'Estimate' in found, 30)
     rec.frame(1500)
     if not tap_text('Estimate', wait=1):
         raise RuntimeError('No Estimate: ' + ' | '.join(texts())[:300])
     wait_for(lambda found: any(t.startswith('⚠') for t in found), 120)
     rec.frame(2500)
+    # The person knows better: the carbohydrates are corrected before saving.
+    at = field_after('Carbohydrates')
+    if at:
+        phone.adb('shell', 'input', 'tap', str(at[0]), str(at[1]))
+        time.sleep(1)
+        rec._adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
+        for _ in range(4):
+            rec._adb('shell', 'input', 'keyevent', 'KEYCODE_DEL')
+        rec._adb('shell', 'input', 'text', '12')
+        time.sleep(1)
+        rec.frame(2000)
+        rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')   # closes the keyboard, not the dialog
+        time.sleep(1)
     if not tap_text('Save', wait=3):
         raise RuntimeError('No Save in the meal dialog')
     rec.frame(1500)

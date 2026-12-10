@@ -5,7 +5,7 @@ when you tap. An installed ONNX model runs with the photo on the phone.
 
 ## Food estimates from a photo
 
-When you log a meal with a photo, **Estimate** (beside the photo) asks a model what is on the plate.
+When you log a meal with a photo, taken then or chosen from the phone's images, **Estimate** (beside the photo) asks a model what is on the plate.
 The answer can fill carbohydrates, fat, protein and the weight of the meal. You correct the numbers and
 save. A saved meal can be corrected later by tapping it on the glucose chart or in the meal list, then
 tapping **Correct**.

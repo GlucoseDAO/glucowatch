@@ -1343,7 +1343,7 @@ open class MainActivity : Activity() {
         mealSummary.setOnClickListener { showMeals() }
 
         listOf(hero, chartHeader, chart, periodPicker(), insulinLine, metrics,
-            actionRow(R.drawable.ic_camera, "Photograph food", Brand.TEXT) { logMeal() },
+            actionRow(R.drawable.ic_camera, "Log a meal: photo or image", Brand.TEXT) { logMeal() },
             actionRow(R.drawable.ic_plus, "Log insulin", Brand.TEXT) { askInsulin() },
             mealSummary, heartRow,
             hint("For information only. ${getString(R.string.app_name)} is not a medical device; keep using your CGM's official alerts."))
@@ -1381,7 +1381,58 @@ open class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- meals
 
+    /** A meal starts from a new photo, an image already on the phone, or no picture at all. */
     private fun logMeal() {
+        AlertDialog.Builder(this)
+            .setTitle("Log a meal")
+            .setItems(arrayOf("Take a photo", "Choose an image", "Without a picture")) { _, which ->
+                when (which) {
+                    0 -> takeMealPhoto()
+                    1 -> chooseMealImage()
+                    else -> askCarbs(null)
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    /** The system's photo picker where there is one (it needs no permission), else any app that offers images. */
+    private fun chooseMealImage() {
+        val picker = Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*")
+        val pick = if (picker.resolveActivity(packageManager) != null) picker
+            else Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+        @Suppress("DEPRECATION")
+        runCatching { startActivityForResult(pick, REQUEST_MEAL_IMAGE) }.onFailure { askCarbs(null) }
+    }
+
+    /** Copies the chosen image into the meal photos, so the meal keeps it after the picker's grant ends. */
+    private fun mealImageChosen(uri: android.net.Uri) {
+        val photo = foodLog.newPhotoFile()
+        scope.launch {
+            val copied = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openInputStream(uri)!!.use { input ->
+                        photo.outputStream().use { output ->
+                            val chunk = ByteArray(64 * 1024); var total = 0L
+                            while (true) {
+                                val count = input.read(chunk); if (count < 0) break
+                                total += count
+                                require(total <= 40L * 1024 * 1024) { "The image is too large" }
+                                output.write(chunk, 0, count)
+                            }
+                        }
+                    }
+                    // Only a picture the phone can open is kept.
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(photo.path, bounds)
+                    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Not an image" }
+                }.isSuccess
+            }
+            if (copied) askCarbs(photo) else { photo.delete(); android.widget.Toast.makeText(this@MainActivity, "That image could not be opened", android.widget.Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    private fun takeMealPhoto() {
         val photo = foodLog.newPhotoFile()
         val capture = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
         val uri = runCatching { FileProvider.getUriForFile(this, "$packageName.photos", photo) }.getOrNull()
@@ -2250,6 +2301,7 @@ open class MainActivity : Activity() {
                 target.removeAllViews()
                 modelImport = scope.launch { installModel { modelStore.importFile(uri) } }
             }
+            REQUEST_MEAL_IMAGE -> data?.data?.takeIf { resultCode == RESULT_OK }?.let(::mealImageChosen)
             REQUEST_FOOD_PHOTO -> {
                 val photo = pendingPhoto
                 pendingPhoto = null
@@ -2891,6 +2943,7 @@ open class MainActivity : Activity() {
         const val REQUEST_EXPORT_FOLDER = 7
         const val REQUEST_HISTORY_PORTAL = 8
         const val REQUEST_WORKOUT = 9
+        const val REQUEST_MEAL_IMAGE = 41
 
         /** The period presets under the chart; pinching moves freely between them. */
         val PERIODS = listOf(3, 6, 12, 24)
