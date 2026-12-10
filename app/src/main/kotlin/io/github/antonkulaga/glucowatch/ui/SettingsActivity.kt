@@ -267,13 +267,14 @@ class SettingsActivity : Activity() {
         carelinkFields.forEach(column::addView)
         phoneFields.forEach(column::addView)
         listOf(label("Phone"), phoneStatus, pairButton, cancelPairButton, codeBlock, copyButton, phoneResult).forEach(column::addView)
+        val forecastLabel = label("Forecast")
         heartButton = Button(this).apply {
             text = "Allow heart rate"; Brand.style(this, primary = false)
             setOnClickListener { requestPermissions(arrayOf(heartPermission), REQUEST_HEART_RATE) }
         }
         heartStatus = hint("On the \u201cGlucose, time and heart\u201d tile. Allowed; change it in the watch's app permissions.")
         listOf(
-            label("Units"), unit, label("Forecast"), prediction, predictor, forecastHint,
+            label("Units"), unit, forecastLabel, prediction, predictor, forecastHint,
             label("Old reading alert (after 10 min)"), staleAlert, alertPermission,
             Button(this).apply {
                 text = "Current glucose warnings"; Brand.style(this, primary = false)
@@ -295,6 +296,16 @@ class SettingsActivity : Activity() {
 
         source.setOnCheckedChangeListener { _, _ -> offerPhoneForecast(); askForSource(); updateVisibility() }
         prediction.setOnCheckedChangeListener { _, _ -> updateVisibility() }
+        if (intent.getBooleanExtra(EXTRA_FORECAST, false)) {
+            // Sent by Check prediction: the forecast on, the phone's model when the phone is the source,
+            // and the screen at that section. It is saved when the user goes back.
+            if (!prediction.isChecked) {
+                if (DataSource.valueOf(selected(source)) == DataSource.PHONE) check(predictor, PhoneLink.MODEL_ID)
+                prediction.isChecked = true
+            }
+            scroll.post { scroll.scrollTo(0, forecastLabel.top) }
+            android.widget.Toast.makeText(this, "Choose the forecast, then go back to check it.", android.widget.Toast.LENGTH_LONG).show()
+        }
         updateVisibility()
 
         if (isDebuggable && intent.getBooleanExtra("save", false)) save()?.let { test(it, result::setText) }
@@ -675,12 +686,14 @@ class SettingsActivity : Activity() {
         )
     }
 
-    private companion object {
-        const val REQUEST_HEART_RATE = 1
+    companion object {
+        /** Opens the screen at the forecast, turned on; Check prediction uses it. */
+        const val EXTRA_FORECAST = "forecast"
+        private const val REQUEST_HEART_RATE = 1
         /** Outlives the screen, so the test started on leaving can still report. */
         private val testScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main)
-        const val REQUEST_BLUETOOTH = 2
-        const val REQUEST_NOTIFICATIONS = 3
+        private const val REQUEST_BLUETOOTH = 2
+        private const val REQUEST_NOTIFICATIONS = 3
     }
 
     private val isDebuggable get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
