@@ -55,7 +55,7 @@ internal class PhoneTracks(private val context: Context) {
      * (D19): an entry leaves the store only when the person removes it from the log. The photo stays a file in
      * the log's folder; the store keeps its name.
      */
-    fun syncManual() = synchronized(manualLock) {
+    fun syncManual() = synchronized(FoodLog.lock) {
         val log=FoodLog(context)
         while(true){
             val entries=log.all();val guard={log.all()==entries}
@@ -76,7 +76,6 @@ internal class PhoneTracks(private val context: Context) {
                     val input=Workout.digest(rows.joinToString {it.signal+it.rows.toString()}.toByteArray(Charsets.UTF_8))
                     imports.member(BODY,"phone_log",entry.timeMillis.toString(),input,"phone-log",rows,guard)
                 }
-                imports.complete(BODY,"phone_log",entries.map {it.timeMillis.toString()}.toSet(),guard)
                 break
             }catch(e:StoreConflict){if(guard())throw e}
         }
@@ -185,11 +184,12 @@ internal class PhoneTracks(private val context: Context) {
      * One result of a model in Any model (D19): each named number a phone model returned, or the text an online
      * model answered, kept for good under the model's id. The photo or words it was given are not kept here.
      */
-    fun keepModelResult(model:String,at:Long,values:List<Pair<String,Double>> = emptyList(),text:String?=null) {
+    fun keepModelResult(model:String,at:Long,values:List<Pair<String,Double>> = emptyList(),text:String?=null,details:String?=null) {
         val rows=buildList {
             if(values.isNotEmpty())add(ImportedTrack("model_value",values.filter{it.second.isFinite()}.map{(name,value)->
                 TrackRow(at,at,value,label="$model/$name",recordId="$at/$name")}))
             if(!text.isNullOrBlank())add(ImportedTrack("model_answer",listOf(TrackRow(at,at,label=text,recordId="$at/answer"))))
+            if(details!=null)add(ImportedTrack("model_result",listOf(TrackRow(at,at,label=details,recordId="$at/result"))))
         }.filter{it.rows.isNotEmpty()}
         if(rows.isEmpty())return
         val input=Workout.digest((model+at+rows.joinToString{it.rows.toString()}).toByteArray(Charsets.UTF_8))
@@ -201,6 +201,5 @@ internal class PhoneTracks(private val context: Context) {
         const val WORKOUT="workout"
         const val DAY=86_400_000L
         private val stores=ConcurrentHashMap<String,TrackStore>()
-        private val manualLock=Any()
     }
 }

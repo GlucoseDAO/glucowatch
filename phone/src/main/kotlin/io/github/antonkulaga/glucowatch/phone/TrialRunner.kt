@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Feeds a trial session with this phone's data and sends what the session hands back (docs/citizen-trials.md).
@@ -30,7 +31,7 @@ internal class TrialRunner(
     private val tracks = PhoneTracks(context)
 
     /** One send at a time: a round and a just-locked guess would otherwise each save the outbox over the other's. */
-    private val sending = Mutex()
+    private val sending = sendLocks.computeIfAbsent(context.filesDir.absolutePath) { Mutex() }
 
     /** What happened in one round, in words for the screen. */
     data class Round(val sent: Int, val waiting: Int, val problem: String?)
@@ -63,6 +64,9 @@ internal class TrialRunner(
                 result[entry.id] = Round(0, 0, "This solo trial belongs to your previous data source. Switch back to continue, or create a new solo trial.")
                 continue
             }
+            if (!store.active(entry)) continue
+            // Migrate the available cache before onReadings trims it to the chart window.
+            withContext(Dispatchers.IO) { TrialArchive.keepSession(tracks.store, session, nowMs) { store.active(entry) } }
             val fresh = mutableListOf<Outgoing>()
             var sourceChanged = false
             for (rules in session.trial.tracks) {
@@ -94,7 +98,7 @@ internal class TrialRunner(
         val session = entry.session ?: return@withLock Round(0, 0, "You do not take part in this trial on this phone")
         if (entry.localOnly) return@withLock Round(0, 0, null)
         val all = withContext(Dispatchers.IO) { TrialArchive.ids(tracks.store, TrialArchive.owner(entry.id, session.person)) }
-        store.savePending(entry.id, all + store.pending(entry.id))
+        store.savePending(entry.id, all + store.pending(entry.id), session.person)
         deliver(entry)
     }
 
@@ -104,19 +108,26 @@ internal class TrialRunner(
      * takes as the same rows; the other order could lose them. A solo trial keeps its rows and sends nothing.
      */
     private suspend fun keep(entry: TrialEntry, fresh: List<Outgoing>, nowMs: Long) {
+        if (!store.active(entry)) return
         val session = entry.session
         if (session != null) withContext(Dispatchers.IO) {
             val owner = TrialArchive.owner(entry.id, session.person)
             // Rows an earlier version kept as JSON move into the store first, ahead of the new ones.
-            val legacy = if (entry.localOnly) emptyList() else store.takeLegacyOutbox(entry.id)
-            val ids = (legacy + fresh).filter { it.rows.isNotEmpty() }.map { TrialArchive.keep(tracks.store, owner, it, nowMs) }
-            if (!entry.localOnly && ids.isNotEmpty()) store.savePending(entry.id, store.pending(entry.id) + ids)
+            val legacy = if (entry.localOnly) emptyList() else store.legacyOutbox(entry.id)
+            (legacy + fresh).filter { it.rows.isNotEmpty() }.forEach { TrialArchive.keep(tracks.store, owner, it, nowMs) { store.active(entry) } }
+            if (!entry.localOnly) {
+                // Recover a payload written just before a crash, even if its pending-list write never ran.
+                val acknowledged = store.acknowledged(entry.id)
+                val unacknowledged = TrialArchive.ids(tracks.store, owner).filter { it !in acknowledged }
+                store.savePending(entry.id, store.pending(entry.id) + unacknowledged, session.person)
+                store.finishLegacyMigration(entry.id)
+            }
         }
-        if (store.get(entry.id) != null) store.save(entry)
+        store.saveIfCurrent(entry)
     }
 
     private suspend fun deliver(entry: TrialEntry): Round {
-        if (entry.localOnly) return Round(0, 0, null)
+        if (entry.localOnly || !store.active(entry)) return Round(0, 0, null)
         val session = entry.session
         val endpoint = entry.mine
         val pending = store.pending(entry.id)
@@ -127,29 +138,34 @@ internal class TrialRunner(
         var problem: String? = null
         val left = pending.toMutableList()
         withContext(Dispatchers.IO) {
+            val batches = TrialArchive.readBatches(tracks.store, owner, left)
+            waiting = left.sumOf { id -> batches[id]?.rows?.size ?: 0 }
             val client = try { backend(endpoint) } catch (e: TrialFailure) { problem = e.message; return@withContext }
             while (left.isNotEmpty()) {
-                val batch = TrialArchive.read(tracks.store, owner, left.first())
+                if (!store.active(entry)) break
+                val batch = batches[left.first()]
                 if (batch == null) { left.removeAt(0); continue } // nothing usable was kept for it
                 try {
                     batch.rows.chunked(400).forEach { client.insert(session.trial.id, session.person, batch.track, it) }
                     sent += batch.rows.size
+                    store.acknowledge(entry.id, left.first(), session.person)
                     left.removeAt(0)
                 } catch (e: TrialFailure) {
                     problem = e.message
                     break
                 } catch (e: IllegalArgumentException) {
                     // A row the layout refuses can never be sent: it leaves the queue but stays kept on the phone.
-                    left.removeAt(0)
+                    store.acknowledge(entry.id, left.removeAt(0), session.person)
                 }
             }
-            waiting = left.sumOf { id -> TrialArchive.read(tracks.store, owner, id)?.rows?.size ?: 0 }
+            waiting = left.sumOf { id -> batches[id]?.rows?.size ?: 0 }
         }
-        store.savePending(entry.id, left)
+        store.savePending(entry.id, left, session.person)
         return Round(sent, waiting, problem)
     }
 
     companion object {
+        private val sendLocks = ConcurrentHashMap<String, Mutex>()
         const val GLUCOSE = "glucose"
         const val HEART = "heart_rate"
         const val HISTORY_MS = 6 * 3_600_000L

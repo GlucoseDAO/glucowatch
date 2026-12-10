@@ -64,6 +64,19 @@ class TrackImports(private val store: TrackStore) {
         }
     }
 
+    /** Explicitly removes one member without retiring other records that a feature's cache no longer lists. */
+    fun removeMember(owner: String, source: String, member: String): Int {
+        while (true) {
+            val generation = store.refresh()
+            val gone = generation.segments.filter { it.spec.owner == owner && it.spec.source == source && it.spec.member == member }
+            if (gone.isEmpty()) return 0
+            try {
+                store.publish(emptyList(), gone.map { it.file }, note = "delete $source $member", expected = generation.sequence)
+                return 1
+            } catch (_: StoreConflict) {}
+        }
+    }
+
     /** Refuses an import the device has no room for: the old data stays until the new is committed, so both must fit. */
     fun requireRoom(inputBytes: Long) {
         val room = store.room()

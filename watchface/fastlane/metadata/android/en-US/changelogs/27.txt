@@ -1,0 +1,1 @@
+Version aligned with GlucoWatch and GlucoPhone 0.1.22 (27). The phone release fixes durable storage of meals, photos, trial data and model results, with safe migration and retry of shared trial send queues. Install matching watch and phone updates from the same signing source.

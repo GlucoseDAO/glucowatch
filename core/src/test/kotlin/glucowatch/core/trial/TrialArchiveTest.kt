@@ -1,6 +1,10 @@
 package glucowatch.core.trial
 
 import glucowatch.core.store.TrackStore
+import glucowatch.core.store.TrackImports
+import glucowatch.core.store.ImportedTrack
+import glucowatch.core.store.TrackRow
+import kotlinx.serialization.json.*
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -75,7 +79,7 @@ class TrialArchiveTest {
             val later = (5..39 step 5).map { TrialReading(at + it * minute, 110.0) }
             keep(session.onReadings("glucose", history + later, at + 39 * minute), at + 39 * minute)
         }
-        val kept = TrialArchive.ids(store, solo).mapNotNull { TrialArchive.read(store, solo, it) }
+        val kept = TrialArchive.readBatches(store, solo, TrialArchive.ids(store, solo)).values
         val readingTimes = kept.flatMap { out -> out.rows.filter { TrialLayout.VALUE in it.values }.map { it.timeMs } }
         val scored = kept.count { out -> out.rows.any { TrialLayout.TRUTH in it.values } }
         assertEquals(start, readingTimes.min(), "the first reading, from days ago, is still kept")
@@ -90,5 +94,50 @@ class TrialArchiveTest {
         val id = TrialArchive.keep(store, owner, empty, base)
         assertNull(TrialArchive.read(store, owner, id))
         assertTrue(TrialArchive.ids(store, owner).isEmpty())
+    }
+
+    @Test fun `legacy chart history and unscored curves stay private and survive cache trimming and restart`() {
+        val folder = Files.createTempDirectory("trial-migration")
+        val store = TrackStore.open(folder)
+        val trial = TrialProtocol.parse("""{"title":"Private archive","x-tracks":[{"track":"glucose"}]}""")
+        val session = TrialSession(trial, "p1", mapOf("glucose" to TrackChoice(true, true)))
+        session.start(base)
+        session.onReadings("glucose", listOf(TrialReading(base - minute, 110.0)), base)
+        session.lock("glucose", List(trial.track("glucose")!!.points) { 112.0 }, base)
+        TrialArchive.keepSession(store, session, base)
+        val sequence = store.refresh().sequence
+        TrialArchive.keepSession(store, session, base + 1)
+        assertEquals(sequence, store.refresh().sequence, "An unchanged screen cache should not rewrite the archive")
+        session.onReadings("glucose", emptyList(), base + TrialSession.KEEP_MS + minute)
+        assertTrue(session.readings("glucose").isEmpty())
+        assertNull(session.results.single().error)
+        TrialArchive.keepSession(store, session, base + TrialSession.KEEP_MS + minute)
+        val trimmed = JsonObject(Json.parseToJsonElement(session.toJson()).jsonObject + ("results" to JsonArray(emptyList())))
+        TrialArchive.keepSession(store, TrialSession.fromJson(trimmed.toString()), base + TrialSession.KEEP_MS + 2 * minute)
+        val reopened = TrackStore.open(folder)
+        val own = TrialArchive.owner(trial.id, "p1")
+        assertTrue(TrialArchive.ids(reopened, own).isEmpty(), "Private history must not be eligible for a server resend")
+        val rows = reopened.refresh().segments.filter { it.spec.owner == own }.flatMap { reopened.read(it) }
+        assertTrue(rows.any { it.time == base - minute && it.value == 110.0 })
+        val curve = rows.single { it.recordId?.startsWith("curve-") == true }.label!!.let { Json.parseToJsonElement(it).jsonObject }
+        assertEquals(112.0, curve["open"]!!.jsonObject["guesses"]!!.jsonArray.first().jsonPrimitive.double)
+        assertEquals(0, curve["result"]!!.jsonObject["known"]!!.jsonPrimitive.int)
+        assertTrue("error" !in curve["result"]!!.jsonObject)
+        TrialArchive.delete(reopened, own)
+        assertTrue(reopened.refresh().segments.none { it.spec.owner == own })
+    }
+
+    @Test fun `explicit member deletion leaves another record at the same time and unrelated sources intact`() {
+        val store = store()
+        val imports = TrackImports(store)
+        val tracks = listOf(ImportedTrack("carbs", listOf(TrackRow(base, base, 20.0))))
+        imports.member("body", "phone_log", "meal-a", "a", "meals", tracks)
+        imports.member("body", "phone_log", "meal-b", "b", "meals", tracks)
+        imports.member("body", "other", "meal-a", "a", "other", tracks)
+        assertEquals(1, imports.removeMember("body", "phone_log", "meal-a"))
+        assertEquals(0, imports.removeMember("body", "phone_log", "meal-a"))
+        assertEquals(2, store.refresh().segments.size)
+        assertTrue(store.refresh().segments.any { it.spec.member == "meal-b" })
+        assertTrue(store.refresh().segments.any { it.spec.source == "other" })
     }
 }

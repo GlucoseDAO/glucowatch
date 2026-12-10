@@ -95,8 +95,8 @@ described in `docs/prediction.md`; do not confuse those with models bundled in t
 
 ## Trials
 
-**Play on my own** creates a `TrialSession(localOnly = true)`. It must never produce outgoing
-readings, guesses or scores. Its `TrialEntry` has no server endpoints or invitations, no send
+**Play on my own** creates a `TrialSession(localOnly = true)`. Its readings, guesses and scores
+are archived locally; `TrialRunner` must never send them. Its `TrialEntry` has no server endpoints or invitations, no send
 queue, and a source/account key checked before and after collecting readings. Never convert a
 saved solo trial into a shared trial. Keep existing host/join sessions compatible; their optional
 IoTDB server remains the host's choice. See [docs/trials.md](docs/trials.md).

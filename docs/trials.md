@@ -45,6 +45,21 @@ belongs to the data source/account it started with: switch back to continue it a
 source change, or create a new trial. Existing results stay available locally. Other shared
 trials retain their own separate sharing choices.
 
+## What the phone keeps
+
+From **0.1.22**, readings, locked guesses and results are archived without an age or count limit until
+you explicitly delete the trial. A result with too little truth to score is kept too. Recent charts keep
+26 hours of readings and the screen lists up to 200 results; those display limits do not remove the
+durable archive. Available history from older versions is migrated as the trial is saved or run; data
+already removed by an older version cannot be recovered.
+
+Shared batches are archived before sending. Offline batches remain pending across restarts, and a
+successful send keeps the local archive for later comparison or **Send everything again**. An upgrade
+retains the old send queue until migration completes. Chart history from before Start stays private and
+never enters a server retry. Solo data has no server send queue and is never uploaded by trial sharing.
+Deleting a trial removes its sessions and archived copies from this phone, including earlier invitations;
+it does not delete the trial's server data. Android uninstall/clear-storage also removes private app data.
+
 ## How shared trials connect
 
 ```mermaid

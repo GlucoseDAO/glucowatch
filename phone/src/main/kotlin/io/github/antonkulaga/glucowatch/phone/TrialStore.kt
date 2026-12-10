@@ -80,11 +80,22 @@ internal class TrialStore(private val context: Context) {
         }.getOrNull()
     }
 
-    fun save(entry: TrialEntry) {
-        require(get(entry.id)?.let { it.localOnly == entry.localOnly } != false) { "A saved trial cannot change between solo and shared" }
+    fun save(entry: TrialEntry) = synchronized(mutations) {
+        check(!prefs.getBoolean("removed:${entry.id}", false)) { "This trial was deleted" }
+        val previous = get(entry.id)
+        require(previous?.let { it.localOnly == entry.localOnly } != false) { "A saved trial cannot change between solo and shared" }
         require(!entry.localOnly || (entry.host == null && entry.mine == null && entry.invitations.isEmpty())) {
             "A solo trial has no server or invitations"
         }
+        val changedPerson = previous?.session?.person != entry.session?.person
+        if (changedPerson) previous?.session?.let { old ->
+            val tracks = PhoneTracks(context).store
+            TrialArchive.keepSession(tracks, old, System.currentTimeMillis())
+            legacyOutbox(entry.id).forEach { TrialArchive.keep(tracks, TrialArchive.owner(entry.id, old.person), it, System.currentTimeMillis()) }
+        }
+        entry.session?.let { TrialArchive.keepSession(PhoneTracks(context).store, it, System.currentTimeMillis()) {
+            !prefs.getBoolean("removed:${entry.id}", false)
+        } }
         val o = JSONObject().put("trial", entry.trial.canonical())
         entry.sourceKey?.let { o.put("sourceKey", it) }
         entry.host?.let { o.put("host", json(it)) }
@@ -94,31 +105,54 @@ internal class TrialStore(private val context: Context) {
             entry.invitations.forEach { list.put(JSONObject().put("person", it.person).put("label", it.label).put("link", it.link)) }
         })
         val known = ids()
-        prefs.edit().putString("trial:${entry.id}", o.toString()).putString("ids", (if (entry.id in known) known else known + entry.id).joinToString(",")).apply()
+        val editor = prefs.edit().putString("trial:${entry.id}", o.toString()).putString("ids", (if (entry.id in known) known else known + entry.id).joinToString(","))
+        // A new invitation must never send an earlier person's unsent history under its new login.
+        if (changedPerson) editor.remove("pending:${entry.id}").remove("ack:${entry.id}").remove("outbox:${entry.id}")
+        check(editor.commit()) { "Could not save trial" }
     }
 
     /** Forgets a trial on this phone: its logins, session, invitations, its copy in the track store, and what waited. */
-    fun remove(id: String) {
-        get(id)?.session?.let { session -> runCatching { TrialArchive.delete(PhoneTracks(context).store, TrialArchive.owner(id, session.person)) } }
-        prefs.edit().remove("trial:$id").remove("outbox:$id").remove("pending:$id").putString("ids", ids().filter { it != id }.joinToString(",")).apply()
+    fun remove(id: String) = synchronized(mutations) {
+        check(prefs.edit().putBoolean("removed:$id", true).commit()) { "Could not record trial deletion" }
+        TrialArchive.deleteTrial(PhoneTracks(context).store, id)
+        check(prefs.edit().remove("trial:$id").remove("outbox:$id").remove("pending:$id").remove("ack:$id")
+            .putString("ids", ids().filter { it != id }.joinToString(",")).commit()) { "Could not finish trial deletion" }
     }
+
+    fun active(id: String): Boolean = prefs.contains("trial:$id") && !prefs.getBoolean("removed:$id", false)
+    fun active(entry: TrialEntry): Boolean = active(entry.id) && get(entry.id)?.session?.person == entry.session?.person
+
+    fun saveIfCurrent(entry: TrialEntry) = synchronized(mutations) { if (active(entry)) save(entry) }
 
     /** The batches of one trial kept in the track store and not yet acknowledged by its server, oldest first. */
     fun pending(id: String): List<String> = if (get(id)?.localOnly == true) emptyList()
         else prefs.getString("pending:$id", "").orEmpty().split(',').filter { it.isNotBlank() }
 
-    fun savePending(id: String, batches: List<String>) {
+    fun savePending(id: String, batches: List<String>, person: String? = null) = synchronized(mutations) {
         // A send that finishes after the person left the trial must not bring its batches back.
-        val entry = get(id) ?: return
-        if (entry.localOnly) { prefs.edit().remove("pending:$id").apply(); return }
-        prefs.edit().putString("pending:$id", batches.distinct().joinToString(",")).apply()
+        if (!active(id)) return@synchronized
+        val entry = get(id) ?: return@synchronized
+        if (person != null && entry.session?.person != person) return@synchronized
+        if (entry.localOnly) { prefs.edit().remove("pending:$id").apply(); return@synchronized }
+        check(prefs.edit().putString("pending:$id", batches.distinct().joinToString(",")).commit()) { "Could not save pending trial batches" }
     }
 
-    /** Rows saved by a version before the track store copy, handed over once and then forgotten. */
-    fun takeLegacyOutbox(id: String): List<Outgoing> = outbox(id).also { if (prefs.contains("outbox:$id")) prefs.edit().remove("outbox:$id").apply() }
+    fun acknowledged(id: String): Set<String> = prefs.getString("ack:$id", "").orEmpty().split(',').filter { it.isNotBlank() }.toSet()
+
+    /** A crash before this commit replays the batch; its server row keys make that replay idempotent. */
+    fun acknowledge(id: String, batch: String, person: String) = synchronized(mutations) {
+        if (!active(id) || get(id)?.session?.person != person) return@synchronized
+        check(prefs.edit().putString("ack:$id", (acknowledged(id) + batch).joinToString(","))
+            .putString("pending:$id", pending(id).filter { it != batch }.joinToString(",")).commit()) { "Could not save trial acknowledgement" }
+    }
+
+    /** Only after both the durable payload and its pending ids have been saved. */
+    fun finishLegacyMigration(id: String) {
+        check(prefs.edit().remove("outbox:$id").commit()) { "Could not finish trial queue migration" }
+    }
 
     /** Rows a version before the track store copy kept unsent, oldest first; read only to hand them over. */
-    private fun outbox(id: String): List<Outgoing> = if (get(id)?.localOnly == true) emptyList() else runCatching {
+    fun legacyOutbox(id: String): List<Outgoing> = if (get(id)?.localOnly == true) emptyList() else run {
         val array = JSONArray(prefs.getString("outbox:$id", "[]"))
         (0 until array.length()).map { i ->
             val item = array.getJSONObject(i)
@@ -129,9 +163,11 @@ internal class TrialStore(private val context: Context) {
                 TrialRow(row.getLong("t"), values.keys().asSequence().associateWith { values.getDouble(it) })
             })
         }
-    }.getOrDefault(emptyList())
+    }
 
     private fun json(e: TrialEndpoint) = JSONObject().put("url", e.url).put("user", e.user).put("password", e.password).put("kind", e.kind)
     private fun endpoint(o: JSONObject) = TrialEndpoint(o.getString("url"), o.optString("user"), o.optString("password"), o.optString("kind").ifEmpty { TrialBackends.IOTDB })
+
+    private companion object { val mutations = Any() }
 
 }
