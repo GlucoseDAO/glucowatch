@@ -65,18 +65,22 @@ the `-phone-` file goes on the Android phone; the watch app and the optional fac
 <summary><b>Install GlucoPhone on a phone, step by step</b> (and the warnings Android shows you)</summary>
 
 **From a phone, no computer.** Android will warn you several times: that is normal for any app that does not
-come from Google Play.
+come from Google Play. The pictures are from an emulator; on your phone the screens look much the same.
 
-1. On the phone, open the [latest release](https://github.com/GlucoseDAO/glucowatch/releases/latest), and
-   under **Assets** tap `glucowatch-phone-<version>.apk`. The browser may warn that the file "can harm your
-   device": choose **Download anyway**.
-2. Tap the downloaded file. Android says your browser is **not allowed to install unknown apps**: tap
-   **Settings**, turn on **Allow from this source**, and go back.
-3. Tap **Install**. If **Play Protect** says the app is unknown or asks to scan it, choose **Install anyway**
-   (sometimes under **More details**). If Android asks you to allow unverified developers and wait 24 hours,
-   see the red box above.
-4. Open **GlucoPhone**. It starts on **Demo data**, so you see a reading and a chart at once. For your own
-   data, open **Connect**.
+<img src="docs/images/gifs/install.gif" width="300" alt="Animation of the whole install on a phone: the release page, the downloaded file, Android saying it is not allowed to install unknown apps, Allow from this source, Install, App installed, GlucoPhone open on demo data">
+
+| Step | What you see | What to tap |
+|---|---|---|
+| 1 | <img src="docs/images/install/1-release-file.png" width="200" alt="The release page's Assets list with the phone APK"> | On the [latest release](https://github.com/GlucoseDAO/glucowatch/releases/latest), under **Assets**, tap `glucowatch-phone-<version>.apk`. If the browser warns the file "might be harmful", tap **Download anyway** |
+| 2 | <img src="docs/images/install/2-downloaded.png" width="200" alt="File downloaded, with Open"> | **Open** (or tap the file in Downloads) |
+| 3 | <img src="docs/images/install/3-unknown-apps-blocked.png" width="200" alt="Your phone currently isn't allowed to install unknown apps from this source"> | **Settings**. Android blocks installs from a browser until you allow it, once per browser |
+| 4 | <img src="docs/images/install/4-allow-from-this-source.png" width="200" alt="Install unknown apps: Allow from this source"> | Turn on **Allow from this source**, then go back |
+| 5 | <img src="docs/images/install/5-install.png" width="200" alt="Do you want to install this app?"> | **Install**. If **Play Protect** asks to scan or calls the app unknown, choose **Install anyway** (sometimes under **More details**). If Android asks you to allow unverified developers and wait 24 hours, see the red box above |
+| 6 | <img src="docs/images/install/6-installed.png" width="200" alt="App installed, with Open"> | **Open** |
+| 7 | <img src="docs/images/install/7-app-open.png" width="200" alt="GlucoPhone open on demo data"> | GlucoPhone starts on **Demo data**. For your own data, open **Connect** |
+
+Not in the pictures: the Play Protect and 24-hour screens appear only on phones with Google Play, which the
+emulator lacks; they are described in words in step 5.
 
 **From a computer, no 24-hour wait.**
 
