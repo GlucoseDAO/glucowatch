@@ -1,0 +1,207 @@
+package io.github.antonkulaga.glucowatch.phone
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.view.MotionEvent
+import android.view.View
+import glucowatch.core.trial.OpenCurve
+import glucowatch.core.trial.TrialReading
+import glucowatch.core.trial.TrialRules
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+/**
+ * The chart a guess is drawn on: the person's own line up to now, and beyond it one column per moment of the
+ * trial's grid. A finger dragged across the columns leaves the guess; each column snaps to the grid. While a
+ * locked curve waits, it stays where it was drawn and the real line grows over it.
+ *
+ * Colours follow the app's rule: the real line is white, a guess is the forecast grey and dashed, "no
+ * change" is a thin grey line. Noisy tracks are drawn as the smoothed line their truth is read from.
+ */
+internal class TrialCurveView(context: Context) : View(context) {
+    private var rules: TrialRules? = null
+    private var readings: List<TrialReading> = emptyList()
+    private var nowMs = 0L
+    private var open: OpenCurve? = null
+    private var grid = LongArray(0)
+    private var drawn = arrayOfNulls<Double>(0)
+    private var lastColumn = -1
+
+    /** Called whenever the drawing changes; true once every column has a value. */
+    var onDrawn: (Boolean) -> Unit = {}
+
+    /** The guess as drawn, one value per column, or null while a column is still empty. */
+    val guesses: List<Double>? get() = drawn.takeIf { it.isNotEmpty() && it.all { v -> v != null } }?.map { it!! }
+
+    private val density = resources.displayMetrics.density
+    private fun dp(value: Float) = value * density
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Brand.TEXT; style = Paint.Style.STROKE; strokeWidth = dp(2.5f); strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
+    private val raw = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Brand.MUTED; style = Paint.Style.FILL; alpha = 110 }
+    private val guess = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Brand.FORECAST; style = Paint.Style.STROKE; strokeWidth = dp(2.5f); pathEffect = DashPathEffect(floatArrayOf(dp(7f), dp(5f)), 0f) }
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Brand.FORECAST; style = Paint.Style.FILL }
+    private val thin = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Brand.MUTED; style = Paint.Style.STROKE; strokeWidth = dp(1f); alpha = 90 }
+    private val dashed = Paint(thin).apply { pathEffect = DashPathEffect(floatArrayOf(dp(3f), dp(4f)), 0f); alpha = 160 }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Brand.MUTED; textSize = dp(11f) }
+    private val clock = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
+
+    /**
+     * Shows [readings] of a track up to [nowMs]. With [open] set, that locked curve is drawn at its own
+     * moments and nothing can be drawn; without it the columns start from now and wait for a finger.
+     */
+    fun show(rules: TrialRules, readings: List<TrialReading>, nowMs: Long, open: OpenCurve?) {
+        val newGrid = rules.grid(open?.lockedMs ?: nowMs)
+        // A drawing in progress is kept while the clock moves on; it is dropped only when the columns change shape.
+        if (this.rules != rules || drawn.size != newGrid.size || (open != null) != (this.open != null)) {
+            drawn = arrayOfNulls(newGrid.size)
+            lastColumn = -1
+            post { onDrawn(false) }
+        }
+        this.rules = rules; this.readings = readings; this.nowMs = nowMs; this.open = open; grid = newGrid
+        contentDescription = if (open != null) "Your locked guess for ${rules.track} and the real line so far"
+            else "Chart of ${rules.track}. Drag across the right part to draw your guess."
+        invalidate()
+    }
+
+    /** Wipes the drawing so the person can start again. */
+    fun clear() { drawn = arrayOfNulls(grid.size); lastColumn = -1; onDrawn(false); invalidate() }
+
+    // ---- geometry ----
+
+    private val left get() = dp(40f)
+    private val right get() = width - dp(10f)
+    private val top get() = dp(10f)
+    private val bottom get() = height - dp(22f)
+    private var fromMs = 0L
+    private var untilMs = 1L
+    private var low = 0.0
+    private var high = 1.0
+
+    private fun x(timeMs: Long) = left + (right - left) * (timeMs - fromMs).toFloat() / (untilMs - fromMs).coerceAtLeast(1)
+    private fun y(value: Double) = (bottom - (bottom - top) * ((value - low) / (high - low))).toFloat()
+    private fun valueAt(py: Float) = low + (high - low) * ((bottom - py) / (bottom - top)).coerceIn(0f, 1f)
+
+    /** The line the truth is read from: the readings themselves, or their mean over the track's smoothing window. */
+    private fun smoothed(rules: TrialRules): List<TrialReading> {
+        if (rules.smoothS == 0 || readings.size < 2) return readings
+        val half = rules.smoothS * 500L
+        var first = 0
+        var last = 0
+        var sum = 0.0
+        return readings.map { point ->
+            while (last < readings.size && readings[last].timeMs <= point.timeMs + half) sum += readings[last++].value
+            while (readings[first].timeMs < point.timeMs - half) sum -= readings[first++].value
+            TrialReading(point.timeMs, sum / (last - first))
+        }
+    }
+
+    private fun frame(rules: TrialRules, shown: List<TrialReading>) {
+        val ends = grid.lastOrNull() ?: nowMs
+        val span = (rules.startInS + rules.horizonS) * 1000L
+        fromMs = (open?.lockedMs ?: nowMs) - maxOf(span, 20 * 60_000L)
+        untilMs = maxOf(ends, nowMs) + rules.stepS * 500L
+        val visible = shown.filter { it.timeMs >= fromMs }.map { it.value } + (open?.guesses ?: drawn.filterNotNull())
+        val least = visible.minOrNull() ?: (rules.low + (rules.high - rules.low) * 0.3)
+        val most = visible.maxOrNull() ?: least
+        // Room above and below the line, so a guess can go where the line has not been yet.
+        val room = maxOf((most - least) * 0.6, (rules.high - rules.low) * 0.12)
+        low = maxOf(rules.low.toDouble(), floor((least - room) / 10) * 10)
+        high = minOf(rules.high.toDouble(), ceil((most + room) / 10) * 10)
+        if (high - low < 20) high = low + 20
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val rules = rules ?: return
+        val shown = smoothed(rules)
+        frame(rules, shown)
+        for (i in 0..3) {
+            val value = low + (high - low) * i / 3
+            canvas.drawLine(left, y(value), right, y(value), thin)
+            canvas.drawText(value.roundToInt().toString(), dp(4f), y(value) + dp(4f), label)
+        }
+        // The columns a guess snaps to, and the moment the curve starts from.
+        grid.forEach { canvas.drawLine(x(it), bottom, x(it), bottom + dp(4f), thin) }
+        val nowX = x(nowMs)
+        canvas.drawLine(nowX, top, nowX, bottom, dashed)
+        canvas.drawText("now", nowX - dp(10f), height - dp(6f), label)
+        grid.lastOrNull()?.let { canvas.drawText(clock.format(Instant.ofEpochMilli(it)), x(it) - dp(28f), height - dp(6f), label) }
+        canvas.drawText(clock.format(Instant.ofEpochMilli(fromMs)), left, height - dp(6f), label)
+
+        if (rules.smoothS > 0) readings.filter { it.timeMs >= fromMs }.forEach { canvas.drawCircle(x(it.timeMs), y(it.value), dp(1.6f), raw) }
+        val path = Path()
+        var started = false
+        var previous = 0L
+        for (point in shown) {
+            if (point.timeMs < fromMs) continue
+            // A hole in the readings is drawn as a hole, never bridged.
+            val gap = started && point.timeMs - previous > maxOf(3 * rules.stepS * 1000L, 12 * 60_000L)
+            if (!started || gap) path.moveTo(x(point.timeMs), y(point.value)) else path.lineTo(x(point.timeMs), y(point.value))
+            started = true; previous = point.timeMs
+        }
+        canvas.drawPath(path, line)
+
+        val values: List<Double?> = open?.guesses ?: drawn.toList()
+        val anchor = open?.lockedMs ?: nowMs
+        shown.lastOrNull { it.timeMs <= anchor }?.let { flat ->
+            // "No change": what the guess has to beat.
+            if (grid.isNotEmpty()) canvas.drawLine(x(anchor), y(flat.value), x(grid.last()), y(flat.value), thin)
+        }
+        val curve = Path()
+        var begun = false
+        values.forEachIndexed { index, value ->
+            if (value == null) { begun = false; return@forEachIndexed }
+            val px = x(grid[index]); val py = y(value)
+            if (begun) curve.lineTo(px, py) else curve.moveTo(px, py)
+            begun = true
+            canvas.drawCircle(px, py, dp(3.2f), dot)
+        }
+        canvas.drawPath(curve, guess)
+        if (open == null && values.all { it == null } && grid.isNotEmpty()) {
+            canvas.drawText("Draw your guess here", x(grid.first()) + dp(6f), top + dp(16f), label)
+        }
+    }
+
+    // ---- drawing with a finger ----
+
+    @Suppress("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val rules = rules ?: return false
+        if (open != null || grid.isEmpty()) return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { parent?.requestDisallowInterceptTouchEvent(true); lastColumn = -1; place(rules, event.x, event.y) }
+            MotionEvent.ACTION_MOVE -> {
+                for (i in 0 until event.historySize) place(rules, event.getHistoricalX(i), event.getHistoricalY(i))
+                place(rules, event.x, event.y)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { parent?.requestDisallowInterceptTouchEvent(false); lastColumn = -1 }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun place(rules: TrialRules, px: Float, py: Float) {
+        val column = grid.indices.minByOrNull { abs(x(grid[it]) - px) } ?: return
+        // Left of the first column is the past: a touch there draws nothing.
+        if (px < x(grid.first()) - (x(grid.last()) - x(grid.first())) / grid.size.coerceAtLeast(2)) return
+        val value = valueAt(py).coerceIn(rules.low.toDouble(), rules.high.toDouble()).roundToInt().toDouble()
+        val before = lastColumn
+        if (before >= 0 && before != column && drawn[before] != null) {
+            // A fast drag skips columns; the ones in between take the straight line between the two touched.
+            val start = drawn[before]!!
+            val step = if (column > before) 1 else -1
+            var i = before + step
+            while (i != column) { drawn[i] = (start + (value - start) * (i - before) / (column - before)).roundToInt().toDouble(); i += step }
+        }
+        drawn[column] = value
+        lastColumn = column
+        onDrawn(drawn.all { it != null })
+        invalidate()
+    }
+}

@@ -325,7 +325,8 @@ open class MainActivity : Activity() {
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
             android.window.OnBackInvokedCallback { if (!navigateUp()) finish() },
         )
-        showSection(PhoneDestination.from(intent)?.section ?: savedInstanceState?.getInt("section", 0) ?: 0)
+        showSection(PhoneDestination.from(intent)?.takeIf { it != PhoneDestination.TRIALS }?.section ?: savedInstanceState?.getInt("section", 0) ?: 0)
+        if (savedInstanceState == null && PhoneDestination.from(intent) == PhoneDestination.TRIALS) PhoneDestination.open(this, PhoneDestination.TRIALS)
         updateModelStatus()
 
         source.setOnCheckedChangeListener { _, _ -> updateVisibility() }
@@ -367,7 +368,13 @@ open class MainActivity : Activity() {
                 .putExtra("fixtureBase", intent.getStringExtra("fixtureBase"))
         }
         setIntent(next)
-        PhoneDestination.from(next)?.let { if (it == PhoneDestination.CONNECT) showConnectPage("menu") else showSection(it.section) }
+        PhoneDestination.from(next)?.let {
+            when (it) {
+                PhoneDestination.CONNECT -> showConnectPage("menu")
+                PhoneDestination.TRIALS -> PhoneDestination.open(this, it)
+                else -> showSection(it.section)
+            }
+        }
         if (next.action == WorkoutImportActivity.ACTION_REPORT) {
             beginWorkoutReport(next)
             setIntent(Intent(next).setAction(Intent.ACTION_MAIN))
@@ -1176,7 +1183,11 @@ open class MainActivity : Activity() {
     private data class ExportChoice(val name: String, val type: String, val bytes: ByteArray, val note: String)
 
     private fun bottomNavigation(): View = PhoneNavigationBar(this, PhoneDestination.HOME) { destination ->
-        if (destination == PhoneDestination.CONNECT) showConnectPage("menu") else showSection(destination.section)
+        when (destination) {
+            PhoneDestination.CONNECT -> showConnectPage("menu")
+            PhoneDestination.TRIALS -> PhoneDestination.open(this, destination)
+            else -> showSection(destination.section)
+        }
     }.also { navigationBar = it }
 
     private fun showSection(index: Int) {

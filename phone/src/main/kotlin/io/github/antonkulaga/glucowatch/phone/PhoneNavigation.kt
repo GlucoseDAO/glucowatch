@@ -15,12 +15,18 @@ enum class PhoneDestination(val label: String, val section: Int, val icon: Int) 
     HOME("Home", 0, R.drawable.ic_today), CONNECT("Connect", 1, R.drawable.ic_connect),
     MODEL("Model", 2, R.drawable.ic_model), ANALYSIS("Analysis", 6, R.drawable.ic_analysis),
     ALARMS("Alarms", 4, R.drawable.ic_alarms), WORKOUTS("Workouts", 5, R.drawable.ic_workouts),
+    /** Trials is a screen of its own ([TrialsActivity]), not a section of the dashboard: its number names no section. */
+    TRIALS("Trials", 9, R.drawable.ic_trials),
     EXPORT("Export", 7, R.drawable.ic_export), ABOUT("About", 8, R.drawable.ic_about);
     companion object {
         const val EXTRA = "phoneDestination"
         fun forSection(section: Int) = entries.firstOrNull { it.section == section } ?: CONNECT
         fun from(intent: Intent) = entries.firstOrNull { it.name == intent.getStringExtra(EXTRA) }
         fun open(activity: Activity, destination: PhoneDestination) {
+            if (destination == TRIALS) {
+                if (activity !is TrialsActivity) activity.startActivity(Intent(activity, TrialsActivity::class.java))
+                return
+            }
             activity.startActivity(Intent(activity, MainActivity::class.java).putExtra(EXTRA, destination.name)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         }
