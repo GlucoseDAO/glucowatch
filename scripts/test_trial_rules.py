@@ -3,18 +3,18 @@
 import json
 import unittest
 
-from trial_rules import BadTrial, canonical, ends, grid, last_value, normal_trial, score, trial_id, truth_at
+from trial_rules import BadTrial, canonical, ends, grid, last_value, normal_trial, predicted, score, track_rules, trial_id, truth_at
 
-PULSE = normal_trial({'title': 'Squats and pulse', 'x-prediction': {'track': 'heart_rate'}})['x-prediction']
-SUGAR = normal_trial({'title': 'Lunch', 'x-prediction': {'track': 'glucose'}})['x-prediction']
+PULSE = track_rules(normal_trial({'title': 'Squats and pulse', 'x-prediction': {'track': 'heart_rate'}}), 'heart_rate')
+SUGAR = track_rules(normal_trial({'title': 'Lunch', 'x-prediction': {'track': 'glucose'}}), 'glucose')
 
 # The same file and id are asserted in core's TrialProtocolTest, so the two languages cannot drift apart.
 SHARED = {'title': 'Squats and pulse', 'x-prediction': {'track': 'heart_rate'}}
 SHARED_CANONICAL = ('{"dot":"0.1","organizer":"","summary":"","title":"Squats and pulse","type":"Protocol",'
-                    '"x-prediction":{"baseline":"last_value","high":230,"horizon_s":180,"low":30,'
-                    '"metric":"mean_absolute_error","smooth_s":30,"start_in_s":60,"step_s":15,'
-                    '"track":"heart_rate","unit":"beats/min"}}')
-SHARED_ID = '717e7500a59109172cf264630290918a64e248b0729f09bc9b24c8fb7fdb9e32'
+                    '"x-tracks":[{"high":230,"horizon_s":180,"low":30,"predict":true,"smooth_s":30,"start_in_s":60,'
+                    '"step_s":15,"track":"heart_rate","unit":"beats/min"}]}')
+MIXED_ID = '8f6f37fb842507ba54a24f86356b4be746a212e6f0d44a2ad84f82146940d0f3'
+SHARED_ID = 'e1fec5b02b6cf93561fb22a3442740f34ae5bb072835a7fa66f1ce9cca1780f2'
 
 
 class FileTest(unittest.TestCase):
@@ -51,11 +51,30 @@ class FileTest(unittest.TestCase):
         kept = normal_trial({'title': 'a\u00a0b', 'x-prediction': {'track': 'heart_rate'}})
         self.assertEqual(kept['title'], 'a\u00a0b')
 
+    def test_a_trial_names_shared_and_predicted_tracks_in_one_order(self):
+        one = normal_trial({'title': 'Lunch and pulse', 'x-tracks': [
+            {'track': 'heart_rate', 'predict': False}, {'track': 'glucose'}, {'track': 'steps', 'unit': 'count', 'predict': False}]})
+        two = normal_trial({'title': 'Lunch and pulse', 'x-tracks': [
+            {'track': 'steps', 'unit': 'count', 'predict': False}, {'track': 'glucose', 'predict': True}, {'track': 'heart_rate', 'predict': False}]})
+        self.assertEqual([t['track'] for t in one['x-tracks']], ['glucose', 'heart_rate', 'steps'])
+        self.assertEqual(trial_id(one), trial_id(two))
+        self.assertEqual([t['track'] for t in predicted(one)], ['glucose'])
+        self.assertEqual(trial_id(one), MIXED_ID)
+        self.assertEqual(track_rules(one, 'steps')['unit'], 'count')
+        with self.assertRaises(BadTrial):
+            track_rules(one, 'sleep')
+        shared_only = dict(one, **{'x-tracks': [dict(t, predict=False) for t in one['x-tracks']]})
+        self.assertNotEqual(trial_id(normal_trial(shared_only)), trial_id(one))
+
     def test_bad_files_say_which_field(self):
-        cases = [({}, 'title'), ({'title': 'x'}, 'x-prediction'), ({'title': 'x', 'x-prediction': {'track': 'a b'}}, 'track'), ({'title': 'x', 'x-prediction': {'track': 7}}, 'track'),
+        cases = [({}, 'title'), ({'title': 'x'}, 'x-tracks'), ({'title': 'x', 'x-prediction': {'track': 'a b'}}, 'track'), ({'title': 'x', 'x-prediction': {'track': 7}}, 'track'),
                  ({'title': 7, 'x-prediction': {'track': 'glucose'}}, 'title'),
                  ({'title': 'x', 'x-prediction': {'track': 'steps'}}, 'unit'),
                  ({'title': 'x', 'x-prediction': {'track': 'glucose', 'horizon_s': 1000}}, 'steps'),
+                 ({'title': 'x', 'x-tracks': []}, 'x-tracks'), ({'title': 'x', 'x-tracks': ['glucose']}, 'JSON object'),
+                 ({'title': 'x', 'x-tracks': [{'track': 'glucose'}, {'track': 'glucose', 'predict': False}]}, 'once'),
+                 ({'title': 'x', 'x-tracks': [{'track': 'glucose', 'predict': 'yes'}]}, 'predict'),
+                 ({'title': 'x', 'x-tracks': [{'track': 'glucose'}] * 17}, '16'),
                  ({'title': 'x', 'x-prediction': {'track': 'glucose', 'step_s': 2.5}}, 'step_s'),
                  ({'title': 'x', 'x-prediction': {'track': 'glucose', 'low': 500}}, 'high'),
                  ({'title': 'x', 'x-prediction': {'track': 'heart_rate', 'horizon_s': 7200, 'step_s': 5}}, 'steps')]

@@ -4,32 +4,35 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from trial_iotdb import Failed, Pretender, configure, insert_body, person_path, sample_every, template_sql, trial_path
-from trial_rules import ends, grid, normal_trial, trial_id
+from trial_iotdb import TEMPLATE_SQL, Failed, Pretender, configure, insert_body, person_path, sample_every, track_path, trial_path
+from trial_rules import ends, grid, normal_trial, track_rules, trial_id
 
 SPEC = normal_trial({'title': 'Squats and pulse', 'x-prediction': {'track': 'heart_rate'}})
-RULES = SPEC['x-prediction']
+RULES = track_rules(SPEC, 'heart_rate')
 TID = trial_id(SPEC)
 
 
 class LayoutTest(unittest.TestCase):
-    def test_paths_carry_the_short_id_and_a_letter_first(self):
-        self.assertEqual(trial_path(TID), 'root.trials.t717e7500a591')
-        self.assertEqual(person_path(TID, 'a1b2c3d4'), 'root.trials.t717e7500a591.pa1b2c3d4')
+    def test_paths_carry_the_short_id_a_letter_first_and_one_device_per_track(self):
+        self.assertEqual(trial_path(TID), 'root.trials.te1fec5b02b6c')
+        self.assertEqual(person_path(TID, 'a1b2c3d4'), 'root.trials.te1fec5b02b6c.pa1b2c3d4')
+        self.assertEqual(track_path(TID, 'a1b2c3d4', 'heart_rate'), 'root.trials.te1fec5b02b6c.pa1b2c3d4.heart_rate')
 
-    def test_a_person_id_cannot_smuggle_a_path(self):
-        for bad in ('a.b', 'a b', "a'", '**', ''):
+    def test_a_person_id_or_a_track_cannot_smuggle_a_path(self):
+        for bad in ('a.b', 'a b', "a'", '**', '', 'é'):
             with self.assertRaises(Failed):
                 person_path(TID, bad)
+            with self.assertRaises(Failed):
+                track_path(TID, 'a1', bad)
 
-    def test_the_template_types_every_series(self):
-        self.assertEqual(template_sql('glucose'),
-                         'create device template trial_glucose (glucose FLOAT, guess FLOAT, guess_made INT64, truth FLOAT, error FLOAT, base_error FLOAT)')
+    def test_one_template_types_every_series_of_every_track(self):
+        self.assertEqual(TEMPLATE_SQL, 'create device template trial_track '
+                         '(value FLOAT, guess FLOAT, guess_made INT64, truth FLOAT, error FLOAT, base_error FLOAT)')
 
 
 class InsertBodyTest(unittest.TestCase):
     def test_whole_numbers_become_decimals_and_the_lock_time_stays_whole(self):
-        body = insert_body('root.trials.t1.pa', [(1000, {'heart_rate': 72}), (61000.0, {'guess': 90, 'guess_made': 1000.0})])
+        body = insert_body('root.trials.t1.pa', [(1000, {'value': 72}), (61000.0, {'guess': 90, 'guess_made': 1000.0})])
         self.assertEqual(body['devices'], ['root.trials.t1.pa'] * 2)
         self.assertEqual(body['timestamps'], [1000, 61000])
         self.assertEqual(body['data_types_list'], [['FLOAT'], ['FLOAT', 'INT64']])
@@ -78,8 +81,15 @@ class PretenderTest(unittest.TestCase):
         self.assertEqual([one.step(t, True) for t in range(0, 600, 5)], [two.step(t, True) for t in range(0, 600, 5)])
         self.assertNotEqual(Pretender(RULES, 5).who, Pretender(RULES, 6).who)
 
+    def test_one_person_keeps_their_id_on_every_track_and_only_readings_on_a_shared_one(self):
+        glucose = track_rules(normal_trial({'title': 'g', 'x-prediction': {'track': 'glucose'}}), 'glucose')
+        self.assertEqual(Pretender(RULES, 5).who, Pretender(glucose, 5).who)
+        quiet = Pretender(RULES, 5)
+        rows = [row for t in range(0, 900, 5) for row in quiet.step(t, may_guess=False)]
+        self.assertEqual({key for _, values in rows for key in values}, {'value'})
+
     def test_a_cgm_is_sampled_every_five_minutes_and_a_watch_every_few_seconds(self):
-        glucose = normal_trial({'title': 'g', 'x-prediction': {'track': 'glucose'}})['x-prediction']
+        glucose = track_rules(normal_trial({'title': 'g', 'x-prediction': {'track': 'glucose'}}), 'glucose')
         self.assertEqual((sample_every(glucose), sample_every(RULES)), (300, 5))
 
 

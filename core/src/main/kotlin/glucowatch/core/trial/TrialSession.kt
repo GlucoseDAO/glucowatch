@@ -1,0 +1,207 @@
+package glucowatch.core.trial
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
+
+/** What one person agreed to give of one track: to share its readings while a session runs, and to draw guesses. */
+data class TrackChoice(val share: Boolean, val predict: Boolean)
+
+/** A curve the person drew and locked, waiting for what really happens. */
+data class OpenCurve(val lockedMs: Long, val guesses: List<Double>)
+
+/** A finished curve as the person's history keeps it. [error] is null when too few readings came to score it. */
+data class CurveResult(val track: String, val lockedMs: Long, val endsMs: Long, val error: Double?, val baseError: Double?, val known: Int, val of: Int)
+
+/** Rows of one track that are ready to be written to the trial's server. */
+data class Outgoing(val track: String, val rows: List<TrialRow>)
+
+/** Why a guess was not taken; the text is shown to the person. */
+class GuessRefused(message: String) : IllegalStateException(message)
+
+/**
+ * One person's part in one trial, on their phone (docs/citizen-trials.md). It holds what the person agreed
+ * to share and to guess, decides what is sent, locks a drawn curve and scores it when its time has passed.
+ * It keeps no connection and no clock: the app hands it readings and the time, takes the rows it returns,
+ * and writes them to the server, so every rule here can be tested without a phone.
+ *
+ * Nothing is sent before [start] or after [stop]. Only a track the trial names and the person ticked is
+ * shared, and only readings taken while the session runs: the person's earlier history stays on the phone.
+ * A curve can be locked only on fresh data, so it is a guess about the future and never a replay.
+ */
+class TrialSession(
+    val trial: TrialProtocol,
+    val person: String,
+    choices: Map<String, TrackChoice>,
+) {
+    /** The person's choices, held to what the trial asks: a track it does not name is never shared or guessed. */
+    val choices: Map<String, TrackChoice> = trial.tracks.associate { rules ->
+        val choice = choices[rules.track] ?: TrackChoice(share = false, predict = false)
+        rules.track to TrackChoice(choice.share, choice.predict && choice.share && rules.predict)
+    }
+
+    var startedMs: Long? = null
+        private set
+    var stoppedMs: Long? = null
+        private set
+    val running: Boolean get() = startedMs != null && stoppedMs == null
+
+    private val readings = mutableMapOf<String, MutableList<TrialReading>>()
+    private val sentUntil = mutableMapOf<String, Long>()
+    private val open = mutableMapOf<String, OpenCurve>()
+    private val finished = mutableListOf<CurveResult>()
+
+    /** The curve waiting on [track], if any. */
+    fun openCurve(track: String): OpenCurve? = open[track]
+
+    /** Finished curves, oldest first. */
+    val results: List<CurveResult> get() = finished.toList()
+
+    /** The readings of [track] this session holds, oldest first: what a chart draws and a score reads. */
+    fun readings(track: String): List<TrialReading> = readings[track].orEmpty()
+
+    fun start(nowMs: Long) {
+        if (startedMs == null) startedMs = nowMs
+        stoppedMs = null
+    }
+
+    /** Stops sharing and guessing. An open curve is dropped: its truth would have to be sent after the stop. */
+    fun stop(nowMs: Long) {
+        if (running) stoppedMs = nowMs
+        open.clear()
+    }
+
+    /**
+     * When an open curve is scored: one step after its last truth could be known. A sensor's readings reach
+     * the phone minutes late, and a curve scored the moment it ends would count its last points as missing.
+     */
+    fun settlesAt(rules: TrialRules, lockedMs: Long): Long = rules.ends(lockedMs) + rules.stepS * 1000L
+
+    /** How old the newest reading of a track may be for a guess to count as made on live data. */
+    fun freshMs(rules: TrialRules): Long = maxOf(2 * rules.stepS, if (rules.smoothS == 0) 600 else 2 * rules.smoothS) * 1000L
+
+    /**
+     * Takes the latest readings of [track] (any overlap with earlier calls is fine) and returns the rows to
+     * send: readings taken since the session started that were not sent yet, and, once an open curve can be
+     * scored ([settlesAt]), each of its points with what really was and the errors. Nothing while the session is not
+     * running or the track is not shared.
+     */
+    fun onReadings(track: String, latest: List<TrialReading>, nowMs: Long): Outgoing {
+        val rules = trial.track(track)
+        val started = startedMs
+        if (rules == null || started == null || !running || choices[track]?.share != true) return Outgoing(track, emptyList())
+        val kept = readings.getOrPut(track) { mutableListOf() }
+        val known = kept.mapTo(HashSet()) { it.timeMs }
+        // History from before the start is kept for the chart and for "no change", and never sent.
+        latest.filter { it.timeMs <= nowMs && it.value.isFinite() && it.timeMs !in known }.distinctBy { it.timeMs }.forEach { kept += it }
+        kept.sortBy { it.timeMs }
+        val oldest = nowMs - KEEP_MS
+        kept.removeAll { it.timeMs < oldest }
+
+        val from = maxOf(sentUntil[track] ?: Long.MIN_VALUE, started - 1)
+        val fresh = kept.filter { it.timeMs > from && it.value >= rules.low && it.value <= rules.high }
+        val rows = fresh.map { TrialRow(it.timeMs, mapOf(TrialLayout.VALUE to it.value)) }.toMutableList()
+        if (fresh.isNotEmpty()) sentUntil[track] = fresh.last().timeMs
+
+        val curve = open[track]
+        if (curve != null && nowMs >= settlesAt(rules, curve.lockedMs)) {
+            val score = TrialScoring.score(rules, curve.lockedMs, curve.guesses, kept)
+            score.points.filter { it.truth != null }.forEach {
+                rows += TrialRow(it.timeMs, mapOf(TrialLayout.TRUTH to it.truth, TrialLayout.ERROR to it.error, TrialLayout.BASE_ERROR to it.baseError))
+            }
+            finished += CurveResult(track, curve.lockedMs, rules.ends(curve.lockedMs), score.error, score.baseError, score.known, score.points.size)
+            if (finished.size > KEPT_RESULTS) finished.removeAt(0)
+            open.remove(track)
+        }
+        return Outgoing(track, rows)
+    }
+
+    /**
+     * Locks the curve the person drew for [track]: one value per moment of the track's grid from [nowMs].
+     * Returns its points as rows to send. Refused, with the reason, when the session is not running, the
+     * track is not guessed, a curve is still open, the data is not fresh, or a value is not one of this track.
+     */
+    fun lock(track: String, guesses: List<Double>, nowMs: Long): Outgoing {
+        val rules = trial.track(track) ?: throw GuessRefused("This trial has no track \"$track\"")
+        if (!running) throw GuessRefused("Start the trial first")
+        if (choices[track]?.predict != true) throw GuessRefused("Guessing is off for ${rules.track} in this trial")
+        if (open[track] != null) throw GuessRefused("Your last guess is still running")
+        if (guesses.size != rules.points) throw GuessRefused("A guess here has ${rules.points} points")
+        if (guesses.any { !it.isFinite() || it < rules.low || it > rules.high }) throw GuessRefused("A guess stays between ${rules.low} and ${rules.high} ${rules.unit}")
+        val newest = readings[track]?.lastOrNull { it.timeMs <= nowMs }
+        if (newest == null || nowMs - newest.timeMs > freshMs(rules)) throw GuessRefused("No fresh reading yet: a guess needs live data, at most ${freshMs(rules) / 60_000} min old")
+        open[track] = OpenCurve(nowMs, guesses.toList())
+        val moments = rules.grid(nowMs)
+        return Outgoing(track, moments.indices.map { TrialRow(moments[it], mapOf(TrialLayout.GUESS to guesses[it], TrialLayout.GUESS_MADE to nowMs.toDouble())) })
+    }
+
+    /** The mean error of the person's scored curves on [track] and of "no change" on the same curves, with their count. */
+    fun standing(track: String): Triple<Double?, Double?, Int> {
+        val scored = finished.filter { it.track == track && it.error != null }
+        val paired = scored.filter { it.baseError != null }
+        return Triple(scored.map { it.error!! }.average().takeIf { scored.isNotEmpty() }, paired.map { it.baseError!! }.average().takeIf { paired.isNotEmpty() }, scored.size)
+    }
+
+    // ---- kept across restarts of the app ----
+
+    fun toJson(): String = buildJsonObject {
+        put("trial", trial.canonical())
+        put("person", person)
+        startedMs?.let { put("started", it) }
+        stoppedMs?.let { put("stopped", it) }
+        put("choices", buildJsonObject { choices.forEach { (track, choice) -> put(track, buildJsonObject { put("share", choice.share); put("predict", choice.predict) }) } })
+        put("sent", buildJsonObject { sentUntil.forEach { (track, time) -> put(track, time) } })
+        put("open", buildJsonObject { open.forEach { (track, curve) -> put(track, buildJsonObject {
+            put("locked", curve.lockedMs); put("guesses", buildJsonArray { curve.guesses.forEach { add(JsonPrimitive(it)) } })
+        }) } })
+        put("readings", buildJsonObject { readings.forEach { (track, list) -> put(track, buildJsonArray {
+            list.forEach { add(buildJsonArray { add(JsonPrimitive(it.timeMs)); add(JsonPrimitive(it.value)) }) }
+        }) } })
+        put("results", buildJsonArray { finished.forEach { result -> add(buildJsonObject {
+            put("track", result.track); put("locked", result.lockedMs); put("ends", result.endsMs)
+            result.error?.let { put("error", it) }; result.baseError?.let { put("base_error", it) }
+            put("known", result.known); put("of", result.of)
+        }) } })
+    }.toString()
+
+    companion object {
+        /** Readings older than this are dropped from the session: more than any curve's truth or chart needs. */
+        const val KEEP_MS = 26 * 3_600_000L
+        const val KEPT_RESULTS = 200
+
+        /** A pseudonym for a new participant: eight hex digits, new for every trial, so trials cannot be linked. */
+        fun newPerson(random: java.util.Random = java.security.SecureRandom()): String = "%08x".format(random.nextInt())
+
+        fun fromJson(text: String): TrialSession {
+            val json = Json.parseToJsonElement(text).jsonObject
+            fun entries(key: String): Map<String, kotlinx.serialization.json.JsonElement> = (json[key] as? JsonObject).orEmpty()
+            val session = TrialSession(TrialProtocol.parse(json["trial"]!!.jsonPrimitive.content), json["person"]!!.jsonPrimitive.content,
+                entries("choices").mapValues { (_, v) -> TrackChoice(v.jsonObject["share"]!!.jsonPrimitive.boolean, v.jsonObject["predict"]!!.jsonPrimitive.boolean) })
+            session.startedMs = json["started"]?.jsonPrimitive?.long
+            session.stoppedMs = json["stopped"]?.jsonPrimitive?.long
+            entries("sent").forEach { (track, v) -> session.sentUntil[track] = v.jsonPrimitive.long }
+            entries("open").forEach { (track, v) ->
+                session.open[track] = OpenCurve(v.jsonObject["locked"]!!.jsonPrimitive.long, v.jsonObject["guesses"]!!.jsonArray.map { it.jsonPrimitive.double })
+            }
+            entries("readings").forEach { (track, v) ->
+                session.readings[track] = (v as JsonArray).map { TrialReading(it.jsonArray[0].jsonPrimitive.long, it.jsonArray[1].jsonPrimitive.double) }.toMutableList()
+            }
+            (json["results"] as? JsonArray).orEmpty().forEach { item ->
+                val o = item.jsonObject
+                session.finished += CurveResult(o["track"]!!.jsonPrimitive.content, o["locked"]!!.jsonPrimitive.long, o["ends"]!!.jsonPrimitive.long,
+                    o["error"]?.jsonPrimitive?.double, o["base_error"]?.jsonPrimitive?.double, o["known"]!!.jsonPrimitive.content.toInt(), o["of"]!!.jsonPrimitive.content.toInt())
+            }
+            return session
+        }
+    }
+}

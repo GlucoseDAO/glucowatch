@@ -31,29 +31,42 @@ data class TrialRow(val timeMs: Long, val values: Map<String, Double?>)
 class IotdbFailure(message: String) : IOException(message)
 
 /**
- * How a trial is laid out in IoTDB, the same for every tool (`scripts/trial_iotdb.py` holds the same layout):
+ * How a trial is laid out in IoTDB, the same for every tool (`scripts/trial_iotdb.py` holds the same layout).
+ * Each person has one device per track:
  *
- *     root.trials.t<id>.p<person>.<track>      a reading
- *     root.trials.t<id>.p<person>.guess        one point of a drawn curve, stored at the moment it is about
- *     root.trials.t<id>.p<person>.guess_made   beside each such point: when the curve was locked, epoch ms
- *     root.trials.t<id>.p<person>.truth        what really was at that moment, by the trial's smoothing rule
- *     root.trials.t<id>.p<person>.error        |guess - truth| at that moment
- *     root.trials.t<id>.p<person>.base_error   the same for "no change"
+ *     root.trials.t<id>.p<person>.<track>.value        a reading
+ *     root.trials.t<id>.p<person>.<track>.guess        one point of a drawn curve, stored at the moment it is about
+ *     root.trials.t<id>.p<person>.<track>.guess_made   beside each such point: when the curve was locked, epoch ms
+ *     root.trials.t<id>.p<person>.<track>.truth        what really was at that moment, by the track's smoothing rule
+ *     root.trials.t<id>.p<person>.<track>.error        |guess - truth| at that moment
+ *     root.trials.t<id>.p<person>.<track>.base_error   the same for "no change"
+ *     root.trial_info.t<id>.protocol                   the trial file itself, as text
  *
  * <id> is the first 12 hex digits of the trial's id; <person> is a pseudonym of letters and digits.
  */
 object TrialLayout {
+    const val VALUE = "value"
     const val GUESS = "guess"
     const val GUESS_MADE = "guess_made"
     const val TRUTH = "truth"
     const val ERROR = "error"
     const val BASE_ERROR = "base_error"
 
-    fun trialPath(trialId: String): String = "root.trials.t${trialId.take(12)}"
+    fun shortId(trialId: String): String = "t${trialId.take(12)}"
+
+    fun trialPath(trialId: String): String = "root.trials.${shortId(trialId)}"
+
+    private fun plain(text: String, extra: Char? = null) = text.isNotEmpty() && text.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == extra }
 
     fun personPath(trialId: String, person: String): String {
-        require(person.isNotEmpty() && person.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }) { "A person id is letters and digits" }
+        require(plain(person)) { "A person id is letters and digits" }
         return "${trialPath(trialId)}.p$person"
+    }
+
+    /** The device one person's readings and guesses of one track are written to. */
+    fun trackPath(trialId: String, person: String, track: String): String {
+        require(plain(track, '_')) { "A track name is letters, digits and _" }
+        return "${personPath(trialId, person)}.$track"
     }
 
     /**
@@ -106,9 +119,9 @@ class IotdbClient(private val endpoint: IotdbEndpoint, private val transport: Ht
     /** True when an IoTDB answers at the address. */
     fun reachable(): Boolean = runCatching { accepted(call("/ping", null), "ping") }.isSuccess
 
-    /** Writes [rows] for one person of one trial. Nothing is sent for an empty list. */
-    fun insert(trialId: String, person: String, rows: List<TrialRow>) {
-        val body = TrialLayout.insertBody(TrialLayout.personPath(trialId, person), rows)
+    /** Writes [rows] of one track for one person of one trial. Nothing is sent for an empty list. */
+    fun insert(trialId: String, person: String, track: String, rows: List<TrialRow>) {
+        val body = TrialLayout.insertBody(TrialLayout.trackPath(trialId, person, track), rows)
         if (body["timestamps"]!!.jsonArray.isEmpty()) return
         accepted(call("/rest/v2/insertRecords", body.toString()), "The readings were not taken")
     }
@@ -120,9 +133,19 @@ class IotdbClient(private val endpoint: IotdbEndpoint, private val transport: Ht
         return answer
     }
 
+    /**
+     * Stores the trial file on the server, so everyone who knows its id reads the same rules. The writing
+     * user may do it: a new trial needs nothing from the server's administrator.
+     */
+    fun register(trial: TrialProtocol, nowMs: Long) {
+        val text = trial.canonical().replace("'", "''")
+        val sql = "insert into root.trial_info.${TrialLayout.shortId(trial.id)}(timestamp, protocol) values($nowMs, '$text')"
+        accepted(call("/rest/v2/nonQuery", buildJsonObject { put("sql", sql) }.toString()), "The trial was not stored")
+    }
+
     /** The trial file kept on this server for [trialId], or null when it was never registered there. */
     fun protocol(trialId: String): TrialProtocol? {
-        val values = query("select last protocol from root.trial_info.t${trialId.take(12)}")["values"] as? JsonArray ?: return null
+        val values = query("select last protocol from root.trial_info.${TrialLayout.shortId(trialId)}")["values"] as? JsonArray ?: return null
         val text = (values.getOrNull(1) as? JsonArray)?.firstOrNull()?.jsonPrimitive?.content ?: return null
         return runCatching { TrialProtocol.parse(text) }.getOrNull()?.takeIf { it.id.take(12) == trialId.take(12) }
     }

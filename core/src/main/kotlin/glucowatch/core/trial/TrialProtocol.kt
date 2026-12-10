@@ -2,7 +2,9 @@ package glucowatch.core.trial
 
 import java.security.MessageDigest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -10,8 +12,9 @@ import kotlinx.serialization.json.JsonPrimitive
 class BadTrial(message: String) : IllegalArgumentException(message)
 
 /**
- * What a prediction trial asks of a person and how a guess is judged (docs/citizen-trials.md). The person
- * sees one of their own tracks up to now and draws how it will go on; the drawing snaps to a grid.
+ * One track a trial asks people for, and how a guess on it is judged (docs/citizen-trials.md). Every track
+ * of a trial is shared while a person's session runs. One marked [predict] is also guessed: the person sees
+ * their own line up to now and draws how it will go on; the drawing snaps to a grid.
  *
  * A curve starts [startInS] seconds after it is locked, covers [horizonS] seconds and has a point every
  * [stepS]. The truth at a point is the nearest reading within half a step, or, when [smoothS] is above
@@ -27,6 +30,7 @@ data class TrialRules(
     val smoothS: Int,
     val low: Int,
     val high: Int,
+    val predict: Boolean = true,
 ) {
     /** How many points a curve has: both ends of the horizon count. */
     val points: Int get() = horizonS / stepS + 1
@@ -42,28 +46,38 @@ data class TrialRules(
 }
 
 /**
- * A trial file. Its [id] is the SHA-256 of its canonical JSON, so everyone who runs a trial runs the same
+ * A trial file: the tracks it asks people for, sorted by name. Its [id] is the SHA-256 of its canonical JSON, so everyone who runs a trial runs the same
  * rules, and a changed rule is another trial. `scripts/trial_rules.py` is the same thing in Python; both are
  * tested on the same files and must give the same canonical text and id.
  */
-data class TrialProtocol(val title: String, val summary: String, val organizer: String, val rules: TrialRules) {
+data class TrialProtocol(val title: String, val summary: String, val organizer: String, val tracks: List<TrialRules>) {
+
+    /** The tracks people draw guesses for; the others are only shared. */
+    val predicted: List<TrialRules> get() = tracks.filter { it.predict }
+
+    /** The rules of one track, or null when this trial does not name it. */
+    fun track(name: String): TrialRules? = tracks.firstOrNull { it.track == name }
 
     /** Canonical JSON (RFC 8785 for this file's shapes): keys sorted, no spaces, strings escaped minimally. */
     fun canonical(): String = buildString {
         append("{\"dot\":\"0.1\",\"organizer\":").append(quote(organizer))
         append(",\"summary\":").append(quote(summary))
         append(",\"title\":").append(quote(title))
-        append(",\"type\":\"Protocol\",\"x-prediction\":{\"baseline\":\"last_value\"")
-        append(",\"high\":").append(rules.high)
-        append(",\"horizon_s\":").append(rules.horizonS)
-        append(",\"low\":").append(rules.low)
-        append(",\"metric\":\"mean_absolute_error\"")
-        append(",\"smooth_s\":").append(rules.smoothS)
-        append(",\"start_in_s\":").append(rules.startInS)
-        append(",\"step_s\":").append(rules.stepS)
-        append(",\"track\":").append(quote(rules.track))
-        append(",\"unit\":").append(quote(rules.unit))
-        append("}}")
+        append(",\"type\":\"Protocol\",\"x-tracks\":[")
+        tracks.forEachIndexed { index, rules ->
+            if (index > 0) append(',')
+            append("{\"high\":").append(rules.high)
+            append(",\"horizon_s\":").append(rules.horizonS)
+            append(",\"low\":").append(rules.low)
+            append(",\"predict\":").append(rules.predict)
+            append(",\"smooth_s\":").append(rules.smoothS)
+            append(",\"start_in_s\":").append(rules.startInS)
+            append(",\"step_s\":").append(rules.stepS)
+            append(",\"track\":").append(quote(rules.track))
+            append(",\"unit\":").append(quote(rules.unit))
+            append('}')
+        }
+        append("]}")
     }
 
     val id: String by lazy {
@@ -88,29 +102,53 @@ data class TrialProtocol(val title: String, val summary: String, val organizer: 
                 ?: throw BadTrial("A trial is a JSON object")
             val title = text(body["title"], 80)
             if (title.isEmpty()) throw BadTrial("A trial needs a title")
-            val rules = body["x-prediction"] as? JsonObject ?: throw BadTrial("A trial needs an \"x-prediction\" object")
+            // One "x-prediction" object in place of the list is a trial of that one predicted track.
+            val named = body["x-tracks"]?.takeIf { it !is JsonNull }
+            val listed = if (named != null) (named as? JsonArray)?.toList() else (body["x-prediction"] as? JsonObject)?.let { listOf(it) }
+            if (listed.isNullOrEmpty()) throw BadTrial("A trial needs \"x-tracks\", a list of at least one track")
+            if (listed.size > 16) throw BadTrial("A trial has at most 16 tracks")
+            return of(title, text(body["summary"], 400), text(body["organizer"], 80), listed.map(::track))
+        }
+
+        /** A trial from its parts, as the app's own screens make one: the tracks sorted by name, each named once. */
+        fun of(title: String, summary: String, organizer: String, tracks: List<TrialRules>): TrialProtocol {
+            val sorted = tracks.sortedBy { it.track }
+            if (sorted.map { it.track }.toSet().size != sorted.size) throw BadTrial("A track is named once in a trial")
+            return TrialProtocol(title, summary, organizer, sorted)
+        }
+
+        /** The rules a known track gets when a trial says nothing else; null for a track the rules do not know. */
+        fun defaultsFor(track: String, predict: Boolean = true): TrialRules? = defaults[track]?.let {
+            TrialRules(track, it.unit, it.startInS, it.horizonS, it.stepS, it.smoothS, it.low, it.high, predict)
+        }
+
+        private fun track(item: JsonElement): TrialRules {
+            val rules = item as? JsonObject ?: throw BadTrial("A track is a JSON object")
             val track = (rules["track"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            if (track == null || !TRACK.matches(track)) throw BadTrial("x-prediction.track is a short name such as heart_rate or glucose")
+            if (track == null || !TRACK.matches(track)) throw BadTrial("track is a short name such as heart_rate or glucose")
             val base = defaults[track]
 
             fun whole(key: String, fallback: Int, least: Int, most: Int): Int {
-                val raw = rules[key] ?: return fallback.also { if (it !in least..most) throw BadTrial("x-prediction.$key is a whole number from $least to $most") }
+                val raw = rules[key] ?: return fallback
                 val value = (raw as? JsonPrimitive)?.takeIf { !it.isString && WHOLE.matches(it.content) }?.content?.toInt()
-                if (value == null || value !in least..most) throw BadTrial("x-prediction.$key is a whole number from $least to $most")
+                if (value == null || value !in least..most) throw BadTrial("$track.$key is a whole number from $least to $most")
                 return value
             }
 
+            val predict = when (val raw = rules["predict"]) {
+                null -> true
+                else -> (raw as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toBooleanStrictOrNull() ?: throw BadTrial("$track.predict is true or false")
+            }
             val horizon = whole("horizon_s", base?.horizonS ?: 1800, 30, 24 * 3600)
             val step = whole("step_s", base?.stepS ?: 300, 5, 3600)
-            if (horizon % step != 0 || horizon / step > 240) throw BadTrial("x-prediction.horizon_s is a whole number of steps, at most 240 of them")
+            if (horizon % step != 0 || horizon / step > 240) throw BadTrial("$track.horizon_s is a whole number of steps, at most 240 of them")
             val low = whole("low", base?.low ?: 0, -100000, 100000)
             val high = whole("high", base?.high ?: 1000, -100000, 100000)
-            if (high <= low) throw BadTrial("x-prediction.high must be above x-prediction.low")
+            if (high <= low) throw BadTrial("$track.high must be above $track.low")
             val unit = if ("unit" in rules) text(rules["unit"], 24) else base?.unit.orEmpty()
-            if (unit.isEmpty()) throw BadTrial("x-prediction.unit is needed for a track the rules do not know")
-            return TrialProtocol(title, text(body["summary"], 400), text(body["organizer"], 80), TrialRules(
-                track, unit, whole("start_in_s", base?.startInS ?: 0, 0, 3600), horizon, step,
-                whole("smooth_s", base?.smoothS ?: 0, 0, 3600), low, high))
+            if (unit.isEmpty()) throw BadTrial("$track.unit is needed for a track the rules do not know")
+            return TrialRules(track, unit, whole("start_in_s", base?.startInS ?: 0, 0, 3600), horizon, step,
+                whole("smooth_s", base?.smoothS ?: 0, 0, 3600), low, high, predict)
         }
 
         /**

@@ -8,7 +8,7 @@ real server the same way. Nothing of IoTDB is kept in the repository: `start` do
 into the gitignored `data/output/iotdb/` and checks its checksum. Standard library only; IoTDB itself needs Java 8+.
 
     uv run scripts/trial_iotdb.py start                      # download once, turn on REST and MQTT, start
-    uv run scripts/trial_iotdb.py setup                      # the database and the two users; prints their passwords
+    uv run scripts/trial_iotdb.py setup                      # the databases, the template and the two users
     uv run scripts/trial_iotdb.py trial trial.json           # register a trial file; prints its id and path
     uv run scripts/trial_iotdb.py demo TRIAL --people 6      # made-up people: an hour of history, then live
     uv run scripts/trial_iotdb.py board TRIAL                # a leaderboard in the terminal, a start for your own
@@ -16,17 +16,18 @@ into the gitignored `data/output/iotdb/` and checks its checksum. Standard libra
 
 `setup`, `trial`, `demo` and `board` take `--url` (default http://127.0.0.1:18080), so they work on any IoTDB.
 
-How a trial is laid out, so every tool finds the same thing:
-    root.trials.t<id>.p<person>.<track>       a reading, FLOAT (heart_rate in beats/min, glucose in mg/dL)
-    root.trials.t<id>.p<person>.guess         one point of a drawn curve, stored at the moment it is ABOUT
-    root.trials.t<id>.p<person>.guess_made    beside each such point: when the curve was locked, epoch ms
-    root.trials.t<id>.p<person>.truth         what really was at that moment, by the trial's smoothing rule
-    root.trials.t<id>.p<person>.error         |guess - truth| at that moment
-    root.trials.t<id>.p<person>.base_error    the same for "no change", a flat line at the last value seen
-    root.trial_info.t<id>.protocol            the trial file itself, as text
+How a trial is laid out, so every tool finds the same thing. Each person has one device per track:
+    root.trials.t<id>.p<person>.<track>.value        a reading (heart_rate in beats/min, glucose in mg/dL)
+    root.trials.t<id>.p<person>.<track>.guess        one point of a drawn curve, stored at the moment it is ABOUT
+    root.trials.t<id>.p<person>.<track>.guess_made   beside each such point: when the curve was locked, epoch ms
+    root.trials.t<id>.p<person>.<track>.truth        what really was at that moment, by the track's smoothing rule
+    root.trials.t<id>.p<person>.<track>.error        |guess - truth| at that moment
+    root.trials.t<id>.p<person>.<track>.base_error   the same for "no change", a flat line at the last value seen
+    root.trial_info.t<id>.protocol                   the trial file itself, as text
 <id> is the first 12 hex digits of the trial file's SHA-256. A guess sits on the same time axis as the
-readings, so a chart overlays the drawn curve and the real line with no extra work. A device template gives
-every participant the same typed series, so queries across people work whatever each sender's JSON looked like.
+readings, so a chart overlays the drawn curve and the real line with no extra work. One device template,
+set once on `root.trials`, gives every track of every trial the same typed series, so a phone can start a new
+trial with no step on the server, and queries across people work whatever each sender's JSON looked like.
 """
 import argparse
 import base64
@@ -46,7 +47,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from trial_rules import BadTrial, canonical, ends, grid, normal_trial, score, trial_id
+from trial_rules import BadTrial, canonical, ends, grid, normal_trial, predicted, score, track_rules, trial_id
 
 VERSION = '2.0.12'
 ARCHIVE = f'apache-iotdb-{VERSION}-all-bin'
@@ -74,17 +75,20 @@ def trial_path(tid):
 
 
 def person_path(tid, who):
-    if not who.isalnum():
+    if not who.isascii() or not who.isalnum():
         raise Failed('A person id is letters and digits')
     return f'{trial_path(tid)}.p{who}'
 
 
-def template_name(track):
-    return f'trial_{track}'
+def track_path(tid, who, track):
+    """The device one person's readings and guesses of one track are written to."""
+    if not track.isascii() or not track.replace('_', '').isalnum():
+        raise Failed('A track name is letters, digits and _')
+    return f'{person_path(tid, who)}.{track}'
 
 
-def template_sql(track):
-    return f'create device template {template_name(track)} ({track} FLOAT, guess FLOAT, guess_made INT64, truth FLOAT, error FLOAT, base_error FLOAT)'
+TEMPLATE = 'trial_track'
+TEMPLATE_SQL = f'create device template {TEMPLATE} (value FLOAT, guess FLOAT, guess_made INT64, truth FLOAT, error FLOAT, base_error FLOAT)'
 
 
 def insert_body(device, rows):
@@ -241,6 +245,8 @@ def setup(args):
     exists = ('already', 'exist', 'has been')
     db.run('create database root.trials', exists)
     db.run('create database root.trial_info', exists)
+    db.run(TEMPLATE_SQL, exists + ('Duplicated',))
+    db.run(f'set device template {TEMPLATE} to root.trials', exists + ('Template',))
     for name, password in (('phone', phone), ('student', student)):
         made = db.run(f"create user {name} '{password}'", exists)
         if made.get('code') != 200:
@@ -261,21 +267,23 @@ def setup(args):
 
 
 def register(args):
-    db = Iotdb(args.url, 'root', args.root_password)
+    """Stores a trial file on the server, so everyone who knows its id reads the same rules. The writing user
+    may do it: a new trial needs nothing from the server's administrator."""
+    db = Iotdb(args.url, args.user, args.password)
     try:
         spec = normal_trial(json.loads(Path(args.file).read_text(encoding='utf-8')))
     except (BadTrial, ValueError, OSError) as error:
         raise Failed(f'{args.file}: {error}')
     tid = trial_id(spec)
-    track = spec['x-prediction']['track']
-    exists = ('already', 'exist', 'has been', 'Duplicated')
-    db.run(template_sql(track), exists)
-    db.run(f'set device template {template_name(track)} to {trial_path(tid)}', exists + ('Template',))
     text = canonical(spec).decode().replace("'", "''")
     db.run(f"insert into root.trial_info.{short(tid)}(timestamp, protocol) values({int(time.time() * 1000)}, '{text}')")
-    rules = spec['x-prediction']
-    print(f'{spec["title"]}\n  id    {tid}\n  path  {trial_path(tid)}\n  track {track}: a curve of {rules["horizon_s"]} s, '
-          f'starting {rules["start_in_s"]} s after it is locked, a point every {rules["step_s"]} s')
+    print(f'{spec["title"]}\n  id    {tid}\n  path  {trial_path(tid)}')
+    for rules in spec['x-tracks']:
+        if rules['predict']:
+            print(f'  {rules["track"]}: shared and guessed, a curve of {rules["horizon_s"]} s starting {rules["start_in_s"]} s '
+                  f'after it is locked, a point every {rules["step_s"]} s')
+        else:
+            print(f'  {rules["track"]}: shared only')
     return tid
 
 
@@ -299,8 +307,8 @@ class Pretender:
 
     def __init__(self, rules, seed):
         self.rules = rules
-        self.random = random.Random(seed)
-        self.who = f'{self.random.getrandbits(32):08x}'
+        self.who = f'{random.Random(seed).getrandbits(32):08x}'   # the same person on every track
+        self.random = random.Random(f'{seed}:{rules["track"]}')
         low, high = rules['low'], rules['high']
         self.swing = (high - low) * 0.12
         self.rest = low + (high - low) * self.random.uniform(0.2, 0.35)
@@ -324,7 +332,7 @@ class Pretender:
         value = self.reading(t)
         self.readings.append((t, value))
         self.readings = self.readings[-2000:]
-        rows = [(t * 1000, {self.rules['track']: value})]
+        rows = [(t * 1000, {'value': value})]
         if self.curve and t >= ends(self.rules, self.curve[0]):
             locked, guesses = self.curve
             for point in score(self.rules, locked, guesses, self.readings)['points']:
@@ -349,63 +357,70 @@ def sample_every(rules):
 def demo(args):
     reader = Iotdb(args.url, 'student', args.student_password) if args.student_password else Iotdb(args.url, 'root', args.root_password)
     tid, spec = find_trial(reader, args.trial)
-    rules = spec['x-prediction']
     writer = Iotdb(args.url, 'phone', args.phone_password) if args.phone_password else Iotdb(args.url, 'root', args.root_password)
-    people = [Pretender(rules, args.seed + i) for i in range(args.people)]
-    every = sample_every(rules)
+    people = [[Pretender(rules, args.seed + i) for rules in spec['x-tracks']] for i in range(args.people)]
     now = int(time.time())
-    for index, person in enumerate(people):
-        rows = []
-        for i, t in enumerate(range(now - args.history * 60, now, every)):
-            rows += person.step(t, may_guess=(i + index * 3) % 4 == 0)
-        for start in range(0, len(rows), 400):
-            writer.insert(person_path(tid, person.who), rows[start:start + 400])
-    print(f'{args.people} made-up people in {trial_path(tid)}: {args.history} min of history written, a reading every {every} s')
+    for index, tracks in enumerate(people):
+        for person in tracks:
+            rows, every = [], sample_every(person.rules)
+            for i, t in enumerate(range(now - args.history * 60, now, every)):
+                rows += person.step(t, may_guess=person.rules['predict'] and (i + index * 3) % 4 == 0)
+            device = track_path(tid, person.who, person.rules['track'])
+            for start in range(0, len(rows), 400):
+                writer.insert(device, rows[start:start + 400])
+    names = ', '.join(rules['track'] + ('' if rules['predict'] else ' (shared only)') for rules in spec['x-tracks'])
+    print(f'{args.people} made-up people in {trial_path(tid)}: {args.history} min of history written for {names}')
     if args.minutes <= 0:
         return
     print(f'Now live for {args.minutes} min; Ctrl-C to stop')
+    due = {id(person): time.time() for tracks in people for person in tracks}
     tick, end = 0, time.time() + args.minutes * 60
     try:
         while time.time() < end:
-            time.sleep(every)
+            time.sleep(1)
             tick += 1
-            for index, person in enumerate(people):
-                writer.insert(person_path(tid, person.who), person.step(int(time.time()), may_guess=(tick + index) % 3 == 0))
+            for index, tracks in enumerate(people):
+                for person in tracks:
+                    if time.time() < due[id(person)]:
+                        continue
+                    due[id(person)] = time.time() + sample_every(person.rules)
+                    rows = person.step(int(time.time()), may_guess=person.rules['predict'] and (tick + index) % 3 == 0)
+                    writer.insert(track_path(tid, person.who, person.rules['track']), rows)
     except KeyboardInterrupt:
         pass
 
 
 # ---- a board to start from ----
 
-def standings(db, tid):
-    """Per person: how many guesses were scored, the mean error, the mean error of "no change", the latest reading."""
-    path = trial_path(tid)
-    table = db.query(f'select count(error), avg(error), avg(base_error) from {path}.* align by device')
-    latest = db.query(f'select last * from {path}.*')
-    last = {}
-    for series, value in zip(*(latest.get('values') or [[], []])[:2]):
-        device, name = series.rsplit('.', 1)
-        if name not in ('guess', 'guess_made', 'truth', 'error', 'base_error'):
-            last[device] = float(value)
+def standings(db, tid, track):
+    """Per person, for one track: how many points were scored, the mean error, the mean error of "no change",
+    the latest reading."""
+    devices = f'{trial_path(tid)}.*.{track}'
+    table = db.query(f'select count(error), avg(error), avg(base_error) from {devices} align by device')
+    latest = db.query(f'select last value from {devices}')
+    last = {series.rsplit('.', 1)[0]: float(value) for series, value in zip(*(latest.get('values') or [[], []])[:2])}
     rows = []
     for device, count, error, base in zip(*(table.get('values') or [[], [], [], []])):
-        rows.append({'who': device.rsplit('.', 1)[1], 'scored': count or 0, 'error': error, 'base_error': base, 'latest': last.get(device)})
+        rows.append({'who': device.split('.')[-2], 'scored': count or 0, 'error': error, 'base_error': base, 'latest': last.get(device)})
     return sorted(rows, key=lambda r: (r['error'] is None, r['error'] or 0))
 
 
 def board(args):
     db = Iotdb(args.url, args.user, args.password)
     tid, spec = find_trial(db, args.trial)
-    unit = spec['x-prediction']['unit']
+    shown = [track_rules(spec, args.track)] if args.track else (predicted(spec) or spec['x-tracks'])
+    number = lambda value: '-' if value is None else f'{value:.1f}'
     while True:
-        rows = standings(db, tid)
         print(f'\n{spec["title"]}  ({trial_path(tid)})  {time.strftime("%H:%M:%S")}')
-        print(f'{"":>3} {"who":<10} {"off by":>8} {"no change":>10} {"scored":>7} {"now":>7}  {unit}')
-        for place, row in enumerate(rows, 1):
-            number = lambda value: '-' if value is None else f'{value:.1f}'
-            print(f'{place:>3} {row["who"]:<10} {number(row["error"]):>8} {number(row["base_error"]):>10} {row["scored"]:>7} {number(row["latest"]):>7}')
+        result = {}
+        for rules in shown:
+            rows = result[rules['track']] = standings(db, tid, rules['track'])
+            print(f'  {rules["track"]}, {rules["unit"]}')
+            print(f'  {"":>3} {"who":<10} {"off by":>8} {"no change":>10} {"scored":>7} {"now":>7}')
+            for place, row in enumerate(rows, 1):
+                print(f'  {place:>3} {row["who"]:<10} {number(row["error"]):>8} {number(row["base_error"]):>10} {row["scored"]:>7} {number(row["latest"]):>7}')
         if args.once:
-            return rows
+            return result
         time.sleep(args.every)
 
 
@@ -430,9 +445,11 @@ def main(argv=None):
     sub.add_argument('--student-password')
     sub.add_argument('--new-root-password', help='change root\'s password; do this on any server others can reach')
     sub.set_defaults(run=setup)
-    sub = commands.add_parser('trial', help='register a trial file')
-    server(sub)
+    sub = commands.add_parser('trial', help='store a trial file on the server')
     sub.add_argument('file')
+    sub.add_argument('--url', default=DEFAULT_URL)
+    sub.add_argument('--user', default='root')
+    sub.add_argument('--password', default='root')
     sub.set_defaults(run=register)
     sub = commands.add_parser('demo', help='made-up participants')
     server(sub)
@@ -449,6 +466,7 @@ def main(argv=None):
     sub.add_argument('--url', default=DEFAULT_URL)
     sub.add_argument('--user', default='student')
     sub.add_argument('--password', required=True)
+    sub.add_argument('--track', help='one track; by default every track people guess')
     sub.add_argument('--every', type=int, default=5)
     sub.add_argument('--once', action='store_true')
     sub.set_defaults(run=board)
@@ -456,7 +474,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         args.run(args)
-    except Failed as failure:
+    except (Failed, BadTrial) as failure:
         print(f'error: {failure}', file=sys.stderr)
         return 1
     return 0

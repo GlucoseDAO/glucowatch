@@ -1,0 +1,145 @@
+package glucowatch.core.trial
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class TrialSessionTest {
+    private val trial = TrialProtocol.parse("""{"title":"Lunch and pulse","x-tracks":[{"track":"glucose"},{"track":"heart_rate","predict":false}]}""")
+    private val glucose = trial.track("glucose")!!
+    private val t0 = 1_800_000_000_000L
+    private val min = 60_000L
+    private fun every5(fromMin: Int, toMin: Int, value: (Int) -> Double = { 100.0 + it }) =
+        (fromMin..toMin step 5).map { TrialReading(t0 + it * min, value(it)) }
+    private fun session(share: Boolean = true, predict: Boolean = true) = TrialSession(trial, "a1b2c3d4",
+        mapOf("glucose" to TrackChoice(share, predict), "heart_rate" to TrackChoice(share = true, predict = true)))
+
+    @Test fun `nothing is sent before start or after stop`() {
+        val s = session()
+        assertTrue(s.onReadings("glucose", every5(-30, 0), t0).rows.isEmpty())
+        s.start(t0)
+        assertEquals(listOf(t0, t0 + 5 * min), s.onReadings("glucose", every5(-30, 5), t0 + 5 * min).rows.map { it.timeMs })
+        s.stop(t0 + 6 * min)
+        assertTrue(s.onReadings("glucose", every5(-30, 10), t0 + 10 * min).rows.isEmpty())
+    }
+
+    @Test fun `only readings taken since the start are sent, each once, earlier history stays on the phone`() {
+        val s = session().apply { start(t0) }
+        val first = s.onReadings("glucose", every5(-120, 10), t0 + 10 * min)
+        assertEquals(listOf(t0, t0 + 5 * min, t0 + 10 * min), first.rows.map { it.timeMs })
+        assertEquals(mapOf("value" to 105.0), first.rows[1].values)
+        assertEquals(listOf(t0 + 15 * min), s.onReadings("glucose", every5(-120, 15), t0 + 15 * min).rows.map { it.timeMs })
+        assertTrue(s.onReadings("glucose", every5(-120, 15), t0 + 16 * min).rows.isEmpty())
+        assertEquals(t0 - 120 * min, s.readings("glucose").first().timeMs)
+    }
+
+    @Test fun `a track the person did not tick is never shared, and one the trial does not name is ignored`() {
+        val s = session(share = false).apply { start(t0) }
+        assertTrue(s.onReadings("glucose", every5(0, 10), t0 + 10 * min).rows.isEmpty())
+        assertTrue(s.onReadings("steps", every5(0, 10), t0 + 10 * min).rows.isEmpty())
+        assertEquals(2, s.onReadings("heart_rate", listOf(TrialReading(t0 + 1000, 70.0), TrialReading(t0 + 2000, 71.0)), t0 + 3000).rows.size)
+    }
+
+    @Test fun `the trial decides what may be guessed and the person may only narrow it`() {
+        val s = session()
+        assertEquals(TrackChoice(share = true, predict = true), s.choices["glucose"])
+        assertEquals(TrackChoice(share = true, predict = false), s.choices["heart_rate"])
+        assertEquals(TrackChoice(share = false, predict = false), session(share = false, predict = true).choices["glucose"])
+        assertEquals(setOf("glucose", "heart_rate"), TrialSession(trial, "a1", emptyMap()).choices.keys)
+    }
+
+    @Test fun `a locked curve is sent at the moments it is about, then scored when its time has passed`() {
+        val s = session().apply { start(t0) }
+        s.onReadings("glucose", every5(-30, 0), t0)
+        val guesses = listOf(100.0, 106.0, 111.0, 115.0, 119.0, 126.0, 131.0)
+        val locked = s.lock("glucose", guesses, t0 + 1 * min)
+        assertEquals(glucose.grid(t0 + min).toList(), locked.rows.map { it.timeMs })
+        assertEquals(mapOf("guess" to 106.0, "guess_made" to (t0 + min).toDouble()), locked.rows[1].values)
+        assertEquals(guesses, s.openCurve("glucose")!!.guesses)
+
+        val early = s.onReadings("glucose", every5(-30, 20), t0 + 20 * min)
+        assertTrue(early.rows.all { "value" in it.values })
+        assertTrue(s.onReadings("glucose", every5(-30, 35), t0 + 36 * min).rows.none { "error" in it.values }, "late readings get one step of grace")
+        val late = s.onReadings("glucose", every5(-30, 35), t0 + 39 * min)
+        val scored = late.rows.filter { "error" in it.values }
+        assertEquals(glucose.grid(t0 + min).toList().drop(1), scored.map { it.timeMs })
+        assertNull(s.openCurve("glucose"))
+        val result = s.results.single()
+        assertEquals(listOf(6, 7), listOf(result.known, result.of))
+        // Truth is the nearest reading within 2.5 min: at +6 min it is the +5 reading (105), and so on.
+        assertEquals((1.0 + 1.0 + 0.0 + 1.0 + 1.0 + 1.0) / 6, result.error!!, 1e-9)
+        assertEquals((5.0 + 10 + 15 + 20 + 25 + 30) / 6, result.baseError!!, 1e-9)
+        assertEquals(Triple(result.error, result.baseError, 1), s.standing("glucose"))
+    }
+
+    @Test fun `a guess needs a running session, a predicted track, fresh data, the right shape and no open curve`() {
+        val s = session()
+        val flat = List(7) { 100.0 }
+        fun refused(block: () -> Unit) = assertFailsWith<GuessRefused> { block() }.message!!
+        assertTrue("Start" in refused { s.lock("glucose", flat, t0) })
+        s.start(t0)
+        assertTrue("fresh" in refused { s.lock("glucose", flat, t0) })
+        s.onReadings("glucose", every5(-30, 0), t0)
+        assertTrue("off for heart_rate" in refused { s.lock("heart_rate", List(13) { 70.0 }, t0) })
+        assertTrue("7 points" in refused { s.lock("glucose", flat.take(3), t0) })
+        assertTrue("between 30 and 450" in refused { s.lock("glucose", flat.dropLast(1) + 900.0, t0) })
+        assertTrue("fresh" in refused { s.lock("glucose", flat, t0 + 11 * min) })
+        s.lock("glucose", flat, t0 + 9 * min)
+        assertTrue("still running" in refused { s.lock("glucose", flat, t0 + 9 * min) })
+        assertTrue("no track" in refused { s.lock("sleep", flat, t0) })
+    }
+
+    @Test fun `a curve with too few readings is kept as missing, not as a score`() {
+        val s = session().apply { start(t0) }
+        s.onReadings("glucose", every5(-30, 0), t0)
+        s.lock("glucose", List(7) { 100.0 }, t0)
+        val rows = s.onReadings("glucose", every5(-30, 10), t0 + 40 * min).rows
+        assertEquals(2, rows.count { "error" in it.values })
+        val result = s.results.single()
+        assertEquals(listOf(null, 2, 7), listOf(result.error, result.known, result.of))
+        assertEquals(Triple(null, null, 0), s.standing("glucose"))
+    }
+
+    @Test fun `stopping drops an open curve, and starting again goes on from there`() {
+        val s = session().apply { start(t0) }
+        s.onReadings("glucose", every5(-30, 0), t0)
+        s.lock("glucose", List(7) { 100.0 }, t0)
+        s.stop(t0 + 5 * min)
+        assertNull(s.openCurve("glucose"))
+        s.start(t0 + 20 * min)
+        assertEquals(t0, s.startedMs)
+        assertEquals(listOf(5, 10, 15, 20).map { t0 + it * min }, s.onReadings("glucose", every5(-30, 20), t0 + 20 * min).rows.map { it.timeMs })
+    }
+
+    @Test fun `values outside the track's range and unfinished numbers are never sent`() {
+        val s = session().apply { start(t0) }
+        val rows = s.onReadings("glucose", listOf(TrialReading(t0 + 1, 20.0), TrialReading(t0 + 2, Double.NaN), TrialReading(t0 + 3, 120.0),
+            TrialReading(t0 + 4, 999.0), TrialReading(t0 + 10 * min, 130.0)), t0 + 5 * min).rows
+        assertEquals(listOf(120.0), rows.map { it.values["value"] })
+    }
+
+    @Test fun `a session survives a restart of the app with its open curve, its results and what was sent`() {
+        val s = session().apply { start(t0) }
+        s.onReadings("glucose", every5(-30, 0), t0)
+        s.lock("glucose", List(7) { 100.0 + it }, t0)
+        s.onReadings("glucose", every5(-30, 35), t0 + 39 * min)
+        s.lock("glucose", List(7) { 140.0 }, t0 + 40 * min)
+        val again = TrialSession.fromJson(s.toJson())
+        assertEquals(s.toJson(), again.toJson())
+        assertEquals(listOf(trial.id, "a1b2c3d4", true, t0), listOf(again.trial.id, again.person, again.running, again.startedMs))
+        assertEquals(s.results, again.results)
+        assertEquals(s.openCurve("glucose"), again.openCurve("glucose"))
+        assertEquals(1, again.results.size)
+        assertEquals(listOf(t0 + 40 * min, t0 + 45 * min), again.onReadings("glucose", every5(-30, 45), t0 + 45 * min).rows.map { it.timeMs })
+    }
+
+    @Test fun `a new person gets a new eight-digit pseudonym`() {
+        val one = TrialSession.newPerson(java.util.Random(1))
+        assertTrue(Regex("^[0-9a-f]{8}$").matches(one))
+        assertNotEquals(one, TrialSession.newPerson(java.util.Random(2)))
+        TrialLayout.personPath(trial.id, one)
+    }
+}

@@ -1,22 +1,26 @@
 #!/usr/bin/env python3
 """The rules of a citizen prediction trial: the trial file, its id, the grid a drawn curve snaps to, and the score.
 
-A person sees one of their own tracks up to now and draws how it will go on. The trial file says what is
-drawn and how it is judged (docs/citizen-trials.md). This module is the reference for those rules in Python;
+A trial names the tracks it asks people for (glucose, heart rate, ...). Every named track is shared while a
+person's session runs; a track marked `predict` is also guessed: the person sees their own line up to now and
+draws how it will go on (docs/citizen-trials.md). This module is the reference for those rules in Python;
 `core/.../trial/` holds the same rules in Kotlin for the app, and both are tested on the same examples.
 
 The file, as JSON:
     {"dot": "0.1", "type": "Protocol", "title": ..., "summary": ..., "organizer": ...,
-     "x-prediction": {
-        "track": "glucose" | "heart_rate" | another name,   "unit": "mg/dL",
-        "start_in_s": 0,      the curve starts this long after it is locked
+     "x-tracks": [
+       {"track": "glucose" | "heart_rate" | another name,   "unit": "mg/dL",
+        "predict": true,      people draw guesses for this track; false means it is only shared
+        "start_in_s": 0,      a curve starts this long after it is locked
         "horizon_s": 1800,    and covers this long
         "step_s": 300,        one point every step; the drawing snaps to these moments
         "smooth_s": 0,        the truth is the mean of the readings in a window this wide around each point;
                               0 takes the nearest reading. Heart rate is noisy, so it gets 30
-        "low": 30, "high": 450,   what a value may be
-        "metric": "mean_absolute_error", "baseline": "last_value"}}
-Its id is the SHA-256 of its canonical JSON. All times in this module are epoch seconds.
+        "low": 30, "high": 450}]}   what a value may be
+The tracks are kept sorted by name, and a track is named once. A file with one `"x-prediction": {...}` object
+in place of the list is read as a trial of that one predicted track. A guess is judged by its mean absolute
+error, beside "no change", a flat line at the last value seen. The id of a trial is the SHA-256 of its
+canonical JSON. All times in this module are epoch seconds.
 """
 import hashlib
 import json
@@ -54,6 +58,43 @@ def text(value, most):
     return BLANKS.sub(' ', value).strip(' ')[:most]
 
 
+def normal_track(rules, predict_default=True):
+    """One track of a trial, checked and with its defaults filled."""
+    if not isinstance(rules, dict):
+        raise BadTrial('A track is a JSON object')
+    track = rules.get('track')
+    if not isinstance(track, str) or not ID_RE.match(track):
+        raise BadTrial('track is a short name such as heart_rate or glucose')
+    base = DEFAULTS.get(track, {})
+
+    def whole(key, fallback, least, most):
+        raw = rules.get(key, base.get(key, fallback))
+        if isinstance(raw, bool) or not isinstance(raw, int) or not least <= raw <= most:
+            raise BadTrial(f'{track}.{key} is a whole number from {least} to {most}')
+        return raw
+
+    predict = rules.get('predict', predict_default)
+    if not isinstance(predict, bool):
+        raise BadTrial(f'{track}.predict is true or false')
+    horizon = whole('horizon_s', 1800, 30, 24 * 3600)
+    step = whole('step_s', 300, 5, 3600)
+    if horizon % step or horizon // step > 240:
+        raise BadTrial(f'{track}.horizon_s is a whole number of steps, at most 240 of them')
+    low, high = whole('low', 0, -100000, 100000), whole('high', 1000, -100000, 100000)
+    if high <= low:
+        raise BadTrial(f'{track}.high must be above {track}.low')
+    unit = text(rules.get('unit', base.get('unit')), 24)
+    if not unit:
+        raise BadTrial(f'{track}.unit is needed for a track the rules do not know')
+    return {
+        'track': track, 'unit': unit, 'predict': predict,
+        'start_in_s': whole('start_in_s', 0, 0, 3600),
+        'horizon_s': horizon, 'step_s': step,
+        'smooth_s': whole('smooth_s', 0, 0, 3600),
+        'low': low, 'high': high,
+    }
+
+
 def normal_trial(body):
     """Checks a trial file and fills its defaults, so the same choices always give the same id."""
     if not isinstance(body, dict):
@@ -61,45 +102,38 @@ def normal_trial(body):
     title = text(body.get('title'), 80)
     if not title:
         raise BadTrial('A trial needs a title')
-    rules = body.get('x-prediction')
-    if not isinstance(rules, dict):
-        raise BadTrial('A trial needs an "x-prediction" object')
-    track = rules.get('track')
-    if not isinstance(track, str) or not ID_RE.match(track):
-        raise BadTrial('x-prediction.track is a short name such as heart_rate or glucose')
-    base = DEFAULTS.get(track, {})
-
-    def whole(key, fallback, least, most):
-        raw = rules.get(key, base.get(key, fallback))
-        if isinstance(raw, bool) or not isinstance(raw, int) or not least <= raw <= most:
-            raise BadTrial(f'x-prediction.{key} is a whole number from {least} to {most}')
-        return raw
-
-    horizon = whole('horizon_s', 1800, 30, 24 * 3600)
-    step = whole('step_s', 300, 5, 3600)
-    if horizon % step or horizon // step > 240:
-        raise BadTrial('x-prediction.horizon_s is a whole number of steps, at most 240 of them')
-    low, high = whole('low', 0, -100000, 100000), whole('high', 1000, -100000, 100000)
-    if high <= low:
-        raise BadTrial('x-prediction.high must be above x-prediction.low')
-    unit = text(rules.get('unit', base.get('unit')), 24)
-    if not unit:
-        raise BadTrial('x-prediction.unit is needed for a track the rules do not know')
+    listed = body.get('x-tracks')
+    if listed is None and isinstance(body.get('x-prediction'), dict):
+        listed = [body['x-prediction']]
+    if not isinstance(listed, list) or not listed:
+        raise BadTrial('A trial needs "x-tracks", a list of at least one track')
+    if len(listed) > 16:
+        raise BadTrial('A trial has at most 16 tracks')
+    tracks = sorted((normal_track(item) for item in listed), key=lambda t: t['track'])
+    names = [t['track'] for t in tracks]
+    if len(set(names)) != len(names):
+        raise BadTrial('A track is named once in a trial')
     return {
         'dot': '0.1',
         'type': 'Protocol',
         'title': title,
         'summary': text(body.get('summary'), 400),
         'organizer': text(body.get('organizer'), 80),
-        'x-prediction': {
-            'track': track, 'unit': unit,
-            'start_in_s': whole('start_in_s', 0, 0, 3600),
-            'horizon_s': horizon, 'step_s': step,
-            'smooth_s': whole('smooth_s', 0, 0, 3600),
-            'low': low, 'high': high,
-            'metric': 'mean_absolute_error', 'baseline': 'last_value',
-        },
+        'x-tracks': tracks,
     }
+
+
+def track_rules(spec, track):
+    """The rules of one track of a trial, or BadTrial when the trial does not name it."""
+    for rules in spec['x-tracks']:
+        if rules['track'] == track:
+            return rules
+    raise BadTrial(f'This trial has no track "{track}"')
+
+
+def predicted(spec):
+    """The tracks of a trial that people draw guesses for."""
+    return [rules for rules in spec['x-tracks'] if rules['predict']]
 
 
 def grid(rules, locked):
