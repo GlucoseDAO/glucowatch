@@ -4,17 +4,48 @@ A trial is a game with your own readings. You look at your glucose or heart rate
 think it will go on, and later see how close you were, beside a plain "no change" guess. Several people can
 play the same trial and see each other's lines on a dashboard.
 
-This page explains how the parts connect, how to host a trial, how to take part, and how to run the server.
+Choose **Play on my own** for a local trial, **Join a trial** for an invitation you received, or
+**Host a trial** to run a shared trial on your server. Only the shared routes need a trial server.
+
+This page explains playing alone, how the shared parts connect, how to host or join, and how to run the server.
 The design and its history are in [citizen-trials.md](citizen-trials.md). This is not medical advice, and a
 trial does not change how the app shows or alarms on your glucose.
 
-The animation and screenshots are from the emulator on demo data. The animation shows the whole path once:
+The animation and screenshots are from the emulator on demo data. The animation shows the shared path:
 hosting, sharing an invitation, and joining with it.
 
 
 <img src="images/gifs/trial.gif" width="300" alt="Animation: a host makes a trial and shares an invitation; a participant pastes it, joins and starts sharing">
 
-## How the parts connect
+## Play on my own
+
+No host, invitation or trial server is needed. This is a private game on the phone:
+
+1. Open **Trials → Play on my own**.
+2. Give it a title. Select **Use Glucose**, **Use Heart rate**, or both. Tick **Predict** for
+   each track you want to guess; unticked prediction tracks still show their readings.
+3. Tap **Create solo trial**, then **Start trial** when ready.
+4. Once a fresh reading is available, draw across the right part of its chart and tap
+   **Lock in my guess**. Glucose covers 30 minutes. Heart rate covers 10 minutes, starting
+   a minute after locking. Each track keeps its own curve and result.
+5. After that interval and the sensor-arrival allowance, the result appears beside the
+   "no change" baseline. You can draw another guess after the previous one settles.
+6. **Stop trial** pauses collection and drops any unfinished guess. Saved results remain
+   under **My solo trials**. **Delete solo trial** removes its local session; your normal
+   source history remains.
+
+Only readings already available through your phone's configured glucose source or Health
+Connect are used. Missing readings stay missing. Demo data works without a sensor, account
+or network. Normal source fetching still uses the service you selected; the solo trial
+does not upload readings, guesses or scores and has no sharing link or send queue.
+
+The Trials screen refreshes a running session while open, and catches up from available
+readings when reopened. Reopening does not reset a locked guess or its times. A solo trial
+belongs to the data source/account it started with: switch back to continue it after a
+source change, or create a new trial. Existing results stay available locally. Other shared
+trials retain their own separate sharing choices.
+
+## How shared trials connect
 
 ```mermaid
 flowchart LR
@@ -42,10 +73,12 @@ flowchart LR
 | **Trial server** | An [Apache IoTDB](https://iotdb.apache.org/) that someone runs. It stores what phones send and gives it back to dashboards. It decides nothing. |
 | **Dashboards** | Anything that reads IoTDB with the read-only login: Grafana, a Python script, a notebook. |
 
-There is still no project server. A trial runs on a server its host chooses, and the app knows no server by
+There is still no project server. A shared trial runs on a server its host chooses, and the app knows no server by
 name: the address travels inside the invitation.
 
-### What leaves the phone, and when
+### What a shared trial sends, and when
+
+This table applies to host/join trials. Solo trials send none of these records.
 
 | What | When | Where it goes |
 |---|---|---|
@@ -71,7 +104,9 @@ You need a trial server and its host login (see [Run a trial server](#run-a-tria
 
 5. On the trial's page, choose how many people to invite and tap **Make invitations**. Each invitation is one
    link. Send each person their own, with **Share** or **Copy**.
-6. To play yourself, tap **Take part myself**. You join through an invitation of your own, like everyone else.
+6. To take part in your shared trial, tap **Take part myself**. You join through an invitation
+   of your own, like everyone else. For a game with no server or other players, use
+   [Play on my own](#play-on-my-own) instead.
 
 
 The page also says how many people have sent data so far, and marks each invitation once its person has.

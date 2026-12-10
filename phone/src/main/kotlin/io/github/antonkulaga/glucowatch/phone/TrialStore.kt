@@ -5,6 +5,8 @@ import glucowatch.core.trial.Outgoing
 import glucowatch.core.trial.TrialBackends
 import glucowatch.core.trial.TrialEndpoint
 import glucowatch.core.trial.TrialProtocol
+import glucowatch.core.trial.TrialRules
+import glucowatch.core.trial.TrackChoice
 import glucowatch.core.trial.TrialRow
 import glucowatch.core.trial.TrialSession
 import org.json.JSONArray
@@ -16,7 +18,8 @@ internal data class TrialInvitation(val person: String, val label: String, val l
 /**
  * One trial as this phone knows it. A phone may host a trial ([host] is the login that made it and makes
  * invitations), take part in it ([session], writing with [mine]), or both: a host takes part through an
- * invitation they make for themselves, like everyone else.
+ * invitation they make for themselves, like everyone else. A solo entry has a [TrialSession.localOnly]
+ * session, no server endpoints or invitations, and a source key for account isolation.
  */
 internal class TrialEntry(
     val trial: TrialProtocol,
@@ -24,10 +27,23 @@ internal class TrialEntry(
     var mine: TrialEndpoint? = null,
     var session: TrialSession? = null,
     val invitations: MutableList<TrialInvitation> = mutableListOf(),
+    /** The source a solo trial was created for; switching accounts cannot add another person's glucose. */
+    val sourceKey: String? = null,
 ) {
     val id: String get() = trial.id
+    val localOnly: Boolean get() = session?.localOnly == true
     val hosted: Boolean get() = host != null
     val running: Boolean get() = session?.running == true
+
+    fun acceptsSource(key: String): Boolean = !localOnly || sourceKey == key
+
+    companion object {
+        fun solo(title: String, tracks: List<TrialRules>, sourceKey: String): TrialEntry {
+            val trial = TrialProtocol.parse(TrialProtocol.of(title.trim(), "", "", tracks, TrialProtocol.newNonce()).canonical())
+            val choices = trial.tracks.associate { it.track to TrackChoice(share = true, predict = it.predict) }
+            return TrialEntry(trial, session = TrialSession(trial, TrialSession.newPerson(), choices, localOnly = true), sourceKey = sourceKey)
+        }
+    }
 }
 
 /**
@@ -59,12 +75,17 @@ internal class TrialStore(context: Context) {
                 o.optString("session").takeIf { it.isNotEmpty() }?.let { TrialSession.fromJson(it) },
                 o.optJSONArray("invitations")?.let { list ->
                     (0 until list.length()).map { i -> list.getJSONObject(i).let { TrialInvitation(it.getString("person"), it.getString("label"), it.getString("link")) } }.toMutableList()
-                } ?: mutableListOf())
+                } ?: mutableListOf(), o.optString("sourceKey").takeIf { it.isNotEmpty() })
         }.getOrNull()
     }
 
     fun save(entry: TrialEntry) {
+        require(get(entry.id)?.let { it.localOnly == entry.localOnly } != false) { "A saved trial cannot change between solo and shared" }
+        require(!entry.localOnly || (entry.host == null && entry.mine == null && entry.invitations.isEmpty())) {
+            "A solo trial has no server or invitations"
+        }
         val o = JSONObject().put("trial", entry.trial.canonical())
+        entry.sourceKey?.let { o.put("sourceKey", it) }
         entry.host?.let { o.put("host", json(it)) }
         entry.mine?.let { o.put("mine", json(it)) }
         entry.session?.let { o.put("session", it.toJson()) }
@@ -81,7 +102,7 @@ internal class TrialStore(context: Context) {
     }
 
     /** Rows of one trial that were not sent yet, oldest first. They survive a restart, so a lost connection loses nothing. */
-    fun outbox(id: String): List<Outgoing> = runCatching {
+    fun outbox(id: String): List<Outgoing> = if (get(id)?.localOnly == true) emptyList() else runCatching {
         val array = JSONArray(prefs.getString("outbox:$id", "[]"))
         (0 until array.length()).map { i ->
             val item = array.getJSONObject(i)
@@ -96,7 +117,8 @@ internal class TrialStore(context: Context) {
 
     fun saveOutbox(id: String, waiting: List<Outgoing>) {
         // A send that finishes after the person left the trial must not bring its rows back.
-        if (id !in ids()) return
+        val entry = get(id) ?: return
+        if (entry.localOnly) { prefs.edit().remove("outbox:$id").apply(); return }
         // A phone that stays offline for days keeps the newest rows; the oldest are dropped first.
         val kept = waiting.filter { it.rows.isNotEmpty() }.takeLast(MAX_BATCHES)
         val array = JSONArray()

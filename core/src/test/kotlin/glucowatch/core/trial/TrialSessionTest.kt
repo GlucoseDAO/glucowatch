@@ -2,6 +2,7 @@ package glucowatch.core.trial
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
@@ -169,5 +170,49 @@ class TrialSessionTest {
         assertTrue(Regex("^T-[A-Za-z0-9]{20}-9x$").matches(password), password)
         assertNotEquals(password, TrialSession.newPassword(java.util.Random(4)))
         assertTrue(Regex("^[0-9a-f]{16}$").matches(TrialSession.newDevice(java.util.Random(5))))
+    }
+
+    @Test fun `solo sessions keep and score a locked curve across restart without producing server rows`() {
+        val s = TrialSession(trial, "a1b2c3d4", mapOf("glucose" to TrackChoice(true, true)), localOnly = true)
+        assertTrue(s.onReadings("glucose", every5(-30, 0), t0).rows.isEmpty())
+        assertTrue(s.readings("glucose").isEmpty(), "not started yet")
+        s.start(t0)
+        assertTrue(s.onReadings("glucose", every5(-30, 0), t0).rows.isEmpty())
+        assertTrue(s.readings("glucose").isNotEmpty())
+        assertTrue(s.lock("glucose", List(7) { 100.0 + it * 5 }, t0).rows.isEmpty())
+        assertFailsWith<GuessRefused> { s.lock("glucose", List(7) { 100.0 }, t0 + min) }
+        val again = TrialSession.fromJson(s.toJson())
+        assertTrue(again.localOnly && again.running)
+        assertEquals(s.openCurve("glucose"), again.openCurve("glucose"))
+        assertTrue(again.onReadings("glucose", every5(-30, 35), t0 + 39 * min).rows.isEmpty())
+        assertNull(again.openCurve("glucose"))
+        assertEquals(0.0, again.results.single().error)
+        assertEquals(6, again.results.single().known, "the reading at lock time is the baseline, not future truth")
+        assertEquals(again.results, TrialSession.fromJson(again.toJson()).results)
+        assertTrue(again.lock("glucose", List(7) { 135.0 }, t0 + 39 * min).rows.isEmpty(), "another guess is allowed after the previous one settles")
+        again.stop(t0 + 40 * min)
+        assertTrue(again.onReadings("glucose", every5(-30, 45), t0 + 45 * min).rows.isEmpty())
+        assertNull(again.openCurve("glucose"))
+    }
+
+    @Test fun `solo mode preserves per-track selection and live-data requirements`() {
+        val s = TrialSession(trial, "a1b2c3d4", mapOf("glucose" to TrackChoice(false, true), "heart_rate" to TrackChoice(true, false)), localOnly = true)
+        s.start(t0)
+        assertTrue(s.onReadings("glucose", every5(-30, 0), t0).rows.isEmpty())
+        assertTrue(s.readings("glucose").isEmpty())
+        assertFalse(s.choices.getValue("glucose").predict)
+        assertFailsWith<GuessRefused> { s.lock("glucose", List(7) { 100.0 }, t0) }
+        val enabled = TrialSession(trial, "a1b2c3d4", mapOf("glucose" to TrackChoice(true, true)), localOnly = true).apply { start(t0) }
+        assertFailsWith<GuessRefused> { enabled.lock("glucose", List(7) { 100.0 }, t0) }
+        assertTrue(enabled.onReadings("heart_rate", listOf(TrialReading(t0, 80.0)), t0).rows.isEmpty())
+        assertTrue(enabled.readings("heart_rate").isEmpty())
+    }
+
+    @Test fun `older shared sessions without a local flag retain their sharing behavior`() {
+        val old = session().apply { start(t0) }.toJson()
+        assertFalse("localOnly" in old)
+        val restored = TrialSession.fromJson(old)
+        assertFalse(restored.localOnly)
+        assertTrue(restored.onReadings("glucose", every5(-30, 5), t0 + 5 * min).rows.isNotEmpty())
     }
 }

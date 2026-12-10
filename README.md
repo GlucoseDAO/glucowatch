@@ -13,9 +13,9 @@ There is no project server and no Google Play Services dependency.
 | Clone, build and run on a simulator | [Development: setup through first run](docs/development.md) |
 | Change the code and open a pull request | [Contributing: fork, branch, checks and PR](CONTRIBUTING.md) |
 | Install on an Android phone | [Phone installation](docs/install-phone.md) |
-| Install on a Wear OS watch, including the face | [Watch installation](docs/install-watch.md) |
+| Install on a Wear OS watch, including the face | [Watch installation](docs/install-watch.md): computer walkthrough or [optional phone route](docs/install-watch.md#install-a-release-from-your-phone-optional) |
 | Connect real data or pair the apps | [Data sources and phone–watch setup](docs/usage.md) |
-| Host or join a trial: guess your own glucose or heart rate, alone or together | [Trials](docs/trials.md) |
+| Guess your own glucose or heart rate: solo on the phone, or in a shared trial | [Trials](docs/trials.md) |
 
 A simulator here is the **Android Emulator**, configured with a phone or Wear OS Android
 Virtual Device (AVD). You need no physical phone, watch, sensor or account to develop.
@@ -24,6 +24,18 @@ Windows graphics settings and commands in order. Device installation is a separa
 
 **Device requirements:** Android 10+ (API 29) for the phone; Wear OS 4+ (API 33) for the
 watch app and face. There is no iPhone app.
+
+<a id="install-and-test-from-your-phone"></a>
+
+## Install or update
+
+Download the APKs under **Assets** in the [latest release](https://github.com/GlucoseDAO/glucowatch/releases/latest).
+The `-phone-` file goes on the Android phone; the watch app and optional face go on the watch.
+Follow [phone installation](docs/install-phone.md) and [watch installation](docs/install-watch.md)
+for the steps. The watch guide's main route uses a computer with adb and explains how to enable
+Developer options and wireless debugging. An [optional Wear Installer 2 route](docs/install-watch.md#install-a-release-from-your-phone-optional)
+can transfer the watch APKs from an Android phone; it can have device or connection issues and
+is not required. Obtainium on a phone does not install the watch packages.
 
 ## On your watch
 
@@ -165,6 +177,13 @@ Garmin support is experimental and is not in a release yet.
 
 ## Trials
 
+For a private game, open **Trials → Play on my own**. Choose glucose, heart rate or both,
+create the trial and tap **Start trial**. Draw a guess and see it scored against your later
+readings and a plain "no change" guess. Readings, guesses and results for this trial stay
+on the phone; no server or invitation is needed. See [playing alone](docs/trials.md#play-on-my-own).
+
+The host/join path below is for shared trials with a server and other people:
+
 <table>
   <tr>
     <th>Host a trial, share an invitation, and join with it</th>
@@ -199,7 +218,7 @@ flowchart LR
 - **The server is an Apache IoTDB that the host runs.** The project still has no server of its own; the
   repository has a tool that sets one up, with a starter Grafana dashboard.
 
-The [trials guide](docs/trials.md) has the steps for hosts and participants, how a guess is judged, and
+The [trials guide](docs/trials.md) has the steps for solo players, hosts and participants, how a guess is judged, and
 how to run the server. Trials have been run on the Android emulator, not yet on a phone.
 
 ## Repository map

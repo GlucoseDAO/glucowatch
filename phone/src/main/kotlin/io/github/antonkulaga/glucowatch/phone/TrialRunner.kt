@@ -4,6 +4,8 @@ import android.content.Context
 import glucowatch.core.DemoData
 import glucowatch.core.link.LinkSource
 import glucowatch.core.trial.TrialBackends
+import glucowatch.core.trial.TrialBackend
+import glucowatch.core.trial.TrialEndpoint
 import glucowatch.core.trial.TrialFailure
 import glucowatch.core.trial.Outgoing
 import glucowatch.core.trial.TrialProtocol
@@ -18,7 +20,10 @@ import kotlinx.coroutines.withContext
  * Feeds a trial session with this phone's data and sends what the session hands back (docs/citizen-trials.md).
  * The session decides what may leave; this class only reads the phone's tracks and talks to the server.
  */
-internal class TrialRunner(private val context: Context) {
+internal class TrialRunner(
+    private val context: Context,
+    private val backend: (TrialEndpoint) -> TrialBackend = { TrialBackends.open(it) },
+) {
     private val store = TrialStore(context)
     private val repository = PhoneRepository(context)
 
@@ -52,24 +57,30 @@ internal class TrialRunner(private val context: Context) {
         val result = mutableMapOf<String, Round>()
         for (entry in running) {
             val session = entry.session ?: continue
-            val waiting = store.outbox(entry.id).toMutableList()
+            if (!entry.acceptsSource(PhoneSettingsStore(context).load().accountKey)) {
+                result[entry.id] = Round(0, 0, "This solo trial belongs to your previous data source. Switch back to continue, or create a new solo trial.")
+                continue
+            }
+            val waiting = if (entry.localOnly) mutableListOf() else store.outbox(entry.id).toMutableList()
+            var sourceChanged = false
             for (rules in session.trial.tracks) {
                 if (session.choices[rules.track]?.share != true) continue
                 val latest = read.getOrPut(rules.track) { readings(rules.track, nowMs - HISTORY_MS) }
+                if (!entry.acceptsSource(PhoneSettingsStore(context).load().accountKey)) { sourceChanged = true; break }
                 // Stop or Leave may have come while the readings were fetched: nothing more is taken then.
                 if (!session.running) break
                 val out = session.onReadings(rules.track, latest, nowMs)
                 if (out.rows.isNotEmpty()) waiting += out
             }
             keep(entry, waiting)
-            result[entry.id] = deliver(entry, waiting)
+            result[entry.id] = if (sourceChanged) Round(0, 0, "Data source changed while reading. This solo trial was not updated.") else deliver(entry, waiting)
         }
         result
     }
 
     /** Sends rows a session produced outside a round (a curve that was just locked), behind whatever waits. */
     suspend fun send(entry: TrialEntry, out: Outgoing): Round = sending.withLock {
-        val waiting = store.outbox(entry.id) + out
+        val waiting = if (entry.localOnly) emptyList() else store.outbox(entry.id) + out
         keep(entry, waiting)
         deliver(entry, waiting)
     }
@@ -85,6 +96,7 @@ internal class TrialRunner(private val context: Context) {
     }
 
     private suspend fun deliver(entry: TrialEntry, waiting: List<Outgoing>): Round {
+        if (entry.localOnly) return Round(0, 0, null)
         val session = entry.session
         val endpoint = entry.mine
         if (session == null || endpoint == null) return Round(0, waiting.sumOf { it.rows.size }, "This trial has no login on this phone").also { store.saveOutbox(entry.id, waiting) }
@@ -92,7 +104,7 @@ internal class TrialRunner(private val context: Context) {
         var problem: String? = null
         val left = waiting.toMutableList()
         withContext(Dispatchers.IO) {
-            val client = try { TrialBackends.open(endpoint) } catch (e: TrialFailure) { problem = e.message; return@withContext }
+            val client = try { backend(endpoint) } catch (e: TrialFailure) { problem = e.message; return@withContext }
             while (left.isNotEmpty()) {
                 val batch = left.first()
                 try {

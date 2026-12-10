@@ -106,6 +106,10 @@ unless you tap Estimate on one: that photo then goes to the model service you se
 An imported model runs locally; selecting a Hugging Face model downloads its files without
 uploading your glucose. See the [phone link guide](phone-link.md).
 
+**Trials → Play on my own** keeps that trial's readings, guesses and results on the phone.
+Joining or hosting a shared trial is a separate choice: the selected trial data is sent to
+its host's server after **Start sharing**. See [solo and shared trials](trials.md).
+
 - **No reading:** check the selected source, Dexcom Share/follower setup or Nightscout token,
   and the status shown by **Save & test** on the phone, or on leaving the watch's Settings.
 - **Old readings:** check your upstream CGM and internet connection. A successful connection
