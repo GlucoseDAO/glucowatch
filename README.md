@@ -51,14 +51,56 @@ watch app and face. There is no iPhone app.
 
 ## Install or update
 
-Download the APKs under **Assets** in the [latest release](https://github.com/GlucoseDAO/glucowatch/releases/latest).
-The `-phone-` file goes on the Android phone; the watch app and optional face go on the watch.
-Follow [phone installation](docs/install-phone.md) and [watch installation](docs/install-watch.md)
-for the steps. The watch apps go on from a computer with adb; the guide shows how to turn on
-Developer options and wireless debugging. A phone app, Wear Installer 2, can do it without a computer, but
-it works on some phone and watch combinations and fails on others: give it ten minutes at most
-([optional phone route](docs/install-watch.md#install-a-release-from-your-phone-optional)).
+> [!CAUTION]
+> **Google may make you wait 24 hours before your first install.** Google is rolling out "developer
+> verification": on a phone where it has arrived, installing an app from outside Google Play (like this one,
+> downloaded from GitHub) asks you to turn on installs from unverified developers and then **wait 24 hours,
+> once**. It is Google's rule, not a fault of the app. **To skip the wait, install from a computer with
+> adb** (steps below); Google says that route is not affected.
+
+Download the files under **Assets** in the [latest release](https://github.com/GlucoseDAO/glucowatch/releases/latest):
+the `-phone-` file goes on the Android phone; the watch app and the optional face go on the watch.
+
+<details>
+<summary><b>Install GlucoPhone on a phone, step by step</b> (and the warnings Android shows you)</summary>
+
+**From a phone, no computer.** Android will warn you several times: that is normal for any app that does not
+come from Google Play.
+
+1. On the phone, open the [latest release](https://github.com/GlucoseDAO/glucowatch/releases/latest), and
+   under **Assets** tap `glucowatch-phone-<version>.apk`. The browser may warn that the file "can harm your
+   device": choose **Download anyway**.
+2. Tap the downloaded file. Android says your browser is **not allowed to install unknown apps**: tap
+   **Settings**, turn on **Allow from this source**, and go back.
+3. Tap **Install**. If **Play Protect** says the app is unknown or asks to scan it, choose **Install anyway**
+   (sometimes under **More details**). If Android asks you to allow unverified developers and wait 24 hours,
+   see the red box above.
+4. Open **GlucoPhone**. It starts on **Demo data**, so you see a reading and a chart at once. For your own
+   data, open **Connect**.
+
+**From a computer, no 24-hour wait.**
+
+1. Download the phone file into the `platform-tools` folder and open a terminal there
+   ([how to get adb](docs/install-watch.md#install-a-release-from-a-computer)).
+2. On the phone: **Settings → About phone**, tap **Build number** seven times, then in **Developer options**
+   turn on **USB debugging**.
+3. Connect the cable, tap **Allow** on the phone, and run `./adb -d install -r glucowatch-phone-<version>.apk`.
+   It prints `Success`. Turn USB debugging off again.
+
+The full guide, with updates and what to do when something fails: [phone installation](docs/install-phone.md).
+
+</details>
+
+<details>
+<summary><b>Install GlucoWatch on a Wear OS watch</b></summary>
+
+The watch apps go on from a computer with adb, over Wi-Fi; the [watch installation](docs/install-watch.md)
+guide shows how to turn on Developer options and wireless debugging on the watch. A phone app, Wear
+Installer 2, can do it without a computer, but it works on some phone and watch combinations and fails on
+others: give it ten minutes at most ([optional phone route](docs/install-watch.md#install-a-release-from-your-phone-optional)).
 Obtainium on a phone does not install the watch packages.
+
+</details>
 
 ## On your watch
 
