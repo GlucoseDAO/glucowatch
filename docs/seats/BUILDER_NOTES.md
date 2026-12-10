@@ -264,6 +264,8 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   6. an export that writes TsFile with IoTDB paths;
   7. the hub (`scripts/trial_hub.py`) either moved to curves and forwarding, or removed.
 - My commit 42394d7 states wrong test counts; 3fbe6bf corrects them. Count with grep before writing a number.
+- My commit 05548e0 says 10 valid and 61 invalid watch-link vectors; there are 8 and 59 (`ls` here lists `.`
+  and `..`, which I counted). Count files with `find ... -name '*.json' | wc -l`.
 - 2026-12-10, D18: on the owner's word I push to `main` myself (fast-forward, fetch first, merge `main` in when
   it moved, never force) once a piece builds and its tests pass, and say what was run. First such push:
   bdab40b. The priming (`BUILDER.md`) still says branch only; the seat-builder is to change it.
