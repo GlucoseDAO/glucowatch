@@ -12,8 +12,8 @@ install them from a browser or another app. Google says installs with adb from a
 
 1. Download `glucowatch-phone-<version>.apk` from the
    [latest release](https://github.com/GlucoseDAO/glucowatch/releases/latest) (under **Assets**)
-   into the `platform-tools` folder, and open a terminal there. Steps 1 to 4 of the
-   [watch guide](install-watch.md) show how.
+   into the `platform-tools` folder, and open a terminal there. The
+   [computer setup in the watch guide](install-watch.md#install-a-release-from-a-computer) shows how.
 2. On the phone, unlock **Developer options**: on most phones **Settings → About phone**, then tap
    **Build number** seven times.
 3. In **Developer options**, turn on **USB debugging**.
@@ -43,6 +43,11 @@ install them from a browser or another app. Google says installs with adb from a
 developers have said it will stop working on phones with Google's developer verification, so do
 not depend on it. If you use it: **Add App** → `https://github.com/GlucoseDAO/glucowatch`, and set
 **Filter APKs by Regular Expression** to `^glucowatch-phone-.*\.apk$`.
+
+To install the **watch** packages from this Android phone, see the
+[optional Wear Installer 2 route](install-watch.md#install-a-release-from-your-phone-optional).
+It is a separate third-party option and can have connection or installation issues; the watch
+guide keeps the computer route as its main walkthrough.
 
 ## Update a release
 

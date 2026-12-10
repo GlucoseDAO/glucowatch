@@ -93,6 +93,14 @@ Forecast is optional. New models implement `GlucosePredictor` in `core/` and are
 `.onnx`, blobs in `libs/`). User-initiated runtime imports are a separate existing feature,
 described in `docs/prediction.md`; do not confuse those with models bundled in the tagged tree.
 
+## Trials
+
+**Play on my own** creates a `TrialSession(localOnly = true)`. It must never produce outgoing
+readings, guesses or scores. Its `TrialEntry` has no server endpoints or invitations, no send
+queue, and a source/account key checked before and after collecting readings. Never convert a
+saved solo trial into a shared trial. Keep existing host/join sessions compatible; their optional
+IoTDB server remains the host's choice. See [docs/trials.md](docs/trials.md).
+
 ## Build
 
 Gradle 9.1.0, Android Gradle Plugin 9.0.1, Kotlin 2.2.21. All APK modules compile against

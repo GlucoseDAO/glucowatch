@@ -16,6 +16,11 @@ class ExerciseSmokeTest : Instrumentation() {
     override fun onStart() {
         val result = Bundle()
         try {
+            if (options.getString("mode") == "solo-trials") {
+                SoloTrialIntegrationCheck.verify(targetContext)
+                result.putString("result", "Solo creation, both sensor tracks, local predictions/scoring, restart persistence, zero backend calls/outbox, source isolation and shared-trial compatibility passed. Synthetic state cleared.")
+                finish(Activity.RESULT_OK, result); return
+            }
             if(options.getString("mode")=="track-storage"){
                 StorageIntegrationCheck.verify(targetContext)
                 result.putString("result","Committed health tracks, corrections, duplicate suppression, profile/body ownership, manual log retention, durable forecasts, export reuse/resume, tombstones and Parquet publication passed. Synthetic state cleared.")
