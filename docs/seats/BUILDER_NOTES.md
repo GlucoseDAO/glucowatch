@@ -226,3 +226,13 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
 - To file on the kit, `unattended`, once `gh` is logged in again (the token on this machine is invalid,
   2026-12-09): "watchdog: a team member's file posts in a topic the seat is in are tagged 'not this seat's,
   nothing asked'". Text kept in the session's scratchpad; rewrite from this line if it is gone.
+- Corrected 2026-12-10: the lines above that say an item "waits on a JDK" are stale. Kotlin builds here since
+  2026-12-08 (see "The multimodal store"). So the catalogue fixes and the CITRAS removal are unblocked,
+  `unattended`. I told Anton twice on 2026-12-10 that I could not compile here, and corrected it in
+  `#glucowatch > general chat`.
+- Anton, 2026-12-10: answer at once; Astra's (Codex) check goes as a separate later post. `codex exec` needs
+  `< /dev/null` or it waits on stdin.
+- The trial hub: `scripts/trial_hub.py` (standard library only) and `scripts/test_trial_hub.py`, 21 tests,
+  on `builder` (0805c1f). Anton leans to Apache IoTDB as the standard receiving server; the hub is then the
+  optional doorway for browsers. IoTDB 2.0.12 is unpacked under `$DATA_ROOT/iotdb/`; the trial job is
+  `$DATA_ROOT/jobs/iotdb-try.sbatch` with `iotdb/try/check.py`.
