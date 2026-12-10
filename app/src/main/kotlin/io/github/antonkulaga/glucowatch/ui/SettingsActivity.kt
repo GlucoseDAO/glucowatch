@@ -283,7 +283,8 @@ class SettingsActivity : Activity() {
             label("Heart rate"), heartButton, heartStatus, result,
             Button(this).apply {
                 text = "Connection check"; Brand.style(this, primary = false)
-                setOnClickListener { startActivity(android.content.Intent(this@SettingsActivity, DiagnosticsActivity::class.java)) }
+                // The check reads the saved settings, so it checks what is on this screen.
+                setOnClickListener { save(); startActivity(android.content.Intent(this@SettingsActivity, DiagnosticsActivity::class.java)) }
             },
             hint("Where a fetch stops: name, route, handshake or the request itself."),
         ).forEach(column::addView)
@@ -296,6 +297,9 @@ class SettingsActivity : Activity() {
 
         source.setOnCheckedChangeListener { _, _ -> offerPhoneForecast(); askForSource(); updateVisibility() }
         prediction.setOnCheckedChangeListener { _, _ -> updateVisibility() }
+        updateVisibility()
+        // What the screen showed on opening, after its own corrections; only a change from it is saved.
+        opened = fromForm(store.load()).first
         if (intent.getBooleanExtra(EXTRA_FORECAST, false)) {
             // Sent by Check prediction: the forecast on, the phone's model when the phone is the source,
             // and the screen at that section. It is saved when the user goes back.
@@ -308,8 +312,11 @@ class SettingsActivity : Activity() {
         }
         updateVisibility()
 
-        if (isDebuggable && intent.getBooleanExtra("save", false)) save()?.let { test(it, result::setText) }
+        if (isDebuggable && intent.getBooleanExtra("save", false)) save(force = true)?.let { test(it, result::setText) }
     }
+
+    /** The form as it stood when the screen opened; null until then. */
+    private var opened: Settings? = null
 
     /**
      * Settings are saved whenever this screen is left: Back, a swipe, or a screen opened from here.
@@ -318,8 +325,9 @@ class SettingsActivity : Activity() {
      */
     override fun onPause() {
         super.onPause()
-        val changed = save() ?: return
+        // Only on leaving: a permission dialog or a screen timeout also pauses, often halfway through a login.
         if (!isFinishing) return
+        val changed = save() ?: return
         val app = applicationContext
         android.widget.Toast.makeText(app, "Saved. Testing the connection…", android.widget.Toast.LENGTH_SHORT).show()
         test(changed) { android.widget.Toast.makeText(app, it, android.widget.Toast.LENGTH_LONG).show() }
@@ -576,20 +584,33 @@ class SettingsActivity : Activity() {
         predictor.visibility = if (prediction.isChecked && choices > 1) View.VISIBLE else View.GONE
     }
 
-    /** Stores what the screen shows; returns the new settings, or null when nothing changed. */
-    private fun save(): Settings? {
-        if (!::scroll.isInitialized) return null
+    /**
+     * Stores what the screen shows if the user changed it since it opened ([force]: always); returns
+     * what was stored, or null for no change.
+     */
+    private fun save(force: Boolean = false): Settings? {
+        val start = opened ?: return null
         val old = store.load()
-        var proxyText = shareProxy.text.toString().trim()
-        if (DataSource.valueOf(selected(source)) == DataSource.SHARE && proxyText.isNotEmpty()) {
-            val problem = runCatching { ProxyEndpoint.parse(proxyText) }.exceptionOrNull()?.message
-            if (problem != null) {
-                // Keep the rest; an unusable proxy must not stop the login from being saved.
-                proxyResult.text = "⚠ $problem"
-                android.widget.Toast.makeText(applicationContext, "Proxy not saved: $problem", android.widget.Toast.LENGTH_LONG).show()
-                proxyText = old.shareProxy
-            }
+        val (new, proxyProblem) = fromForm(old)
+        if (!force && new == start) return null
+        proxyProblem?.let {
+            proxyResult.text = "⚠ $it"
+            android.widget.Toast.makeText(applicationContext, "Proxy not saved: $it", android.widget.Toast.LENGTH_LONG).show()
         }
+        if (new != old) {
+            if (new.accountKey != old.accountKey) GlucoseRepository(this).clearCache()
+            store.save(new)
+        }
+        return new
+    }
+
+    /** The settings the screen shows, on top of [old], and why a typed proxy was left out, if it was. */
+    private fun fromForm(old: Settings): Pair<Settings, String?> {
+        var proxyText = shareProxy.text.toString().trim()
+        // Keep the rest; an unusable proxy must not stop the login from being saved.
+        val proxyProblem = if (DataSource.valueOf(selected(source)) == DataSource.SHARE && proxyText.isNotEmpty())
+            runCatching { ProxyEndpoint.parse(proxyText) }.exceptionOrNull()?.message else null
+        if (proxyProblem != null) proxyText = old.shareProxy
         val new = old.copy(
             source = DataSource.valueOf(selected(source)),
             username = username.text.toString().trim(),
@@ -608,10 +629,7 @@ class SettingsActivity : Activity() {
             predictorId = selected(predictor),
             staleAlert = StaleAlert.valueOf(selected(staleAlert)),
         )
-        if (new == old) return null
-        if (new.accountKey != old.accountKey) GlucoseRepository(this).clearCache()
-        store.save(new)
-        return new
+        return new to proxyProblem
     }
 
     /** Fetches with [new] and hands [show] a one-line verdict. Runs past this screen, which is usually closing. */
