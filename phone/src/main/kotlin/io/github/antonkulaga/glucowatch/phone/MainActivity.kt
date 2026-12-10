@@ -1587,6 +1587,45 @@ open class MainActivity : Activity() {
         val guess = TextView(this).apply { textSize = 14f; setTextColor(Brand.TEXT); setPadding(dp(10), dp(8), dp(10), dp(8)); setBackgroundColor(Brand.ROW); visibility = View.GONE }
         var kcal = existing?.kcal
         var estimated = existing?.estimated ?: false
+        // Livia: a wrong weight, corrected, must carry the rest with it. While the weight is being edited, the
+        // other amounts (and a weight written in the note, "about 300 g") scale from what they were when the
+        // editing began; a field the person changes after that keeps their number.
+        var basis: List<Double?>? = null
+        var basisKcal: Double? = null
+        var basisNote = ""
+        var scaling = false
+        fun read(field: EditText) = field.text.toString().replace(',', '.').toDoubleOrNull()
+        // A number the person typed is theirs: the weight never rescales it.
+        val typed = mutableSetOf<EditText>()
+        listOf(grams, fat, protein).forEach { field ->
+            field.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) { if (!scaling && field.hasFocus()) typed += field }
+            })
+        }
+        mass.setOnFocusChangeListener { _, focused ->
+            if (focused) { basis = listOf(read(mass), read(grams), read(fat), read(protein)); basisKcal = kcal; basisNote = note.text.toString() }
+        }
+        mass.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (scaling) return
+                val was = basis ?: return
+                val oldMass = was[0]?.takeIf { it > 0 } ?: return
+                val newMass = read(mass)?.takeIf { it > 0 } ?: return
+                val factor = newMass / oldMass
+                scaling = true
+                listOf(grams, fat, protein).forEachIndexed { i, field ->
+                    if (field !in typed) was[i + 1]?.let { field.setText(formatAmount(it * factor, 0)) }
+                }
+                kcal = basisKcal?.let { it * factor }
+                val oldWords = formatAmount(oldMass, 0)
+                if (basisNote.isNotEmpty()) note.setText(basisNote.replace(Regex("(?<![0-9.,])${Regex.escape(oldWords)}(\\s?g\\b)"), "${formatAmount(newMass, 0)}$1"))
+                scaling = false
+            }
+        })
         val picture = photo ?: existing?.photo?.let(foodLog::photoFile)
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1636,6 +1675,7 @@ open class MainActivity : Activity() {
                 // The fields are filled at once, for the person to correct. One short line says how far the
                 // two readings were apart, and one what the model was unsure of.
                 fun fill(field: EditText, range: glucowatch.core.food.FoodRange?) { if (range != null) field.setText(formatAmount(range.middle, 0)) }
+                typed.clear()
                 fill(grams, readings.carbs); fill(fat, readings.fat); fill(protein, readings.protein); fill(mass, readings.mass)
                 best?.summary?.takeIf { it.isNotEmpty() }?.let { note.setText(it.take(160)) }
                 kcal = readings.kcal?.middle; estimated = true
@@ -1666,6 +1706,7 @@ open class MainActivity : Activity() {
                             status.text = "⚠ No usable values"
                             return@launch
                         }
+                        typed.clear()
                         nutrition.forEach { (field, value) -> if (value != null) field.setText(formatAmount(value, 0)) }
                         if (energy != null) kcal = energy
                         estimated = true
