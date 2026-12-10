@@ -167,7 +167,7 @@ branch `correspondence-ledgers` follows `origin/main` and carries only note upda
   asking the reviewer what is left was refused by the auto-mode check without the owner's word on its text;
   the commit itself shows on the request.
 - **Google's developer verification** (asked 2026-12-10, in `general chat` and `human decisions`): the choice is
-  whether to register, and as whom: the owner (\$25, ID and address, about a day) or GlucoseDAO (\$25 plus a
+  whether to register, and as whom: the owner ($25, ID and address, about a day) or GlucoseDAO ($25 plus a
   D-U-N-S number that takes up to 28 days, a verified website and documents). Either way it is the Android
   Developer Console with our existing key: three package names, the certificate's SHA-256, and a one-off APK
   signed with the key that carries the console's file. Default: stay unverified, with a README warning that
