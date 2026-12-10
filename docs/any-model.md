@@ -32,7 +32,8 @@ Otherwise **Estimate** uses the configured service.
 
 **Setting it up:** Model tab, "Food estimates from a photo". Paste a key and tap **Save and test**. The
 default service is [OpenRouter](https://openrouter.ai) with the model `qwen/qwen4-35b-a3b`; any service that
-speaks the OpenAI chat-completions API works, with any model that takes pictures. One estimate cost about
+speaks the common chat format works (the chat-completions format that open-source servers such as Ollama,
+llama.cpp and vLLM also use; it does not mean ChatGPT), with any model that takes pictures. One estimate cost about
 0.03 cents and took 5 to 8 seconds when tried in December 2026.
 
 **What leaves the phone:** that one photo, shrunk to at most 1024 pixels, to the service you set, when you tap
