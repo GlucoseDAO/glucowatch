@@ -12,44 +12,73 @@ Reviewed once by a second model family (Codex, 2026-12-09); its changes are fold
 
 ## Where this stands (2026-12-10)
 
-The sections below this one are the design as it grew over one day of discussion. Where they disagree with
-this section, this section holds.
+The sections below this one are the design as it grew over a day of discussion with the owner. Where they
+disagree with this section, this section holds.
 
-**Decided with the owner:**
-- **A guess is a drawn curve,** as in sugar-sugar: the person draws how their line will go on, and the
-  drawing snaps to a grid. The curve starts now or a short moment ahead (`start_in_s`) and covers
-  `horizon_s`.
+### Decided with the owner
+
+- **A trial names the data it asks for.** Each kind (glucose, heart rate) is either only shared or also
+  guessed. The person who joins ticks their own boxes, Share and Predict, and never gives more than they tick.
+- **A guess is a drawn curve,** as in sugar-sugar: the person drags a finger across their own chart, and the
+  drawing snaps to a grid. The curve starts now or a short moment ahead and covers a set length.
 - **Noisy tracks are judged smoothed.** Heart rate is scored against the mean of the readings in a window
-  (`smooth_s`) around each point; glucose against the nearest reading.
-- **Apache IoTDB is the receiving server,** not a server of our own. It is the database TsFile was built
-  for, it takes data by REST and MQTT, and students connect to it to build dashboards. The app has one
-  setting: an IoTDB address with a user and a password. It talks to IoTDB's REST API over plain HTTP, which
-  adds no library to the app.
-- **Streaming is a session.** A trial is started and stopped; the watch reads heart rate continuously only
-  while a session runs, so the battery drains only on live records.
-- **No Docker.** IoTDB is plain Java and is started with the Java a developer already has.
-- **The workshop build is installed from a GitHub release through Obtainium.** F-Droid's recipe builds
-  every version tag, so that release must not carry anything F-Droid refuses.
+  around each point; glucose against the nearest reading.
+- **Sharing is a session.** Nothing is sent before Start or after Stop.
+- **Apache IoTDB is the first backend,** behind a small contract so that others can follow. It is the
+  database TsFile was built for, and it takes data over a REST API, which adds no library to the app.
+- **A trial is shared as one link.** It carries the server, the trial's id and the participants' login.
+- **No Docker.** IoTDB and Grafana are started from their official downloads.
+- **The owner's test accounts may be shown** (`DECISIONS.md`, D16).
 
-**Built and tested:**
-- `scripts/trial_rules.py`: the trial file, its id, the grid, the truth and the score. This is the
-  reference the Kotlin code must agree with.
-- `scripts/trial_iotdb.py`: a local IoTDB for developers and the setup of a real one: `start`, `setup`,
-  `trial`, `demo`, `board`, `stop`. Its docstring holds the layout of a trial in IoTDB.
-- `scripts/trial_hub.py`: a small dependency-free hub with a browser page and a board, from before IoTDB
-  was chosen. It still has single-point guesses. It is kept as the possible doorway for people without
-  the app (an iPhone, no watch), to be moved to drawn curves and to forward to IoTDB if that is wanted.
+### Built
 
-**Tried on a real IoTDB 2.0.12 (one node, started in 8 s, about 730 MB of memory):**
-- REST and MQTT inserts, the typed template per track, the writing user and the read-only user (refused
-  when it writes), the leaderboard query, a wrong login refused.
-- **It did not load a TsFile written by the phone's store:** the store names its device `signal`, and
-  IoTDB accepts only paths under `root.`. An export that writes IoTDB-style paths is needed before phone
-  files can be loaded; live streaming does not need it.
+In the app (`core/.../trial/`, 42 tests):
 
-**Not built yet:** the trial code in `core` (the same rules in Kotlin, the IoTDB sender), the Trials screen
-on the phone, live heart rate from the watch, and a server students can reach from the internet (the
-owner's to choose; this development machine has no public address).
+| Part | What it does |
+|---|---|
+| `TrialProtocol` | the trial file, its canonical text and its id |
+| `TrialScoring` | sets a locked curve against what happened, beside "no change" |
+| `TrialSession` | one person's part: what they ticked, what is sent, locking a curve on fresh data, scoring it |
+| `TrialBackend`, `IotdbClient` | the contract a server meets, and the IoTDB one |
+| `TrialInvite` | the link |
+
+On the phone: the **Trials** screen (`TrialsActivity`, `TrialCurveView`, `TrialRunner`, `TrialStore`). It can
+make a trial, join one from a link, start and stop, draw and lock a guess, and show results. Sharing runs
+while the screen is open; readings taken meanwhile go out when it is opened again.
+
+For developers and organisers (`scripts/`, run with `uv run`):
+
+| Script | What it does |
+|---|---|
+| `trial_rules.py` | the reference for the rules, in Python; the Kotlin code is tested against the same files |
+| `trial_iotdb.py` | a local IoTDB: `start`, `setup`, `trial`, `demo` (made-up participants), `board`, `stop` |
+| `trial_grafana.py` | a local Grafana on that IoTDB with a starter dashboard for a trial, and its picture |
+| `trial_screenshots.py` | drives the Trials screen on the emulator against the local IoTDB |
+| `trial_hub.py` | an earlier, self-contained hub with a browser page; still single-point guesses, kept as a possible doorway for people without the app |
+
+### Tried for real
+
+- **IoTDB 2.0.12, one node:** starts in about 8 s and used about 730 MB. Tried on it:
+  - REST and MQTT inserts;
+  - one typed template for every track of every trial;
+  - a writing user that can store a new trial by itself;
+  - a read-only user that is refused when it writes;
+  - the leaderboard query.
+- **Grafana 12.3 with IoTDB's data source:** connects as the read-only user; the dashboard's queries return
+  every person's lines, guesses, errors and averages.
+- **The phone on the emulator, on demo data:** made, joined, started, shared and locked a guess on glucose and
+  on heart rate; it appeared on the server beside four made-up participants.
+
+### Known limits
+
+- **IoTDB does not load the TsFile the phone's store writes:** the store names its device `signal`, and IoTDB
+  accepts only paths under `root.`. An export with IoTDB-style paths is needed before phone files can be
+  loaded there. Live sharing does not need it.
+- **Everyone in a trial writes with one shared login,** which travels in the link. A login per person, held
+  to that person's own branch, is the next step.
+- **A release build needs an https server.** Android refuses plain http outside development builds.
+- **Heart rate reaches the phone by the minute** (Health Connect). A live feed from the watch is not built.
+- **Not seen on a real phone or watch yet.**
 
 ## Built on what exists
 
