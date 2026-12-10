@@ -15,6 +15,7 @@ themselves by the same rules. Without a sensor, both apps run on built-in demo d
   ([what a trial is](#trials)).
 
 Free and open source (Apache-2.0). There is no project server, and nothing needs Google Play Services.
+[How it grew from a number on the wrist](docs/story.md).
 
 ## Start here
 
