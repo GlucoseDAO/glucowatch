@@ -61,6 +61,12 @@ Play Services; do not add it. Keep `PhoneLink.SERVICE_UUID` and installed pairin
 Bump `PhoneLink.VERSION` for incompatible message-layout changes; changing the UUID is not
 an alternative to protocol versioning.
 
+What a watch must do toward the phone, whatever its brand, is `docs/watch-link.md`: numbered requirements
+(W1…) and the logical messages. The Garmin watch app lives in its own repository, `gluco-garmin`, and pins
+that spec's version. Change the spec here first, then both watches. The phone side of Garmin needs Garmin's
+closed Connect IQ Mobile SDK, so it belongs only to a full build (`docs/DECISIONS.md`, D17), never to a
+commit tagged for F-Droid.
+
 Nightscout support (API v1 and v3, tokens, what each loop uploads, freshness rules) is described in
 `docs/nightscout.md`. Nightscout is free software the user runs, so it is not a second proprietary
 service. Keep it read-only.

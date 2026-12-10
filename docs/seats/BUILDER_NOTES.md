@@ -279,6 +279,14 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   Open: a publishable meal photo for the README (asked, default: none); on-phone ONNX models in Any model,
   first glucosuite-ml's DINOv2-small food model once it is on the Hub; inputs and outputs read from the
   model's manifest; the repeated basal labels on the chart.
+- 2026-12-10, Garmin. The owner: the Garmin repository and watch app must be created. Done as
+  [gluco-garmin](https://github.com/GlucoseDAO/gluco-garmin) (private until it compiles), written by Codex
+  from my brief, with the watch link spec (`docs/watch-link.md` here is the source of truth). Not compiled:
+  Garmin's device files need a Garmin account (asked of the owner; `$DATA_ROOT/../garmin/sdk` holds SDK
+  9.3.1, which downloads without a login). Next: compile and run its tests in the simulator; the phone
+  adapter in a full build (D17), whose build design is still open; the "new in this spec" messages on Wear OS.
+  The owner allows Codex as developer on my briefs with me as reviewer when the Claude quota is short
+  (2026-12-10); `gpt-6.2` is refused for this account, the default `gpt-6.2-sol` works.
 - Dexcom as the source together with the local trial server is not achieved on this cluster: the proxy for
   Dexcom and the direct path to the local server could not both be made to hold in one emulator. Dexcom alone
   works; trials on demo data work. `demo --replay FILE.csv` plays a recorded person instead (the owner's

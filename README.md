@@ -194,7 +194,7 @@ Release builds, signing and store constraints are covered in
 - [Data sources, pairing and troubleshooting](docs/usage.md)
 - [Screenshots and demo store images](docs/screenshots.md)
 - [Nightscout APIs and freshness](docs/nightscout.md), [CareLink setup](docs/carelink.md)
-- [Phone link, encryption and verification status](docs/phone-link.md)
+- [Phone link, encryption and verification status](docs/phone-link.md), [what any watch must do: the watch link spec](docs/watch-link.md)
 - [Local prediction](docs/prediction.md), [predictive alarms](docs/predictive-alarms.md)
 - [Food estimates from a photo, and Any model](docs/any-model.md)
 - [Configuration import](docs/configuration-import.md), [export files](docs/export.md), [workouts](docs/workouts.md)
