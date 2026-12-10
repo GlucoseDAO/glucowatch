@@ -433,7 +433,7 @@ def solo(rec):
 
 INSTALL_PAGE = 'https://github.com/GlucoseDAO/glucowatch/releases/latest'
 # The buttons a person presses, in the order the screens come; each screen's frame is kept as a still too.
-INSTALL_STEPS = ['Download anyway', 'Download', 'Keep', 'Open', 'Settings', 'Allow from this source', 'Install', 'Update']
+INSTALL_STEPS = ['Download anyway', 'Download', 'Keep', 'Open', 'Settings', 'Install', 'Update']
 
 
 def centre_of(text):
@@ -493,6 +493,17 @@ def install(rec):
             rec.frame(2500)
             break
         pressed = False
+        if 'Allow from this source' in seen:
+            # The setting's switch, not its words, takes the tap.
+            switch = next((n for n in nodes() if n.attrib.get('checkable') == 'true'), None)
+            if switch is not None and switch.attrib.get('checked') != 'true':
+                left, top, right, bottom = bounds(switch)
+                phone.adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
+                time.sleep(2)
+                rec.frame(2200)
+            rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            time.sleep(4)
+            continue
         # Chrome's Downloads list: the file is opened by tapping its name.
         if 'Downloads' in seen and tag in seen and tap_text(tag, wait=3):
             time.sleep(4)
