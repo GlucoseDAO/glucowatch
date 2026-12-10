@@ -388,6 +388,56 @@ class Pretender:
         return rows
 
 
+class Replay:
+    """A recorded person played back as a participant: their real readings, shifted in time so the recording
+    runs up to now and then goes on, and guesses from the plainest rule there is, the recent trend carried on.
+    The recording is a CSV with a `time` column (ISO or epoch seconds) and one column per track."""
+
+    def __init__(self, rules, path, start, who):
+        import csv
+        from datetime import datetime, timezone
+        self.rules, self.who = rules, who
+        self.readings, self.curve, self.sent = [], None, 0
+        rows = []
+        with open(path, newline='', encoding='utf-8') as file:
+            for row in csv.DictReader(file):
+                value = (row.get(rules['track']) or '').strip()
+                if not value:
+                    continue
+                stamp = row['time'].strip()
+                t = float(stamp) if stamp.replace('.', '', 1).isdigit() else datetime.fromisoformat(stamp).replace(tzinfo=timezone.utc).timestamp()
+                rows.append((t, float(value)))
+        rows.sort()
+        # The recording's first reading lands on [start]; everything after keeps its distance from it.
+        self.rows = [(int(start + t - rows[0][0]), v) for t, v in rows] if rows else []
+
+    def step(self, t, may_guess):
+        """The rows this person writes at [t]: every recorded reading that has come due, scores, and maybe a guess."""
+        rows = []
+        while self.sent < len(self.rows) and self.rows[self.sent][0] <= t:
+            at, value = self.rows[self.sent]
+            self.sent += 1
+            if self.rules['low'] <= value <= self.rules['high']:
+                self.readings.append((at, value))
+                rows.append((at * 1000, {'value': value}))
+        if self.curve and t >= ends(self.rules, self.curve[0]) + self.rules['step_s']:
+            locked, guesses, flat = self.curve
+            result = score(self.rules, locked, guesses, self.readings, base=flat)
+            if result['status'] == 'scored':
+                rows += [(p['t'] * 1000, {'truth': p['truth'], 'error': p['error'], 'base_error': p.get('base_error')}) for p in result['points'] if p['truth'] is not None]
+            self.curve = None
+        recent = [r for r in self.readings if r[0] <= t][-4:]
+        if may_guess and self.curve is None and recent and t - recent[-1][0] <= max(600, 2 * self.rules['step_s']):
+            slope = (recent[-1][1] - recent[0][1]) / max(1, recent[-1][0] - recent[0][0]) if len(recent) > 1 else 0.0
+            moments = grid(self.rules, t)
+            clamp = lambda v: float(round(min(self.rules['high'], max(self.rules['low'], v))))
+            # The trend fades out over the curve: a line carried on forever overshoots.
+            guesses = [clamp(recent[-1][1] + slope * (m - t) * 0.5) for m in moments]
+            self.curve = (t, guesses, recent[-1][1])
+            rows += [(m * 1000, {'guess': g, 'guess_made': t * 1000}) for m, g in zip(moments, guesses)]
+        return rows
+
+
 def sample_every(rules):
     """How often a made-up person has a reading, in seconds: a CGM's five minutes, or a watch's few seconds."""
     return min(rules['step_s'], 300) if rules['smooth_s'] == 0 else max(5, rules['smooth_s'] // 6)
@@ -399,6 +449,11 @@ def demo(args):
     writer = Iotdb(args.url, 'phone', args.phone_password) if args.phone_password else Iotdb(args.url, 'root', args.root_password)
     people = [[Pretender(rules, args.seed + i) for rules in spec['x-tracks']] for i in range(args.people)]
     now = int(time.time())
+    for number, path in enumerate(args.replay or []):
+        who = hashlib.sha256(Path(path).name.encode()).hexdigest()[:8]
+        played = [Replay(rules, path, now - args.history * 60, who) for rules in spec['x-tracks']]
+        people.append([p for p in played if p.rows])
+        print(f'A recorded person from {Path(path).name} plays as p{who}: ' + ', '.join(f'{len(p.rows)} {p.rules["track"]} readings' for p in played if p.rows))
     for index, tracks in enumerate(people):
         for person in tracks:
             rows, every = [], sample_every(person.rules)
@@ -506,6 +561,7 @@ def main(argv=None):
     sub.add_argument('--history', type=int, default=60, help='minutes of past data to write first')
     sub.add_argument('--minutes', type=int, default=30, help='how long to go on live; 0 writes the history only')
     sub.add_argument('--seed', type=int, default=7)
+    sub.add_argument('--replay', action='append', help='a recorded person as one more participant: a CSV with a time column and one column per track; may be given several times')
     sub.add_argument('--phone-password')
     sub.add_argument('--student-password')
     sub.set_defaults(run=demo)

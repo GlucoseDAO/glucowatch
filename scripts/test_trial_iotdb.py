@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from trial_iotdb import TEMPLATE_SQL, Failed, Pretender, configure, insert_body, person_path, sample_every, track_path, trial_path
+from trial_iotdb import TEMPLATE_SQL, Failed, Pretender, Replay, configure, insert_body, person_path, sample_every, track_path, trial_path
 from trial_rules import ends, grid, normal_trial, track_rules, trial_id
 
 SPEC = normal_trial({'title': 'Squats and pulse', 'x-prediction': {'track': 'heart_rate'}})
@@ -91,6 +91,31 @@ class PretenderTest(unittest.TestCase):
     def test_a_cgm_is_sampled_every_five_minutes_and_a_watch_every_few_seconds(self):
         glucose = track_rules(normal_trial({'title': 'g', 'x-prediction': {'track': 'glucose'}}), 'glucose')
         self.assertEqual((sample_every(glucose), sample_every(RULES)), (300, 5))
+
+
+class ReplayTest(unittest.TestCase):
+    def test_a_recording_is_shifted_to_start_where_asked_and_played_as_it_comes_due(self):
+        glucose = track_rules(normal_trial({'title': 'g', 'x-prediction': {'track': 'glucose'}}), 'glucose')
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'day.csv'
+            lines = ['time,glucose,heart_rate'] + [f'2026-10-11T22:{m:02d}:00,{100 + m},{"" if m % 10 else 70}' for m in range(0, 60, 5)]
+            lines += ['2026-10-11T23:00:00,9999,70', '2026-10-11T23:05:00,,71']
+            path.write_text('\n'.join(lines) + '\n')
+            person = Replay(glucose, path, start=1_000_000, who='abcd1234')
+            self.assertEqual(len(person.rows), 13)
+            first = person.step(1_000_000 + 600, may_guess=False)
+            self.assertEqual([(t, v['value']) for t, v in first], [(1_000_000_000, 100.0), (1_000_300_000, 105.0), (1_000_600_000, 110.0)])
+            self.assertEqual(person.step(1_000_000 + 600, may_guess=False), [])
+            guessed = person.step(1_000_000 + 900, may_guess=True)
+            curve = [(t, v) for t, v in guessed if 'guess' in v]
+            self.assertEqual(len(curve), 7)
+            self.assertTrue(all(v['guess_made'] == 1_000_900_000 for _, v in curve))
+            self.assertGreater(curve[-1][1]['guess'], curve[0][1]['guess'])  # the recorded line was rising
+            later = person.step(1_000_000 + 3900, may_guess=False)
+            self.assertNotIn(9999.0, [v.get('value') for _, v in later])  # a value outside the track's range is not a reading
+            self.assertTrue(any('error' in v for _, v in later))           # the recording went on, so the curve was scored
+            heart = Replay(RULES, path, start=1_000_000, who='abcd1234')
+            self.assertEqual(len(heart.rows), 8)
 
 
 if __name__ == '__main__':
