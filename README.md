@@ -1,12 +1,13 @@
 # GlucoWatch & GlucoPhone
 
-Glucose tools for your watch and phone that grew into a platform for citizen science on yourself: research
-your own health with the wearables you already have, alone or together with others.
+See the glucose from your CGM on your Wear OS watch and Android phone. Log meals, get forecasts, and run
+small experiments on yourself, alone or with a group: [citizen science](#trials) with the wearables you
+already have.
 
-It starts with blood sugar (glucose). A small sensor on the arm, a CGM (continuous glucose monitor), reads it
-every few minutes; the apps show it, chart it and try to forecast it. Around that: meals and insulin, heart
-rate and workouts, models you can run on the phone, and **trials**, small experiments many people run on
-themselves by the same rules. Without a sensor, both apps run on built-in demo data, so anyone can try them.
+A CGM (continuous glucose monitor) is a small sensor on the arm that reads blood sugar every few minutes.
+The apps show it, chart it and try to forecast it. Around that: meals and insulin, heart rate and workouts,
+models you can run on the phone, and **trials**, small experiments many people run on themselves by the same
+rules. Without a sensor, both apps run on built-in demo data, so anyone can try them.
 
 - **GlucoWatch** shows glucose on a Wear OS watch: an app, a watch face and three tiles (swipe-in screens).
   It fetches readings itself; the phone app is optional.
