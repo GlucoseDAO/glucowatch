@@ -169,6 +169,15 @@ def main():
                 sheet.paste(image, (gap + i * (width + gap), gap))
             sheet.save(phone.OUT / target, optimize=True)
         print(f'[food screenshots] {(phone.OUT / "food-overview.png").relative_to(phone.ROOT)}', flush=True)
+    except Exception:
+        # What the screen showed and why the app stopped, before the emulator is closed.
+        try:
+            phone.shot('food-failed')
+            print('[food screenshots] crash log: ' + phone.adb('logcat', '-d', '-b', 'crash', '-t', '60')[-3000:], flush=True)
+            print('[food screenshots] on screen: ' + ' | '.join(texts())[:600], flush=True)
+        except Exception as inner:
+            print(f'[food screenshots] no failure details: {inner}', flush=True)
+        raise
     finally:
         if not args.keep:
             phone.adb('emu', 'kill', check=False)
