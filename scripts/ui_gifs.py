@@ -5,7 +5,7 @@ Every tap the scenario makes is recorded: a frame just before it with a ring whe
 screen it leads to. Frames are joined into one GIF per scenario, small enough for a README (GitHub plays a GIF
 from the repository; it does not play a video file there).
 
-    uv run scripts/ui_gifs.py PHOTO [--scenario model meal trial] [--trial-login USER PASSWORD] [--no-build] [--keep]
+    uv run scripts/ui_gifs.py PHOTO [--scenario model meal trial custom forecast] [--trial-login USER PASSWORD] [--no-build] [--keep]
 
 PHOTO is the meal photo the scenarios use; it shows in the GIFs, so use one that may be published. The trial
 scenario needs a trial server the emulator reaches (scripts/trial_iotdb.py start and setup) and its host login.
@@ -317,7 +317,68 @@ def trial(rec):
     rec.frame(3500)
 
 
-SCENARIOS = {'model': model, 'meal': meal, 'trial': trial}
+def custom(rec):
+    """Your own on-phone model: type its Hugging Face name (or a link to its anymodel.json), save, download, run."""
+    start('--es', 'phoneDestination', 'ANY_MODEL', '--es', 'anyAuto', 'wipe')
+    rec.frame(1200)
+    if not tap_text('Add a model', wait=2):
+        raise RuntimeError('No Add a model: ' + ' | '.join(texts())[:300])
+    type_into('For example: Recipe from a photo', 'My food model')
+    tap_containing('On this phone')
+    rec.frame()
+    type_into('owner/name, or https://', MODEL)
+    rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    time.sleep(1)
+    rec.frame(1800)
+    if not tap_containing('Save'):
+        raise RuntimeError('No Save: ' + ' | '.join(texts())[:300])
+    rec.frame()
+    if not tap_text('Download', wait=2):
+        raise RuntimeError('No Download: ' + ' | '.join(texts())[:300])
+    wait_for(lambda found: 'Take a photo' in found or any(t.startswith('⚠') for t in found), 600)
+    rec.frame(1500)
+    place(PHOTO, 'gif-meal.jpg')
+    start('--es', 'phoneDestination', 'ANY_MODEL', '--es', 'anyAuto', 'open', '--es', 'anyHub', MODEL, '--es', 'anyPhoto', 'gif-meal.jpg')
+    if not tap_text('Run model', wait=1):
+        raise RuntimeError('No Run model: ' + ' | '.join(texts())[:300])
+    wait_for(lambda found: any('carbs_g' in t for t in found), 120)
+    rec.frame(3000)
+
+
+FORECAST = 'GlucoseDao/WHAT_IF_FORECAST-Timestral_28M-R.81-2h-announced_meals-physio_consistency'
+
+
+def forecast(rec):
+    """A forecast model of your own: Model tab, Imported ONNX, Import another model, its name, Find, pick the file."""
+    start()
+    rec.frame(1200)
+    phone.select_tab('Model')
+    rec.frame()
+    if not tap_containing('Imported ONNX'):
+        raise RuntimeError('No Imported ONNX: ' + ' | '.join(texts())[:300])
+    rec.frame()
+    if not tap_containing('Import another model'):
+        raise RuntimeError('No Import another model: ' + ' | '.join(texts())[:300])
+    type_into('owner/model or Hugging Face link', FORECAST)
+    rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    time.sleep(1)
+    rec.frame(1800)
+    if not tap_containing('Find ONNX model'):
+        raise RuntimeError('No Find ONNX model: ' + ' | '.join(texts())[:300])
+    seen = wait_for(lambda found: any(t.endswith('.onnx') for t in found) or any(t.startswith(('⚠', 'No matching', 'Could not')) for t in found), 90)
+    rec.frame(1500)
+    graph = next((t for t in seen if t.endswith('.onnx')), None)
+    if graph is None:
+        raise RuntimeError('No model file listed: ' + ' | '.join(seen)[:300])
+    tap_text(graph, wait=2)
+    wait_for(lambda found: any('is ready' in t or t.startswith('Current model') for t in found) or any(t.startswith('⚠') for t in found), 900)
+    rec.frame(2000)
+    start()
+    time.sleep(8)
+    rec.frame(3500)
+
+
+SCENARIOS = {'model': model, 'meal': meal, 'trial': trial, 'custom': custom, 'forecast': forecast}
 TRIAL_SERVER = None
 
 
