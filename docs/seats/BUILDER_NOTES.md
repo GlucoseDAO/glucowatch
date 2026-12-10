@@ -236,3 +236,31 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   on `builder` (0805c1f). Anton leans to Apache IoTDB as the standard receiving server; the hub is then the
   optional doorway for browsers. IoTDB 2.0.12 is unpacked under `$DATA_ROOT/iotdb/`; the trial job is
   `$DATA_ROOT/jobs/iotdb-try.sbatch` with `iotdb/try/check.py`.
+
+## Trials (2026-12-10, the owner's work for the Saturday 2026-12-12 workshop)
+
+- What is built and what was tried is in `docs/citizen-trials.md`, "Where this stands"; the user guide is
+  `docs/trials.md`. Read those first.
+- The owner's decisions, each in his words in `#glucowatch > general chat` and `distributed citizen trials`:
+  drawn curves as in sugar-sugar; heart rate judged smoothed; start now or a short moment ahead; Apache IoTDB
+  as the first backend behind a contract; no Docker; one string per invited person; a host view and a
+  participant view; any person in several trials; screenshots posted with each step; the test accounts in
+  `.env` may be shown (D16).
+- How I run things here:
+  - Kotlin: `$DATA_ROOT/jobs/core-and-phone.sbatch WORKTREE` (core tests, phone compile) on `compute`.
+  - The emulator with IoTDB and Grafana: `$DATA_ROOT/jobs/trial-all.sbatch RUN-CHECKOUT [--source dexcom]
+    [--dashboard] [--results-after N]` on `GPUrequeue` (KVM). It builds from `.worktrees/builder-run`, a
+    detached checkout I move to the commit under test, so edits in my worktree cannot reach a running build.
+  - **Never two Gradle jobs at once:** they share one Gradle home and the second times out on its lock.
+  - The emulator takes `http_proxy` from the environment and then cannot reach this machine's IoTDB; the
+    screenshot script starts it without. Dexcom through the proxy plus the local IoTDB is not solved yet
+    (Android applies the exclusion list only at start-up; the reboot variant is written, not yet run).
+- Open on trials, `unattended` unless the owner says otherwise:
+  1. a scored result on the phone, seen (the run waiting 20 min);
+  2. Dexcom as the source in the same run;
+  3. a QR code for an invitation;
+  4. how many people have joined, for the host;
+  5. sharing in the background (a foreground service), and live heart rate from the watch;
+  6. an export that writes TsFile with IoTDB paths;
+  7. the hub (`scripts/trial_hub.py`) either moved to curves and forwarding, or removed.
+- My commit 42394d7 states wrong test counts; 3fbe6bf corrects them. Count with grep before writing a number.
