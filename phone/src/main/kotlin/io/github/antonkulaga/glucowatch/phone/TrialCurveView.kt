@@ -38,8 +38,41 @@ internal class TrialCurveView(context: Context) : View(context) {
     /** Called whenever the drawing changes; true once every column has a value. */
     var onDrawn: (Boolean) -> Unit = {}
 
-    /** The guess as drawn, one value per column, or null while a column is still empty. */
-    val guesses: List<Double>? get() = drawn.takeIf { it.isNotEmpty() && it.all { v -> v != null } }?.map { it!! }
+    /**
+     * The guess, one value per column, or null while nothing is drawn. A column left empty takes the straight line
+     * between its drawn neighbours, or the nearest drawn value at either end (Livia: Lock did nothing while the
+     * curve stopped short of the last column).
+     */
+    val guesses: List<Double>? get() {
+        val known = drawn.indices.filter { drawn[it] != null }
+        if (known.isEmpty()) return null
+        return drawn.indices.map { i ->
+            drawn[i] ?: run {
+                val before = known.lastOrNull { it < i }; val after = known.firstOrNull { it > i }
+                when {
+                    before == null -> drawn[after!!]!!
+                    after == null -> drawn[before]!!
+                    else -> (drawn[before]!! + (drawn[after]!! - drawn[before]!!) * (i - before) / (after - before)).roundToInt().toDouble()
+                }
+            }
+        }
+    }
+
+    /** An insulin dose or a meal at a moment, shown along the bottom of the chart as sugar-sugar did. */
+    data class Mark(val timeMs: Long, val text: String)
+
+    /** Doses and meals near the chart's window (Livia: the trial chart showed no insulin or food). */
+    var marks: List<Mark> = emptyList()
+        set(value) { field = value; invalidate() }
+
+    /** What is drawn so far, kept by the page across a rebuild of the screen. */
+    val draft: List<Double?> get() = drawn.toList()
+
+    /** Puts back a drawing kept from before the page was rebuilt, when the columns are still the same. */
+    fun restore(values: List<Double?>) {
+        if (open != null || values.size != drawn.size || values.all { it == null }) return
+        drawn = values.toTypedArray(); invalidate(); post { onDrawn(true) }
+    }
 
     private val density = resources.displayMetrics.density
     private fun dp(value: Float) = value * density
@@ -149,6 +182,13 @@ internal class TrialCurveView(context: Context) : View(context) {
         }
         canvas.drawPath(path, line)
 
+        // Doses and meals: a short tick on the axis and the amount above it, alternating height so neighbours stay readable.
+        marks.filter { it.timeMs in fromMs..untilMs }.sortedBy { it.timeMs }.forEachIndexed { i, mark ->
+            val mx = x(mark.timeMs)
+            canvas.drawLine(mx, bottom, mx, bottom - dp(8f), line)
+            canvas.drawText(mark.text, mx - dp(10f), bottom - dp(if (i % 2 == 0) 11f else 23f), label)
+        }
+
         val values: List<Double?> = open?.guesses ?: drawn.toList()
         val anchor = open?.lockedMs ?: nowMs
         shown.lastOrNull { it.timeMs <= anchor }?.let { flat ->
@@ -244,7 +284,7 @@ internal class TrialCurveView(context: Context) : View(context) {
         }
         drawn[column] = value
         lastColumn = column
-        onDrawn(drawn.all { it != null })
+        onDrawn(drawn.any { it != null })
         invalidate()
     }
 

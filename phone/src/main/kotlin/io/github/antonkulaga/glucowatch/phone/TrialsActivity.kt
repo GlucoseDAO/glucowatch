@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import glucowatch.core.trial.BadTrial
+import kotlin.math.roundToInt
 import glucowatch.core.trial.GuessRefused
 import glucowatch.core.trial.TrackChoice
 import glucowatch.core.trial.TrialBackends
@@ -63,6 +64,25 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private val status = mutableMapOf<String, String>()
     private var statusView: TextView? = null
     private val charts = mutableMapOf<String, TrialCurveView>()
+    /**
+     * Insulin doses and meals of the last day, from the phone's sources and its own log: what sugar-sugar showed
+     * beside the line, so a guess can take them into account. Automatic micro-boluses and basal are left out.
+     */
+    private fun doseAndMealMarks(): List<TrialCurveView.Mark> {
+        val since = System.currentTimeMillis() - 24 * 3_600_000L
+        fun amount(v: Double) = if (v >= 10) v.roundToInt().toString() else "%.1f".format(java.util.Locale.ROOT, v)
+        val state = runCatching { PhoneRepository(this).state() }.getOrNull()
+        val logged = runCatching { FoodLog(this).all() }.getOrDefault(emptyList())
+        val doses = (state?.treatments.orEmpty().filter { !it.automatic && it.basalRate == null }.map { it.timeMillis to it.insulin } +
+            logged.filter { it.insulin > 0 }.map { it.timeMillis to it.insulin })
+            .filter { it.first >= since && it.second > 0 }.distinct()
+        val meals = (state?.treatments.orEmpty().map { it.timeMillis to it.carbs } + logged.filter { it.isMeal }.map { it.timeMillis to it.carbs })
+            .filter { it.first >= since && it.second > 0 }.distinct()
+        return doses.map { TrialCurveView.Mark(it.first, "${amount(it.second)} U") } + meals.map { TrialCurveView.Mark(it.first, "${amount(it.second)} g") }
+    }
+
+    /** Unfinished drawings by trial and track: the page is rebuilt on return and on each result, the drawing stays. */
+    private val drafts = mutableMapOf<String, List<Double?>>()
     /** Each guessed track's line under its chart, redrawn with the chart, so "Loading…" gives way once readings come. */
     private val hints = mutableMapOf<String, TextView>()
     private val clock = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
@@ -514,13 +534,18 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             charts[rules.track] = chart
             body.addView(chart, LinearLayout.LayoutParams(-1, dp(220)))
             chart.show(rules, session.readings(rules.track), System.currentTimeMillis(), session.openCurve(rules.track))
+            drafts["${entry.id}/${rules.track}"]?.let(chart::restore)
+            chart.marks = doseAndMealMarks()
             if (!choice.predict) { body.addView(note(if (entry.localOnly) "Kept on this phone while the trial runs. No guesses for this one." else "Shared while the trial runs. No guesses for this one.")); continue }
             val hint = note(guessHint(session, rules))
             hints[rules.track] = hint
             val lock = button("Lock in my guess", primary = true) {}
-            val again = button("Draw again") { chart.clear() }
+            val again = button("Draw again") { chart.clear(); drafts.remove("${entry.id}/${rules.track}") }
             lock.isEnabled = false
-            chart.onDrawn = { complete -> lock.isEnabled = complete && session.running && sameSource && session.openCurve(rules.track) == null }
+            chart.onDrawn = { drawnAny ->
+                lock.isEnabled = drawnAny && session.running && sameSource && session.openCurve(rules.track) == null
+                drafts["${entry.id}/${rules.track}"] = chart.draft
+            }
             lock.setOnClickListener { lockGuess(entry, session, rules, chart, hint) }
             val waiting = session.openCurve(rules.track) != null
             lock.visibility = if (waiting) View.GONE else View.VISIBLE
@@ -560,7 +585,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 "⚠ No ${rules.track.replace('_', ' ')} reading " + (if (last == null) "in the last day" else "since ${clock.format(Instant.ofEpochMilli(last.timeMs))}") +
                     ". Check that your sensor (or watch) is connected and sending. Until a fresh reading comes, this track gets no input and no guess can be drawn."
             }
-            else -> "Drag across the right part of the chart to guess ${span(rules, System.currentTimeMillis())}: ${minutes(rules.horizonS)}" +
+            else -> "Drag across the right part of the chart to guess ${span(rules, System.currentTimeMillis())}: ${minutes(rules.horizonS)}; a part you leave out follows the line you drew" +
                 (if (rules.startInS > 0) ", starting in ${minutes(rules.startInS)}" else "") + "."
         }
     }
@@ -569,6 +594,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         if (!entry.acceptsSource(PhoneSettingsStore(this).load().accountKey)) { hint.text = "Data source changed. Switch back to continue this solo trial."; return }
         val guesses = chart.guesses ?: return
         val out = try { session.lock(rules.track, guesses, System.currentTimeMillis()) } catch (e: GuessRefused) { hint.text = e.message; return }
+        drafts.remove("${entry.id}/${rules.track}")
         scope.launch {
             status[entry.id] = try { words(runner.send(entry, out), entry.localOnly) } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 "⚠ ${e.message ?: e.javaClass.simpleName}"
