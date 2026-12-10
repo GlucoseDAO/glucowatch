@@ -603,8 +603,9 @@ class GlucoseChartView(context: Context) : View(context) {
     }
 
     /**
-     * Meals logged on the phone: an atom on the curve, a bond down to the photo, and the carbs.
-     * Photos are drawn from the app's private storage and never leave it.
+     * Meals logged on the phone: an atom on the curve, a faint bond down to a small picture in a row at the
+     * chart's foot, and the carbs beside the picture. The pictures are kept small and out of the curve's way:
+     * the chart is for reading glucose, and a tap on a picture opens the meal.
      */
     private fun drawFood(
         canvas: Canvas, left: Float, right: Float, bottom: Float,
@@ -613,27 +614,29 @@ class GlucoseChartView(context: Context) : View(context) {
         mealBoxes.clear()
         val visible = food.filter { it.timeMillis in start..end }.takeLast(MAX_FOOD)
         if (visible.isEmpty()) return
-        val size = dp(40f)
-        val row = bottom - size - dp(4f)
+        val size = dp(26f)
+        val row = bottom - size - dp(3f)
         visible.forEach { entry ->
             val at = x(entry.timeMillis).coerceIn(left + size / 2, right - size / 2)
             val level = y(valueAt(entry.timeMillis) ?: Brand.TARGET_LOW.toDouble())
             paint.pathEffect = null
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = dp(1.4f)
-            paint.color = Brand.CARBS and 0x88FFFFFF.toInt()
+            paint.strokeWidth = dp(1f)
+            paint.color = Brand.CARBS and 0x55FFFFFF.toInt()
             canvas.drawLine(at, level + dp(5f), at, row, paint)
-            atom(canvas, at, level, Brand.CARBS, dp(4.2f))
+            atom(canvas, at, level, Brand.CARBS, dp(3.6f))
             paint.style = Paint.Style.FILL
-            paint.textSize = dp(11f)
-            paint.color = Brand.TEXT
+            paint.textSize = dp(10f)
+            paint.color = Brand.MUTED
+            // The carbs sit beside the picture in the foot row, not at the curve, where the readings are.
             val label = "${formatAmount(entry.carbs, 0)} g"
-            canvas.drawText(label, (at + dp(8f)).coerceAtMost(width - paint.measureText(label) - dp(1f)), level + dp(4f), paint)
+            val beside = at + size / 2 + dp(3f)
+            canvas.drawText(label, if (beside + paint.measureText(label) > width - dp(1f)) at - size / 2 - dp(3f) - paint.measureText(label) else beside, row + size - dp(3f), paint)
             val photo = entry.photo?.let { name -> thumbnails.getOrPut(name) { photoLoader(name) } }
             if (photo == null) {
                 // No picture: a small plate, so the meal can still be tapped open.
-                val icon = dp(26f)
-                val plate = RectF(at - icon / 2, row + size - icon, at + icon / 2, row + size)
+                val icon = size
+                val plate = RectF(at - icon / 2, row, at + icon / 2, row + size)
                 mealBoxes += plate to entry
                 paint.style = Paint.Style.FILL
                 paint.color = Brand.ROW
@@ -651,8 +654,8 @@ class GlucoseChartView(context: Context) : View(context) {
             source.set(0, 0, photo.width, photo.height)
             canvas.drawBitmap(photo, source, box, paint)
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = dp(1.5f)
-            paint.color = Brand.TEXT
+            paint.strokeWidth = dp(1f)
+            paint.color = Brand.MUTED
             canvas.drawRoundRect(box, dp(4f), dp(4f), paint)
             paint.style = Paint.Style.FILL
         }

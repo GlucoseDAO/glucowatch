@@ -61,16 +61,16 @@ def place_photo(path):
 
 def find_meal_on_chart(path):
     """Where the just-logged meal's picture sits on the home screen's chart: the brightest 40 dp square in the
-    band at the chart's foot. Returns its centre in pixels, or None."""
+    row at the chart's foot. Returns its centre in pixels, or None."""
     chart = max((bounds(n) for n in nodes() if n.attrib.get('class') == 'android.view.View'),
                 key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), default=None)
     if chart is None:
         return None
     left, top, right, bottom = chart
-    side = round(40 * 425 / 160)
+    side = round(26 * 425 / 160)
     image = Image.open(path).convert('L')
     best = None
-    for y0 in range(max(top, bottom - 4 * side), bottom - side + 1, 6):
+    for y0 in range(max(top, bottom - 5 * side), bottom - side + 1, 6):
         for x0 in range(left, right - side + 1, 6):
             box = image.crop((x0, y0, x0 + side, y0 + side))
             low, high = box.getextrema()
@@ -79,7 +79,7 @@ def find_meal_on_chart(path):
             score = mean * (high - low)
             if best is None or score > best[0]:
                 best = (score, x0 + side // 2, y0 + side // 2)
-    return (best[1], best[2]) if best and best[0] > 2000 else None
+    return (best[1], best[2]) if best and best[0] > 1500 else None
 
 
 def main():
@@ -145,9 +145,9 @@ def main():
         phone.adb('shell', 'input', 'swipe', '540', '1900', '540', '500', '500')
         time.sleep(1.5)
         shot('any-3-form-service')
-        any_model('--es', 'anyAuto', 'wipe example-recipe')
+        any_model('--es', 'anyAuto', 'wipe,example-recipe')
         shot('any-4-model')
-        any_model('--es', 'anyAuto', 'example-recipe send', '--es', 'anyPhoto', 'debug-meal.jpg')
+        any_model('--es', 'anyAuto', 'example-recipe,send', '--es', 'anyPhoto', 'debug-meal.jpg')
         deadline = time.time() + 120
         while time.time() < deadline and not any(t == 'The model' for t in texts()):
             time.sleep(3)
