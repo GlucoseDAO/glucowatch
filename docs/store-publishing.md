@@ -229,6 +229,8 @@ These match both base releases such as `0.1.20` and small revisions such as `0.1
 Android update ordering uses the increasing integer `versionCode`, not the displayed version.
 
 Obtainium installs only on the device it runs on and cannot push an APK to a paired watch.
+Its developers have said (December 2026) that it will refuse phones with Google's developer
+verification, so the user guides install with adb from a computer and keep Obtainium optional.
 
 ## Samsung Galaxy Store
 
