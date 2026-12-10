@@ -327,3 +327,9 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   models is mine to add to the contract (`docs/any-model.md`) and the app, after the photo pictures.
 - Kit issue 1075 filed: the forge gate cannot pass a release's APKs. The 0.1.20.04 release is still a draft
   waiting for a person's two commands (above).
+- 2026-12-10, 17:10. On `main`: the model list offers only what the app can run (manifest read at the page's
+  commit, 2a7207e); README GIFs (316b1c5) made by `scripts/ui_gifs.py PHOTO` (job script
+  `$DATA_ROOT/jobs/ui-gifs.sbatch WORKTREE PHOTO`, about 4 min). Next GIF: joining a trial and drawing a
+  guess (`unattended`), unless the owner names another. The food model's pictures were posted to the owner
+  in `#glucosuite-ml>research` (648943481). PR 12 was reviewed by correspondence (outside PRs are its inbox).
+  Still owed by a person: the two uploads that publish the 0.1.20.04 draft.
