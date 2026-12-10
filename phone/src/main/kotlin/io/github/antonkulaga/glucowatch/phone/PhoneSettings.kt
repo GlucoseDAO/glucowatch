@@ -31,6 +31,15 @@ data class PhoneSettings(
     /** Independently editable token for other models; the same debug HF_TOKEN seeds both pickers. */
     val otherModelToken: String = BuildConfig.DEV_HF_TOKEN,
     val modelAddress: String = BuildConfig.DEV_HF_MODEL_ADDRESS,
+    /**
+     * The service a meal photo may be sent to for an estimate: any that speaks the OpenAI chat API, OpenRouter
+     * by default. Nothing is sent without a key here and the person asking for one photo's estimate.
+     */
+    val foodUrl: String = glucowatch.core.food.FoodService.DEFAULT_URL,
+    val foodKey: String = BuildConfig.DEV_OPENROUTER_API_KEY,
+    val foodModel: String = glucowatch.core.food.FoodService.DEFAULT_MODEL,
+    /** The host the person last agreed to send a photo to; asked again when the service changes. */
+    val foodAgreedHost: String = "",
     /** Draw heart rate as a second track on the glucose chart. The current bpm shows either way. */
     val heartTrack: Boolean = false,
     val carelinkAccount: String = "",
@@ -43,6 +52,9 @@ data class PhoneSettings(
     val latestDeviceSince: LocalDate? = BuildConfig.DEV_GLUCOWATCH_DEVICE_SINCE
         .takeIf(String::isNotBlank)?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
 ) {
+    val foodService get() = glucowatch.core.food.FoodService(foodUrl.ifBlank { glucowatch.core.food.FoodService.DEFAULT_URL }, foodKey,
+        foodModel.ifBlank { glucowatch.core.food.FoodService.DEFAULT_MODEL })
+
     override fun toString() = "PhoneSettings(source=$source, predictor=$predictorId, credentials=redacted)"
 
     val usesDexcomNotifications get() = source == LinkSource.SHARE && dexcomNotifications
@@ -112,6 +124,10 @@ class PhoneSettingsStore(context: Context) {
             huggingFaceToken = prefs.getString("huggingFaceToken", d.huggingFaceToken)!!,
             otherModelToken = prefs.getString("otherModelToken", d.otherModelToken).orEmpty(),
             modelAddress = prefs.getString("modelAddress", d.modelAddress)!!,
+            foodUrl = prefs.getString("foodUrl", d.foodUrl)!!,
+            foodKey = prefs.getString("foodKey", d.foodKey)!!,
+            foodModel = prefs.getString("foodModel", d.foodModel)!!,
+            foodAgreedHost = prefs.getString("foodAgreedHost", "")!!,
             heartTrack = prefs.getBoolean("heartTrack", d.heartTrack),
             dexcomNotifications = prefs.getBoolean("dexcomNotifications", false),
             latestDevice = when (val raw = prefs.getString("latestDevice", null)) {
@@ -136,7 +152,8 @@ class PhoneSettingsStore(context: Context) {
         val edit = prefs.edit()
         mapOf("huggingFaceToken" to BuildConfig.DEV_HF_TOKEN,
             "otherModelToken" to BuildConfig.DEV_HF_TOKEN,
-            "modelAddress" to BuildConfig.DEV_HF_MODEL_ADDRESS).forEach { (key, value) ->
+            "modelAddress" to BuildConfig.DEV_HF_MODEL_ADDRESS,
+            "foodKey" to BuildConfig.DEV_OPENROUTER_API_KEY).forEach { (key, value) ->
             val fingerprintKey = "debugDefault.$key"
             if (DebugDefaults.shouldApply(prefs.getString(key, null), prefs.getString(fingerprintKey, null), value))
                 edit.putString(key, value)
@@ -161,6 +178,10 @@ class PhoneSettingsStore(context: Context) {
             .putString("huggingFaceToken", s.huggingFaceToken)
             .putString("otherModelToken", s.otherModelToken)
             .putString("modelAddress", s.modelAddress)
+            .putString("foodUrl", s.foodUrl)
+            .putString("foodKey", s.foodKey)
+            .putString("foodModel", s.foodModel)
+            .putString("foodAgreedHost", s.foodAgreedHost)
             .putBoolean("heartTrack", s.heartTrack)
             .putBoolean("dexcomNotifications", s.dexcomNotifications)
             .putString("latestDevice", s.latestDevice?.name.orEmpty())

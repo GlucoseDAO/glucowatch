@@ -20,7 +20,7 @@ val dotEnv = dotEnvFile.takeIf { it.isFile }?.readLines().orEmpty().mapNotNull {
 val devKeys = listOf("DEXCOM_USERNAME", "DEXCOM_PASSWORD", "DEXCOM_REGION", "NIGHTSCOUT_URL",
     "NIGHTSCOUT_TOKEN", "NIGHTSCOUT_API", "GLUCOWATCH_SOURCE", "GLUCOWATCH_UNIT",
     "GLUCOWATCH_LATEST_DEVICE", "GLUCOWATCH_DEVICE_SINCE", "HF_TOKEN", "HF_MODEL_ADDRESS",
-    "CARELINK_COUNTRY", "CARELINK_USERNAME", "CARELINK_PASSWORD")
+    "CARELINK_COUNTRY", "CARELINK_USERNAME", "CARELINK_PASSWORD", "OPENROUTER_API_KEY")
 val devDefaults = devKeys.associateWith { key ->
     val alias = if (key == "HF_TOKEN") "HUGGINGFACE_TOKEN" else null
     val value = (System.getenv(key) ?: alias?.let(System::getenv) ?: dotEnv[key] ?: alias?.let(dotEnv::get) ?: "").trim()

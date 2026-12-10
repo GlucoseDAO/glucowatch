@@ -8,8 +8,10 @@ import glucowatch.core.InsulinKind
 import java.io.File
 
 /**
- * One entry the user logged on this phone: a meal (carbs, optionally a photo), a dose of insulin,
- * or both. Dexcom Share carries glucose only, so for a Share user this is the only insulin data.
+ * One entry the user logged on this phone: a meal (carbs, optionally a photo, and what else is known of it:
+ * fat, protein, weight, energy), a dose of insulin, or both. Dexcom Share carries glucose only, so for a
+ * Share user this is the only insulin data. [estimated] says the meal's numbers began as a model's reading
+ * of the photo; the person saw them and may have corrected them before saving.
  */
 data class FoodEntry(
     val timeMillis: Long,
@@ -18,14 +20,21 @@ data class FoodEntry(
     val note: String = "",
     val insulin: Double = 0.0,
     val insulinKind: InsulinKind = InsulinKind.BOLUS,
+    val fat: Double? = null,
+    val protein: Double? = null,
+    val mass: Double? = null,
+    val kcal: Double? = null,
+    val estimated: Boolean = false,
 ) {
-    val isMeal get() = carbs > 0 || photo != null
+    val isMeal get() = carbs > 0 || photo != null || mass != null
 }
 
 /**
  * Meals and insulin logged on the phone. Photos, doses and notes are health data: they stay in this
- * app's private storage, are never relayed to the watch and never leave the phone. Entries older than
- * [KEEP_DAYS] days are dropped, with their photos, so the log does not grow without end.
+ * app's private storage and are never relayed to the watch. One thing can take a photo off the phone, and
+ * only when the person asks for it: an estimate of that one meal, which sends that photo to the food service
+ * they set up (see [FoodService][glucowatch.core.food.FoodService]). Entries older than [KEEP_DAYS] days
+ * are dropped, with their photos, so the log does not grow without end.
  */
 class FoodLog(context: Context) {
     private val app = context.applicationContext
@@ -43,11 +52,33 @@ class FoodLog(context: Context) {
 
     fun photoFile(name: String): File? = photos.resolve(name).takeIf { it.isFile && it.parentFile == photos }
 
-    fun add(carbs: Double, note: String, photo: File?, insulin: Double = 0.0, insulinKind: InsulinKind = InsulinKind.BOLUS): FoodEntry {
+    fun add(carbs: Double, note: String, photo: File?, insulin: Double = 0.0, insulinKind: InsulinKind = InsulinKind.BOLUS,
+            fat: Double? = null, protein: Double? = null, mass: Double? = null, kcal: Double? = null, estimated: Boolean = false): FoodEntry {
         val shrunk = photo?.takeIf { it.isFile }?.let(::shrink)
-        val entry = FoodEntry(System.currentTimeMillis(), carbs, shrunk?.name, note.trim(), insulin, insulinKind)
+        val entry = FoodEntry(System.currentTimeMillis(), carbs, shrunk?.name, note.trim(), insulin, insulinKind, fat, protein, mass, kcal, estimated)
         write(all() + entry)
         return entry
+    }
+
+    /** Replaces the entry logged at [changed]'s time with [changed]: the person corrected a meal. Its photo stays. */
+    fun update(changed: FoodEntry) = write(all().map { if (it.timeMillis == changed.timeMillis) changed.copy(photo = it.photo, note = changed.note.trim()) else it })
+
+    /**
+     * A copy of a photo small enough to send for an estimate: at most [UPLOAD_PIXELS] on its longer side, as
+     * JPEG. Null when the file is not a picture.
+     */
+    fun jpegForEstimate(file: File): ByteArray? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        val largest = maxOf(bounds.outWidth, bounds.outHeight)
+        if (largest <= 0) return null
+        var sample = 1
+        while (largest / sample > 2 * UPLOAD_PIXELS) sample *= 2
+        val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val scale = UPLOAD_PIXELS.toFloat() / maxOf(bitmap.width, bitmap.height)
+        val scaled = if (scale >= 1f) bitmap else
+            Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true)
+        return java.io.ByteArrayOutputStream().also { scaled.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
     }
 
     /** [write] deletes any photo no kept entry names, so the removed meal's photo goes with it. */
@@ -81,17 +112,21 @@ class FoodLog(context: Context) {
     }
 
     /**
-     * `time,carbs,photo,note,insulin,kind` per row, each field percent-encoded, rows joined with `;`.
-     * Rows written before insulin was added have four fields and read back with no insulin.
+     * `time,carbs,photo,note,insulin,kind,fat,protein,mass,kcal,estimated` per row, each field percent-encoded,
+     * rows joined with `;`. An unknown number is an empty field. Rows written before insulin was added have
+     * four fields, and those from before the meal's other numbers have six; both read back with the rest empty.
      */
     private fun encode(entries: List<FoodEntry>) = entries.joinToString(";") {
-        listOf(it.timeMillis.toString(), it.carbs.toString(), it.photo.orEmpty(), it.note, it.insulin.toString(), it.insulinKind.name)
+        listOf(it.timeMillis.toString(), it.carbs.toString(), it.photo.orEmpty(), it.note, it.insulin.toString(), it.insulinKind.name,
+            it.fat?.toString().orEmpty(), it.protein?.toString().orEmpty(), it.mass?.toString().orEmpty(), it.kcal?.toString().orEmpty(),
+            if (it.estimated) "1" else "")
             .joinToString(",") { field -> Uri.encode(field) }
     }
 
     private fun decode(text: String): List<FoodEntry> = text.split(';').mapNotNull { row ->
         val parts = row.split(',').map(Uri::decode)
-        if (parts.size !in 4..6) return@mapNotNull null
+        if (parts.size !in 4..11) return@mapNotNull null
+        fun amount(index: Int) = parts.getOrNull(index)?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
         FoodEntry(
             timeMillis = parts[0].toLongOrNull() ?: return@mapNotNull null,
             carbs = parts[1].toDoubleOrNull() ?: return@mapNotNull null,
@@ -100,6 +135,7 @@ class FoodLog(context: Context) {
             insulin = parts.getOrNull(4)?.toDoubleOrNull() ?: 0.0,
             insulinKind = if (parts.size < 6) InsulinKind.BOLUS else
                 InsulinKind.entries.firstOrNull { it.name == parts[5] } ?: return@mapNotNull null,
+            fat = amount(6), protein = amount(7), mass = amount(8), kcal = amount(9), estimated = parts.getOrNull(10) == "1",
         )
     }
 
@@ -107,5 +143,6 @@ class FoodLog(context: Context) {
         const val ENTRIES = "entries"
         const val KEEP_DAYS = 30
         const val MAX_PIXELS = 640
+        const val UPLOAD_PIXELS = 1024
     }
 }

@@ -258,6 +258,12 @@ open class MainActivity : Activity() {
                     .mapNotNull { runCatching { LinkSource.valueOf(it.uppercase()) }.getOrNull() }.toSet()))
             }
         }
+        // Development: a meal photo placed in the app's files by a test script opens the meal dialog on it.
+        if (BuildConfig.DEBUG) intent.getStringExtra("debugMealPhoto")?.let { name ->
+            val placed = filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }
+            val photo = placed?.let { from -> foodLog.newPhotoFile().also { from.copyTo(it, overwrite = true) } }
+            if (photo != null) window.decorView.post { mealDialog(photo, null) }
+        }
         if (BuildConfig.DEBUG && intent.getBooleanExtra("importDebugModel", false)) {
             runCatching { modelStore.importDebugBundle() }.onSuccess {
                 store.save(store.load().copy(predictorId = OnnxPredictor.ID))
@@ -1274,6 +1280,7 @@ open class MainActivity : Activity() {
 
         chart = GlucoseChartView(this).apply {
             photoLoader = ::loadPhoto
+            onMealTapped = ::showMeal
             onWindowChanged = { live, hours -> onChartMoved(live, hours) }
         }
         nowChip = TextView(this).apply {
@@ -1382,34 +1389,142 @@ open class MainActivity : Activity() {
         startActivityForResult(capture, REQUEST_FOOD_PHOTO)
     }
 
-    /** Asks for the carbs that go with a meal, and only then keeps the photo. */
-    private fun askCarbs(photo: File?) {
-        val grams = EditText(this).apply {
-            hint = "Carbohydrates in grams"
+    /** Asks for what goes with a new meal, and only then keeps the photo. */
+    private fun askCarbs(photo: File?) = mealDialog(photo, null)
+
+    /**
+     * The meal dialog, for a new meal or for one being corrected: carbohydrates, fat, protein and weight, a
+     * note, and the photo. With a photo and a food service set up, "Estimate from the photo" fills the fields
+     * from a model's reading of the picture; every number stays editable and nothing is saved until Save.
+     * The photo goes to the service only on that tap, after the person agreed to that service once.
+     */
+    private fun mealDialog(photo: File?, existing: FoodEntry?) {
+        fun number(hint: String, value: Double?) = EditText(this).apply {
+            this.hint = hint; isSingleLine = true
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            value?.let { setText(formatAmount(it, 1).removeSuffix(".0").removeSuffix(",0")) }
         }
-        val note = EditText(this).apply { hint = "Note (optional)"; isSingleLine = true }
+        val grams = number("Carbohydrates, g", existing?.takeIf { it.isMeal }?.carbs)
+        val fat = number("Fat, g", existing?.fat)
+        val protein = number("Protein, g", existing?.protein)
+        val mass = number("Weight of the meal, g", existing?.mass)
+        val note = EditText(this).apply { hint = "Note (optional)"; isSingleLine = true; setText(existing?.note.orEmpty()) }
+        val status = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(6), 0, dp(2)) }
+        var kcal = existing?.kcal
+        var estimated = existing?.estimated ?: false
+        val picture = photo ?: existing?.photo?.let(foodLog::photoFile)
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(8), dp(22), 0)
-            addView(grams); addView(note)
+        }
+        picture?.let { file ->
+            BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = if (photo != null) 4 else 1 })?.let { bitmap ->
+                body.addView(ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds = true; contentDescription = "The photo of this meal" },
+                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(150)))
+            }
+        }
+        val estimate = Button(this).apply { text = "Estimate from the photo"; tag = "estimateMeal"; Brand.style(this, true) }
+        if (picture != null) body.addView(estimate)
+        body.addView(status)
+        listOf(grams, fat, protein, mass, note).forEach(body::addView)
+
+        fun run(service: glucowatch.core.food.FoodService) {
+            estimate.isEnabled = false
+            status.text = "Asking ${service.host}…"
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val jpeg = picture?.let(foodLog::jpegForEstimate) ?: throw glucowatch.core.food.FoodEstimateFailure("The photo could not be read")
+                        glucowatch.core.food.FoodEstimator(service).estimate(jpeg)
+                    }
+                }
+                estimate.isEnabled = true
+                val found = result.getOrNull()
+                if (found == null) { status.text = "⚠ ${result.exceptionOrNull()?.message ?: "No estimate came"}"; return@launch }
+                fun fill(field: EditText, value: Double?) { if (value != null) field.setText(formatAmount(value, 0)) }
+                fill(grams, found.carbsG); fill(fat, found.fatG); fill(protein, found.proteinG); fill(mass, found.massG)
+                if (note.text.isBlank() && found.summary.isNotEmpty()) note.setText(found.summary.take(120))
+                kcal = found.kcal; estimated = true
+                status.text = if (found.items.isEmpty() && found.carbsG == null) "The model saw no food on this photo. ${found.note}".trim()
+                    else "A model's guess from the picture: check every number before you save. ${found.note}".trim()
+            }
+        }
+        estimate.setOnClickListener {
+            val settings = store.load()
+            val service = settings.foodService
+            when {
+                !service.ready -> status.text = "Put a key for the food service in first: Model tab, Food estimates."
+                settings.foodAgreedHost == service.host -> run(service)
+                else -> AlertDialog.Builder(this)
+                    .setTitle("Send this photo to ${service.host}?")
+                    .setMessage("The photo of this meal goes to ${service.host}, to the model ${service.model}, with your key. Nothing else is sent: " +
+                        "no glucose, no name, no other photo. The answer is a guess for you to check.")
+                    .setPositiveButton("Send") { _, _ -> store.save(store.load().copy(foodAgreedHost = service.host)); run(service) }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
         }
         AlertDialog.Builder(this)
-            .setTitle(if (photo != null) "Log this meal" else "Log a meal")
-            .setView(body)
+            .setTitle(when { existing != null -> "Correct this meal"; photo != null -> "Log this meal"; else -> "Log a meal" })
+            .setView(ScrollView(this).apply { addView(body) })
             .setPositiveButton("Save") { _, _ ->
-                val carbs = grams.text.toString().trim().replace(',', '.').toDoubleOrNull()
-                if (carbs == null || carbs < 0 || carbs > 1000) {
-                    photo?.delete()
-                    mealSummary.text = "Enter the carbohydrates as a number of grams, up to 1000."
+                fun read(field: EditText, most: Double): Double? = field.text.toString().trim().replace(',', '.').takeIf { it.isNotEmpty() }
+                    ?.let { it.toDoubleOrNull()?.takeIf { v -> v.isFinite() && v >= 0 && v <= most } ?: Double.NaN }
+                val carbs = read(grams, 1000.0)
+                val others = listOf(read(fat, 1000.0), read(protein, 1000.0), read(mass, 5000.0))
+                if (carbs == null || carbs.isNaN() || others.any { it != null && it.isNaN() }) {
+                    if (existing == null) photo?.delete()
+                    mealSummary.text = "Enter the carbohydrates as a number of grams, up to 1000. Fat, protein and weight are optional numbers."
                     mealSummary.visibility = View.VISIBLE
                     return@setPositiveButton
                 }
-                foodLog.add(carbs, note.text.toString(), photo)
+                if (existing != null) foodLog.update(existing.copy(carbs = carbs, note = note.text.toString(), fat = others[0], protein = others[1], mass = others[2],
+                    kcal = kcal, estimated = estimated))
+                else foodLog.add(carbs, note.text.toString(), photo, fat = others[0], protein = others[1], mass = others[2], kcal = kcal, estimated = estimated)
                 render(repository.state())
             }
-            .setNegativeButton("Cancel") { _, _ -> photo?.delete() }
-            .setOnCancelListener { photo?.delete() }
+            .setNegativeButton("Cancel") { _, _ -> if (existing == null) photo?.delete() }
+            .setOnCancelListener { if (existing == null) photo?.delete() }
+            .show()
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("debugMealEstimate", false) && picture != null) {
+            intent.removeExtra("debugMealEstimate")
+            store.save(store.load().copy(foodAgreedHost = store.load().foodService.host))
+            estimate.performClick()
+        }
+    }
+
+    /** What is known of one meal, in one line each, for the list and for the meal's own page. */
+    private fun mealLines(entry: FoodEntry): List<String> = listOfNotNull(
+        entry.carbs.takeIf { it > 0 || entry.isMeal }?.let { "Carbohydrates ${formatAmount(it, 0)} g" },
+        entry.fat?.let { "Fat ${formatAmount(it, 0)} g" },
+        entry.protein?.let { "Protein ${formatAmount(it, 0)} g" },
+        entry.mass?.let { "Weight ${formatAmount(it, 0)} g" },
+        entry.kcal?.let { "Energy ${formatAmount(it, 0)} kcal" },
+    )
+
+    /** One meal, opened from its picture or icon on the chart: the photo, its numbers, and Correct or Remove. */
+    private fun showMeal(entry: FoodEntry) {
+        val clock = SimpleDateFormat("EEE HH:mm", Locale.getDefault())
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), 0) }
+        entry.photo?.let(::loadPhoto)?.let { bitmap ->
+            body.addView(ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds = true; contentDescription = "The photo of this meal" },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(220)))
+        }
+        val lines = mealLines(entry) +
+            listOfNotNull(entry.insulin.takeIf { it > 0 }?.let { "${if (entry.insulinKind == InsulinKind.BASAL) "Basal" else "Bolus"} ${formatAmount(it, 1)} U" },
+                entry.note.takeIf { it.isNotEmpty() },
+                "These numbers began as a model's guess from the photo.".takeIf { entry.estimated })
+        body.addView(TextView(this).apply { text = lines.joinToString("\n"); textSize = 16f; setTextColor(Brand.TEXT); setPadding(0, dp(10), 0, 0); setLineSpacing(dp(4).toFloat(), 1f) })
+        AlertDialog.Builder(this)
+            .setTitle("Meal, ${clock.format(Date(entry.timeMillis))}")
+            .setView(ScrollView(this).apply { addView(body) })
+            .setPositiveButton("Close", null)
+            .setNeutralButton("Correct") { _, _ -> mealDialog(null, entry) }
+            .setNegativeButton("Remove") { _, _ ->
+                AlertDialog.Builder(this).setTitle("Remove this meal?")
+                    .setPositiveButton("Remove") { _, _ -> foodLog.remove(entry.timeMillis); render(repository.state()) }
+                    .setNegativeButton("Keep", null).show()
+            }
             .show()
     }
 
@@ -1462,7 +1577,8 @@ open class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Logged meals and insulin")
             .setItems(labels.toTypedArray()) { _, index ->
-                AlertDialog.Builder(this)
+                // A meal opens with its photo and numbers, to be corrected or removed; a dose of insulin is only removed.
+                if (meals[index].isMeal) showMeal(meals[index]) else AlertDialog.Builder(this)
                     .setTitle("Remove ${labels[index]}?")
                     .setPositiveButton("Remove") { _, _ ->
                         foodLog.remove(meals[index].timeMillis)
@@ -1676,6 +1792,7 @@ open class MainActivity : Activity() {
             addView(removeButton)
         }
         model.addView(importCard)
+        model.addView(foodCard(s))
         predictor.setOnCheckedChangeListener { _, _ -> saveModelChoice() }
         forecastLength.setOnCheckedChangeListener { _, _ ->
             store.save(store.load().copy(forecastMinutes = selected(forecastLength).toInt()))
@@ -1695,6 +1812,40 @@ open class MainActivity : Activity() {
         val fraction = progress.fraction
         modelProgress.isIndeterminate = fraction == null
         if (fraction != null) modelProgress.progress = (fraction * 1000).toInt()
+    }
+
+    /**
+     * Where a meal photo may be sent for an estimate of its carbohydrates, fat and weight. Off until a key is
+     * in: with none, the meal dialog's button only points here.
+     */
+    private fun foodCard(s: PhoneSettings): View {
+        val url = field("Service address", s.foodUrl, InputType.TYPE_TEXT_VARIATION_URI)
+        val key = field("Key", s.foodKey, InputType.TYPE_TEXT_VARIATION_PASSWORD).apply {
+            textSize = 16f; typeface = Typeface.DEFAULT; isSaveEnabled = false; importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        val name = field("Model", s.foodModel, InputType.TYPE_TEXT_VARIATION_URI)
+        val saved = hint(if (s.foodKey.isBlank()) "No key yet: meal photos stay on this phone." else "A key is set. A photo is sent only when you tap Estimate on a meal.")
+        return card().apply {
+            addView(cardTitle("Food estimates from a photo"))
+            addView(hint("When you log a meal with a photo, a model can guess its carbohydrates, fat and weight for you to check and correct. " +
+                "The photo goes to the service below, with your key, only when you tap Estimate from the photo."))
+            addView(label("Service address (any that speaks the OpenAI chat API)")); addView(url)
+            addView(label("Key")); addView(key)
+            addView(label("Model (must take pictures)")); addView(name)
+            addView(Button(this@MainActivity).apply {
+                text = "Save"; tag = "saveFood"; Brand.style(this, false)
+                setOnClickListener {
+                    val address = url.text.toString().trim().ifBlank { glucowatch.core.food.FoodService.DEFAULT_URL }
+                    if (!address.startsWith("https://") && !address.startsWith("http://")) { saved.text = "The address starts with https://"; return@setOnClickListener }
+                    store.save(store.load().copy(foodUrl = address, foodKey = key.text.toString().trim(),
+                        foodModel = name.text.toString().trim().ifBlank { glucowatch.core.food.FoodService.DEFAULT_MODEL }))
+                    val now = store.load().foodService
+                    saved.text = if (now.key.isBlank()) "Saved. No key: meal photos stay on this phone." else "Saved. Estimates come from ${now.model} at ${now.host}."
+                }
+            })
+            addView(saved)
+            addView(hint("The default is OpenRouter (openrouter.ai), where you make a key, with a small open model. The key stays in this phone's private storage."))
+        }
     }
 
     private fun buildWatch(watch: LinearLayout) {

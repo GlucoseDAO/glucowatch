@@ -63,6 +63,12 @@ class GlucoseChartView(context: Context) : View(context) {
     /** Where to find a logged meal's photo; the activity supplies it so the view stays passive. */
     var photoLoader: (String) -> Bitmap? = { null }
 
+    /** Told when a meal's picture or icon on the chart is tapped, so the screen can open that meal. */
+    var onMealTapped: (FoodEntry) -> Unit = {}
+
+    /** Where each drawn meal can be tapped: its picture, or its small icon when it has none. */
+    private val mealBoxes = mutableListOf<Pair<RectF, FoodEntry>>()
+
     /** Told whenever the window moves, so the screen can show "Now" and the right period. */
     var onWindowChanged: (live: Boolean, hours: Double) -> Unit = { _, _ -> }
 
@@ -152,6 +158,10 @@ class GlucoseChartView(context: Context) : View(context) {
         }
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
+            // A meal's picture or icon opens the meal; anywhere else on the chart inspects the moment.
+            val slack = dp(8f)
+            mealBoxes.lastOrNull { (box, _) -> e.x >= box.left - slack && e.x <= box.right + slack && e.y >= box.top - slack && e.y <= box.bottom + slack }
+                ?.let { (_, entry) -> onMealTapped(entry); return true }
             val at = timeAt(e.x)
             inspectMs = if (inspectMs != null && abs(inspectMs!! - at) < 15 * msPerPixel) null else at
             invalidate()
@@ -600,6 +610,7 @@ class GlucoseChartView(context: Context) : View(context) {
         canvas: Canvas, left: Float, right: Float, bottom: Float,
         start: Long, end: Long, x: (Long) -> Float, y: (Double) -> Float,
     ) {
+        mealBoxes.clear()
         val visible = food.filter { it.timeMillis in start..end }.takeLast(MAX_FOOD)
         if (visible.isEmpty()) return
         val size = dp(40f)
@@ -618,8 +629,25 @@ class GlucoseChartView(context: Context) : View(context) {
             paint.color = Brand.TEXT
             val label = "${formatAmount(entry.carbs, 0)} g"
             canvas.drawText(label, (at + dp(8f)).coerceAtMost(width - paint.measureText(label) - dp(1f)), level + dp(4f), paint)
-            val photo = entry.photo?.let { name -> thumbnails.getOrPut(name) { photoLoader(name) } } ?: return@forEach
+            val photo = entry.photo?.let { name -> thumbnails.getOrPut(name) { photoLoader(name) } }
+            if (photo == null) {
+                // No picture: a small plate, so the meal can still be tapped open.
+                val icon = dp(26f)
+                val plate = RectF(at - icon / 2, row + size - icon, at + icon / 2, row + size)
+                mealBoxes += plate to entry
+                paint.style = Paint.Style.FILL
+                paint.color = Brand.ROW
+                canvas.drawRoundRect(plate, dp(6f), dp(6f), paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = dp(1.5f)
+                paint.color = Brand.CARBS
+                canvas.drawCircle(plate.centerX(), plate.centerY(), icon * 0.30f, paint)
+                canvas.drawCircle(plate.centerX(), plate.centerY(), icon * 0.14f, paint)
+                paint.style = Paint.Style.FILL
+                return@forEach
+            }
             val box = RectF(at - size / 2, row, at + size / 2, row + size)
+            mealBoxes += box to entry
             source.set(0, 0, photo.width, photo.height)
             canvas.drawBitmap(photo, source, box, paint)
             paint.style = Paint.Style.STROKE
