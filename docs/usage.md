@@ -96,7 +96,8 @@ credentials and personal health data from anything you post publicly.
 
 Credentials and caches stay in each app's private storage. Source requests go to the services
 you select; there is no project server. The phone–watch exchange is encrypted after you confirm
-pairing. Meal photos, manually logged meals/insulin and phone heart-rate data stay on the phone.
+pairing. Manually logged meals/insulin and phone heart-rate data stay on the phone. Meal photos do too,
+unless you tap Estimate on one: that photo then goes to the model service you set ([guide](any-model.md)).
 An imported model runs locally; selecting a Hugging Face model downloads its files without
 uploading your glucose. See the [phone link guide](phone-link.md).
 

@@ -82,7 +82,13 @@ watch app and face. There is no iPhone app.
 - **Draggable history:** switch between 3, 6, 12 and 24 hours and drag back through up to
   two weeks of locally retained readings. Longer history builds up as the app collects data.
 - **Meals and insulin:** photograph food, record carbs, and log bolus or basal doses on the chart.
-  These personal logs and photos stay on the phone.
+  These personal logs and photos stay on the phone, with one exception you choose each time: a meal photo
+  goes to a model when you tap Estimate.
+- **Food estimates from a photo:** a vision model fills a meal's carbohydrates, fat, protein and weight
+  for you to correct, through OpenRouter or any OpenAI-compatible service, with your own key.
+  Tap a meal on the chart to see its photo and numbers. See the [guide](docs/any-model.md).
+- **Any model:** try a model on a photo or text, health or not: a recipe from a photo, a food label read
+  out, a chat. Add your own from an online service. See the [guide](docs/any-model.md).
 - **Pump and loop data:** combine your CGM with your own Nightscout or CareLink insulin data.
 - **Heart rate:** an optional Health Connect track on Android 14 or later, when your phone
   has samples and you grant access.
@@ -190,6 +196,7 @@ Release builds, signing and store constraints are covered in
 - [Nightscout APIs and freshness](docs/nightscout.md), [CareLink setup](docs/carelink.md)
 - [Phone link, encryption and verification status](docs/phone-link.md)
 - [Local prediction](docs/prediction.md), [predictive alarms](docs/predictive-alarms.md)
+- [Food estimates from a photo, and Any model](docs/any-model.md)
 - [Configuration import](docs/configuration-import.md), [export files](docs/export.md), [workouts](docs/workouts.md)
 - [Carrier/network failures](docs/carrier-blocking.md), [emulator DNS troubleshooting](docs/emulator-dns.md)
 

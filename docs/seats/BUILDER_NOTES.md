@@ -271,6 +271,14 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   emulator job's Gradle keeps the other home locked for as long as it lives.
 - Kit report filed 2026-12-10: [agent-seat-blueprints #1068](https://github.com/winternewt/agent-seat-blueprints/issues/1068)
   (a team member's file posts tagged "nothing asked").
+- 2026-12-10, food estimates and Any model (docs/any-model.md). The owner's rules for this UI, from his
+  corrections that day: an estimate prefills the fields for the person to correct; ask a model for JSON, with
+  at most one short free sentence on what it was unsure of; no warning sentences ("do not make medical
+  decisions"), an icon is enough; meal pictures must not crowd the glucose chart. Astra reviews screens as a
+  user in rounds (three done). `$DATA_ROOT/jobs/food-shots.sbatch RUN-CHECKOUT PHOTO` retakes the screens.
+  Open: a publishable meal photo for the README (asked, default: none); on-phone ONNX models in Any model,
+  first glucosuite-ml's DINOv2-small food model once it is on the Hub; inputs and outputs read from the
+  model's manifest; the repeated basal labels on the chart.
 - Dexcom as the source together with the local trial server is not achieved on this cluster: the proxy for
   Dexcom and the direct path to the local server could not both be made to hold in one emulator. Dexcom alone
   works; trials on demo data work. `demo --replay FILE.csv` plays a recorded person instead (the owner's
