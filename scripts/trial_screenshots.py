@@ -103,11 +103,14 @@ def main():
     through = urllib.parse.urlsplit(proxy).netloc if args.source != 'demo' else ''
     keys = ('global_http_proxy_host', 'global_http_proxy_port', 'global_http_proxy_exclusion_list')
 
-    def clear_proxy():
-        # The AVD keeps its settings between runs: no run may inherit another's proxy.
-        phone.adb('shell', 'settings', 'put', 'global', 'http_proxy', ':0', check=False)
-        for key in keys:
+    def clear_proxy(for_good=False):
+        # The AVD keeps its settings between runs: no run may inherit another's proxy. The short `http_proxy`
+        # is deleted, not set to ":0": Android reads ":0" at start-up as "no proxy" and wipes the three
+        # settings below with it.
+        for key in keys + ('http_proxy',):
             phone.adb('shell', 'settings', 'delete', 'global', key, check=False)
+        if for_good:
+            phone.adb('shell', 'settings', 'put', 'global', 'http_proxy', ':0', check=False)
 
     clear_proxy()
     if through:
@@ -129,7 +132,8 @@ def main():
         time.sleep(8)
         phone.adb('shell', 'wm', 'size', '1080x2340')
         phone.adb('shell', 'wm', 'density', '425')
-        print('[trial screenshots] proxy on the device: ' + phone.adb('shell', 'dumpsys', 'connectivity', check=False).split('Global proxy')[-1][:160].replace('\n', ' '), flush=True)
+        print('[trial screenshots] proxy on the device: ' + ' '.join(
+            f'{key}={phone.adb("shell", "settings", "get", "global", key, check=False).strip()}' for key in keys + ('http_proxy',)), flush=True)
 
     def shot(name):
         phone.shot(name)
@@ -216,7 +220,7 @@ def main():
         standing = db.query(f'select count(value), count(guess), count(error) from {trial_path(tid)}.** align by device')
         print('[trial screenshots] on the server: ' + json.dumps(standing.get('values', []))[:900], flush=True)
     finally:
-        clear_proxy()
+        clear_proxy(for_good=True)
         if not args.keep:
             phone.adb('emu', 'kill', check=False)
             phone.wait_until_closed(phone.PORT)
