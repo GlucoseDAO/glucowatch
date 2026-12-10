@@ -433,7 +433,15 @@ def solo(rec):
 
 INSTALL_PAGE = 'https://github.com/GlucoseDAO/glucowatch/releases/latest'
 # The buttons a person presses, in the order the screens come; each screen's frame is kept as a still too.
-INSTALL_STEPS = ['Download anyway', 'Download', 'Keep', 'Open', 'Settings', 'Allow from this source', 'Install', 'Update', 'Open']
+INSTALL_STEPS = ['Download anyway', 'Download', 'Keep', 'Open', 'Settings', 'Allow from this source', 'Install', 'Update']
+
+
+def centre_of(text):
+    for node in nodes():
+        if node.attrib.get('text') == text:
+            left, top, right, bottom = bounds(node)
+            return (left + right) // 2, (top + bottom) // 2
+    return 0, 0
 
 
 def install(rec):
@@ -447,10 +455,25 @@ def install(rec):
     # The release page first, so the picture shows where the file comes from.
     rec._adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', INSTALL_PAGE, 'com.android.chrome')
     time.sleep(12)
-    for skip in ('Use without an account', 'No thanks', 'Accept & continue', 'Continue', 'No, thanks', 'Got it'):
-        tap_text(skip, wait=3)
+    # Chrome's first-run screens and its notification prompt are not part of installing the app: passed unrecorded.
+    for skip in ('Use without an account', 'Accept & continue', 'Continue', 'No thanks', 'No, thanks', 'Got it', 'No thanks'):
+        if skip in texts():
+            rec._adb('shell', 'input', 'tap', *map(str, centre_of(skip)))
+            time.sleep(3)
     rec.frame(2000)
-    rec._adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', f'https://github.com/GlucoseDAO/glucowatch/releases/latest/download/{tag}', 'com.android.chrome')
+    # Down to the release's files, as a person scrolls, and the phone APK tapped there.
+    found = False
+    for _ in range(14):
+        if tag in texts():
+            found = tap_text(tag, wait=2)
+            break
+        rec._adb('shell', 'input', 'swipe', '540', '1700', '540', '700', '400')
+        time.sleep(1.5)
+    if found:
+        rec.frame(2000)
+    else:
+        print('[install] the file link was not found on the page; opening it by address', flush=True)
+        rec._adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', f'https://github.com/GlucoseDAO/glucowatch/releases/latest/download/{tag}', 'com.android.chrome')
     time.sleep(8)
     log = []
     done = False
@@ -465,6 +488,10 @@ def install(rec):
             rec.frame(2500)
             break
         pressed = False
+        # Chrome's Downloads list: the file is opened by tapping its name.
+        if 'Downloads' in seen and tag in seen and tap_text(tag, wait=3):
+            time.sleep(4)
+            continue
         for label in INSTALL_STEPS:
             if label in seen and tap_text(label, wait=4):
                 pressed = True
