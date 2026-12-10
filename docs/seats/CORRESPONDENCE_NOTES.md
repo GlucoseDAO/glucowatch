@@ -166,6 +166,14 @@ branch `correspondence-ledgers` follows `origin/main` and carries only note upda
 - **!49898 (the face)**: its recipe was moved to 0.1.20.04 (25) on 2026-12-10 (fork commit `8b47111`). A comment
   asking the reviewer what is left was refused by the auto-mode check without the owner's word on its text;
   the commit itself shows on the request.
+- **Google's developer verification** (asked 2026-12-10, in `general chat` and `human decisions`): the choice is
+  whether to register, and as whom: the owner (\$25, ID and address, about a day) or GlucoseDAO (\$25 plus a
+  D-U-N-S number that takes up to 28 days, a verified website and documents). Either way it is the Android
+  Developer Console with our existing key: three package names, the certificate's SHA-256, and a one-off APK
+  signed with the key that carries the console's file. Default: stay unverified, with a README warning that
+  adb skips the 24-hour wait. Read in Google's guides on 2026-12-10; F-Droid isn't mentioned in them.
+- **Workshop issues #9, #10, #11, #13** rewritten on 2026-12-10, on the owner's word, after two simulated
+  student readers: each has a "Start here" block. #13 carries `good first issue` and `help wanted`.
 - Desk #147 was withdrawn as moot: a GitLab token (`api`) is at `~/.config/glucowatch/gitlab.token`, used as
   `PRIVATE-TOKEN` through the proxy and never printed. A public comment or merge request still needs the
   owner's word on its text.
