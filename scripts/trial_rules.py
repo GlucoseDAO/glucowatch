@@ -23,6 +23,7 @@ import json
 import re
 
 ID_RE = re.compile(r'^[A-Za-z0-9_]{1,32}$')
+BLANKS = re.compile(r'[ \t\n\r]+')
 
 DEFAULTS = {
     'heart_rate': dict(unit='beats/min', start_in_s=60, horizon_s=180, step_s=15, smooth_s=30, low=30, high=230),
@@ -44,18 +45,27 @@ def trial_id(spec):
     return hashlib.sha256(canonical(spec)).hexdigest()
 
 
+def text(value, most):
+    """A text field as the file keeps it: runs of spaces, tabs and line ends become one space, the ends are
+    trimmed, and it is cut to [most] characters. Anything that is not a string counts as empty. Spelled out
+    so that every language normalises the same way."""
+    if not isinstance(value, str):
+        return ''
+    return BLANKS.sub(' ', value).strip(' ')[:most]
+
+
 def normal_trial(body):
     """Checks a trial file and fills its defaults, so the same choices always give the same id."""
     if not isinstance(body, dict):
         raise BadTrial('A trial is a JSON object')
-    title = ' '.join(str(body.get('title', '')).split())[:80]
+    title = text(body.get('title'), 80)
     if not title:
         raise BadTrial('A trial needs a title')
     rules = body.get('x-prediction')
     if not isinstance(rules, dict):
         raise BadTrial('A trial needs an "x-prediction" object')
-    track = str(rules.get('track', ''))
-    if not ID_RE.match(track):
+    track = rules.get('track')
+    if not isinstance(track, str) or not ID_RE.match(track):
         raise BadTrial('x-prediction.track is a short name such as heart_rate or glucose')
     base = DEFAULTS.get(track, {})
 
@@ -72,15 +82,15 @@ def normal_trial(body):
     low, high = whole('low', 0, -100000, 100000), whole('high', 1000, -100000, 100000)
     if high <= low:
         raise BadTrial('x-prediction.high must be above x-prediction.low')
-    unit = ' '.join(str(rules.get('unit', base.get('unit', ''))).split())[:24]
+    unit = text(rules.get('unit', base.get('unit')), 24)
     if not unit:
         raise BadTrial('x-prediction.unit is needed for a track the rules do not know')
     return {
         'dot': '0.1',
         'type': 'Protocol',
         'title': title,
-        'summary': ' '.join(str(body.get('summary', '')).split())[:400],
-        'organizer': ' '.join(str(body.get('organizer', '')).split())[:80],
+        'summary': text(body.get('summary'), 400),
+        'organizer': text(body.get('organizer'), 80),
         'x-prediction': {
             'track': track, 'unit': unit,
             'start_in_s': whole('start_in_s', 0, 0, 3600),

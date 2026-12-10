@@ -41,8 +41,19 @@ class FileTest(unittest.TestCase):
         spec = normal_trial({'title': 'Пульс после приседаний', 'x-prediction': {'track': 'heart_rate'}})
         self.assertIn('Пульс'.encode('utf-8'), canonical(spec))
 
+    def test_text_is_normalised_the_same_way_everywhere(self):
+        spec = normal_trial({'title': '\t Squats \n\r and   pulse ', 'summary': 5, 'organizer': None,
+                             'x-prediction': {'track': 'heart_rate'}})
+        self.assertEqual((spec['title'], spec['summary'], spec['organizer']), ('Squats and pulse', '', ''))
+        self.assertEqual(trial_id(spec), SHARED_ID)
+        long = normal_trial({'title': 'ж' * 100, 'x-prediction': {'track': 'heart_rate'}})
+        self.assertEqual(long['title'], 'ж' * 80)
+        kept = normal_trial({'title': 'a\u00a0b', 'x-prediction': {'track': 'heart_rate'}})
+        self.assertEqual(kept['title'], 'a\u00a0b')
+
     def test_bad_files_say_which_field(self):
-        cases = [({}, 'title'), ({'title': 'x'}, 'x-prediction'), ({'title': 'x', 'x-prediction': {'track': 'a b'}}, 'track'),
+        cases = [({}, 'title'), ({'title': 'x'}, 'x-prediction'), ({'title': 'x', 'x-prediction': {'track': 'a b'}}, 'track'), ({'title': 'x', 'x-prediction': {'track': 7}}, 'track'),
+                 ({'title': 7, 'x-prediction': {'track': 'glucose'}}, 'title'),
                  ({'title': 'x', 'x-prediction': {'track': 'steps'}}, 'unit'),
                  ({'title': 'x', 'x-prediction': {'track': 'glucose', 'horizon_s': 1000}}, 'steps'),
                  ({'title': 'x', 'x-prediction': {'track': 'glucose', 'step_s': 2.5}}, 'step_s'),
