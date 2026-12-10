@@ -243,7 +243,10 @@ class PhoneRepository(context: Context) {
     fun snapshot(horizonMinutes: Int): LinkSnapshot {
         val state = runBlocking { refresh(maxAgeMs = FRESH_MS) }
         val settings = state.settings
-        val forecast = if (horizonMinutes <= 0 || state.readings.isEmpty()) null else forecast(state, horizonMinutes)
+        // The watch asks for as much as it can draw; the person's chosen length on the phone caps it, so the
+        // watch shows the same window as the phone's chart.
+        val forecast = if (horizonMinutes <= 0 || state.readings.isEmpty()) null
+            else forecast(state, minOf(horizonMinutes, defaultForecastMinutes(state)))
         // The phone keeps two weeks for its own chart; the watch caches a day, so send it a day.
         // That keeps the Bluetooth message the size it always was.
         val dayAgo = System.currentTimeMillis() - SourceSync.DAY_MS
