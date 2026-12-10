@@ -119,3 +119,13 @@ are test accounts: a seat runs the apps against them and posts the screenshots i
 issues without asking again. Store images still come from `demo` only. Another person's real data is still
 not published without their word.
 Rejected: treating every real reading as unpublishable, which stopped screenshots the owner had asked for.
+
+## D17. A full build and a FOSS build; a closed SDK only in the full one (2026-12-10)
+
+The owner, in glucosuite-ml's `general chat`, on Garmin support, which needs Garmin's closed Connect IQ Mobile
+SDK on the phone: "I think we have to have a full-build and FOSS-build (f-droid only). And mention that some
+features are only in full builds". The FOSS build is what F-Droid compiles and stays free of closed
+libraries; the full build may carry them, and the app and its documents say which features only it has.
+How the two are built from one repository without breaking F-Droid's build (a product flavor makes
+`assembleRelease` emit one APK per flavor, see `AGENTS.md`) is not designed yet; the lead places it.
+Rejected: a closed SDK in the one build F-Droid takes; no Garmin support.
