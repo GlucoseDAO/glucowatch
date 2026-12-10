@@ -15,6 +15,7 @@ Output goes to the gitignored data/output/screenshots/phone-galaxy-s22/, as tria
 import argparse
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -65,6 +66,7 @@ def main():
     parser.add_argument('--phone-password', required=True)
     parser.add_argument('--source', choices=('demo', 'dexcom'), default='demo')
     parser.add_argument('--results-after', type=int, default=0, help='minutes to wait for the guesses to be scored')
+    parser.add_argument('--dashboard', action='store_true', help='also capture the trial\'s Grafana dashboard (scripts/trial_grafana.py is running)')
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true')
     args = parser.parse_args()
@@ -98,6 +100,14 @@ def main():
         phone.shot(name)
         captured.append(name)
 
+    def dashboard(name):
+        if not args.dashboard:
+            return
+        out = phone.OUT / f'{name}.png'
+        done = subprocess.run(['uv', 'run', '--no-project', '--python', '3.12', '--with', 'playwright', 'python',
+                               str(Path(__file__).with_name('trial_grafana.py')), 'picture', tid, str(out)], capture_output=True, text=True)
+        print(f'[trial screenshots] {done.stdout.strip() or done.stderr.strip()[-400:]}', flush=True)
+
     try:
         phone.install(not args.no_build)
         phone.start_source(args.source)
@@ -123,6 +133,7 @@ def main():
         shot('trials-6-guess-locked')
         swipe_up()
         shot('trials-7-guess-locked-lower')
+        dashboard('trials-grafana-guess-locked')
         if args.results_after > 0:
             print(f'[trial screenshots] waiting {args.results_after} min for the guesses to be scored', flush=True)
             deadline = time.time() + args.results_after * 60
@@ -137,6 +148,7 @@ def main():
             shot('trials-8-results')
             swipe_up()
             shot('trials-9-results-lower')
+            dashboard('trials-grafana-results')
 
         width, gap = 330, 24
         height = round(2340 * width / 1080)
