@@ -97,11 +97,10 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         if (fresh.isNotEmpty()) {
             body.addView(caption(if (mine.isEmpty()) "Start with one of these" else "More ready-made ones"))
             fresh.forEach { example -> body.addView(entry(example.name, example.about, "add:${example.id}") { store.save(example); open(example) }) }
-            body.addView(note("These run at openrouter.ai with a small open model. What you give them is sent there; you are asked before the first time."))
         }
         body.addView(caption("Your own"))
         body.addView(button("Add a model", primary = mine.isEmpty() && fresh.isEmpty()) { current = null; page = "form"; show() })
-        body.addView(note("Any model at a service that speaks the OpenAI chat API, or an ONNX model from Hugging Face that runs on this phone."))
+        body.addView(note("From an online service, or an ONNX model from Hugging Face."))
     }
 
     private fun open(model: AnyModel) { current = model; turns.clear(); attached = null; page = "model"; show() }
@@ -115,14 +114,18 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         body.addView(caption("Name")); body.addView(name)
 
         body.addView(caption("What you give it"))
-        val photo = check(AnyInput.PHOTO.label, AnyInput.PHOTO in base.inputs)
-        val text = check(AnyInput.TEXT.label, AnyInput.TEXT in base.inputs)
-        body.addView(photo); body.addView(text)
-        body.addView(note("You get text back. Sound in, and pictures or sound back, are not built yet."))
+        val boxes = AnyInput.entries.associateWith { kind ->
+            check(if (kind.built) kind.label else "${kind.label} (not built yet)", kind.built && kind in base.inputs).apply {
+                isEnabled = kind.built; if (!kind.built) setTextColor(Brand.MUTED); tag = "input:${kind.name}"
+            }
+        }
+        boxes.values.forEach(body::addView)
+        body.addView(caption("What you get back"))
+        body.addView(note("Text. Numbers, pictures and sound are not built yet."))
 
         body.addView(caption("Where it runs"))
-        val service = RadioButton(this).apply { this.text = "${AnyPlace.SERVICE.label} (what you give it is sent there)"; setTextColor(Brand.TEXT); textSize = 16f; id = View.generateViewId(); tag = "placeService" }
-        val phone = RadioButton(this).apply { this.text = "${AnyPlace.PHONE.label} (an ONNX model from Hugging Face; nothing is sent)"; setTextColor(Brand.TEXT); textSize = 16f; id = View.generateViewId(); tag = "placePhone" }
+        val service = RadioButton(this).apply { this.text = "Online service"; setTextColor(Brand.TEXT); textSize = 16f; id = View.generateViewId(); tag = "placeService" }
+        val phone = RadioButton(this).apply { this.text = "On this phone"; setTextColor(Brand.TEXT); textSize = 16f; id = View.generateViewId(); tag = "placePhone" }
         val place = RadioGroup(this).apply { addView(service); addView(phone) }
         body.addView(place)
 
@@ -135,26 +138,38 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             setTextColor(Brand.TEXT); setHintTextColor(Brand.MUTED); textSize = 16f
         }
-        servicePanel.addView(caption("What it should do")); servicePanel.addView(instruction)
-        servicePanel.addView(note("The model reads this before everything you give it. One model can be added several times with different instructions."))
-        servicePanel.addView(caption("The service"))
-        servicePanel.addView(label("Address")); servicePanel.addView(url)
-        servicePanel.addView(label("Model")); servicePanel.addView(modelName)
-        servicePanel.addView(label("Key")); servicePanel.addView(key)
+        val action = field("Send", base.action)
         val keyNote = note("")
+        servicePanel.addView(note("What you give it is sent to this service."))
+        servicePanel.addView(label("Address (API base URL)")); servicePanel.addView(url)
+        servicePanel.addView(label("Model ID")); servicePanel.addView(modelName)
+        servicePanel.addView(label("API key")); servicePanel.addView(key)
         servicePanel.addView(keyNote)
+        servicePanel.addView(button("Test", tag = "testModel") {
+            val tried = base.copy(name = "test", url = url.text.toString().trim().ifBlank { AnyModel.DEFAULT_URL }, model = modelName.text.toString().trim(), place = AnyPlace.SERVICE)
+            val useKey = key.text.toString().trim().ifBlank { store.key(tried.host) }
+            keyNote.text = "Asking ${tried.host}…"
+            scope.launch {
+                val wrong = withContext(Dispatchers.IO) { tried.problem() ?: AnyModelChat(tried, useKey).check() }
+                keyNote.text = if (wrong == null) "✓ ${tried.host} answers with ${tried.model}." else "⚠ $wrong"
+            }
+        })
+        servicePanel.addView(caption("What it should do")); servicePanel.addView(instruction)
+        servicePanel.addView(note("The model reads this first. Add one model several times for several uses."))
+        servicePanel.addView(label("Button text (optional)")); servicePanel.addView(action)
         fun keyState() {
             val host = base.copy(url = url.text.toString().trim()).host
             keyNote.text = if (store.key(host).isNotBlank()) "A key for $host is already set on this phone." else
-                "No key for $host yet. A key is a long password from the service's website that lets the app use your account there."
+                "No key for $host yet: make one on the service's website."
         }
         url.setOnFocusChangeListener { _, focused -> if (!focused) keyState() }
         keyState()
 
         val phonePanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val hub = field("owner/name, for example GlucoseDao/food-photo-nutrition-dinov2", base.hub, InputType.TYPE_TEXT_VARIATION_URI)
-        phonePanel.addView(caption("The model on Hugging Face")); phonePanel.addView(hub)
-        phonePanel.addView(note("Not runnable yet: this version can save the entry, and running photo models on the phone comes next. Glucose forecasts on the phone already work, on the Model tab."))
+        phonePanel.addView(note("Nothing is sent: the model is downloaded once and runs here."))
+        phonePanel.addView(label("Hugging Face repository with the ONNX file")); phonePanel.addView(hub)
+        phonePanel.addView(note("⚠ Saved but not runnable yet. Glucose forecast models already run on the phone: Model tab."))
 
         body.addView(servicePanel); body.addView(phonePanel)
         fun panels() { servicePanel.visibility = if (service.isChecked) View.VISIBLE else View.GONE; phonePanel.visibility = if (phone.isChecked) View.VISIBLE else View.GONE }
@@ -165,10 +180,10 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         body.addView(problem)
         body.addView(button(if (existing == null) "Save" else "Save changes", primary = true, tag = "saveModel") {
             val made = base.copy(name = name.text.toString().trim(),
-                inputs = setOfNotNull(AnyInput.PHOTO.takeIf { photo.isChecked }, AnyInput.TEXT.takeIf { text.isChecked }),
+                inputs = boxes.filter { (kind, box) -> kind.built && box.isChecked }.keys,
                 place = if (phone.isChecked) AnyPlace.PHONE else AnyPlace.SERVICE,
                 url = url.text.toString().trim().ifBlank { AnyModel.DEFAULT_URL }, model = modelName.text.toString().trim(),
-                instruction = instruction.text.toString().trim(), hub = hub.text.toString().trim())
+                instruction = instruction.text.toString().trim(), hub = hub.text.toString().trim(), action = action.text.toString().trim())
             val wrong = made.problem()
             if (wrong != null) { problem.text = "⚠ $wrong"; scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }; return@button }
             if (made.place == AnyPlace.SERVICE && key.text.isNotBlank()) store.setKey(made.host, key.text.toString())
@@ -207,7 +222,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         val words = EditText(this).apply {
             hint = when {
                 AnyInput.TEXT !in model.inputs -> ""
-                turns.isEmpty() && AnyInput.PHOTO in model.inputs -> "A question or a note to go with the photo (optional)"
+                turns.isEmpty() && AnyInput.PHOTO in model.inputs -> "Add a photo, write, or both"
                 turns.isEmpty() -> "Write to the model"
                 else -> "Ask more"
             }
@@ -224,7 +239,8 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         }
         if (AnyInput.TEXT in model.inputs) body.addView(words)
         val needsPhoto = AnyInput.TEXT !in model.inputs
-        if (!busy && !(needsPhoto && attached == null)) body.addView(button("Send", primary = attached != null || AnyInput.PHOTO !in model.inputs || turns.isNotEmpty(), tag = "send") {
+        if (needsPhoto && attached == null && !busy && turns.isEmpty()) body.addView(note("Take or pick a photo first."))
+        if (!busy && !(needsPhoto && attached == null)) body.addView(button(if (turns.isEmpty()) model.action.ifBlank { "Send" } else "Send", primary = attached != null || AnyInput.PHOTO !in model.inputs || turns.isNotEmpty(), tag = "send") {
             val said = words.text.toString().trim()
             if (said.isEmpty() && attached == null) return@button
             send(model, said)

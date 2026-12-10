@@ -36,6 +36,8 @@ class AnyModelTest {
     @Test fun `a description says what is missing in words`() {
         assertTrue("name" in AnyModel("a", "").problem()!!)
         assertTrue("Tick" in AnyModel("a", "x", inputs = emptySet()).problem()!!)
+        assertTrue("Tick" in AnyModel("a", "x", inputs = setOf(AnyInput.AUDIO)).problem()!!, "a kind that is not built cannot be a model's only input")
+        assertEquals("Make a recipe", recipe.action)
         assertTrue("https" in AnyModel("a", "x", url = "openrouter.ai").problem()!!)
         assertTrue("which model" in AnyModel("a", "x", model = " ").problem()!!)
         assertTrue("owner/name" in AnyModel("a", "x", place = AnyPlace.PHONE, hub = "dinov2").problem()!!)
@@ -76,6 +78,13 @@ class AnyModelTest {
         assertEquals("ab", AnyModelChat.answer("""{"choices":[{"message":{"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]}}]}"""))
         assertNull(AnyModelChat.answer("""{"choices":[]}"""))
         assertNull(AnyModelChat.answer("<html>"))
+    }
+
+    @Test fun `a test of the service sends a few words and says why it failed`() {
+        val fake = Fake { said("OK") }
+        assertNull(AnyModelChat(recipe, "k", fake).check())
+        assertFalse("image_url" in fake.seen.single().body!!)
+        assertTrue("refused the key" in AnyModelChat(recipe, "k", Fake { HttpResponse(401, "{}") }).check()!!)
     }
 
     @Test fun `failures are said in words and nothing is sent without a key or a turn`() {

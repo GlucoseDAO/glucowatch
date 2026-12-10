@@ -1416,11 +1416,14 @@ open class MainActivity : Activity() {
         val mass = number("optional", existing?.mass)
         // A filled field shows no hint, so each number keeps its name beside it: four bare numbers in a
         // column cannot be told apart.
-        fun named(name: String, field: EditText) = LinearLayout(this).apply {
+        // Beside the carbohydrates: how far apart the readings of the photo were ("⚠ 60–102").
+        val spread = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(dp(8), 0, 0, 0); tag = "carbRange" }
+        fun named(name: String, field: EditText, extra: View? = null) = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(TextView(this@MainActivity).apply { text = name; textSize = 15f; setTextColor(Brand.TEXT) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f))
             addView(field, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(TextView(this@MainActivity).apply { text = "g"; textSize = 15f; setTextColor(Brand.MUTED); setPadding(dp(6), 0, 0, 0) })
+            extra?.let(::addView)
         }
         val note = EditText(this).apply { hint = "Note (optional)"; maxLines = 3; setText(existing?.note.orEmpty()) }
         val status = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(6), 0, dp(2)) }
@@ -1448,7 +1451,7 @@ open class MainActivity : Activity() {
         }
         if (picture != null && existing == null) body.addView(estimate)
         if (existing == null) { body.addView(status); body.addView(guess); body.addView(use) }
-        body.addView(named("Carbohydrates", grams))
+        body.addView(named("Carbohydrates", grams, spread))
         body.addView(named("Fat", fat))
         body.addView(named("Protein", protein))
         body.addView(named("Weight of the meal", mass))
@@ -1481,10 +1484,11 @@ open class MainActivity : Activity() {
                 best?.summary?.takeIf { it.isNotEmpty() }?.let { note.setText(it.take(160)) }
                 kcal = readings.kcal?.middle; estimated = true
                 status.text = ""
-                guess.text = listOfNotNull(
-                    readings.carbs?.let { "⚠ Photo estimate: carbs ${it.words()} g" + if (readings.uncertain) ", two readings disagree" else "" },
-                    best?.note?.takeIf { it.isNotEmpty() }?.take(120)).joinToString("\n")
+                spread.text = readings.carbs?.takeIf { it.low.toLong() != it.high.toLong() }?.let { "⚠ ${it.low.toLong()}–${it.high.toLong()}" }.orEmpty()
+                guess.text = "⚠ Photo estimate. " + best?.note?.take(120).orEmpty()
                 guess.visibility = View.VISIBLE
+                // The fields are now the thing to look at; asking again is a small second choice.
+                estimate.text = "Estimate again"; Brand.style(estimate, false)
             }
         }
         estimate.setOnClickListener {

@@ -14,8 +14,11 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** What a person can hand a model. */
-enum class AnyInput(val label: String) { PHOTO("A photo"), TEXT("Text") }
+/** What a person can hand a model. [built] is false for a kind the app names but cannot feed a model yet. */
+enum class AnyInput(val label: String, val built: Boolean = true) {
+    PHOTO("Photo"), TEXT("Text"),
+    AUDIO("Sound", false), GLUCOSE("Glucose readings", false), HEART_RATE("Heart rate", false),
+}
 
 /** Where a model runs. */
 enum class AnyPlace(val label: String) {
@@ -42,19 +45,21 @@ data class AnyModel(
     val model: String = DEFAULT_MODEL,
     val instruction: String = "",
     val hub: String = "",
+    /** What the send button says for this model ("Make a recipe"); empty for plain "Send". */
+    val action: String = "",
 ) {
     /** The host what the person gives is sent to, as the app names it before sending. Empty for an on-phone model. */
     val host: String get() = if (place == AnyPlace.SERVICE) url.substringAfter("://").substringBefore('/').substringBefore(':') else ""
 
     /** One line for a list: "Photo or text in, text out · openrouter.ai". */
     val line: String
-        get() = inputs.sortedBy { it.ordinal }.joinToString(" or ") { if (it == AnyInput.PHOTO) "photo" else "text" }.replaceFirstChar { it.uppercase() } +
+        get() = inputs.sortedBy { it.ordinal }.joinToString(" or ") { it.label.lowercase() }.replaceFirstChar { it.uppercase() } +
             " in, text out · " + if (place == AnyPlace.SERVICE) host else "on this phone"
 
     /** What is wrong with this description, in words for the person, or null. */
     fun problem(): String? = when {
         name.isBlank() -> "Give the model a name"
-        inputs.isEmpty() -> "Tick what you give the model: a photo, text, or both"
+        inputs.none { it.built } -> "Tick what you give the model: a photo, text, or both"
         place == AnyPlace.SERVICE && !url.startsWith("https://") && !url.startsWith("http://") -> "The service address starts with https://"
         place == AnyPlace.SERVICE && model.isBlank() -> "Say which model at the service, by the name the service uses"
         place == AnyPlace.PHONE && !Regex("[\\w.-]+/[\\w.-]+").matches(hub.trim()) -> "Say which Hugging Face repository holds the model, as owner/name"
@@ -64,7 +69,7 @@ data class AnyModel(
     fun toJson(): JsonObject = buildJsonObject {
         put("id", id); put("name", name); put("about", about)
         put("inputs", buildJsonArray { inputs.sortedBy { it.ordinal }.forEach { add(it.name) } })
-        put("place", place.name); put("url", url); put("model", model); put("instruction", instruction); put("hub", hub)
+        put("place", place.name); put("url", url); put("model", model); put("instruction", instruction); put("hub", hub); put("action", action)
     }
 
     companion object {
@@ -76,7 +81,7 @@ data class AnyModel(
             val id = text("id").takeIf { it.isNotBlank() } ?: return null
             val inputs = (o["inputs"] as? JsonArray).orEmpty().mapNotNull { item -> AnyInput.entries.firstOrNull { it.name == (item as? JsonPrimitive)?.content } }.toSet()
             return AnyModel(id, text("name"), text("about"), inputs, AnyPlace.entries.firstOrNull { it.name == text("place") } ?: AnyPlace.SERVICE,
-                text("url").ifBlank { DEFAULT_URL }, text("model"), text("instruction"), text("hub"))
+                text("url").ifBlank { DEFAULT_URL }, text("model"), text("instruction"), text("hub"), text("action"))
         }
 
         fun listToJson(models: List<AnyModel>): String = buildJsonArray { models.forEach { add(it.toJson()) } }.toString()
@@ -94,10 +99,10 @@ data class AnyModel(
                 instruction = "You help a person with what they show or ask you. Answer in plain words, briefly, and say when you are not sure."),
             AnyModel("example-recipe", "Recipe from a photo", "A photo of a dish, or of what is in the fridge, becomes a recipe.", setOf(AnyInput.PHOTO, AnyInput.TEXT),
                 instruction = "The person shows you a dish or ingredients. Write a recipe for it: a short list of ingredients with amounts, then numbered steps. " +
-                    "If the photo shows ingredients and no dish, suggest one dish that uses them. Plain words, no preface."),
+                    "If the photo shows ingredients and no dish, suggest one dish that uses them. Plain words, no preface.", action = "Make a recipe"),
             AnyModel("example-label", "Read a food label", "A photo of a nutrition label becomes the numbers per portion.", setOf(AnyInput.PHOTO),
                 instruction = "The person shows you a food package or its nutrition label. Give carbohydrates, sugars, fat, protein and energy per 100 g and per portion " +
-                    "as the label states them, as a short list. Copy the label's numbers; do not estimate. Say what you could not read."),
+                    "as the label states them, as a short list. Copy the label's numbers; do not estimate. Say what you could not read.", action = "Read the label"),
             AnyModel("example-chat", "Chat", "A plain chat with the model, text only.", setOf(AnyInput.TEXT),
                 instruction = "You are a helpful assistant. Answer in plain words and briefly."),
         )
@@ -142,6 +147,9 @@ class AnyModelChat(private val model: AnyModel, private val key: String, private
         return HttpRequest("POST", model.url.trim().trimEnd('/') + "/chat/completions",
             mapOf("Content-Type" to "application/json", "Authorization" to "Bearer ${key.trim()}"), body.toString())
     }
+
+    /** Asks the service whether it takes the key and knows the model, with two words and no photo. Null when it does, else why not. */
+    fun check(): String? = runCatching { ask(listOf(AnyTurn(true, "Say OK."))) }.fold({ null }, { it.message ?: "The test failed" })
 
     /** Sends the conversation and returns the model's next words. */
     fun ask(turns: List<AnyTurn>): String {
