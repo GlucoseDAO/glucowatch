@@ -291,3 +291,15 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   and status lights on connections I have not found fixed: asked the builder. The model dropdown from
   GlucoseDao's Hub organisation (glucosuite-ml/builder, 648891118) is the builder's. The lead's remaining use:
   the plan, the decisions, checks on the emulator when asked.
+- 2026-12-10 evening: PR #12 merged on the owner's word (bf8d9df); D19 (nothing on the phone expires) and D20
+  (F-Droid wording vs every feature in the README) recorded; storage fixes (trials, meals, model results kept in
+  the store) and the solo-trial gap fixed by the builder, store check ALL PASSED on Android 16 and 10 (job
+  6809086). README rebuilt for newcomers (opening for people with no CGM, badges, trials infographic, Bring
+  your own model, try-it-and-contribute, 24-hour Google wait in a red box, install folds); docs/story.md.
+  Open: the watch app's release build fails intermittently in lintVital ("zip END header not found"), 3 of 5
+  first builds, once from a fresh clone: an F-Droid risk, handed to the builder with a five-fresh-builds proof.
+  The guard job compares main to a candidate in one worktree: its first build is the one that fails, so a
+  failure there is re-read, never ignored. Fresh-clone job: $DATA_ROOT/jobs/fresh-app.sbatch REF.
+  Lesson of the day: three seats answered the same question three times; a question in another seat's area
+  (stores, verification, issues: correspondence; trials, models: builder) is left to it, even when a fact
+  is at hand.
