@@ -176,8 +176,11 @@ internal class TrialCurveView(context: Context) : View(context) {
     @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val rules = rules ?: return false
-        val past = event.x < (if (grid.isEmpty()) right else firstColumnEdge())
-        if (panning || (event.actionMasked == MotionEvent.ACTION_DOWN && (past || open != null))) return pan(event)
+        // A touch that starts on the past, or on a locked chart, stays a scroll for its whole length; only one that
+        // starts ahead of now draws.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN)
+            onPast = event.x < (if (grid.isEmpty()) right else firstColumnEdge()) || open != null
+        if (onPast) return pan(event)
         if (open != null || grid.isEmpty() || panMs > 0) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -219,6 +222,7 @@ internal class TrialCurveView(context: Context) : View(context) {
 
     private var panMs = 0L
     private var panning = false
+    private var onPast = false
     private var downX = 0f
     private var downY = 0f
     private var lastX = 0f

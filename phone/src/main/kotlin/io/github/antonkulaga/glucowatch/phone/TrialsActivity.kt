@@ -63,6 +63,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private val status = mutableMapOf<String, String>()
     private var statusView: TextView? = null
     private val charts = mutableMapOf<String, TrialCurveView>()
+    /** Each guessed track's line under its chart, redrawn with the chart, so "Loading…" gives way once readings come. */
+    private val hints = mutableMapOf<String, TextView>()
     private val clock = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
@@ -106,7 +108,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     // ---- pages ----
 
     private fun show() {
-        body.removeAllViews(); charts.clear(); statusView = null
+        body.removeAllViews(); charts.clear(); hints.clear(); statusView = null
         val entry = current
         when {
             page == "solo" -> showSolo()
@@ -487,6 +489,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             chart.show(rules, session.readings(rules.track), System.currentTimeMillis(), session.openCurve(rules.track))
             if (!choice.predict) { body.addView(note(if (entry.localOnly) "Kept on this phone while the trial runs. No guesses for this one." else "Shared while the trial runs. No guesses for this one.")); continue }
             val hint = note(guessHint(session, rules))
+            hints[rules.track] = hint
             val lock = button("Lock in my guess", primary = true) {}
             val again = button("Draw again") { chart.clear() }
             lock.isEnabled = false
@@ -573,6 +576,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val session = entry.session ?: return
         val now = System.currentTimeMillis()
         charts.forEach { (track, chart) -> entry.trial.track(track)?.let { chart.show(it, session.readings(track), now, session.openCurve(track)) } }
+        hints.forEach { (track, hint) -> entry.trial.track(track)?.let { hint.text = guessHint(session, it) } }
     }
 
     private fun words(round: TrialRunner.Round, localOnly: Boolean = false): String = when {
