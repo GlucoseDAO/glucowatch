@@ -30,7 +30,7 @@ Otherwise **Estimate** uses the configured service.
 - One short line says what the model was unsure of ("whether the coffee has sugar").
 - A meal whose numbers came from a photo keeps a "⚠ Photo estimate" mark.
 
-**Setting it up:** Model tab, "Food estimates from a photo". Paste a key and tap **Save and test**. The
+**Setting it up:** Connect tab, **Food photos** (its lamp turns green once the key is tested). Paste a key and tap **Save and test**. The
 default service is [OpenRouter](https://openrouter.ai) with the model `qwen/qwen4-35b-a3b`; any service that
 speaks the common chat format works (the chat-completions format that open-source servers such as Ollama,
 llama.cpp and vLLM also use; it does not mean ChatGPT), with any model that takes pictures. One estimate cost about

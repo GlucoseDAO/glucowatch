@@ -505,6 +505,36 @@ open class MainActivity : Activity() {
             lastSyncMillis = watches.lastSync(),
             now = System.currentTimeMillis(),
         ))
+        if (::foodLamp.isInitialized) showLamp(foodLamp, foodStatus())
+    }
+
+    private lateinit var foodLamp: TextView
+    private lateinit var connectFood: LinearLayout
+    private val foodChecks by lazy { getSharedPreferences("food-service-check", MODE_PRIVATE) }
+
+    /** What was last tested is remembered by a fingerprint of address, key and model, never the key itself. */
+    private fun foodFingerprint(service: glucowatch.core.food.FoodService) =
+        glucowatch.core.link.LinkCrypto.sha256("${service.url}\n${service.key}\n${service.model}".toByteArray())
+            .take(12).joinToString("") { "%02x".format(it) }
+
+    private fun foodStatus(): ConnectionStatus {
+        val service = store.load().foodService
+        val print = foodFingerprint(service)
+        return when {
+            !service.ready -> ConnectionStatus(Light.OFF, "No key: meal photos stay on this phone, without estimates.")
+            foodChecks.getString("ok", null) == print -> ConnectionStatus(Light.GREEN, "${service.host} takes the key.")
+            foodChecks.getString("failed", null) == print -> ConnectionStatus(Light.RED, "⚠ " + foodChecks.getString("problem", "The key was refused").orEmpty())
+            else -> ConnectionStatus(Light.YELLOW, "Key saved, not tested yet: open and tap Save and test.")
+        }
+    }
+
+    private fun rememberFoodCheck(service: glucowatch.core.food.FoodService, problem: String?) {
+        val print = foodFingerprint(service)
+        foodChecks.edit().apply {
+            if (problem == null) putString("ok", print).remove("failed").remove("problem")
+            else putString("failed", print).putString("problem", problem).remove("ok")
+        }.apply()
+        updateLamps()
     }
 
     private fun menuChoice(parent: LinearLayout, title: String, description: String, action: () -> Unit) {
@@ -1265,6 +1295,7 @@ open class MainActivity : Activity() {
         connectMenu.visibility = if (page == "menu") View.VISIBLE else View.GONE
         connectSensor.visibility = if (page == "sensor") View.VISIBLE else View.GONE
         connectPump.visibility = if (page == "pump") View.VISIBLE else View.GONE
+        if (::connectFood.isInitialized) connectFood.visibility = if (page == "food") View.VISIBLE else View.GONE
         showSection(1)
     }
     private fun navigateUp(): Boolean {
@@ -1430,6 +1461,23 @@ open class MainActivity : Activity() {
 
     /** A meal starts from a new photo, an image already on the phone, or no picture at all. */
     private fun logMeal() {
+        // Without a key (and no food model on this phone) a photo gets no estimate: say so before the camera
+        // opens, not after the photo is taken.
+        if (!store.load().foodService.ready && anyModels.foodModel() == null) {
+            AlertDialog.Builder(this)
+                .setTitle("No food estimates yet")
+                .setMessage("Estimating a meal from its photo needs a key for the food service (OpenRouter or your own), " +
+                    "or a food model on this phone. You can still log the meal and its photo and type the carbohydrates yourself.")
+                .setPositiveButton("Set up the key") { _, _ -> showConnectPage("food") }
+                .setNegativeButton("Log without estimates") { _, _ -> chooseMeal() }
+                .setNeutralButton("Cancel", null)
+                .show()
+            return
+        }
+        chooseMeal()
+    }
+
+    private fun chooseMeal() {
         AlertDialog.Builder(this)
             .setTitle("Log a meal")
             .setItems(arrayOf("Take a photo", "Choose an image", "Without a picture")) { _, which ->
@@ -1628,7 +1676,7 @@ open class MainActivity : Activity() {
             val settings = store.load()
             val service = settings.foodService
             when {
-                !service.ready -> status.text = "Put a key for the food service in first: Model tab, Food estimates."
+                !service.ready -> status.text = "Put a key for the food service in first: Connect → Food photos."
                 settings.foodAgreedHost == service.host -> run(service)
                 else -> AlertDialog.Builder(this)
                     .setTitle("Send this photo to ${service.host}?")
@@ -1777,6 +1825,9 @@ open class MainActivity : Activity() {
         sensorLamp = lampChoice(connectMenu, "Sensor", "Choose and configure the glucose source.") { showConnectPage("sensor") }
         pumpLamp = lampChoice(connectMenu, "Pump", "Insulin sources, pump sign-in and device dates.") { showConnectPage("pump") }
         watchLamp = lampChoice(connectMenu, "Watch", "Pair, sync and manage communication with GlucoWatch.") { showSection(3) }
+        foodLamp = lampChoice(connectMenu, "Food photos", "The key for meal estimates from a photo (OpenRouter or your own service).") { showConnectPage("food") }
+        connectFood = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }.also(connect::addView)
+        connectFood.addView(foodCard(s))
         source = radios(LinkSource.entries.map { it.name to if (it == LinkSource.SHARE) "Dexcom" else PhoneSettings(source = it).sourceLabel }, s.source.name)
         dexcomNotifications = CheckBox(this).apply {
             text = "Use G6 notifications instead of Dexcom Share"
@@ -1966,7 +2017,7 @@ open class MainActivity : Activity() {
             addView(removeButton)
         }
         model.addView(importCard)
-        model.addView(foodCard(s))
+        menuChoice(model, "Food estimates from a photo", "Its key is set under Connect → Food photos.") { showConnectPage("food") }
         predictor.setOnCheckedChangeListener { _, _ -> saveModelChoice() }
         forecastLength.setOnCheckedChangeListener { _, _ ->
             store.save(store.load().copy(forecastMinutes = selected(forecastLength).toInt()))
@@ -2044,6 +2095,7 @@ open class MainActivity : Activity() {
                     saved.text = "Saved. Asking ${now.host} whether it takes the key…"
                     scope.launch {
                         val problem = withContext(Dispatchers.IO) { runCatching { glucowatch.core.food.FoodEstimator(now).check() }.getOrElse { it.message ?: "The test failed" } }
+                        rememberFoodCheck(now, problem)
                         saved.text = if (problem == null) "Saved. ${now.host} takes the key; estimates come from ${now.model}." else "Saved, but ⚠ $problem"
                     }
                 }

@@ -107,7 +107,14 @@ def install(build, reset=True):
                 if (debug_dir / name).is_file()), debug_dir / 'phone-debug.apk')
     if not apk.is_file():
         sys.exit(f'Missing {apk}; build the debug APK first')
-    adb('install', '-r', str(apk))
+    try:
+        adb('install', '-r', str(apk))
+    except RuntimeError as e:
+        # A release-signed copy (the install pictures put one there) cannot be updated by a debug build.
+        if 'INSTALL_FAILED_UPDATE_INCOMPATIBLE' not in str(e):
+            raise
+        adb('uninstall', PKG, check=False)
+        adb('install', '-r', str(apk))
     if reset: adb('shell', 'pm', 'clear', PKG)
 
 

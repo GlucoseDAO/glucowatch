@@ -534,12 +534,62 @@ def install(rec):
         if not pressed:
             time.sleep(6)
     (FRAMES / 'install' / 'screens.txt').write_text('\n'.join(log))
+    # The release-signed app would block the next debug install: it goes again.
+    rec._adb('uninstall', phone.PKG, check=False)
     if not done:
         raise RuntimeError('The install did not finish; screens are in data/output/gifs/install/screens.txt')
 
 
+def foodkey(rec):
+    """Connect → Food photos: the key tested and the lamp green; then no key, and Log a meal asks before the camera."""
+    start()
+    phone.select_tab('Connect')
+    time.sleep(1)
+    rec.frame(1800)
+    if not tap_containing('Food photos'):
+        raise RuntimeError('No Food photos card: ' + ' | '.join(texts())[:300])
+    rec.frame(1500)
+    if not tap_containing('Save and test'):
+        raise RuntimeError('No Save and test: ' + ' | '.join(texts())[:300])
+    seen = wait_for(lambda found: any('takes the key' in t or t.startswith('Saved, but') or 'No key' in t for t in found), 90)
+    print('[ui gifs] food key test: ' + ' | '.join(t for t in seen if 'key' in t)[:300], flush=True)
+    rec.frame(2200)
+    rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    time.sleep(1.5)
+    rec.frame(2500)
+    # No key: the field emptied and saved, as a person without an account has it.
+    tap_containing('Food photos')
+    time.sleep(1)
+    for node in nodes():
+        if node.attrib.get('password') == 'true':
+            left, top, right, bottom = bounds(node)
+            phone.adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
+            break
+    time.sleep(0.5)
+    rec._adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
+    for _ in range(4):
+        rec._adb('shell', 'input', 'keyevent', '--longpress', 'KEYCODE_DEL')
+    rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    tap_containing('Save and test')
+    time.sleep(2)
+    rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    time.sleep(1.5)
+    rec.frame(2500)
+    phone.select_tab('Home')
+    time.sleep(1)
+    if not tap_containing('Log a meal'):
+        raise RuntimeError('No Log a meal: ' + ' | '.join(texts())[:300])
+    time.sleep(1.5)
+    rec.frame(3000)
+    print('[ui gifs] meal start says: ' + ' | '.join(texts())[:300], flush=True)
+    if not tap_text('Set up the key', wait=2):
+        raise RuntimeError('No Set up the key: ' + ' | '.join(texts())[:300])
+    time.sleep(1.5)
+    rec.frame(3000)
+
+
 CHECK_TABS = os.environ.get('CHECK_TABS') == '1'
-SCENARIOS = {'model': model, 'meal': meal, 'trial': trial, 'custom': custom, 'forecast': forecast, 'solo': solo, 'install': install}
+SCENARIOS = {'foodkey': foodkey, 'model': model, 'meal': meal, 'trial': trial, 'custom': custom, 'forecast': forecast, 'solo': solo, 'install': install}
 INSTALL_ASSET = None
 TRIAL_SERVER = None
 
