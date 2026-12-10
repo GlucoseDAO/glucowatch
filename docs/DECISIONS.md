@@ -129,3 +129,15 @@ libraries; the full build may carry them, and the app and its documents say whic
 How the two are built from one repository without breaking F-Droid's build (a product flavor makes
 `assembleRelease` emit one APK per flavor, see `AGENTS.md`) is not designed yet; the lead places it.
 Rejected: a closed SDK in the one build F-Droid takes; no Garmin support.
+
+## D18. Seats push finished work to `main` themselves (2026-12-10)
+
+The owner, in `general chat`, when a day of the builder's work and the correspondence seat's fixes sat on
+their branches waiting for the lead: "so why the fuck nothing is pushed to main?" and, to the builder, "your
+non-pushign to main is disgraceful". A seat fast-forwards its work to `main` once it builds and its tests
+pass: fetch first, merge `main` in when it has moved, never force. The message that reports it says what was
+run and what was not, so an unchecked screen is known as unchecked. Tags, releases and signed APKs stay the
+maintainers'.
+Rejected: a seat pushing only its own branch and handing over to the lead for landing, which kept finished
+work out of the owner's sight. The seats' primings still describe that arrangement and are to be brought in
+line through the seat-builder.

@@ -264,3 +264,14 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   6. an export that writes TsFile with IoTDB paths;
   7. the hub (`scripts/trial_hub.py`) either moved to curves and forwarding, or removed.
 - My commit 42394d7 states wrong test counts; 3fbe6bf corrects them. Count with grep before writing a number.
+- 2026-12-10, D18: on the owner's word I push to `main` myself (fast-forward, fetch first, merge `main` in when
+  it moved, never force) once a piece builds and its tests pass, and say what was run. First such push:
+  bdab40b. The priming (`BUILDER.md`) still says branch only; the seat-builder is to change it.
+- Check builds use their own Gradle home (`core-and-phone-check.sbatch`, `core-phone-app-check.sbatch`): the
+  emulator job's Gradle keeps the other home locked for as long as it lives.
+- Kit report filed 2026-12-10: [agent-seat-blueprints #1068](https://github.com/winternewt/agent-seat-blueprints/issues/1068)
+  (a team member's file posts tagged "nothing asked").
+- Dexcom as the source together with the local trial server is not achieved on this cluster: the proxy for
+  Dexcom and the direct path to the local server could not both be made to hold in one emulator. Dexcom alone
+  works; trials on demo data work. `demo --replay FILE.csv` plays a recorded person instead (the owner's
+  fallback: Livia's published record).
