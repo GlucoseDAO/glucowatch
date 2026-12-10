@@ -10,6 +10,10 @@ The answer can fill carbohydrates, fat, protein and the weight of the meal. You 
 save. A saved meal can be corrected later by tapping it on the glucose chart or in the meal list, then
 tapping **Correct**.
 
+| Logging a meal | Adding a model from GlucoseDao's list |
+|---|---|
+| <img src="images/gifs/meal.gif" width="260" alt="Animation of logging a meal with an estimate made on the phone"> | <img src="images/gifs/model.gif" width="260" alt="Animation of adding the food model from GlucoseDao's list and running it"> |
+
 | From a service | On the phone | A saved meal |
 |---|---|---|
 | <img src="images/anymodel/meal-estimate.png" width="230" alt="The meal dialog filled by an online model, with the range of its two readings"> | <img src="images/anymodel/meal-on-phone.png" width="230" alt="The meal dialog filled by an ONNX model installed on the phone"> | <img src="images/anymodel/meal-open.png" width="230" alt="A saved meal opened from the chart, with its photo and numbers"> |
@@ -55,6 +59,10 @@ chat.
 - A key is kept per service, in the app's private storage, and is never part of a model's description.
 
 ### An ONNX model on the phone
+
+**Add a model → On this phone → Choose one of GlucoseDao's models** lists the organisation's Hugging Face
+repositories that this app can run: `anymodel.json` and an ONNX graph at the top of at most 200 MiB, with a
+manifest the app accepts. The list is read from the Hub only when you tap. You can still type any repository.
 
 Choose **On this phone** and enter a Hugging Face repository as `owner/name` or `owner/name@revision`.
 Save, tap **Download**, then take or pick a photo and tap **Run model**. Private repos use the optional

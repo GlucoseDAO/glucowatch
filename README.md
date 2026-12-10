@@ -112,6 +112,17 @@ watch app and face. There is no iPhone app.
 
 <table>
   <tr>
+    <th>Log a meal: a model on the phone fills the numbers</th>
+    <th>Add a model from GlucoseDao's list and run it</th>
+  </tr>
+  <tr>
+    <td><img src="docs/images/gifs/meal.gif" width="300" alt="Animation: a meal photo opens the meal dialog, Estimate fills carbohydrates, fat, protein and weight on the phone, Save puts the meal on the chart, and tapping it opens the meal"></td>
+    <td><img src="docs/images/gifs/model.gif" width="300" alt="Animation: Any model, Add a model, On this phone, choose the food model from GlucoseDao's list, Save, Download, then Run model on a photo shows the numbers"></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
     <th>An estimate from a service</th>
     <th>An estimate made on the phone</th>
     <th>A saved meal, opened from the chart</th>
@@ -136,7 +147,8 @@ watch app and face. There is no iPhone app.
 
 All screenshots above use **synthetic demo data**, captured on Galaxy Watch6 Classic
 43 mm and Galaxy S22-sized emulators. Demo heart rates and forecasts are illustrative.
-The meal photos are test photos; their numbers are real answers of the models, on an emulator.
+The meal photos are test photos; their numbers are real answers of the models, on an emulator. A yellow ring in
+the animations marks each tap.
 The report pages are from a synthetic 14-day report rendered by the phone app's own PDF code.
 
 > GlucoWatch and GlucoPhone are not medical devices. Do not use them for treatment decisions.
