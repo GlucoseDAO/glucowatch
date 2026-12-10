@@ -5,7 +5,7 @@ The app downloads the model from its Hugging Face repository as a person would (
 runs it on the repository's reference photo, and the numbers on the screen are compared with the expected
 values and tolerances the model's authors measured. Needs an emulator that reaches huggingface.co.
 
-    uv run scripts/any_phone_check.py OWNER/NAME REFERENCE.png REFERENCE.json [--also PHOTO ...] [--no-build] [--keep]
+    uv run scripts/any_phone_check.py OWNER/NAME|https://…/anymodel.json REFERENCE.png REFERENCE.json [--also PHOTO ...] [--no-build] [--keep]
 
 It first picks the repository from the form's list of the organisation's models, and with --also runs the
 model and the meal dialog on further photos, for pictures only: those have no reference values.
@@ -105,7 +105,8 @@ def main():
                       '--es', 'phoneDestination', 'ANY_MODEL', '--es', 'anyAuto', 'phone', '--es', 'anyHub', args.repo, *extras)
             time.sleep(3)
 
-        chosen = choose_from_list(args.repo)
+        # A plain link (https://…/anymodel.json) is not on the organisation's list: it goes straight in.
+        chosen = True if args.repo.startswith('https://') else choose_from_list(args.repo)
         print(f'[any phone] chosen from the list in the form: {"ok" if chosen else "OFF"}', flush=True)
 
         start()

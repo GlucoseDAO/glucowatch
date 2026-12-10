@@ -58,6 +58,9 @@ data class AnyModel(
             inputs.sortedBy { it.ordinal }.joinToString(" or ") { it.label.lowercase() }.replaceFirstChar { it.uppercase() } +
                 " in, text out · $host"
 
+    /** An on-phone model given as a plain HTTPS link to its `anymodel.json` on any server ([AnyModelLink]). */
+    fun phoneLink(): java.net.URI? = AnyModelLink.parse(hub)
+
     /** The whole repository is needed because the app reads the manifest before choosing a graph. */
     fun phoneRepository(): HuggingFaceModel? = runCatching { HuggingFaceModel.parse(hub) }.getOrNull()
         ?.takeIf { it.file == null && it.directory == null }
@@ -68,7 +71,8 @@ data class AnyModel(
         place == AnyPlace.SERVICE && inputs.none { it.built } -> "Tick what you give the model: a photo, text, or both"
         place == AnyPlace.SERVICE && !url.startsWith("https://") && !url.startsWith("http://") -> "The service address starts with https://"
         place == AnyPlace.SERVICE && model.isBlank() -> "Say which model at the service, by the name the service uses"
-        place == AnyPlace.PHONE && phoneRepository() == null -> "Give the Hugging Face repository as owner/name or owner/name@revision"
+        place == AnyPlace.PHONE && phoneRepository() == null && phoneLink() == null ->
+            "Give the Hugging Face repository as owner/name, or an https:// link to the model's anymodel.json"
         else -> null
     }
 

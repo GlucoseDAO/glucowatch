@@ -4,6 +4,7 @@ import android.content.Context
 import glucowatch.core.ModelProgress
 import glucowatch.core.anymodel.AnyManifest
 import glucowatch.core.anymodel.AnyModel
+import glucowatch.core.anymodel.AnyModelLink
 import glucowatch.core.anymodel.AnyPlace
 import java.io.File
 import java.net.URL
@@ -47,7 +48,8 @@ class AnyModelStore(context: Context) {
         if (!origin.isFile) return null
         runCatching {
             val (hub, revision) = origin.readLines()
-            require(hub == model.hub && revision.matches(Regex("[a-fA-F0-9]{40}")))
+            // A Hub commit (40 hex digits), or the graph's own SHA-256 for a model from a plain link (64).
+            require(hub == model.hub && revision.matches(Regex("[a-fA-F0-9]{40}|[a-fA-F0-9]{64}")))
             val manifest = AnyManifest.parse(location.resolve(MANIFEST).readText())
             val graph = location.resolve("$revision.onnx")
             require(graph.isFile && graph.length() in 1..manifest.maxBytes)
@@ -64,8 +66,9 @@ class AnyModelStore(context: Context) {
         downloadLock.withLock {
             require(model.place == AnyPlace.PHONE) { "Choose an on-phone model" }
             val location = requireNotNull(modelFolder(model.id)) { "The model has an invalid ID" }
-            val repo = requireNotNull(model.phoneRepository()) { "Give a Hugging Face repository" }
             if (installed(model) != null) return@withLock
+            model.phoneLink()?.let { link -> return@withLock downloadLink(model, location, link, report) }
+            val repo = requireNotNull(model.phoneRepository()) { "Give a Hugging Face repository, or an https:// link to an anymodel.json" }
             val stage = folder.resolve(".download-${model.id}")
             stage.deleteRecursively()
             val token = PhoneSettingsStore(app).load().otherModelToken
@@ -99,6 +102,44 @@ class AnyModelStore(context: Context) {
                 }
             } finally { stage.deleteRecursively() }
         }
+    }
+
+    /**
+     * A model from a plain HTTPS link to its manifest, on any host: the manifest, then the graph it names in the
+     * same folder. No Hugging Face token goes there. With no commit to pin, the graph is pinned by its SHA-256.
+     */
+    private suspend fun downloadLink(model: AnyModel, location: File, link: java.net.URI, report: (ModelProgress) -> Unit) {
+        val context = kotlin.coroutines.coroutineContext
+        val stage = folder.resolve(".download-${model.id}")
+        stage.deleteRecursively()
+        report(ModelProgress(ModelProgress.Stage.DOWNLOADING, MANIFEST))
+        val text = HuggingFaceDownload.read(link.toURL(), "", MANIFEST_LIMIT).toString(Charsets.UTF_8)
+        val manifest = AnyManifest.parse(text)
+        context.ensureActive()
+        require(stage.mkdirs()) { "Could not make room for the model" }
+        try {
+            val download = stage.resolve("graph.onnx")
+            HuggingFaceDownload.download(AnyModelLink.fileUrl(link, manifest.file).toURL(), "", manifest.maxBytes) { stream, length ->
+                HuggingFaceDownload.copyBounded(stream, download, manifest.file, length, manifest.maxBytes) {
+                    context.ensureActive()
+                    report(it)
+                }
+            }
+            val sha = java.security.MessageDigest.getInstance("SHA-256").let { digest ->
+                download.inputStream().use { input -> val chunk = ByteArray(1 shl 16); while (true) { val n = input.read(chunk); if (n < 0) break; digest.update(chunk, 0, n) } }
+                digest.digest().joinToString("") { "%02x".format(it) }
+            }
+            val graph = stage.resolve("$sha.onnx")
+            require(download.renameTo(graph)) { "Could not save the model" }
+            report(ModelProgress(ModelProgress.Stage.CHECKING))
+            AnyPhoneModel(graph, manifest).check()
+            stage.resolve(MANIFEST).writeText(text)
+            stage.resolve("origin").writeText("${model.hub}\n$sha")
+            synchronized(lock) {
+                require(all().any { it.id == model.id && it.place == model.place && it.hub == model.hub }) { "The model changed during download" }
+                require(location.deleteRecursively() && stage.renameTo(location)) { "Could not save the model" }
+            }
+        } finally { stage.deleteRecursively() }
     }
 
     private fun modelFolder(id: String): File? =

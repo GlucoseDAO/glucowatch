@@ -231,7 +231,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         keyState()
 
         val phonePanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val hub = field("owner/name or owner/name@revision", base.hub, InputType.TYPE_TEXT_VARIATION_URI)
+        val hub = field("owner/name, or https://…/anymodel.json", base.hub, InputType.TYPE_TEXT_VARIATION_URI)
         val hubNote = note("")
         // The organisation's models that fit the phone, asked of the Hub only on this tap.
         phonePanel.addView(button("Choose one of GlucoseDao's models ▾", tag = "hubChoices") {
@@ -266,8 +266,8 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             }
         })
         phonePanel.addView(hubNote)
-        phonePanel.addView(label("Hugging Face repository")); phonePanel.addView(hub)
-        phonePanel.addView(note("The repository needs anymodel.json and an .onnx file."))
+        phonePanel.addView(label("Hugging Face repository, or a link to the model's anymodel.json on any server")); phonePanel.addView(hub)
+        phonePanel.addView(note("It needs anymodel.json and the .onnx file it names, side by side. A Hugging Face token is only ever sent to huggingface.co."))
 
         body.addView(servicePanel); body.addView(phonePanel)
         fun panels() {
