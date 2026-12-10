@@ -190,6 +190,30 @@ Garmin support is experimental and is not in a release yet.
 
 ## Trials
 
+**In one sentence:** a trial is a small experiment that many people run at the same time, each at home with
+their own sensor, by the same rules, so their results can be put side by side.
+
+**Why it matters.** One person's glucose after one lunch tells you about that person on that day. It does
+not tell you whether the same happens to others, or whether it was luck. Twenty people doing the same thing
+under the same rules can show what is typical and what is personal. This is "distributed citizen science":
+the participants are ordinary people with their own devices, spread out, and the study comes to them.
+
+**Why a group, and why the app.** A shared trial is only useful if everyone does the same thing and the data
+arrives in the same shape. The app does that part: the host writes the rules once (which data, for how long,
+what people guess), each person joins with one link, and their phone sends exactly the readings they agreed
+to, under a made-up id, to one server. Guessing your own next readings turns it into a game, and the score
+shows how well people, and models, can predict glucose.
+
+**What it gives you:**
+- **A biohacker:** try an idea on yourself ("does a walk after lunch flatten my rise?"), then see whether the
+  same holds for others who ran it. No lab, no paperwork for a private test.
+- **A student or a workshop:** a live dataset you collect yourselves in a day, and a fair way to compare
+  forecasts, human or machine, on real readings.
+- **An academic lab:** a cheap way to run a pilot study with remote people who already wear sensors: one
+  protocol, data labelled the same way from every phone, on a server the lab runs itself, so the data never
+  passes through us. It is a tool, not a clinical trial: consent, ethics approval and the medical questions
+  stay with the lab.
+
 For a private game, open **Trials → Play on my own**. Choose glucose, heart rate or both,
 create the trial and tap **Start trial**. Draw a guess and see it scored against your later
 readings and a plain "no change" guess. Readings, guesses and results for this trial stay
