@@ -376,7 +376,20 @@ def forecast(rec):
     if graph is None:
         raise RuntimeError('No model file listed: ' + ' | '.join(seen)[:300])
     tap_text(graph, wait=2)
-    wait_for(lambda found: any('is ready' in t or t.startswith('Current model') for t in found) or any(t.startswith('⚠') for t in found), 900)
+    if CHECK_TABS:
+        # While the model is checked: the estimated bar shows, and another tab opens at once.
+        wait_for(lambda found: any('Checking the model on this phone:' in t for t in found), 900)
+        time.sleep(4)
+        rec.frame(2200)
+        began = time.time()
+        phone.select_tab('Home')
+        wait_for(lambda found: 'Refresh now' in found, 60)
+        print(f'[ui gifs] Home opened {time.time() - began:.1f}s after the tap, during the check', flush=True)
+        rec.frame(2200)
+        phone.select_tab('Model')
+        time.sleep(2)
+        rec.frame(2200)
+    wait_for(lambda found: any('is ready' in t or t.startswith('Current model') or t.startswith('Ready:') for t in found) or any(t.startswith('⚠') for t in found), 1800)
     rec.frame(2000)
     start()
     time.sleep(8)
@@ -525,6 +538,7 @@ def install(rec):
         raise RuntimeError('The install did not finish; screens are in data/output/gifs/install/screens.txt')
 
 
+CHECK_TABS = os.environ.get('CHECK_TABS') == '1'
 SCENARIOS = {'model': model, 'meal': meal, 'trial': trial, 'custom': custom, 'forecast': forecast, 'solo': solo, 'install': install}
 INSTALL_ASSET = None
 TRIAL_SERVER = None

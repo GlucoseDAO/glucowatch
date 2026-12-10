@@ -206,7 +206,9 @@ class PhoneModelStore(context: Context) {
             write(temp)
             require(temp.resolve("model.onnx").length() + temp.resolve("history.onnx").length() <= PhoneModelRuntime.MAX_BYTES) { "Model bundle exceeds the import size limit" }
             listOf("onnx_meta.json", "scalers.json").forEach { require(temp.resolve(it).length() <= 1024 * 1024) }
-            ModelImportProgress.report(ModelProgress(ModelProgress.Stage.CHECKING))
+            // The size goes with it: the screen paces its estimate of a check it cannot measure by the model's size.
+            ModelImportProgress.report(ModelProgress(ModelProgress.Stage.CHECKING,
+                bytes = temp.resolve("model.onnx").length() + temp.resolve("history.onnx").length()))
             checked = PhoneModelRuntime.load(temp.resolve("model.onnx"), temp.resolve("onnx_meta.json"), temp.resolve("scalers.json"))
             // Validation may resolve a large graph. Only the final swap takes the store lock,
             // so the UI can continue using the old model (or no model) during an import.

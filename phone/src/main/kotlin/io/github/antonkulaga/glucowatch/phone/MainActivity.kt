@@ -1981,12 +1981,36 @@ open class MainActivity : Activity() {
     private fun showModelProgress(progress: glucowatch.core.ModelProgress?) {
         val shown = if (progress == null) View.GONE else View.VISIBLE
         modelProgress.visibility = shown; modelProgressText.visibility = shown
+        if (progress?.stage != glucowatch.core.ModelProgress.Stage.CHECKING) { checkingTicker?.cancel(); checkingTicker = null }
         if (progress == null) return
+        if (progress.stage == glucowatch.core.ModelProgress.Stage.CHECKING) {
+            // Loading and test-running a graph gives no count to show, and on a phone it can take minutes. The bar
+            // is an estimate paced by the model's size: it slows as it goes and never passes 99 % until it is done.
+            if (checkingTicker?.isActive != true) {
+                val began = System.currentTimeMillis()
+                val pace = 60_000.0 + 3_000.0 * (progress.bytes / 1_048_576.0)
+                modelProgress.isIndeterminate = false
+                checkingTicker = scope.launch {
+                    while (true) {
+                        val spent = System.currentTimeMillis() - began
+                        val share = 0.99 * (1 - kotlin.math.exp(-spent / pace))
+                        modelProgress.progress = (share * 1000).toInt()
+                        modelProgressText.text = "${progress.label}: ${(share * 100).toInt()} % (an estimate), " +
+                            "${spent / 60_000} min ${spent / 1000 % 60} s so far. This can take a few minutes; " +
+                            "the other tabs work meanwhile."
+                        delay(1_000)
+                    }
+                }
+            }
+            return
+        }
         modelProgressText.text = progress.label
         val fraction = progress.fraction
         modelProgress.isIndeterminate = fraction == null
         if (fraction != null) modelProgress.progress = (fraction * 1000).toInt()
     }
+
+    private var checkingTicker: Job? = null
 
     /**
      * Where a meal photo may be sent for an estimate of its carbohydrates, fat and weight. Off until a key is
@@ -2194,7 +2218,7 @@ open class MainActivity : Activity() {
             (if (listing.files.size == 1) "" else "s") + ". Tap one to import it."
         listing.files.take(MAX_LISTED_FILES).forEach { file ->
             target.addView(actionRow(R.drawable.ic_model, "Download & import $file", Brand.TEXT) {
-                modelStatus.text = "Downloading and checking $file…"
+                modelStatus.text = "Downloading and checking $file. Checking can take a few minutes on a phone."
                 target.removeAllViews()
                 val settings = saveModelSettings()
                 modelImport = scope.launch { installModel { modelStore.importHuggingFace(listing.model, file, if (target === modelFiles) settings.huggingFaceToken else settings.otherModelToken) } }
@@ -2343,7 +2367,7 @@ open class MainActivity : Activity() {
             }
             REQUEST_MODEL -> {
                 val uri = data?.data?.takeIf { resultCode == RESULT_OK } ?: return
-                modelStatus.text = "Checking model…"
+                modelStatus.text = "Checking the model. This can take a few minutes on a phone; the other tabs work meanwhile."
                 val target = if (ownPanel.visibility == View.VISIBLE) ownFiles else modelFiles
                 target.removeAllViews()
                 modelImport = scope.launch { installModel { modelStore.importFile(uri) } }
@@ -2455,19 +2479,7 @@ open class MainActivity : Activity() {
         chart.readings = state.readings
         chart.unit = u
         val forecastMinutes = repository.defaultForecastMinutes(state)
-        chart.forecast = repository.forecast(state, forecastMinutes)
         forecastNote.text = "$forecastMinutes min"
-        if (BuildConfig.DEBUG && intent.getBooleanExtra("exportDebugSnapshot", false) && latest != null) {
-            val json = org.json.JSONObject()
-                .put("upstream", glucowatch.core.link.LinkCrypto.sha256(state.settings.configurationKey.toByteArray()).take(12).joinToString("") { "%02x".format(it) })
-                .put("sourceLabel", state.settings.sourceLabel)
-                .put("readings", glucowatch.core.CacheFormat.encodeReadings(state.readings.filter { now-it.timeMillis <= 24*3_600_000L }))
-                .put("treatments", glucowatch.core.CacheFormat.encodeTreatments(state.treatments.filter { now-it.timeMillis <= 24*3_600_000L }))
-                .put("loop", glucowatch.core.CacheFormat.encodeLoop(state.loop))
-                .put("forecast", glucowatch.core.CacheFormat.encodePrediction(chart.forecast))
-                .put("error", state.lastError.orEmpty())
-            filesDir.resolve("debug-phone-snapshot.json").writeText(json.toString())
-        }
         val logged = foodLog.all()
         chart.food = logged.filter { it.isMeal }
         // Insulin logged on the phone joins what Nightscout reported, so a Share user has some too.
@@ -2534,9 +2546,6 @@ open class MainActivity : Activity() {
                 else -> u.label
             }
             changeNote.setTextColor(if (change?.hasGap == true) Brand.RED else Brand.MUTED)
-            val forecast = chart.forecast?.points?.lastOrNull()
-            forecastValue.text = forecast?.let { u.format(it.mgdl) } ?: "—"
-            forecastValue.setTextColor(forecast?.let { Brand.glucoseColor(it.mgdl.toInt()) } ?: Brand.TEXT)
         }
         modelForecastNote.text = if (state.settings.predictorId == OnnxPredictor.ID) {
             val model = modelStore.predictor() as? glucowatch.core.GlucoseDaoPredictor
@@ -2553,6 +2562,38 @@ open class MainActivity : Activity() {
             }
         } else ""
         state.lastError?.takeIf { state.settings.source != LinkSource.DEMO }?.let { sourceLine.append("\n⚠ $it") }
+        // An imported ONNX model can take seconds per forecast on a phone: it runs off the main thread, so the tabs
+        // stay usable. The chart keeps the previous forecast until the new one is ready.
+        forecastJob?.cancel()
+        forecastJob = scope.launch {
+            val forecast = withContext(Dispatchers.Default) { repository.forecast(state, forecastMinutes) }
+            showForecast(state, forecast)
+        }
+    }
+
+    private var forecastJob: Job? = null
+
+    private fun showForecast(state: PhoneState, prediction: glucowatch.core.Prediction?) {
+        val latest = state.latest
+        val u = state.settings.unit
+        val now = System.currentTimeMillis()
+        chart.forecast = prediction
+        if (latest != null) {
+            val forecast = prediction?.points?.lastOrNull()
+            forecastValue.text = forecast?.let { u.format(it.mgdl) } ?: "—"
+            forecastValue.setTextColor(forecast?.let { Brand.glucoseColor(it.mgdl.toInt()) } ?: Brand.TEXT)
+        }
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("exportDebugSnapshot", false) && latest != null) {
+            val json = org.json.JSONObject()
+                .put("upstream", glucowatch.core.link.LinkCrypto.sha256(state.settings.configurationKey.toByteArray()).take(12).joinToString("") { "%02x".format(it) })
+                .put("sourceLabel", state.settings.sourceLabel)
+                .put("readings", glucowatch.core.CacheFormat.encodeReadings(state.readings.filter { now-it.timeMillis <= 24*3_600_000L }))
+                .put("treatments", glucowatch.core.CacheFormat.encodeTreatments(state.treatments.filter { now-it.timeMillis <= 24*3_600_000L }))
+                .put("loop", glucowatch.core.CacheFormat.encodeLoop(state.loop))
+                .put("forecast", glucowatch.core.CacheFormat.encodePrediction(chart.forecast))
+                .put("error", state.lastError.orEmpty())
+            filesDir.resolve("debug-phone-snapshot.json").writeText(json.toString())
+        }
     }
 
     /** The start of what the chart shows, wherever it has been dragged. */
