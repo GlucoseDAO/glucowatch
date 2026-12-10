@@ -109,12 +109,39 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
         return json ?: throw IotdbFailure("The trial's server did not answer as IoTDB does")
     }
 
-    /** The server's own words for what went wrong, when it gave any as plain text. */
-    private fun said(answer: JsonObject?): String? = (answer?.get("message") as? JsonPrimitive)?.content?.take(300)
+    /** The server's own words for what went wrong, when it gave any, with the ones a person can act on put plainly. */
+    private fun said(answer: JsonObject?): String? = (answer?.get("message") as? JsonPrimitive)?.content?.take(300)?.let(::plain)
+
+    internal companion object {
+        /**
+         * IoTDB's own words where they mean the server itself is broken, not anything the person typed: then the
+         * fix is with whoever runs the server, which the person must be told. The original stays at the end.
+         */
+        fun plain(said: String): String = when {
+            "DataNode is not enough" in said || "Current DataNodes: []" in said ->
+                "the server is not ready to store data (its IoTDB storage node is not running). Ask whoever runs the server to restart it. Server said: $said"
+            else -> said
+        }
+    }
 
     private fun accepted(answer: JsonObject, what: String) {
         val code = (answer["code"] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toIntOrNull()
         if (code != 200) throw IotdbFailure("$what: ${said(answer) ?: "refused"}")
+    }
+
+    /**
+     * IoTDB keeps data on its DataNodes: with none running it answers every query and stores nothing. A login that
+     * may not list them gets null (cannot tell), never a false alarm.
+     */
+    override fun storageProblem(): String? {
+        val answer = runCatching { query("show datanodes") }.getOrNull() ?: return null
+        val columns = (answer["column_names"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: return null
+        val values = answer["values"] as? JsonArray ?: return null
+        val status = columns.indexOf("Status").takeIf { it >= 0 }?.let { values.getOrNull(it) as? JsonArray }
+            ?.map { it.jsonPrimitive.content } ?: (values.firstOrNull() as? JsonArray)?.map { "Running" }.orEmpty()
+        return if (status.none { it.equals("Running", ignoreCase = true) })
+            "The trial server is up but cannot store data: its IoTDB storage node is not running. Ask whoever runs the server to restart it."
+        else null
     }
 
     /** True when an IoTDB answers at the address. */

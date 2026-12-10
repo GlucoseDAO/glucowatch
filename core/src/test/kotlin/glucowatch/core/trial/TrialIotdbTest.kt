@@ -138,4 +138,22 @@ class TrialIotdbTest {
         assertNull(IotdbClient(endpoint, Fake { stored(other.canonical()) }).protocol(trial.id))
         assertNull(IotdbClient(endpoint, Fake { HttpResponse(200, """{"expressions":[],"timestamps":[],"values":[]}""") }).protocol(trial.id))
     }
+
+    @Test fun `a server without a storage node is said plainly, with who can fix it`() {
+        val said = IotdbClient.plain("DataNode is not enough, please register more. Current DataNodes: [], replicationFactor: 1")
+        assertTrue(said.startsWith("the server is not ready to store data"), said)
+        assertTrue("whoever runs the server" in said && "replicationFactor" in said, said)
+        assertEquals("some other refusal", IotdbClient.plain("some other refusal"))
+    }
+
+    @Test fun `a server with no running storage node is caught before a trial is made, but not for a login that may not look`() {
+        fun problem(answer: String) = IotdbClient(endpoint, Fake { HttpResponse(200, answer) }).storageProblem()
+        val none = """{"expressions":null,"column_names":["NodeID","Status","RpcAddress"],"values":[[],[],[]]}"""
+        val down = """{"expressions":null,"column_names":["NodeID","Status","RpcAddress"],"values":[[1],["Unknown"],["10.0.0.2"]]}"""
+        val up = """{"expressions":null,"column_names":["NodeID","Status","RpcAddress"],"values":[[1],["Running"],["10.0.0.2"]]}"""
+        assertTrue(problem(none)!!.contains("cannot store data"))
+        assertTrue(problem(down)!!.contains("cannot store data"))
+        assertNull(problem(up))
+        assertNull(problem("""{"code":803,"message":"No permissions for this operation"}"""))
+    }
 }

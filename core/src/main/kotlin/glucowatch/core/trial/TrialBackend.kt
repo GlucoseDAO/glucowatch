@@ -31,6 +31,12 @@ interface TrialBackend {
     /** True when the server answers at the address. */
     fun reachable(): Boolean
 
+    /**
+     * Why the server, though it answers, cannot store anything now (a storage half that is not running), or null
+     * when it can or this backend cannot tell. Asked by the host's test before a trial is made.
+     */
+    fun storageProblem(): String? = null
+
     /** Stores the trial file, so everyone who knows its id reads the same rules. */
     fun register(trial: TrialProtocol, nowMs: Long)
 

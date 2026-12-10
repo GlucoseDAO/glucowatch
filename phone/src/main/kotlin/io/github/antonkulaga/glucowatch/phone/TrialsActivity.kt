@@ -194,6 +194,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
 
     // ---- the host's view ----
 
+    private var serverTest: kotlinx.coroutines.Job? = null
+    private var serverTyping: kotlinx.coroutines.Job? = null
+
     private fun showMake() {
         page = "make"
         body.removeAllViews()
@@ -216,17 +219,41 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(url); body.addView(user); body.addView(password)
         body.addView(note("An Apache IoTDB you run, with a login that may make invitations. Readings go only there. " +
             "The people you invite never see this address or login."))
-        body.addView(button("Test the server") {
+        // D21: the server is tested on its own once address, login and password are typed; the line under it is
+        // the lamp, and a failure also comes once as a toast. "Test again" stays for a person who wants it.
+        val lamp = note("")
+        fun testServer(quietly: Boolean) {
             val endpoint = TrialEndpoint(url.text.toString().trim(), user.text.toString().trim(), password.text.toString())
-            if (!endpoint.url.startsWith("http")) { result.text = "The server address starts with https:// (or http:// on your own network)."; return@button }
-            result.text = "Asking the server…"
-            scope.launch {
+            if (endpoint.url.isBlank() || endpoint.user.isBlank() || endpoint.password.isEmpty()) { lamp.text = ""; return }
+            if (!endpoint.url.startsWith("http")) { lamp.text = "● The server address starts with https:// (or http:// on your own network)."; lamp.setTextColor(Brand.RED); return }
+            lamp.text = "● Checking the server…"; lamp.setTextColor(Brand.YELLOW)
+            serverTest?.cancel()
+            serverTest = scope.launch {
                 val problem = withContext(Dispatchers.IO) {
-                    try { TrialBackends.open(endpoint).participants("000000000000"); null } catch (e: TrialFailure) { e.message }
+                    try {
+                        val backend = TrialBackends.open(endpoint)
+                        backend.participants("000000000000")
+                        backend.storageProblem()
+                    } catch (e: TrialFailure) { e.message }
                 }
-                result.text = if (problem == null) "The server answers and takes this login." else "⚠ $problem"
+                lamp.text = if (problem == null) "● The server answers, takes this login and can store data." else "● ⚠ $problem"
+                lamp.setTextColor(if (problem == null) Brand.GREEN else Brand.RED)
+                if (problem != null) android.widget.Toast.makeText(this@TrialsActivity, problem, android.widget.Toast.LENGTH_LONG).show()
+                else if (!quietly) android.widget.Toast.makeText(this@TrialsActivity, "The server is ready", android.widget.Toast.LENGTH_SHORT).show()
             }
-        })
+        }
+        val watcher = object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                serverTyping?.cancel()
+                serverTyping = scope.launch { kotlinx.coroutines.delay(1_500); testServer(quietly = true) }
+            }
+        }
+        listOf(url, user, password).forEach { it.addTextChangedListener(watcher) }
+        body.addView(lamp)
+        body.addView(button("Test again") { serverTyping?.cancel(); testServer(quietly = false) })
+        testServer(quietly = true)
         body.addView(button("Create", primary = true) {
             val endpoint = TrialEndpoint(url.text.toString().trim(), user.text.toString().trim(), password.text.toString())
             val horizon = length() ?: return@button
@@ -248,7 +275,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         result.text = "Storing the trial on the server…"
         scope.launch {
             val problem = withContext(Dispatchers.IO) {
-                try { TrialBackends.open(endpoint).register(trial, System.currentTimeMillis()); null } catch (e: TrialFailure) { e.message }
+                try { TrialBackends.open(endpoint).let { it.storageProblem() ?: run { it.register(trial, System.currentTimeMillis()); null } } } catch (e: TrialFailure) { e.message }
             }
             if (problem != null) { result.text = "⚠ $problem"; return@launch }
             store.lastHost = endpoint
