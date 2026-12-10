@@ -37,6 +37,8 @@ class PhoneLinkTest {
         var offered: PairingKeys? = null
         var horizon = -1
         var relay: LinkSnapshot? = null
+        var syncs = 0
+        override fun synced() { syncs++ }
 
         override fun pairingOpen() = open
 
@@ -132,6 +134,25 @@ class PhoneLinkTest {
         assertEquals(6, snapshot.forecast?.points?.size)
         assertEquals("Demo data", snapshot.sourceLabel)
         assertNull(snapshot.error)
+        assertEquals(1, phone.syncs)
+    }
+
+    @Test
+    fun `a sync counts only once its answer was written`() {
+        val phone = FakePhone()
+        val key = paired(phone)
+        // The answer cannot be written: the watch's side is gone.
+        val closed = object : OutputStream() { override fun write(b: Int) = throw java.io.IOException("Broken pipe") }
+        val request = PipedOutputStream()
+        val phoneIn = PipedInputStream(request, 1 shl 16)
+        val watch = thread { runCatching { WatchLinkClient(watchId).sync(PipedInputStream(PipedOutputStream()), request, key, 0) } }
+        PhoneLinkServer.serve(phoneIn, closed, phone)
+        request.close(); watch.join(2_000)
+        assertEquals(0, phone.syncs)
+        // Neither a wrong key nor an account request counts as a sync.
+        runCatching { connect(phone) { i, o -> WatchLinkClient(watchId).sync(i, o, LinkCrypto.randomBytes(32), 0) } }
+        connect(phone) { i, o -> WatchLinkClient(watchId).account(i, o, key) }
+        assertEquals(0, phone.syncs)
     }
 
     private class MemoryCache : SyncCache {

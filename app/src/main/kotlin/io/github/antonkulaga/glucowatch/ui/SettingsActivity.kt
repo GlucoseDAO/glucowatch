@@ -123,6 +123,7 @@ class SettingsActivity : Activity() {
 
     /** What to do once the user allows Nearby devices. */
     private var afterBluetooth: (() -> Unit)? = null
+    private var afterBluetoothAlways = false
     private lateinit var heartButton: Button
     private lateinit var heartStatus: TextView
 
@@ -339,7 +340,12 @@ class SettingsActivity : Activity() {
      */
     private fun askForSource() {
         val chosen = DataSource.valueOf(selected(source))
-        if (chosen == DataSource.PHONE) withBluetooth {}
+        // One request at a time: Android cancels a second request while the first one's dialog is showing,
+        // which left stale-reading alerts blocked. The notification request waits for Nearby devices' answer.
+        if (chosen == DataSource.PHONE) withBluetooth(always = true) { askNotifications(chosen) } else askNotifications(chosen)
+    }
+
+    private fun askNotifications(chosen: DataSource) {
         if (chosen != DataSource.DEMO && selected(staleAlert) != StaleAlert.OFF.name &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
@@ -353,9 +359,14 @@ class SettingsActivity : Activity() {
         }
         if (requestCode == REQUEST_BLUETOOTH) {
             val action = afterBluetooth
+            val always = afterBluetoothAlways
             afterBluetooth = null
+            afterBluetoothAlways = false
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) action?.invoke()
-            else phoneResult.text = "⚠ Allow Nearby devices for GlucoWatch on this watch. The phone app source and pairing need it."
+            else {
+                phoneResult.text = "⚠ Allow Nearby devices for GlucoWatch on this watch. The phone app source and pairing need it."
+                if (always) action?.invoke()
+            }
         }
         if (requestCode == REQUEST_NOTIFICATIONS) {
             updateAlertPermission()
@@ -364,9 +375,11 @@ class SettingsActivity : Activity() {
     }
 
     /** Runs [action] now, or after the user allows Nearby devices (Android 12 and later). */
-    private fun withBluetooth(action: () -> Unit) {
+    /** Runs [action] once Nearby devices is allowed; with [always], also after a refusal. */
+    private fun withBluetooth(always: Boolean = false, action: () -> Unit) {
         if (PhoneConnection(this).hasPermission()) return action()
         afterBluetooth = action
+        afterBluetoothAlways = always
         requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQUEST_BLUETOOTH)
     }
 
@@ -592,11 +605,13 @@ class SettingsActivity : Activity() {
         val start = opened ?: return null
         val old = store.load()
         val (new, proxyProblem) = fromForm(old)
-        if (!force && new == start) return null
+        // A proxy that was typed but cannot be used leaves the settings as they were, so the "no change"
+        // return below would hide it: say so first.
         proxyProblem?.let {
             proxyResult.text = "⚠ $it"
             android.widget.Toast.makeText(applicationContext, "Proxy not saved: $it", android.widget.Toast.LENGTH_LONG).show()
         }
+        if (!force && new == start) return null
         if (new != old) {
             if (new.accountKey != old.accountKey) GlucoseRepository(this).clearCache()
             store.save(new)

@@ -42,16 +42,21 @@ object ConnectionLights {
         }
     }
 
-    /** One insulin source and its fault: a setting that blocks it, else the last fetch's failure. */
-    data class Pump(val label: String, val fault: String?)
+    /**
+     * One insulin source: its fault (a setting that blocks it, else the last fetch's failure) and when that
+     * source itself was last fetched, 0 for never. A source added to an account that fetched before has not
+     * been asked yet, whatever the sensor's last fetch says.
+     */
+    data class Pump(val label: String, val fault: String?, val lastFetchMillis: Long)
 
-    /** Pump data arrives in bursts, so a pump is judged by its last fetch, not by the age of its data. */
-    fun pump(pumps: List<Pump>, lastFetchMillis: Long): ConnectionStatus {
+    /** Pump data arrives in bursts, so a pump is judged by its own last fetch, not by the age of its data. */
+    fun pump(pumps: List<Pump>): ConnectionStatus {
         if (pumps.isEmpty()) return ConnectionStatus(Light.OFF, "No insulin source chosen.")
         val failing = pumps.filter { it.fault != null }
+        val unasked = pumps.filter { it.lastFetchMillis <= 0 }
         return when {
             failing.isNotEmpty() -> ConnectionStatus(Light.RED, failing.joinToString("\n") { "${it.label}: ${it.fault}" })
-            lastFetchMillis <= 0 -> ConnectionStatus(Light.YELLOW, pumps.joinToString { it.label } + ": not checked yet. Tap Save & test.")
+            unasked.isNotEmpty() -> ConnectionStatus(Light.YELLOW, unasked.joinToString { it.label } + ": not checked yet. Tap Save & test.")
             else -> ConnectionStatus(Light.GREEN, pumps.joinToString { it.label } + ": connected.")
         }
     }

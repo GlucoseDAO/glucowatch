@@ -156,6 +156,9 @@ interface PhoneLinkHandler {
 
     fun account(): LinkAccount
 
+    /** The answer to a [PhoneLink.SYNC] request was written to the watch; not called when writing it failed. */
+    fun synced() {}
+
     /**
      * The phone's CareLink sign-in as [CareLinkToken.encode] JSON, which the phone then forgets, or
      * null without one. CareLink rotates the refresh token on every use, so a sign-in kept on two
@@ -186,6 +189,7 @@ object PhoneLinkServer {
                             else -> message { writeText(handler.handOverCareLink().orEmpty()) }
                         }
                     }
+                    if (kind == PhoneLink.SYNC) handler.synced()
                 }
                 else -> throw LinkException("Unknown request $kind")
             }

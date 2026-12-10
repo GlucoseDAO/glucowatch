@@ -112,11 +112,11 @@ watch app and face. There is no iPhone app.
 
 <table>
   <tr>
-    <th>Log a meal: a model on the phone fills the numbers</th>
+    <th>Log a meal from an image: a model on the phone fills the numbers, you correct them</th>
     <th>Add a model from GlucoseDao's list and run it</th>
   </tr>
   <tr>
-    <td><img src="docs/images/gifs/meal.gif" width="300" alt="Animation: a meal photo opens the meal dialog, Estimate fills carbohydrates, fat, protein and weight on the phone, Save puts the meal on the chart, and tapping it opens the meal"></td>
+    <td><img src="docs/images/gifs/meal.gif" width="300" alt="Animation: Log a meal, Choose an image, pick the photo, Estimate fills carbohydrates, fat, protein and weight on the phone, the carbohydrates are corrected, Save puts the meal on the chart, and tapping it opens the meal"></td>
     <td><img src="docs/images/gifs/model.gif" width="300" alt="Animation: Any model, Add a model, On this phone, choose the food model from GlucoseDao's list, Save, Download, then Run model on a photo shows the numbers"></td>
   </tr>
 </table>

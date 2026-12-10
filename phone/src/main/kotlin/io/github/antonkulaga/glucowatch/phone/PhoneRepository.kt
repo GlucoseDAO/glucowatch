@@ -117,6 +117,9 @@ class PhoneRepository(context: Context) {
                         // Kept per source, so each Connect card can say which connection failed.
                         putString(SOURCE_ERROR, failure(primary))
                         extras.forEach { (of, source) -> putString(prefix(settings, of) + SOURCE_ERROR, failure(source)) }
+                        // When each source itself was asked, so a source added later is not judged by the others' fetch.
+                        if (primary != null) putLong(SOURCE_FETCHED, now)
+                        extras.keys.forEach { of -> putLong(prefix(settings, of) + SOURCE_FETCHED, now) }
                         putLong("fetchedAt", now)
                         putString(PLAN, settings.configurationKey)
                     }
@@ -265,10 +268,20 @@ class PhoneRepository(context: Context) {
     private fun sourceError(settings: PhoneSettings, of: LinkSource): String? =
         cached(settings, prefix(settings, of) + SOURCE_ERROR).takeIf { cache.getString(PLAN, null) == settings.configurationKey }?.ifEmpty { null }
 
+    /** When [of] itself was last fetched under the current settings, 0 for never. */
+    private fun sourceFetched(settings: PhoneSettings, of: LinkSource): Long =
+        cached(settings, prefix(settings, of) + SOURCE_FETCHED).toLongOrNull()
+            ?.takeIf { cache.getString(PLAN, null) == settings.configurationKey } ?: 0L
+
     /** The lamp on Connect → Sensor. */
     fun sensorStatus(state: PhoneState, now: Long = System.currentTimeMillis()): ConnectionStatus {
         val settings = state.settings
         val notifications = settings.usesDexcomNotifications
+        // Set up and allowed, but no G6 notification has come yet: that is settling, not a fault.
+        if (notifications && state.latest == null && DexcomNotificationService.hasAccess(appContext) &&
+            cached(settings, "notificationError").isEmpty()
+        ) return ConnectionStatus(glucowatch.core.Light.YELLOW,
+            "G6 notifications: waiting for the first one. Enable Quick Glance in the G6 app; this can take five minutes.")
         return ConnectionLights.sensor(
             demo = settings.source == LinkSource.DEMO,
             label = if (notifications) "G6 notifications" else settings.label(settings.source),
@@ -289,8 +302,8 @@ class PhoneRepository(context: Context) {
         val settings = state.settings
         val insulin = listOf(settings.source).filter { it in PhoneSettings.THERAPY_SOURCES } + settings.extras
         return ConnectionLights.pump(insulin.map { of ->
-            ConnectionLights.Pump(settings.label(of), problem(settings, of) ?: sourceError(settings, of))
-        }, state.lastFetchMillis)
+            ConnectionLights.Pump(settings.label(of), problem(settings, of) ?: sourceError(settings, of), sourceFetched(settings, of))
+        })
     }
 
     private fun problem(settings: PhoneSettings, of: LinkSource): String? = when (of) {
@@ -433,6 +446,7 @@ class PhoneRepository(context: Context) {
         private const val PLAN = "plan"
         private const val EXTRA = "also:"
         private const val SOURCE_ERROR = "sourceError"
+        private const val SOURCE_FETCHED = "sourceFetched"
 
         /** The watch shows up to this many hours; the phone keeps the same treatment window. */
         private const val CHART_HOURS = 6

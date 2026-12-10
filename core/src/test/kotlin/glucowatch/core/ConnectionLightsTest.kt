@@ -34,13 +34,17 @@ class ConnectionLightsTest {
 
     @Test fun `a fetch that brought nothing is red`() = assertEquals(Light.RED, sensor(latest = null, error = "HTTP 401").light)
 
-    @Test fun `pumps are judged by their last fetch`() {
-        assertEquals(Light.OFF, ConnectionLights.pump(emptyList(), now).light)
-        assertEquals(Light.YELLOW, ConnectionLights.pump(listOf(ConnectionLights.Pump("CareLink", null)), 0).light)
-        assertEquals(Light.GREEN, ConnectionLights.pump(listOf(ConnectionLights.Pump("CareLink", null)), now - min).light)
-        val failing = ConnectionLights.pump(listOf(ConnectionLights.Pump("Nightscout", null), ConnectionLights.Pump("CareLink", "Sign in to CareLink in Connect")), now)
+    @Test fun `pumps are judged by their own last fetch`() {
+        assertEquals(Light.OFF, ConnectionLights.pump(emptyList()).light)
+        assertEquals(Light.YELLOW, ConnectionLights.pump(listOf(ConnectionLights.Pump("CareLink", null, 0))).light)
+        assertEquals(Light.GREEN, ConnectionLights.pump(listOf(ConnectionLights.Pump("CareLink", null, now - min))).light)
+        val failing = ConnectionLights.pump(listOf(ConnectionLights.Pump("Nightscout", null, now), ConnectionLights.Pump("CareLink", "Sign in to CareLink in Connect", now)))
         assertEquals(Light.RED, failing.light)
         assertEquals("CareLink: Sign in to CareLink in Connect", failing.text)
+        // A pump added to an account the sensor has fetched for is not connected until it was asked itself.
+        val added = ConnectionLights.pump(listOf(ConnectionLights.Pump("Nightscout", null, now - min), ConnectionLights.Pump("CareLink", null, 0)))
+        assertEquals(Light.YELLOW, added.light)
+        assertEquals("CareLink: not checked yet. Tap Save & test.", added.text)
     }
 
     @Test fun `a watch is green while it syncs and yellow once it has stopped, since it may fetch on its own`() {

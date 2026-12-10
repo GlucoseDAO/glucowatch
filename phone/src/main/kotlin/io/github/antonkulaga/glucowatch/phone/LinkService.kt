@@ -198,8 +198,11 @@ class LinkService : Service() {
 
         override fun keyFor(watchId: ByteArray) = watches.keyFor(watchId).also { if (it != null) asking = watchId.toHex() }
 
-        // Runs only once the request opened with that watch's key, so a stranger cannot stamp a sync.
-        override fun snapshot(horizonMinutes: Int) = repository.snapshot(horizonMinutes).also { asking?.let(watches::synced) }
+        override fun snapshot(horizonMinutes: Int) = repository.snapshot(horizonMinutes)
+
+        // Runs only once the request opened with that watch's key and its answer was written, so neither a
+        // stranger nor a watch that hung up before the answer turns the Watch light green.
+        override fun synced() { asking?.let(watches::synced) }
 
         override fun account() = settings.load().toLink()
 
