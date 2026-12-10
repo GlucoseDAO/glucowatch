@@ -100,6 +100,10 @@ def main():
 
     try:
         phone.install(not args.no_build)
+        # An emulator used for many runs keeps the app's export folder across "pm clear"; after some thirty
+        # copies of its README the media store refuses another, and the app's error dialog covers the screen.
+        phone.adb('shell', 'rm', '-rf', '/sdcard/Download/GlucoPhone', check=False)
+        phone.adb('shell', 'content', 'delete', '--uri', 'content://media/external/file', '--where', "relative_path LIKE 'Download/GlucoPhone/%'", check=False)
         phone.start_source('demo')
         phone.select_tab('Model')
         phone.adb('shell', 'input', 'swipe', '540', '1900', '540', '500', '500')
