@@ -9,7 +9,7 @@ re-read the linked source before acting on any line here. The F-Droid rules for 
 | Store | Installs onto the watch | Status |
 |---|---|---|
 | Google Play | Yes, from Play on the watch | Blocked by the login on the watch (WO-P6) and by `USE_EXACT_ALARM`. The privacy policy and listing assets are missing. |
-| IzzyOnDroid | No. Users install with adb or Wear Installer, as with F-Droid | Not open to us: its inclusion policy refuses apps "fully or in part created by generative AI tools" (read 2026-12-07). |
+| IzzyOnDroid | No. Users install with adb, as with F-Droid | Not open to us: its inclusion policy refuses apps "fully or in part created by generative AI tools" (read 2026-12-07). |
 | Obtainium | No. It installs only on the device it runs on | Works from the GitHub release with an APK filter. Of little use for a watch. |
 | Samsung Galaxy Store | Galaxy Watch4 and later: China only | Not an option outside China. |
 
