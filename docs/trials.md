@@ -1,0 +1,188 @@
+# Trials: guess your own data, alone or together
+
+A trial is a game with your own readings. You look at your glucose or heart rate up to now, draw how you
+think it will go on, and later see how close you were, beside a plain "no change" guess. Several people can
+play the same trial and see each other's lines on a dashboard.
+
+This page explains how the parts connect, how to host a trial, how to take part, and how to run the server.
+The design and its history are in [citizen-trials.md](citizen-trials.md). This is not medical advice, and a
+trial does not change how the app shows or alarms on your glucose.
+
+The screenshots are from the emulator on demo data.
+
+## How the parts connect
+
+```mermaid
+flowchart LR
+    subgraph person["One person"]
+        sensor["Glucose sensor<br/>(Dexcom, Nightscout, pump)"]
+        watch["Watch<br/>heart rate"]
+        phone["GlucoPhone<br/>Trials screen:<br/>what is shared, guesses, scoring"]
+        sensor -->|readings| phone
+        watch -->|"heart rate, by the minute<br/>(Health Connect)"| phone
+    end
+    host["Host's phone<br/>makes the trial<br/>and the invitations"]
+    server[("Trial server<br/>Apache IoTDB")]
+    board["Dashboards and analysis<br/>Grafana, Python, a notebook"]
+    host -->|"the trial's rules,<br/>one login per invited person"| server
+    host -.->|"one string per person<br/>(chat, QR code)"| phone
+    phone -->|"only between Start and Stop,<br/>only the data ticked:<br/>readings, guesses, scores"| server
+    server -->|"read-only login"| board
+```
+
+| Part | What it does in a trial |
+|---|---|
+| **Sensor and watch** | Nothing new. The phone already reads glucose from your source and heart rate from Health Connect. |
+| **GlucoPhone** | Holds every rule: what you agreed to share, when a guess may be locked, how it is scored. It sends rows to the trial server and can run a trial with no dashboard at all. |
+| **Host's phone** | The same app. It stores the trial's rules on the server and makes one invitation per person. |
+| **Trial server** | An [Apache IoTDB](https://iotdb.apache.org/) that someone runs. It stores what phones send and gives it back to dashboards. It decides nothing. |
+| **Dashboards** | Anything that reads IoTDB with the read-only login: Grafana, a Python script, a notebook. |
+
+There is still no project server. A trial runs on a server its host chooses, and the app knows no server by
+name: the address travels inside the invitation.
+
+### What leaves the phone, and when
+
+| What | When | Where it goes |
+|---|---|---|
+| Readings of a kind of data you ticked **Share** for | Only between **Start** and **Stop**, and only readings taken in that time | Your own branch of that trial on its server |
+| The curve you drew, when you lock it | At the moment you lock it | The same branch |
+| How far off the guess was, and how far off "no change" was | When the guessed time has passed | The same branch |
+| Anything else: your history from before Start, other kinds of data, your name, your source's login | Never | Nowhere |
+
+You appear in a trial under a made-up id such as `p3a096533`, new for every trial, so two trials cannot be
+joined up to find one person.
+
+## Host a trial
+
+You need a trial server and its host login (see [Run a trial server](#run-a-trial-server)).
+
+1. Open **Trials** in the bottom bar and tap **Host a trial**.
+2. Give the trial a title.
+3. For each kind of data, tick **Share** if the trial asks people for it, and **Predict** if people also draw
+   guesses for it.
+4. Enter the server's address and the host login, and tap **Create**. The app stores the trial's rules on the
+   server.
+
+<img src="images/trials/host-a-trial.png" width="300" alt="Host a trial: a title, Share and Predict boxes for glucose and heart rate, and the server">
+
+5. On the trial's page, choose how many people to invite and tap **Make invitations**. Each invitation is one
+   string. Send each person their own, with **Share** or **Copy**.
+6. To play yourself, tap **Take part myself**. You join through an invitation of your own, like everyone else.
+
+On the trial's page the host sees each invitation with **Share** and **Copy**, and how many people have sent data so far.
+
+An invitation lets its holder into this one trial, and they can write only their own readings there. The
+people you invite never see the server's address or any login.
+
+## Take part in a trial
+
+You need nothing but the string the host sent you.
+
+1. Open the string on your phone (tap it in a chat, or scan its QR code), or open **Trials**, tap **Join a
+   trial** and paste it.
+2. The app shows what the trial asks for. Untick anything you do not want to share. **Predict** can only be
+   ticked for data you share.
+3. Tap **Join**, and **Start** when you are ready.
+
+<img src="images/trials/join.png" width="300" alt="Join a trial: what the trial asks for, with your own boxes">
+
+4. For each kind of data with guesses, drag a finger across the right part of the chart to draw how you think
+   the line will go on, then tap **Lock in my guess**. A guess can be locked only while your data is fresh, so
+   it is always about the future.
+
+<img src="images/trials/guess-locked.png" width="300" alt="A running trial: your own chart, and a locked guess ahead of "now"">
+
+5. When the guessed time has passed, the result appears: how far off you were on average, and how far off "no
+   change" was.
+6. **Stop** ends the sharing. **Leave this trial** forgets it on your phone.
+
+Sharing runs while the Trials screen is open. If you leave the screen, the readings taken meanwhile are sent
+when you open it again, and a guess that fell due is scored then.
+
+## How a guess is judged
+
+- **The curve.** Your drawing snaps to a grid: for glucose a point every 5 minutes over half an hour, for
+  heart rate a point every minute over ten minutes, starting a minute after you lock.
+- **The truth.** For glucose, the reading nearest each point. Heart rate jumps around, so each point is
+  compared with the average of the readings in a two-minute window around it.
+- **The score.** The average gap between your curve and the truth.
+- **The opponent.** "No change", a flat line at the last value you saw. Beating it is harder than it sounds.
+- **Missing readings.** A curve with truth for fewer than half its points is not scored. A lost connection
+  never becomes a good or a bad score.
+
+The trial's host can set other lengths and steps; the rules of a trial are fixed when it is made.
+
+## Several trials at once
+
+You can host trials and take part in trials, several at a time. The Trials screen lists them as **Trials I
+host** and **Trials I take part in**.
+
+<img src="images/trials/my-trials.png" width="300" alt="My trials: the ones I host and the ones I take part in">
+
+What keeps them apart:
+
+| Case | What happens |
+|---|---|
+| Two running trials both ask for your glucose | One reading goes to each of them, and to no trial you did not tick glucose for. |
+| A guess | It belongs to one trial. You can have one open guess per kind of data in each trial. |
+| One invitation opened on two phones | The first phone takes it. The second is told it is in use and to ask the host for another. |
+| Two trials with the same title and rules | They stay two trials: each gets a random part in its id when it is made. |
+| Two hosts on one server | Each trial is its own branch. A participant's login reaches only their own place in one trial. |
+| You host a trial and play in it | You take part through an invitation you make for yourself. |
+
+## Run a trial server
+
+The server is an Apache IoTDB. The repository has a tool that fetches the official release, checks it and
+sets it up; nothing of IoTDB is kept in the repository. It needs Java, which anyone who builds the app has.
+
+```bash
+uv run scripts/trial_iotdb.py start        # download once, turn on REST and MQTT, start
+uv run scripts/trial_iotdb.py setup        # the trial layout and three logins; prints their passwords
+```
+
+`setup` makes three logins:
+
+| Login | For | May do |
+|---|---|---|
+| `host` | People who make trials | Store trials and make invitations. It can also change other logins: give it only to people who may administer this server. |
+| `student` | Dashboards and analysis | Read every trial. It is refused when it writes. |
+| `phone` | A group string shared by everyone, when per-person invitations are not wanted | Write into any trial. |
+
+For phones outside your own network the server needs a public address and https. Android refuses plain http
+in a release build of the app.
+
+More commands for organisers and developers:
+
+```bash
+uv run scripts/trial_iotdb.py invite TRIAL --count 5 --password HOST   # invitations without the app
+uv run scripts/trial_iotdb.py demo TRIAL --people 6 --phone-password P --student-password S   # made-up participants
+uv run scripts/trial_iotdb.py board TRIAL --password S                 # a leaderboard in the terminal
+uv run scripts/trial_iotdb.py stop
+```
+
+### Dashboards
+
+```bash
+uv run scripts/trial_grafana.py start TRIAL --password S    # Grafana with a starter dashboard, http://127.0.0.1:3000
+```
+
+<img src="images/trials/grafana.png" width="900" alt="The starter dashboard: everyone's lines, the guesses drawn ahead of them, and the errors">
+
+The dashboard reads as `student`, so it can never write. Each person is one line; the dashed lines are the
+curves people drew, stored at the times they are about, so a guess runs ahead of the real line until that
+catches up. It is a starting point: copy a panel and change its query.
+
+Students who would rather code can read the same data with `pip install apache-iotdb`, over IoTDB's REST API,
+or by MQTT. How a trial is laid out on the server is in the docstring of `scripts/trial_iotdb.py`.
+
+## Limits today
+
+- **Not yet seen on a real phone or watch.** Everything above was run on the Android emulator.
+- **Heart rate reaches the phone by the minute,** through Health Connect. A live feed from the watch is not
+  built.
+- **Sharing runs while the Trials screen is open.** It does not run in the background.
+- **A host can administer the server.** IoTDB's right to create logins is broad. That suits a host who runs
+  the server, or hosts who trust each other. A public server for strangers' trials would need a small helper
+  that hands out the logins.
+- **A QR code is not drawn by the app yet.** An invitation is shared as text.

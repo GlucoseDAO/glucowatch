@@ -15,6 +15,7 @@ There is no project server and no Google Play Services dependency.
 | Install on an Android phone | [Phone installation](docs/install-phone.md) |
 | Install on a Wear OS watch, including the face | [Watch installation](docs/install-watch.md) |
 | Connect real data or pair the apps | [Data sources and phone–watch setup](docs/usage.md) |
+| Host or join a trial: guess your own glucose or heart rate, alone or together | [Trials](docs/trials.md) |
 
 A simulator here is the **Android Emulator**, configured with a phone or Wear OS Android
 Virtual Device (AVD). You need no physical phone, watch, sensor or account to develop.
@@ -125,6 +126,44 @@ updated. History exports open the Dexcom Clarity and CareLink Personal websites,
 sign in yourself. Nightscout and demo data need none of these services. Dexcom, Clarity,
 Medtronic, MiniMed, CareLink, Abbott and FreeStyle Libre are trademarks of their respective
 owners. GlucoWatch is not affiliated with or endorsed by them.
+
+## Trials
+
+<table>
+  <tr>
+    <th>Join with one string</th>
+    <th>Draw a guess on your own chart</th>
+    <th>Host and take part in several</th>
+  </tr>
+  <tr>
+    <td><img src="docs/images/trials/join.png" width="250" alt="Join a trial: what the trial asks for, with Share and Predict boxes for glucose and heart rate"></td>
+    <td><img src="docs/images/trials/guess-locked.png" width="250" alt="A running trial with a locked guess drawn ahead of now on the glucose and heart-rate charts"></td>
+    <td><img src="docs/images/trials/my-trials.png" width="250" alt="The Trials screen listing one trial I host and one I take part in, both running"></td>
+  </tr>
+</table>
+
+A trial is a game with your own readings: draw how you think your glucose or heart rate will go on, and
+see how close you were, beside a plain "no change" guess. Play alone, or with others on a server its host
+chooses.
+
+```mermaid
+flowchart LR
+    sensor["Sensor and watch"] -->|"glucose, heart rate"| phone["GlucoPhone<br/>Trials: what is shared,<br/>guesses, scoring"]
+    host["Host's phone"] -->|"the trial's rules,<br/>a login per invited person"| server[("Trial server<br/>Apache IoTDB")]
+    host -.->|"one string per person"| phone
+    phone -->|"between Start and Stop,<br/>only the data ticked"| server
+    server -->|"read-only"| board["Dashboards<br/>Grafana, Python"]
+```
+
+- **A host** makes the trial, says which data it asks for and which is guessed, and invites people: one
+  string per person.
+- **A participant** opens their string, ticks what they share, and starts. There is nothing to set up.
+- **Nothing leaves the phone** before Start or after Stop, and only the data ticked for that trial.
+- **The server is an Apache IoTDB that the host runs.** The project still has no server of its own; the
+  repository has a tool that sets one up, with a starter Grafana dashboard.
+
+The [trials guide](docs/trials.md) has the steps for hosts and participants, how a guess is judged, and
+how to run the server. Trials have been run on the Android emulator, not yet on a phone.
 
 ## Repository map
 
