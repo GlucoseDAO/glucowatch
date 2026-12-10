@@ -452,6 +452,39 @@ class GlucoseChartView(context: Context) : View(context) {
         canvas.drawCircle(at, level, radius * 0.42f, paint)
     }
 
+    /**
+     * A meal's mark: a small fork and knife on a dark disc, in the carbs colour. It hangs just under the
+     * curve, so a dose of insulin given at the same moment (a white dot on the curve) does not cover it.
+     * Returns the icon's centre height.
+     */
+    private fun foodIcon(canvas: Canvas, at: Float, level: Float): Float {
+        val r = dp(7f)
+        val centre = level + dp(13f)
+        paint.pathEffect = null
+        paint.style = Paint.Style.FILL
+        paint.color = Brand.BACKGROUND
+        canvas.drawCircle(at, centre, r, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.color = Brand.CARBS
+        paint.strokeWidth = dp(1f)
+        canvas.drawCircle(at, centre, r, paint)
+        paint.strokeWidth = dp(1.3f)
+        // The fork: a handle and three tines joined by a bar.
+        val fork = at - r * 0.36f
+        canvas.drawLine(fork, centre - r * 0.10f, fork, centre + r * 0.62f, paint)
+        canvas.drawLine(fork - r * 0.26f, centre - r * 0.10f, fork + r * 0.26f, centre - r * 0.10f, paint)
+        listOf(-0.26f, 0f, 0.26f).forEach { canvas.drawLine(fork + r * it, centre - r * 0.62f, fork + r * it, centre - r * 0.10f, paint) }
+        // The knife: a handle and a blade bowed to one side.
+        val knife = at + r * 0.36f
+        canvas.drawLine(knife, centre - r * 0.62f, knife, centre + r * 0.62f, paint)
+        canvas.drawLine(knife, centre - r * 0.62f, knife + r * 0.26f, centre - r * 0.30f, paint)
+        canvas.drawLine(knife + r * 0.26f, centre - r * 0.30f, knife, centre + r * 0.06f, paint)
+        paint.strokeCap = Paint.Cap.BUTT
+        paint.style = Paint.Style.FILL
+        return centre
+    }
+
     private fun drawEmpty(canvas: Canvas, left: Float, top: Float, bottom: Float) {
         paint.style = Paint.Style.FILL
         paint.color = Brand.MUTED
@@ -558,19 +591,18 @@ class GlucoseChartView(context: Context) : View(context) {
         }
     }
 
-    /** Carbs the loop or Careportal recorded: a green atom on the curve with the grams. */
+    /** Carbs the loop or Careportal recorded: a small food icon under the curve with the grams. */
     private fun drawCarbs(canvas: Canvas, start: Long, end: Long, x: (Long) -> Float, y: (Double) -> Float) {
         treatments.filter { it.carbs > 0 && it.timeMillis in start..end }.forEach { meal ->
             // A meal logged on this phone at the same moment is drawn with its photo instead.
             if (food.any { abs(it.timeMillis - meal.timeMillis) < 10 * 60_000L }) return@forEach
             val at = x(meal.timeMillis)
             val level = y(valueAt(meal.timeMillis) ?: Brand.TARGET_LOW.toDouble())
-            atom(canvas, at, level, Brand.CARBS, dp(4.2f))
-            paint.style = Paint.Style.FILL
+            val centre = foodIcon(canvas, at, level)
             paint.textSize = dp(10f)
             paint.color = Brand.CARBS
             val label = "${formatAmount(meal.carbs, 0)} g"
-            canvas.drawText(label, (at + dp(7f)).coerceAtMost(width - paint.measureText(label) - dp(1f)), level + dp(14f), paint)
+            canvas.drawText(label, (at + dp(10f)).coerceAtMost(width - paint.measureText(label) - dp(1f)), centre + dp(4f), paint)
         }
     }
 
@@ -637,8 +669,8 @@ class GlucoseChartView(context: Context) : View(context) {
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = dp(1f)
             paint.color = Brand.CARBS and 0x55FFFFFF.toInt()
-            canvas.drawLine(at, level + dp(5f), at, bottom, paint)
-            atom(canvas, at, level, Brand.CARBS, dp(3.6f))
+            canvas.drawLine(at, level + dp(20f), at, bottom, paint)
+            foodIcon(canvas, at, level)
             paint.style = Paint.Style.FILL
             paint.textSize = dp(10f)
             paint.color = Brand.MUTED
