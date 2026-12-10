@@ -533,6 +533,7 @@ class GlucoseChartView(context: Context) : View(context) {
     /** Basal settings/doses occupy their own row, with square markers and explicit rate units. */
     private fun drawBasal(canvas: Canvas, left: Float, right: Float, start: Long, end: Long, x: (Long) -> Float) {
         var free = left
+        var said: String? = null
         val row = dp(18f)
         treatments.filter { it.isBasal && it.timeMillis in start..end }.forEach { basal ->
             val at = x(basal.timeMillis)
@@ -541,11 +542,15 @@ class GlucoseChartView(context: Context) : View(context) {
             paint.color = Brand.MUTED
             canvas.drawRect(at - dp(2f), row - dp(2f), at + dp(2f), row + dp(2f), paint)
             paint.textSize = dp(10f)
-            val label = "Basal ${basal.basalValue()}"
+            // The rate is written where it changes, not at every mark: an unchanged basal is one label and a row of marks.
+            val value = basal.basalValue().toString()
+            if (value == said) return@forEach
+            val label = "Basal $value"
             val labelX = (at + dp(5f)).coerceAtMost(right - paint.measureText(label))
             if (labelX >= free && labelX + paint.measureText(label) <= right) {
                 canvas.drawText(label, labelX, row - dp(5f), paint)
                 free = labelX + paint.measureText(label) + dp(5f)
+                said = value
             }
         }
     }
