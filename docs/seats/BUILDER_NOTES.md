@@ -333,3 +333,8 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   guess (`unattended`), unless the owner names another. The food model's pictures were posted to the owner
   in `#glucosuite-ml>research` (648943481). PR 12 was reviewed by correspondence (outside PRs are its inbox).
   Still owed by a person: the two uploads that publish the 0.1.20.04 draft.
+- 2026-12-10, 18:05. README GIFs now: meal (Choose an image → estimate → correct → save), model (list →
+  download → run), trial (host makes and shares, participant pastes, joins, starts sharing; job script
+  `$DATA_ROOT/jobs/ui-gif-trial.sbatch WORKTREE PHOTO` starts a local IoTDB). The owner asked that stills
+  repeating a GIF go: removed from README, `docs/any-model.md` and `docs/trials.md`. Release 0.1.20.04 is
+  published (Livia's signed uploads, checked). Meals: "Choose an image" beside the camera (e652d7d).
