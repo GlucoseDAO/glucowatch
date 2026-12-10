@@ -1,19 +1,27 @@
 # GlucoWatch & GlucoPhone
 
-Glucose on your Wear OS watch and Android phone: current readings, trends, history,
-insulin and carbs, and optional forecasts. **GlucoWatch** is a watch app with a separate
-watch face and three tiles. **GlucoPhone** is an optional phone dashboard and Bluetooth relay.
-The watch can fetch directly; either app can run on its own with built-in demo data.
-There is no project server and no Google Play Services dependency.
+Your blood sugar (glucose) on your watch and phone. A small sensor on the arm, a CGM (continuous glucose
+monitor), reads it every few minutes; these apps show it, chart it, and try to forecast it.
+Without a sensor, both apps run on built-in demo data, so anyone can try them.
+
+- **GlucoWatch** shows glucose on a Wear OS watch: an app, a watch face and three tiles (swipe-in screens).
+  It fetches readings itself; the phone app is optional.
+- **GlucoPhone** is the phone app: a dashboard, meals and insulin, forecasts, reports, a Bluetooth relay to
+  the watch, and **trials**, a
+  game where you guess your next half hour of glucose or heart rate, alone or with a group
+  ([what a trial is](#trials)).
+
+Free and open source (Apache-2.0). There is no project server, and nothing needs Google Play Services.
 
 ## Start here
 
 | What you want to do | Follow this guide |
 |---|---|
+| Try it with no sensor and no account | Install GlucoPhone ([phone installation](docs/install-phone.md)); it opens on demo data |
 | Clone, build and run on a simulator | [Development: setup through first run](docs/development.md) |
 | Change the code and open a pull request | [Contributing: fork, branch, checks and PR](CONTRIBUTING.md) |
 | Install on an Android phone | [Phone installation](docs/install-phone.md) |
-| Install on a Wear OS watch, including the face | [Watch installation](docs/install-watch.md): computer walkthrough or [optional phone route](docs/install-watch.md#install-a-release-from-your-phone-optional) |
+| Install on a Wear OS watch, including the face | [Watch installation](docs/install-watch.md), from a computer |
 | Connect real data or pair the apps | [Data sources and phone–watch setup](docs/usage.md) |
 | Guess your own glucose or heart rate: solo on the phone, or in a shared trial | [Trials](docs/trials.md) |
 
@@ -32,10 +40,8 @@ watch app and face. There is no iPhone app.
 Download the APKs under **Assets** in the [latest release](https://github.com/GlucoseDAO/glucowatch/releases/latest).
 The `-phone-` file goes on the Android phone; the watch app and optional face go on the watch.
 Follow [phone installation](docs/install-phone.md) and [watch installation](docs/install-watch.md)
-for the steps. The watch guide's main route uses a computer with adb and explains how to enable
-Developer options and wireless debugging. An [optional Wear Installer 2 route](docs/install-watch.md#install-a-release-from-your-phone-optional)
-can transfer the watch APKs from an Android phone; it can have device or connection issues and
-is not required. Obtainium on a phone does not install the watch packages.
+for the steps. The watch apps go on from a computer with adb; the guide shows how to turn on
+Developer options and wireless debugging. Obtainium on a phone does not install the watch packages.
 
 ## On your watch
 
@@ -93,11 +99,11 @@ is not required. Obtainium on a phone does not install the watch packages.
   30-minute change, and an optional forecast, in mmol/L or mg/dL.
 - **Draggable history:** switch between 3, 6, 12 and 24 hours and drag back through up to
   two weeks of locally retained readings. Longer history builds up as the app collects data.
-- **Meals and insulin:** photograph food, record carbs, and log bolus or basal doses on the chart.
-  These personal logs and photos stay on the phone, with one exception you choose each time: a meal photo
-  goes to a model when you tap Estimate.
-- **Food estimates from a photo:** a vision model fills a meal's carbohydrates, fat, protein and weight
-  for you to correct, through OpenRouter or any OpenAI-compatible service, with your own key.
+- **Meals and insulin:** take or pick a photo of food, record carbs, and log insulin doses on the chart.
+  Meals, doses and photos stay on the phone.
+- **Food estimates from a photo:** a model fills a meal's carbohydrates, fat, protein and weight for you
+  to correct. It runs on the phone once you add a food model, or on an online service you set up with your own key (OpenRouter or any
+  OpenAI-compatible one); only then does the photo leave the phone, and only when you tap Estimate.
   Tap a meal on the chart to see its photo and numbers. See the [guide](docs/any-model.md).
 - **Any model:** try a model on a photo or text, health or not: a recipe from a photo, a food label read
   out, a chat. Add your own from an online service. See the [guide](docs/any-model.md).
@@ -116,11 +122,10 @@ is not required. Obtainium on a phone does not install the watch packages.
 - **Exports and PDF reports:** save 1 to 90 completed days of sensor and pump history as CSV, PDF, or both.
   Reports include glucose and insulin by time of day, daily overlays, and imported workouts.
   See [export files](docs/export.md).
-- **Workout history:** browse a calendar of saved activities and interactive PDF-style heart-rate,
-  pace, glucose and insulin charts. Imports reuse the existing folders and compressed local history.
+- **Workout history:** browse a calendar of saved activities, with heart rate, pace, glucose and
+  insulin charted for each.
   See [workouts](docs/workouts.md).
-- **Scrollable navigation:** Home, Connect, Model, Analysis, Alarms, Workouts, Export and About
-  stay available along the bottom of internal screens. Connect groups Sensor, Pump and Watch.
+- **Connection lights:** the Connect screen's Sensor, Pump and Watch cards each show green, yellow or red, or grey when not set up.
 
 <table>
   <tr>
@@ -190,41 +195,47 @@ Garmin support is experimental and is not in a release yet.
 
 ## Trials
 
-**In one sentence:** a trial is a small experiment that many people run at the same time, each at home with
-their own sensor, by the same rules, so their results can be put side by side.
+**A trial is a small experiment people run on themselves**, each at home with their own sensor or watch, by
+the same rules, so the results can be put side by side. In the app it is a game: draw where you think your
+glucose (or heart rate) goes in the next half hour, then see how close you were, and whether you beat a lazy
+"nothing changes" guess.
 
-**Why it matters.** One person's glucose after one lunch tells you about that person on that day. It does
-not tell you whether the same happens to others, or whether it was luck. Twenty people doing the same thing
-under the same rules can show what is typical and what is personal. This is "distributed citizen science":
-the participants are ordinary people with their own devices, spread out, and the study comes to them.
+<img src="docs/images/trials/how-a-trial-works.svg" width="900" alt="How a trial works, four steps: 1 the host makes the rules (which data, what is guessed, the server); 2 each person joins with an invitation link, ticks what to share and taps Start sharing, appearing under a made-up id; 3 each person draws the next 30 minutes of glucose and locks the guess; 4 the guess is scored against what happened and against 'no change', and the host's dashboard shows everyone who shares. Playing on your own: create a solo trial, then steps 3 and 4, and nothing from it leaves the phone. Only ticked data, only between Start and Stop, goes only to the host's server.">
 
-**Why a group, and why the app.** A shared trial is only useful if everyone does the same thing and the data
-arrives in the same shape. The app does that part: the host writes the rules once (which data, for how long,
-what people guess), each person joins with one link, and their phone sends exactly the readings they agreed
-to, under a made-up id, to one server. Guessing your own next readings turns it into a game, and the score
-shows how well people, and models, can predict glucose.
+### Try it alone in one minute
 
-**What it gives you:**
-- **A biohacker:** try an idea on yourself ("does a walk after lunch flatten my rise?"), then see whether the
-  same holds for others who ran it. No lab, no paperwork for a private test.
-- **A student or a workshop:** a live dataset you collect yourselves in a day, and a fair way to compare
-  forecasts, human or machine, on real readings.
-- **An academic lab:** a cheap way to run a pilot study with remote people who already wear sensors: one
-  protocol, data labelled the same way from every phone, on a server the lab runs itself, so the data never
-  passes through us. It is a tool, not a clinical trial: consent, ethics approval and the medical questions
-  stay with the lab.
+Open **Trials → Play on my own**, choose glucose, heart rate or both, tap **Create solo trial**, then **Start trial**. Draw a guess
+and lock it; when the half hour has passed, the app scores it. Nothing from this trial leaves the phone, and with demo data
+you need no sensor. Details: [playing alone](docs/trials.md#play-on-my-own).
 
-For a private game, open **Trials → Play on my own**. Choose glucose, heart rate or both,
-create the trial and tap **Start trial**. Draw a guess and see it scored against your later
-readings and a plain "no change" guess. Readings, guesses and results for this trial stay
-on the phone; no server or invitation is needed. See [playing alone](docs/trials.md#play-on-my-own).
+### Why do it with a group
 
-The host/join path below is for shared trials with a server and other people:
+One person's glucose after one lunch is an anecdote: maybe they slept badly. Twenty people following the
+same rules can hint at what is typical and what is personal: who reacts strongly to the same meal, whose guesses
+get better over a day, which patterns hold for everyone. This is citizen science: ordinary people with
+their own devices collect data by the same rules, with no lab in between. It is *distributed*: the host
+chooses the server, and no company sits in the middle. Each phone keeps its data and sends only what its owner ticked to the server of whoever runs the
+trial.
+
+- **Self-experimenters:** test an idea on yourself ("does a walk after lunch flatten my rise?"), then run it
+  with friends and see whether it holds for them.
+- **Students and workshops:** a room collects its own live dataset in a day and compares their guesses against what
+  really happened.
+- **University labs:** try a protocol with remote volunteers who already wear sensors before planning a
+  formal study. The data goes to a server the lab runs, never through this project. Consent and ethics
+  approval stay with the lab; the app is a data tool, not a clinical trial.
+
+**An example.** A workshop of 20 people: the host makes a trial that shares glucose, and people share from 10:00
+to 18:00, drawing a 30-minute guess after each meal. Everyone joins with their own
+link. By evening the host's dashboard shows every person's line, every guess drawn ahead of it, and each
+guess's error.
+
+### How a shared trial works
 
 <table>
   <tr>
     <th>Host a trial, share an invitation, and join with it</th>
-    <th>Draw a guess on your own chart</th>
+    <th>A saved guess about what happens next</th>
   </tr>
   <tr>
     <td><img src="docs/images/gifs/trial.gif" width="300" alt="Animation: Host a trial with a title and a server, Create, Make invitations, Share or Copy the invitation; then Join a trial, paste the link, Read the trial, Join and Start sharing"></td>
@@ -232,31 +243,40 @@ The host/join path below is for shared trials with a server and other people:
   </tr>
 </table>
 
-In the animation one emulator plays both the host and the participant, against a trial server on the same
-computer; on two phones the participant opens the shared link instead of pasting it.
+In the animation one emulator plays both the host and the participant; on two phones the participant opens
+the shared link instead of pasting it.
 
-A trial is a game with your own readings: draw how you think your glucose or heart rate will go on, and
-see how close you were, beside a plain "no change" guess. Play alone, or with others on a server its host
-chooses.
+- **The host** makes the trial: which data it asks for, what is guessed, and the server. The rules are fixed
+  once made. The host sends one invitation link per person.
+- **A participant** opens the link, ticks what to share, and taps **Start sharing**. There is nothing else
+  to set up.
+- **What leaves the phone:** only the data ticked, only between **Start sharing** and **Stop sharing**, and
+  the guesses and their scores. Never the history from before, other kinds of data, a name or a login.
+- **Who you are on the server:** a made-up id such as `p3a096533`, new for every trial, not your name.
+  **Leave this trial** forgets the trial on the phone; what was already sent stays on the server.
+- **How a guess is scored:** the average gap between your curve and the readings that came, beside the
+  same gap for "nothing changes". A guess with readings for fewer than half its points is not scored.
+- **The server** is an Apache IoTDB that the host runs; the repository has a script that sets one up, with
+  a starter Grafana dashboard. This project runs no server.
 
-```mermaid
-flowchart LR
-    sensor["Sensor and watch"] -->|"glucose, heart rate"| phone["GlucoPhone<br/>Trials: what is shared,<br/>guesses, scoring"]
-    host["Host's phone"] -->|"the trial's rules,<br/>a login per invited person"| server[("Trial server<br/>Apache IoTDB")]
-    host -.->|"one invitation link per person"| phone
-    phone -->|"between Start and Stop,<br/>only the data ticked"| server
-    server -->|"read-only"| board["Dashboards<br/>Grafana, Python"]
-```
+**Limits today:** trials have run on the Android emulator, not yet on a real phone or watch. Sharing runs
+while the Trials screen is open, not in the background; readings from the last six hours are sent when it is
+opened again. Heart rate reaches the phone in one-minute steps, through Health Connect. The host can administer the
+server, so join trials of hosts you trust.
 
-- **A host** makes the trial, says which data it asks for and which is guessed, and invites people: one
-  invitation link per person.
-- **A participant** opens their invitation link, ticks what they share, and starts. There is nothing to set up.
-- **Nothing leaves the phone** before Start or after Stop, and only the data ticked for that trial.
-- **The server is an Apache IoTDB that the host runs.** The project still has no server of its own; the
-  repository has a tool that sets one up, with a starter Grafana dashboard.
+The [trials guide](docs/trials.md) has the steps for each role, the scoring in detail, what is stored on
+the server and how, and how to run the server and its dashboard.
 
-The [trials guide](docs/trials.md) has the steps for solo players, hosts and participants, how a guess is judged, and
-how to run the server. Trials have been run on the Android emulator, not yet on a phone.
+## Words used here
+
+| Word | Meaning |
+|---|---|
+| CGM | Continuous glucose monitor: a small sensor worn on the arm or belly that measures glucose every few minutes |
+| Dexcom Share, CareLink, Nightscout | Online services a CGM or insulin pump uploads to; the apps read glucose and insulin from them. Nightscout is free software people run themselves |
+| Tile, complication, watch face | A tile is a screen you swipe to on a Wear OS watch; a complication is a small slot on a watch face; the face is the whole home screen |
+| Bolus, basal | Insulin taken for a meal or a correction (bolus), and slow background insulin (basal) |
+| Forecast | The apps' guess of where glucose goes next, from a simple trend or a model |
+| APK | An Android app file you install by hand |
 
 ## Repository map
 
