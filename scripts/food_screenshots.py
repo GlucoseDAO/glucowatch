@@ -37,7 +37,7 @@ def bounds(node):
 
 def tap_text(text, wait=1.5):
     for node in nodes():
-        if node.attrib.get('text') == text:
+        if node.attrib.get('text', '').lower() == text.lower():   # a dialog's buttons come in capitals
             left, top, right, bottom = bounds(node)
             phone.adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
             time.sleep(wait)

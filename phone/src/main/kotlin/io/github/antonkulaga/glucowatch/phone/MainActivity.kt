@@ -1404,10 +1404,18 @@ open class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             value?.let { setText(formatAmount(it, 1).removeSuffix(".0").removeSuffix(",0")) }
         }
-        val grams = number("Carbohydrates, g", existing?.takeIf { it.isMeal }?.carbs)
-        val fat = number("Fat, g", existing?.fat)
-        val protein = number("Protein, g", existing?.protein)
-        val mass = number("Weight of the meal, g", existing?.mass)
+        val grams = number("needed", existing?.takeIf { it.isMeal }?.carbs)
+        val fat = number("optional", existing?.fat)
+        val protein = number("optional", existing?.protein)
+        val mass = number("optional", existing?.mass)
+        // A filled field shows no hint, so each number keeps its name beside it: four bare numbers in a
+        // column cannot be told apart.
+        fun named(name: String, field: EditText) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(this@MainActivity).apply { text = name; textSize = 15f; setTextColor(Brand.TEXT) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f))
+            addView(field, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(TextView(this@MainActivity).apply { text = "g"; textSize = 15f; setTextColor(Brand.MUTED); setPadding(dp(6), 0, 0, 0) })
+        }
         val note = EditText(this).apply { hint = "Note (optional)"; isSingleLine = true; setText(existing?.note.orEmpty()) }
         val status = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(6), 0, dp(2)) }
         var kcal = existing?.kcal
@@ -1426,7 +1434,11 @@ open class MainActivity : Activity() {
         val estimate = Button(this).apply { text = "Estimate from the photo"; tag = "estimateMeal"; Brand.style(this, true) }
         if (picture != null) body.addView(estimate)
         body.addView(status)
-        listOf(grams, fat, protein, mass, note).forEach(body::addView)
+        body.addView(named("Carbohydrates", grams))
+        body.addView(named("Fat", fat))
+        body.addView(named("Protein", protein))
+        body.addView(named("Weight of the meal", mass))
+        body.addView(note)
 
         fun run(service: glucowatch.core.food.FoodService) {
             estimate.isEnabled = false
