@@ -276,8 +276,8 @@ is `required="false"`, so a phone with no camera still logs carbs. The photo is 
 640 px and re-encoded before it is kept.
 
 Meals and logged insulin are health data and stay on the phone: they are not relayed to the
-watch, not uploaded, and not written to Nightscout. Entries older
-than 30 days are dropped with their photos. Screenshots of a real meal log are the user's health
+watch, not uploaded, and not written to Nightscout. Nothing expires: an entry and its photo stay until the
+person removes them, and every field is also kept in the phone's track store (D19). Screenshots of a real meal log are the user's health
 data; do not publish them.
 
 ## Stores

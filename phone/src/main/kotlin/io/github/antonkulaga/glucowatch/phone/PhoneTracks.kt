@@ -50,7 +50,11 @@ internal class PhoneTracks(private val context: Context) {
         TrackImports(store).member(BODY,WORKOUT,entry.id,entry.digest,"workout-${entry.id}",HealthTracks.workout(workout,System.currentTimeMillis()))
     }
 
-    /** Numeric manual entries keep the log's existing fourteen-day policy; photos remain in the food log. */
+    /**
+     * Every meal and dose logged on the phone, with all its fields, mirrored into the store. Nothing here expires
+     * (D19): an entry leaves the store only when the person removes it from the log. The photo stays a file in
+     * the log's folder; the store keeps its name.
+     */
     fun syncManual() = synchronized(manualLock) {
         val log=FoodLog(context)
         while(true){
@@ -62,6 +66,12 @@ internal class PhoneTracks(private val context: Context) {
                         if(entry.carbs>0)add(ImportedTrack("carbs",listOf(TrackRow(entry.timeMillis,entry.timeMillis,entry.carbs,recordId=entry.timeMillis.toString()))))
                         if(entry.insulin>0)add(ImportedTrack(if(entry.insulinKind==InsulinKind.BASAL)"long_acting"else"bolus",
                             listOf(TrackRow(entry.timeMillis,entry.timeMillis,entry.insulin,recordId=entry.timeMillis.toString()))))
+                        fun amount(signal:String,value:Double?){ if(value!=null&&value.isFinite())add(ImportedTrack(signal,listOf(TrackRow(entry.timeMillis,entry.timeMillis,value,recordId=entry.timeMillis.toString())))) }
+                        amount("fat",entry.fat);amount("protein",entry.protein);amount("meal_weight",entry.mass);amount("energy",entry.kcal)
+                        // What the numbers came from and the person's own words: 1 when a model's estimate began them.
+                        if(entry.isMeal||entry.note.isNotEmpty())add(ImportedTrack("meal",listOf(TrackRow(entry.timeMillis,entry.timeMillis,
+                            if(entry.estimated)1.0 else 0.0,label=entry.note.ifEmpty{null},recordId=entry.timeMillis.toString()))))
+                        entry.photo?.let{add(ImportedTrack("meal_photo",listOf(TrackRow(entry.timeMillis,entry.timeMillis,label=it,recordId=entry.timeMillis.toString()))))}
                     }
                     val input=Workout.digest(rows.joinToString {it.signal+it.rows.toString()}.toByteArray(Charsets.UTF_8))
                     imports.member(BODY,"phone_log",entry.timeMillis.toString(),input,"phone-log",rows,guard)
@@ -169,6 +179,21 @@ internal class PhoneTracks(private val context: Context) {
         }
         check(guard(settings)) {"Source changed while reading tracks."}
         return result.distinctBy {it.source+it.identity()}.sortedBy {it.timeMillis}
+    }
+
+    /**
+     * One result of a model in Any model (D19): each named number a phone model returned, or the text an online
+     * model answered, kept for good under the model's id. The photo or words it was given are not kept here.
+     */
+    fun keepModelResult(model:String,at:Long,values:List<Pair<String,Double>> = emptyList(),text:String?=null) {
+        val rows=buildList {
+            if(values.isNotEmpty())add(ImportedTrack("model_value",values.filter{it.second.isFinite()}.map{(name,value)->
+                TrackRow(at,at,value,label="$model/$name",recordId="$at/$name")}))
+            if(!text.isNullOrBlank())add(ImportedTrack("model_answer",listOf(TrackRow(at,at,label=text,recordId="$at/answer"))))
+        }.filter{it.rows.isNotEmpty()}
+        if(rows.isEmpty())return
+        val input=Workout.digest((model+at+rows.joinToString{it.rows.toString()}).toByteArray(Charsets.UTF_8))
+        TrackImports(store).member(BODY,"any_model","$model-$at",input,"any-model",rows)
     }
 
     companion object {

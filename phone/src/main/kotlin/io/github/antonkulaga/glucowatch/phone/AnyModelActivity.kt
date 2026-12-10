@@ -403,6 +403,10 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
                         val answer = installed.run(photo)
                         phoneAnswer = answer
                         if (answer.none { it.value != null }) phoneProblem = "⚠ No usable values"
+                        else withContext(Dispatchers.IO) {
+                            runCatching { PhoneTracks(this@AnyModelActivity).keepModelResult(model.id, System.currentTimeMillis(),
+                                values = answer.mapNotNull { v -> v.value?.let { v.name to it.toDouble() } }) }
+                        }
                     }
                 })
             }
@@ -441,6 +445,9 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             busy = false
             if (current?.id != model.id || page != "model") return@launch
             turns += AnyTurn(false, result.getOrElse { "⚠ ${it.message ?: "No answer came"}" })
+            result.getOrNull()?.let { text ->
+                withContext(Dispatchers.IO) { runCatching { PhoneTracks(this@AnyModelActivity).keepModelResult(model.id, System.currentTimeMillis(), text = text) } }
+            }
             show()
         }
     }

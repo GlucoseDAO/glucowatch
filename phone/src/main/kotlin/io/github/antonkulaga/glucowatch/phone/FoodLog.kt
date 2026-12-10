@@ -33,17 +33,16 @@ data class FoodEntry(
  * Meals and insulin logged on the phone. Photos, doses and notes are health data: they stay in this
  * app's private storage and are never relayed to the watch. One thing can take a photo off the phone, and
  * only when the person asks for it: an estimate of that one meal, which sends that photo to the food service
- * they set up (see [FoodService][glucowatch.core.food.FoodService]). Entries older than [KEEP_DAYS] days
- * are dropped, with their photos, so the log does not grow without end.
+ * they set up (see [FoodService][glucowatch.core.food.FoodService]). Nothing expires (docs/DECISIONS.md,
+ * D19): an entry and its photo go only when the person removes them, and every field is also kept in the
+ * track store ([PhoneTracks.syncManual]).
  */
 class FoodLog(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("food", Context.MODE_PRIVATE)
     private val photos get() = app.filesDir.resolve("food").apply { mkdirs() }
 
-    fun all(): List<FoodEntry> = decode(prefs.getString(ENTRIES, "").orEmpty())
-        .filter { it.timeMillis >= System.currentTimeMillis() - KEEP_DAYS * 86_400_000L }
-        .sortedBy { it.timeMillis }
+    fun all(): List<FoodEntry> = decode(prefs.getString(ENTRIES, "").orEmpty()).sortedBy { it.timeMillis }
 
     fun since(fromMillis: Long): List<FoodEntry> = all().filter { it.timeMillis >= fromMillis }
 
@@ -105,10 +104,10 @@ class FoodLog(context: Context) {
     }
 
     private fun write(entries: List<FoodEntry>) {
-        val kept = entries.filter { it.timeMillis >= System.currentTimeMillis() - KEEP_DAYS * 86_400_000L }
-        val names = kept.mapNotNull(FoodEntry::photo).toSet()
+        // A photo goes only with its entry, when the person removes that meal.
+        val names = entries.mapNotNull(FoodEntry::photo).toSet()
         photos.listFiles()?.forEach { if (it.name !in names) it.delete() }
-        prefs.edit().putString(ENTRIES, encode(kept)).apply()
+        prefs.edit().putString(ENTRIES, encode(entries)).apply()
     }
 
     /**
@@ -141,7 +140,6 @@ class FoodLog(context: Context) {
 
     private companion object {
         const val ENTRIES = "entries"
-        const val KEEP_DAYS = 30
         const val MAX_PIXELS = 640
         const val UPLOAD_PIXELS = 1024
     }

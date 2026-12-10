@@ -41,6 +41,15 @@ object Signals {
         Signal("bolus", "U", Shape.EVENT, Fill.SUM),
         Signal("carbs", "g", Shape.EVENT, Fill.SUM),
         Signal("long_acting", "U", Shape.EVENT, Fill.SUM),
+        // A logged meal's other numbers, beside its carbs (D19: kept with the meal, for good).
+        Signal("fat", "g", Shape.EVENT, Fill.SUM),
+        Signal("protein", "g", Shape.EVENT, Fill.SUM),
+        Signal("meal_weight", "g", Shape.EVENT, Fill.SUM),
+        Signal("energy", "kcal", Shape.EVENT, Fill.SUM),
+        // One row per meal: value 1 when its numbers began as a model's estimate, label the person's note.
+        Signal("meal", "estimated", Shape.EVENT, Fill.AS_STORED),
+        // The meal photo's file name in the app's food folder; the picture itself is not in the store.
+        Signal("meal_photo", "file", Shape.EVENT, Fill.AS_STORED),
         Signal("heartrate", "bpm", Shape.SAMPLE, Fill.MEAN),
         Signal("steps", "count", Shape.INTERVAL, Fill.SUM),
         // Variability is never averaged: a longer step is not the mean of its bins.
@@ -61,6 +70,10 @@ object Signals {
         Signal("accel_x", "m/s2", Shape.SAMPLE, Fill.AS_STORED, DenseValues.DECIMALS),
         Signal("accel_y", "m/s2", Shape.SAMPLE, Fill.AS_STORED, DenseValues.DECIMALS),
         Signal("accel_z", "m/s2", Shape.SAMPLE, Fill.AS_STORED, DenseValues.DECIMALS),
+        // What a model in Any model returned (D19): a named number with "<model>/<name>" as its label, or an
+        // online model's text answer as the label. The unit is the model's own, given in its manifest.
+        Signal("model_value", "model", Shape.EVENT, Fill.AS_STORED),
+        Signal("model_answer", "text", Shape.EVENT, Fill.AS_STORED),
         // A trial's own copy of what it sent or will send (glucowatch.core.trial.TrialArchive): one signal per
         // column, the trial's track (glucose, heart rate) in each row's label, so the unit is that track's.
         Signal("trial_value", "track", Shape.SAMPLE, Fill.AS_STORED),
