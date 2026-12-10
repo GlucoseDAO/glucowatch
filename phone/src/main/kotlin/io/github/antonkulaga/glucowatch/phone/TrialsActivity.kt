@@ -414,7 +414,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         entry.session = TrialSession(entry.trial, person ?: TrialSession.newPerson(), choices)
         store.save(entry)
         // Rows of an earlier time in this trial were promised under other boxes: none of them goes out now.
-        store.saveOutbox(entry.id, emptyList())
+        store.savePending(entry.id, emptyList())
         if (entries.none { it.id == entry.id }) entries += entry
         open(entry)
         return null
@@ -459,6 +459,14 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             status.remove(entry.id)
             show(); startLoop()
         }.apply { isEnabled = session.running || sameSource })
+        if (!entry.localOnly) body.addView(button("Send everything again", tag = "resend") {
+            // Every batch this phone kept for the trial, after the server lost some: the server takes repeats as the same rows.
+            status[entry.id] = "Sending everything this phone kept for the trial…"; show()
+            scope.launch {
+                status[entry.id] = try { words(runner.resendAll(entry), false) } catch (e: CancellationException) { throw e } catch (e: Exception) { "⚠ ${e.message}" }
+                if (current === entry) show()
+            }
+        })
         val known = TrialRunner.available.toMap()
         for (rules in trial.tracks) {
             val choice = session.choices[rules.track] ?: continue

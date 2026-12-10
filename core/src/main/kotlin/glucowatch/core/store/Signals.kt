@@ -61,6 +61,14 @@ object Signals {
         Signal("accel_x", "m/s2", Shape.SAMPLE, Fill.AS_STORED, DenseValues.DECIMALS),
         Signal("accel_y", "m/s2", Shape.SAMPLE, Fill.AS_STORED, DenseValues.DECIMALS),
         Signal("accel_z", "m/s2", Shape.SAMPLE, Fill.AS_STORED, DenseValues.DECIMALS),
+        // A trial's own copy of what it sent or will send (glucowatch.core.trial.TrialArchive): one signal per
+        // column, the trial's track (glucose, heart rate) in each row's label, so the unit is that track's.
+        Signal("trial_value", "track", Shape.SAMPLE, Fill.AS_STORED),
+        Signal("trial_guess", "track", Shape.SAMPLE, Fill.AS_STORED),
+        Signal("trial_guess_made", "ms", Shape.SAMPLE, Fill.AS_STORED),
+        Signal("trial_truth", "track", Shape.SAMPLE, Fill.AS_STORED),
+        Signal("trial_error", "track", Shape.SAMPLE, Fill.AS_STORED),
+        Signal("trial_base_error", "track", Shape.SAMPLE, Fill.AS_STORED),
     ).associateBy { it.id }
 
     operator fun get(id: String): Signal = all[id] ?: throw IllegalArgumentException("No signal named $id in the registry")

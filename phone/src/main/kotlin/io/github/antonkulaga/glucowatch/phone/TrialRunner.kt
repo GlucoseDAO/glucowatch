@@ -3,6 +3,7 @@ package io.github.antonkulaga.glucowatch.phone
 import android.content.Context
 import glucowatch.core.DemoData
 import glucowatch.core.link.LinkSource
+import glucowatch.core.trial.TrialArchive
 import glucowatch.core.trial.TrialBackends
 import glucowatch.core.trial.TrialBackend
 import glucowatch.core.trial.TrialEndpoint
@@ -26,6 +27,7 @@ internal class TrialRunner(
 ) {
     private val store = TrialStore(context)
     private val repository = PhoneRepository(context)
+    private val tracks = PhoneTracks(context)
 
     /** One send at a time: a round and a just-locked guess would otherwise each save the outbox over the other's. */
     private val sending = Mutex()
@@ -61,7 +63,7 @@ internal class TrialRunner(
                 result[entry.id] = Round(0, 0, "This solo trial belongs to your previous data source. Switch back to continue, or create a new solo trial.")
                 continue
             }
-            val waiting = if (entry.localOnly) mutableListOf() else store.outbox(entry.id).toMutableList()
+            val fresh = mutableListOf<Outgoing>()
             var sourceChanged = false
             for (rules in session.trial.tracks) {
                 if (session.choices[rules.track]?.share != true) continue
@@ -70,43 +72,65 @@ internal class TrialRunner(
                 // Stop or Leave may have come while the readings were fetched: nothing more is taken then.
                 if (!session.running) break
                 val out = session.onReadings(rules.track, latest, nowMs)
-                if (out.rows.isNotEmpty()) waiting += out
+                if (out.rows.isNotEmpty()) fresh += out
             }
-            keep(entry, waiting)
-            result[entry.id] = if (sourceChanged) Round(0, 0, "Data source changed while reading. This solo trial was not updated.") else deliver(entry, waiting)
+            keep(entry, fresh, nowMs)
+            result[entry.id] = if (sourceChanged) Round(0, 0, "Data source changed while reading. This solo trial was not updated.") else deliver(entry)
         }
         result
     }
 
     /** Sends rows a session produced outside a round (a curve that was just locked), behind whatever waits. */
     suspend fun send(entry: TrialEntry, out: Outgoing): Round = sending.withLock {
-        val waiting = if (entry.localOnly) emptyList() else store.outbox(entry.id) + out
-        keep(entry, waiting)
-        deliver(entry, waiting)
+        keep(entry, listOf(out), System.currentTimeMillis())
+        deliver(entry)
     }
 
     /**
-     * Writes the rows that are about to go out, then the session that produced them. Should the app stop
-     * between the two, the rows are sent again, which the server takes as the same rows; the other order
-     * could lose them.
+     * Sends every batch this phone kept for the trial again, acknowledged or not: the way back after the
+     * server lost data. The server takes rows it already has as the same rows.
      */
-    private fun keep(entry: TrialEntry, waiting: List<Outgoing>) {
-        store.saveOutbox(entry.id, waiting)
+    suspend fun resendAll(entry: TrialEntry): Round = sending.withLock {
+        val session = entry.session ?: return@withLock Round(0, 0, "You do not take part in this trial on this phone")
+        if (entry.localOnly) return@withLock Round(0, 0, null)
+        val all = withContext(Dispatchers.IO) { TrialArchive.ids(tracks.store, TrialArchive.owner(entry.id, session.person)) }
+        store.savePending(entry.id, all + store.pending(entry.id))
+        deliver(entry)
+    }
+
+    /**
+     * Writes the new rows into the track store, then their ids into the trial's pending list, then the session
+     * that produced them. Should the app stop between these, the rows are kept or sent again, which the server
+     * takes as the same rows; the other order could lose them. A solo trial keeps its rows and sends nothing.
+     */
+    private suspend fun keep(entry: TrialEntry, fresh: List<Outgoing>, nowMs: Long) {
+        val session = entry.session
+        if (session != null) withContext(Dispatchers.IO) {
+            val owner = TrialArchive.owner(entry.id, session.person)
+            // Rows an earlier version kept as JSON move into the store first, ahead of the new ones.
+            val legacy = if (entry.localOnly) emptyList() else store.takeLegacyOutbox(entry.id)
+            val ids = (legacy + fresh).filter { it.rows.isNotEmpty() }.map { TrialArchive.keep(tracks.store, owner, it, nowMs) }
+            if (!entry.localOnly && ids.isNotEmpty()) store.savePending(entry.id, store.pending(entry.id) + ids)
+        }
         if (store.get(entry.id) != null) store.save(entry)
     }
 
-    private suspend fun deliver(entry: TrialEntry, waiting: List<Outgoing>): Round {
+    private suspend fun deliver(entry: TrialEntry): Round {
         if (entry.localOnly) return Round(0, 0, null)
         val session = entry.session
         val endpoint = entry.mine
-        if (session == null || endpoint == null) return Round(0, waiting.sumOf { it.rows.size }, "This trial has no login on this phone").also { store.saveOutbox(entry.id, waiting) }
+        val pending = store.pending(entry.id)
+        if (session == null || endpoint == null) return Round(0, pending.size, "This trial has no login on this phone")
+        val owner = TrialArchive.owner(entry.id, session.person)
         var sent = 0
+        var waiting = 0
         var problem: String? = null
-        val left = waiting.toMutableList()
+        val left = pending.toMutableList()
         withContext(Dispatchers.IO) {
             val client = try { backend(endpoint) } catch (e: TrialFailure) { problem = e.message; return@withContext }
             while (left.isNotEmpty()) {
-                val batch = left.first()
+                val batch = TrialArchive.read(tracks.store, owner, left.first())
+                if (batch == null) { left.removeAt(0); continue } // nothing usable was kept for it
                 try {
                     batch.rows.chunked(400).forEach { client.insert(session.trial.id, session.person, batch.track, it) }
                     sent += batch.rows.size
@@ -115,12 +139,14 @@ internal class TrialRunner(
                     problem = e.message
                     break
                 } catch (e: IllegalArgumentException) {
-                    left.removeAt(0) // A row the layout refuses can never be sent; dropping it unblocks the rest.
+                    // A row the layout refuses can never be sent: it leaves the queue but stays kept on the phone.
+                    left.removeAt(0)
                 }
             }
+            waiting = left.sumOf { id -> TrialArchive.read(tracks.store, owner, id)?.rows?.size ?: 0 }
         }
-        store.saveOutbox(entry.id, left)
-        return Round(sent, left.sumOf { it.rows.size }, problem)
+        store.savePending(entry.id, left)
+        return Round(sent, waiting, problem)
     }
 
     companion object {

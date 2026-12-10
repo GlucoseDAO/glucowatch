@@ -2,6 +2,7 @@ package io.github.antonkulaga.glucowatch.phone
 
 import android.content.Context
 import glucowatch.core.trial.Outgoing
+import glucowatch.core.trial.TrialArchive
 import glucowatch.core.trial.TrialBackends
 import glucowatch.core.trial.TrialEndpoint
 import glucowatch.core.trial.TrialProtocol
@@ -51,7 +52,7 @@ internal class TrialEntry(
  * person's session and the rows that still wait to be sent. Trials do not share anything with each other:
  * each has its own made-up person id, its own boxes and its own guesses.
  */
-internal class TrialStore(context: Context) {
+internal class TrialStore(private val context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("trials", Context.MODE_PRIVATE)
 
     /** A random token this phone keeps, to tell its own claim on an invitation from another phone's. */
@@ -96,13 +97,28 @@ internal class TrialStore(context: Context) {
         prefs.edit().putString("trial:${entry.id}", o.toString()).putString("ids", (if (entry.id in known) known else known + entry.id).joinToString(",")).apply()
     }
 
-    /** Forgets a trial on this phone: its logins, session, invitations and what waited to be sent. */
+    /** Forgets a trial on this phone: its logins, session, invitations, its copy in the track store, and what waited. */
     fun remove(id: String) {
-        prefs.edit().remove("trial:$id").remove("outbox:$id").putString("ids", ids().filter { it != id }.joinToString(",")).apply()
+        get(id)?.session?.let { session -> runCatching { TrialArchive.delete(PhoneTracks(context).store, TrialArchive.owner(id, session.person)) } }
+        prefs.edit().remove("trial:$id").remove("outbox:$id").remove("pending:$id").putString("ids", ids().filter { it != id }.joinToString(",")).apply()
     }
 
-    /** Rows of one trial that were not sent yet, oldest first. They survive a restart, so a lost connection loses nothing. */
-    fun outbox(id: String): List<Outgoing> = if (get(id)?.localOnly == true) emptyList() else runCatching {
+    /** The batches of one trial kept in the track store and not yet acknowledged by its server, oldest first. */
+    fun pending(id: String): List<String> = if (get(id)?.localOnly == true) emptyList()
+        else prefs.getString("pending:$id", "").orEmpty().split(',').filter { it.isNotBlank() }
+
+    fun savePending(id: String, batches: List<String>) {
+        // A send that finishes after the person left the trial must not bring its batches back.
+        val entry = get(id) ?: return
+        if (entry.localOnly) { prefs.edit().remove("pending:$id").apply(); return }
+        prefs.edit().putString("pending:$id", batches.distinct().joinToString(",")).apply()
+    }
+
+    /** Rows saved by a version before the track store copy, handed over once and then forgotten. */
+    fun takeLegacyOutbox(id: String): List<Outgoing> = outbox(id).also { if (prefs.contains("outbox:$id")) prefs.edit().remove("outbox:$id").apply() }
+
+    /** Rows a version before the track store copy kept unsent, oldest first; read only to hand them over. */
+    private fun outbox(id: String): List<Outgoing> = if (get(id)?.localOnly == true) emptyList() else runCatching {
         val array = JSONArray(prefs.getString("outbox:$id", "[]"))
         (0 until array.length()).map { i ->
             val item = array.getJSONObject(i)
@@ -115,25 +131,7 @@ internal class TrialStore(context: Context) {
         }
     }.getOrDefault(emptyList())
 
-    fun saveOutbox(id: String, waiting: List<Outgoing>) {
-        // A send that finishes after the person left the trial must not bring its rows back.
-        val entry = get(id) ?: return
-        if (entry.localOnly) { prefs.edit().remove("outbox:$id").apply(); return }
-        // A phone that stays offline for days keeps the newest rows; the oldest are dropped first.
-        val kept = waiting.filter { it.rows.isNotEmpty() }.takeLast(MAX_BATCHES)
-        val array = JSONArray()
-        kept.forEach { batch ->
-            array.put(JSONObject().put("track", batch.track).put("rows", JSONArray().also { rows ->
-                batch.rows.forEach { row ->
-                    rows.put(JSONObject().put("t", row.timeMs).put("v", JSONObject().also { v -> row.values.forEach { (k, x) -> if (x != null && x.isFinite()) v.put(k, x) } }))
-                }
-            }))
-        }
-        prefs.edit().putString("outbox:$id", array.toString()).apply()
-    }
-
     private fun json(e: TrialEndpoint) = JSONObject().put("url", e.url).put("user", e.user).put("password", e.password).put("kind", e.kind)
     private fun endpoint(o: JSONObject) = TrialEndpoint(o.getString("url"), o.optString("user"), o.optString("password"), o.optString("kind").ifEmpty { TrialBackends.IOTDB })
 
-    companion object { const val MAX_BATCHES = 2000 }
 }
