@@ -168,7 +168,8 @@ internal class TrialRunner(
         private val sendLocks = ConcurrentHashMap<String, Mutex>()
         const val GLUCOSE = "glucose"
         const val HEART = "heart_rate"
-        const val HISTORY_MS = 6 * 3_600_000L
+        // A day: the chart shows the last three hours and scrolls back through the rest.
+        const val HISTORY_MS = 24 * 3_600_000L
 
         /** The kinds of data this phone can give a trial, with the name the person sees. */
         val available: List<Pair<String, String>> = listOf(GLUCOSE to "Glucose", HEART to "Heart rate")
@@ -178,9 +179,16 @@ internal class TrialRunner(
          * five-minute steps. The phone knows heart rate by the minute, so a heart-rate curve covers ten
          * minutes in one-minute steps, judged against a two-minute average, starting a minute after the lock.
          */
-        fun rulesFor(track: String, predict: Boolean): TrialRules? = when (track) {
-            HEART -> TrialRules(HEART, "beats/min", startInS = 60, horizonS = 600, stepS = 60, smoothS = 120, low = 30, high = 230, predict = predict)
-            else -> TrialProtocol.defaultsFor(track, predict)
+        fun rulesFor(track: String, predict: Boolean, horizonS: Int = DEFAULT_HORIZON_S): TrialRules? = when (track) {
+            // Heart rate as glucose: a point every five minutes, each judged against a five-minute average.
+            HEART -> TrialRules(HEART, "beats/min", startInS = 0, horizonS = horizonS, stepS = 300, smoothS = 300, low = 30, high = 230, predict = predict)
+            else -> TrialProtocol.defaultsFor(track, predict)?.copy(horizonS = horizonS)
         }
+
+        /** How far ahead a trial made on this phone guesses unless the person picks another length: one hour. */
+        const val DEFAULT_HORIZON_S = 3600
+
+        /** The lengths offered, in minutes; any other whole number of five-minute steps up to a day can be typed. */
+        val LENGTHS = listOf(15, 30, 60, 120, 240)
     }
 }

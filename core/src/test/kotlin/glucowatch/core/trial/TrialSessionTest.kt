@@ -9,7 +9,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TrialSessionTest {
-    private val trial = TrialProtocol.parse("""{"title":"Lunch and pulse","x-tracks":[{"track":"glucose"},{"track":"heart_rate","predict":false}]}""")
+    private val trial = TrialProtocol.parse("""{"title":"Lunch and pulse","x-tracks":[{"track":"glucose","horizon_s":1800},{"track":"heart_rate","predict":false,"start_in_s":60,"horizon_s":180,"step_s":15,"smooth_s":30}]}""")
     private val glucose = trial.track("glucose")!!
     private val t0 = 1_800_000_000_000L
     private val min = 60_000L

@@ -21,7 +21,7 @@ apps show it, chart it and try to forecast it, on the phone and on the watch.
 - **GlucoWatch** shows glucose on a Wear OS watch: an app, a watch face and three tiles (swipe-in screens).
   It fetches readings itself; the phone app is optional.
 - **GlucoPhone** is the phone app: a dashboard, meals and insulin, forecasts, reports, a Bluetooth relay to
-  the watch, and trials: guess your next half hour of glucose or heart rate, alone or with a group
+  the watch, and trials: guess your next hour of glucose or heart rate, alone or with a group
   ([what a trial is](#trials)).
 
 Free and open source (Apache-2.0). There is no project server, and nothing needs Google Play Services.
@@ -250,15 +250,15 @@ Garmin support is experimental and is not in a release yet.
 
 **A trial is a small experiment people run on themselves**, each at home with their own sensor or watch, by
 the same rules, so the results can be put side by side. In the app it is a game: draw where you think your
-glucose (or heart rate) goes in the next half hour, then see how close you were, and whether you beat a lazy
+glucose (or heart rate) goes in the next hour (or any length you choose), then see how close you were, and whether you beat a lazy
 "nothing changes" guess.
 
-<img src="docs/images/trials/how-a-trial-works.svg" width="900" alt="How a trial works, four steps: 1 the host makes the rules (which data, what is guessed, the server); 2 each person joins with an invitation link, ticks what to share and taps Start sharing, appearing under a made-up id; 3 each person draws the next 30 minutes of glucose and locks the guess; 4 the guess is scored against what happened and against 'no change', and the host's dashboard shows everyone who shares. Playing on your own: create a solo trial, then steps 3 and 4, and nothing from it leaves the phone. Only ticked data, only between Start and Stop, goes only to the host's server.">
+<img src="docs/images/trials/how-a-trial-works.svg" width="900" alt="How a trial works, four steps: 1 the host makes the rules (which data, what is guessed, the server); 2 each person joins with an invitation link, ticks what to share and taps Start sharing, appearing under a made-up id; 3 each person draws the next hour of glucose and locks the guess; 4 the guess is scored against what happened and against 'no change', and the host's dashboard shows everyone who shares. Playing on your own: create a solo trial, then steps 3 and 4, and nothing from it leaves the phone. Only ticked data, only between Start and Stop, goes only to the host's server.">
 
 ### Try it alone in one minute
 
 Open **Trials → Play on my own**, choose glucose, heart rate or both, tap **Create solo trial**, then **Start trial**. Draw a guess
-and lock it; when the half hour has passed, the app scores it. Nothing from this trial leaves the phone, and with demo data
+and lock it; when that time has passed, the app scores it. Nothing from this trial leaves the phone, and with demo data
 you need no sensor. Details: [playing alone](docs/trials.md#play-on-my-own).
 
 ### Why do it with a group

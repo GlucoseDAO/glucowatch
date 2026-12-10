@@ -24,10 +24,13 @@ No host, invitation or trial server is needed. This is a private game on the pho
 1. Open **Trials → Play on my own**.
 2. Give it a title. Select **Use Glucose**, **Use Heart rate**, or both. Tick **Predict** for
    each track you want to guess; unticked prediction tracks still show their readings.
-3. Tap **Create solo trial**, then **Start trial** when ready.
+3. Choose **How far ahead you guess**: 15 min, 30 min, 1 h (the default), 2 h, 4 h, or another number of
+   minutes. Tap **Create solo trial**, then **Start trial** when ready. Until the first readings arrive the chart
+   says it is loading; if none is fresh (a disconnected sensor or watch), it says so and waits.
 4. Once a fresh reading is available, draw across the right part of its chart and tap
-   **Lock in my guess**. Glucose covers 30 minutes. Heart rate covers 10 minutes, starting
-   a minute after locking. Each track keeps its own curve and result.
+   **Lock in my guess**. The guess covers the length you chose, a point every five minutes, for glucose
+   and heart rate alike. The chart shows the last three hours; drag the past sideways to look further back.
+   Each track keeps its own curve and result.
 5. After that interval and the sensor-arrival allowance, the result appears beside the
    "no change" baseline. You can draw another guess after the previous one settles.
 6. **Stop trial** pauses collection and drops any unfinished guess. Saved results remain
@@ -155,10 +158,10 @@ when you open it again, and a guess that fell due is scored then.
 
 ## How a guess is judged
 
-- **The curve.** Your drawing snaps to a grid: for glucose a point every 5 minutes over half an hour, for
-  heart rate a point every minute over ten minutes, starting a minute after you lock.
+- **The curve.** Your drawing snaps to a grid of a point every 5 minutes over the trial's length (1 hour unless
+  the host or you chose another), for glucose and heart rate alike.
 - **The truth.** For glucose, the reading nearest each point. Heart rate jumps around, so each point is
-  compared with the average of the readings in a two-minute window around it.
+  compared with the average of the readings in a five-minute window around it.
 - **The score.** The average gap between your curve and the truth.
 - **The opponent.** "No change", a flat line at the last value you saw. Beating it is harder than it sounds.
 - **Missing readings.** A curve with truth for fewer than half its points is not scored. A lost connection

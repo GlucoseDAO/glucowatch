@@ -5,7 +5,7 @@ Every tap the scenario makes is recorded: a frame just before it with a ring whe
 screen it leads to. Frames are joined into one GIF per scenario, small enough for a README (GitHub plays a GIF
 from the repository; it does not play a video file there).
 
-    uv run scripts/ui_gifs.py PHOTO [--scenario model meal trial custom forecast] [--trial-login USER PASSWORD] [--no-build] [--keep]
+    uv run scripts/ui_gifs.py PHOTO [--scenario model meal trial custom forecast solo] [--trial-login USER PASSWORD] [--no-build] [--keep]
 
 PHOTO is the meal photo the scenarios use; it shows in the GIFs, so use one that may be published. The trial
 scenario needs a trial server the emulator reaches (scripts/trial_iotdb.py start and setup) and its host login.
@@ -383,7 +383,55 @@ def forecast(rec):
     rec.frame(3500)
 
 
-SCENARIOS = {'model': model, 'meal': meal, 'trial': trial, 'custom': custom, 'forecast': forecast}
+def chart_bounds(track='glucose'):
+    for node in nodes():
+        if node.attrib.get('content-desc', '').startswith(f'Chart of {track}'):
+            return bounds(node)
+    return None
+
+
+def solo(rec):
+    """Play on my own: choose the length (1 h by default), create, start, see the last three hours, scroll back, guess."""
+    phone.adb('shell', 'am', 'start', '-S', '-W', '-n', f'{phone.PKG}/.TrialsActivity', '--es', 'trialAuto', 'leave')
+    time.sleep(3)
+    rec.frame(1200)
+    if not tap_text('Play on my own', wait=2):
+        raise RuntimeError('No Play on my own: ' + ' | '.join(texts())[:300])
+    rec.frame(2200)
+    if not tap_containing('Create solo trial'):
+        raise RuntimeError('No Create solo trial: ' + ' | '.join(texts())[:300])
+    rec.frame()
+    if not tap_containing('Start trial'):
+        raise RuntimeError('No Start trial: ' + ' | '.join(texts())[:300])
+    time.sleep(1)
+    rec.frame(1800)
+    wait_for(lambda found: any(t.startswith('Drag across') for t in found) or any(t.startswith('⚠ No') for t in found), 120)
+    rec.frame(2000)
+    box = chart_bounds()
+    if box is None:
+        raise RuntimeError('No glucose chart: ' + ' | '.join(texts())[:300])
+    left, top, right, bottom = box
+    middle = (top + bottom) // 2
+    # Back in time: drag the past to the right, then return.
+    phone.adb('shell', 'input', 'swipe', str(left + 120), str(middle), str(left + 520), str(middle), '600')
+    time.sleep(1)
+    rec.frame(1800)
+    phone.adb('shell', 'input', 'swipe', str(left + 520), str(middle), str(left + 60), str(middle), '600')
+    time.sleep(1)
+    box = chart_bounds() or box
+    left, top, right, bottom = box
+    # A guess across the right part, rising a little, then locked.
+    start_x = left + (right - left) * 3 // 4
+    phone.adb('shell', 'input', 'swipe', str(start_x), str(middle), str(right - 20), str(middle - 120), '900')
+    time.sleep(1)
+    rec.frame(1500)
+    if not tap_containing('Lock in my guess', swipes=2):
+        raise RuntimeError('No Lock in my guess: ' + ' | '.join(texts())[:300])
+    time.sleep(2)
+    rec.frame(3500)
+
+
+SCENARIOS = {'model': model, 'meal': meal, 'trial': trial, 'custom': custom, 'forecast': forecast, 'solo': solo}
 TRIAL_SERVER = None
 
 

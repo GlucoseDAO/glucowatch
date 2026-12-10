@@ -97,8 +97,10 @@ data class TrialProtocol(val title: String, val summary: String, val organizer: 
         private class Defaults(val unit: String, val startInS: Int, val horizonS: Int, val stepS: Int, val smoothS: Int, val low: Int, val high: Int)
 
         private val defaults = mapOf(
-            "heart_rate" to Defaults("beats/min", 60, 180, 15, 30, 30, 230),
-            "glucose" to Defaults("mg/dL", 0, 1800, 300, 0, 30, 450),
+            // An hour ahead in five-minute steps for both (the owner, 2026-12-10: sugar-sugar guessed an hour);
+            // heart rate is judged against a five-minute average.
+            "heart_rate" to Defaults("beats/min", 0, 3600, 300, 300, 30, 230),
+            "glucose" to Defaults("mg/dL", 0, 3600, 300, 0, 30, 450),
         )
 
         /** Reads a trial file, checks it and fills its defaults, so the same choices always give the same id. */

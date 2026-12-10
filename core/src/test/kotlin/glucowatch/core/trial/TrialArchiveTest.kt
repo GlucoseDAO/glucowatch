@@ -62,7 +62,7 @@ class TrialArchiveTest {
 
     @Test fun `a solo trial keeps readings older than a day and every result in the store, past the session's own limits`() {
         val store = store()
-        val trial = TrialProtocol.parse("""{"title":"Alone","x-tracks":[{"track":"glucose"}]}""")
+        val trial = TrialProtocol.parse("""{"title":"Alone","x-tracks":[{"track":"glucose","horizon_s":1800}]}""")
         val session = TrialSession(trial, "p1", mapOf("glucose" to TrackChoice(true, true)), localOnly = true)
         val solo = TrialArchive.owner(trial.id, "p1")
         val start = base

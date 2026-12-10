@@ -12,7 +12,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TrialIotdbTest {
-    private val trial = TrialProtocol.parse("""{"title":"Squats and pulse","x-prediction":{"track":"heart_rate"}}""")
+    private val trial = TrialProtocol.parse("""{"title":"Squats and pulse","x-prediction":{"track":"heart_rate","start_in_s":60,"horizon_s":180,"step_s":15,"smooth_s":30}}""")
     private val endpoint = TrialEndpoint("http://iotdb.example:18080/", "phone", "s3cret")
 
     private class Fake(val answer: (HttpRequest) -> HttpResponse) : HttpTransport {
@@ -71,7 +71,7 @@ class TrialIotdbTest {
 
     @Test fun `a trial is stored on the server as its canonical text, quotes doubled for the query`() {
         val fake = Fake { ok }
-        val anna = TrialProtocol.parse("""{"title":"Anna's lunch","x-prediction":{"track":"glucose"}}""")
+        val anna = TrialProtocol.parse("""{"title":"Anna's lunch","x-prediction":{"track":"glucose","horizon_s":1800}}""")
         IotdbClient(endpoint, fake).register(anna, 1234)
         val request = fake.seen.single()
         assertEquals("http://iotdb.example:18080/rest/v2/nonQuery", request.url)
@@ -134,7 +134,7 @@ class TrialIotdbTest {
         val fake = Fake { stored(trial.canonical()) }
         assertEquals(trial, IotdbClient(endpoint, fake).protocol(trial.id))
         assertTrue("root.trial_info.t619bf7c9bde5" in fake.seen.single().body!!)
-        val other = TrialProtocol.parse("""{"title":"Another","x-prediction":{"track":"heart_rate"}}""")
+        val other = TrialProtocol.parse("""{"title":"Another","x-prediction":{"track":"heart_rate","start_in_s":60,"horizon_s":180,"step_s":15,"smooth_s":30}}""")
         assertNull(IotdbClient(endpoint, Fake { stored(other.canonical()) }).protocol(trial.id))
         assertNull(IotdbClient(endpoint, Fake { HttpResponse(200, """{"expressions":[],"timestamps":[],"values":[]}""") }).protocol(trial.id))
     }

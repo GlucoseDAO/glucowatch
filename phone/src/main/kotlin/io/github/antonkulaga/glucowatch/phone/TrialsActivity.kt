@@ -162,7 +162,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private fun showSolo() {
         page = "solo"
         body.removeAllViews()
-        val name = field("Title, for example My next half hour", "My solo trial")
+        val name = field("Title, for example My next hour", "My solo trial")
         val boxes = TrialRunner.available.map { (track, label) ->
             Triple(track, CheckBox(this).apply {
                 text = "Use $label"; isChecked = track == TrialRunner.GLUCOSE; setTextColor(Brand.TEXT); textSize = 16f
@@ -174,10 +174,14 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(caption("Title")); body.addView(name)
         body.addView(caption("What I want to use"))
         boxes.forEach { (_, use, prediction) -> body.addView(row(use, prediction)); bind(use, prediction) }
-        body.addView(note("Predict lets you draw a guess. Glucose covers 30 minutes; heart rate covers 10 minutes, starting a minute after you lock it. " +
+        body.addView(caption("How far ahead you guess"))
+        val (lengthView, length) = lengthChooser(result)
+        body.addView(lengthView)
+        body.addView(note("Predict lets you draw a guess, a point every five minutes, for glucose and heart rate alike. " +
             "Heart rate needs samples available through Health Connect. Demo data works without an account or network."))
         body.addView(button("Create solo trial", primary = true) {
-            val tracks = boxes.filter { it.second.isChecked }.mapNotNull { (track, _, prediction) -> TrialRunner.rulesFor(track, prediction.isChecked) }
+            val horizon = length() ?: return@button
+            val tracks = boxes.filter { it.second.isChecked }.mapNotNull { (track, _, prediction) -> TrialRunner.rulesFor(track, prediction.isChecked, horizon) }
             val entry = try { TrialEntry.solo(name.text.toString(), tracks, PhoneSettingsStore(this).load().accountKey) }
                 catch (e: BadTrial) { result.text = e.message; return@button }
             store.save(entry); entries += entry; open(entry)
@@ -203,6 +207,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(caption("What the trial asks people for"))
         body.addView(note("Share: the readings are sent while a person's trial runs. Predict: people also draw guesses for it."))
         boxes.forEach { (_, shareBox, predictBox) -> body.addView(row(shareBox, predictBox)); bind(shareBox, predictBox) }
+        body.addView(caption("How far ahead people guess"))
+        val (lengthView, length) = lengthChooser(result)
+        body.addView(lengthView)
         body.addView(caption("Where the trial runs"))
         body.addView(url); body.addView(user); body.addView(password)
         body.addView(note("An Apache IoTDB you run, with a login that may make invitations. Readings go only there. " +
@@ -220,7 +227,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         })
         body.addView(button("Create", primary = true) {
             val endpoint = TrialEndpoint(url.text.toString().trim(), user.text.toString().trim(), password.text.toString())
-            val tracks = boxes.filter { it.second.isChecked }.mapNotNull { (track, _, predictBox) -> TrialRunner.rulesFor(track, predictBox.isChecked) }
+            val horizon = length() ?: return@button
+            val tracks = boxes.filter { it.second.isChecked }.mapNotNull { (track, _, predictBox) -> TrialRunner.rulesFor(track, predictBox.isChecked, horizon) }
             when {
                 name.text.isBlank() -> result.text = "Give the trial a title."
                 tracks.isEmpty() -> result.text = "Tick at least one kind of data to share."
@@ -515,6 +523,13 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         return when {
             open != null -> "Your guess is locked. It covers ${span(rules, open.lockedMs)}, and the result comes at ${clock.format(Instant.ofEpochMilli(session.settlesAt(rules, open.lockedMs)))}."
             !session.running -> if (session.localOnly) "Start the trial to draw a guess." else "Start sharing to draw a guess."
+            session.readings(rules.track).isEmpty() && System.currentTimeMillis() - (session.sharingSince ?: session.startedMs ?: 0L) < 90_000L ->
+                "Loading your ${rules.track.replace('_', ' ')} readings… the first ones come within a minute."
+            session.readings(rules.track).lastOrNull().let { it == null || System.currentTimeMillis() - it.timeMs > session.freshMs(rules) } -> {
+                val last = session.readings(rules.track).lastOrNull()
+                "⚠ No ${rules.track.replace('_', ' ')} reading " + (if (last == null) "in the last day" else "since ${clock.format(Instant.ofEpochMilli(last.timeMs))}") +
+                    ". Check that your sensor (or watch) is connected and sending. Until a fresh reading comes, this track gets no input and no guess can be drawn."
+            }
             else -> "Drag across the right part of the chart to guess ${span(rules, System.currentTimeMillis())}: ${minutes(rules.horizonS)}" +
                 (if (rules.startInS > 0) ", starting in ${minutes(rules.startInS)}" else "") + "."
         }
@@ -617,6 +632,35 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         this.hint = hint; setText(value); isSingleLine = true; inputType = InputType.TYPE_CLASS_TEXT or type
         setTextColor(Brand.TEXT); setHintTextColor(Brand.MUTED); textSize = 16f
     }
+    /**
+     * How far ahead a guess goes: the offered lengths (1 hour first chosen, as sugar-sugar had) and any other
+     * number of minutes, in five-minute steps up to a day. Returns the view and a reader that gives seconds, or
+     * null with the reason shown.
+     */
+    private fun lengthChooser(result: TextView): Pair<View, () -> Int?> {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val group = android.widget.RadioGroup(this)
+        fun words(m: Int) = if (m % 60 == 0) "${m / 60} h" else "$m min"
+        val buttons = TrialRunner.LENGTHS.map { m ->
+            android.widget.RadioButton(this).apply { text = words(m); id = View.generateViewId(); tag = "length:$m"; setTextColor(Brand.TEXT); textSize = 16f }
+        }
+        val custom = android.widget.RadioButton(this).apply { text = "Other"; id = View.generateViewId(); tag = "length:custom"; setTextColor(Brand.TEXT); textSize = 16f }
+        val minutes = field("Minutes, for example 90", "").apply { inputType = InputType.TYPE_CLASS_NUMBER; visibility = View.GONE }
+        buttons.forEach(group::addView); group.addView(custom)
+        group.check(buttons[TrialRunner.LENGTHS.indexOf(TrialRunner.DEFAULT_HORIZON_S / 60)].id)
+        group.setOnCheckedChangeListener { _, checked -> minutes.visibility = if (checked == custom.id) View.VISIBLE else View.GONE }
+        box.addView(group); box.addView(minutes)
+        return box to read@{
+            val picked = buttons.firstOrNull { it.isChecked }?.let { (it.tag as String).removePrefix("length:").toInt() }
+                ?: minutes.text.toString().trim().toIntOrNull()
+            if (picked == null || picked !in 5..24 * 60 || picked % 5 != 0) {
+                result.text = "Give the length as minutes: 5 to 1440, in steps of 5."
+                return@read null
+            }
+            picked * 60
+        }
+    }
+
     private fun share(label: String, checked: Boolean) = CheckBox(this).apply { text = "Share $label"; isChecked = checked; setTextColor(Brand.TEXT); textSize = 16f }
     private fun predict(checked: Boolean) = CheckBox(this).apply { text = "Predict"; isChecked = checked; setTextColor(Brand.TEXT); textSize = 16f }
     private fun row(first: View, second: View) = LinearLayout(this).apply {

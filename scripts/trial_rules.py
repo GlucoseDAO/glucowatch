@@ -14,7 +14,7 @@ The file, as JSON:
        {"track": "glucose" | "heart_rate" | another name,   "unit": "mg/dL",
         "predict": true,      people draw guesses for this track; false means it is only shared
         "start_in_s": 0,      a curve starts this long after it is locked
-        "horizon_s": 1800,    and covers this long
+        "horizon_s": 3600,    and covers this long
         "step_s": 300,        one point every step; the drawing snaps to these moments
         "smooth_s": 0,        the truth is the mean of the readings in a window this wide around each point;
                               0 takes the nearest reading. Heart rate is noisy, so it gets 30
@@ -33,8 +33,8 @@ BLANKS = re.compile(r'[ \t\n\r]+')
 NONCE_RE = re.compile(r'^[A-Za-z0-9]{0,32}$')
 
 DEFAULTS = {
-    'heart_rate': dict(unit='beats/min', start_in_s=60, horizon_s=180, step_s=15, smooth_s=30, low=30, high=230),
-    'glucose': dict(unit='mg/dL', start_in_s=0, horizon_s=1800, step_s=300, smooth_s=0, low=30, high=450),
+    'heart_rate': dict(unit='beats/min', start_in_s=0, horizon_s=3600, step_s=300, smooth_s=300, low=30, high=230),
+    'glucose': dict(unit='mg/dL', start_in_s=0, horizon_s=3600, step_s=300, smooth_s=0, low=30, high=450),
 }
 
 
