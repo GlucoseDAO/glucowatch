@@ -6,9 +6,9 @@ For the watch packages, follow [watch installation](install-watch.md).
 
 ## Install a release
 
-**With the computer you use for the watch (recommended).** Google is adding checks and waiting
-times for apps installed on a phone from outside the Play Store; it has said installs from a
-computer stay exempt.
+**With the computer you use for the watch (recommended).** For apps from developers it has not
+verified, Google is rolling out an "advanced flow" with a one-time 24-hour wait before a phone can
+install them from a browser or another app. Google says installs with adb from a computer skip it.
 
 1. Download `glucowatch-phone-<version>.apk` from the
    [latest release](https://github.com/GlucoseDAO/glucowatch/releases/latest) (under **Assets**)
@@ -34,8 +34,9 @@ computer stay exempt.
 1. On the phone, open the [latest release](https://github.com/GlucoseDAO/glucowatch/releases/latest)
    and tap `glucowatch-phone-<version>.apk` under **Assets**. The other two files belong on a watch.
 2. Tap the downloaded file. If Android asks, allow your browser to **Install unknown apps**, go back
-   and tap **Install**. Newer Android versions may refuse or delay this for apps not registered
-   with Google; the computer install is not affected.
+   and tap **Install**. Where Google's developer verification has reached the phone, Android may
+   first ask you to turn on installs from unverified developers and wait 24 hours; the computer
+   install avoids that.
 3. Continue with steps 7 and 8 above.
 
 [Obtainium](https://obtainium.imranr.dev/) can also install GlucoPhone and check for updates. Its
