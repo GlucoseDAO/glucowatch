@@ -300,14 +300,21 @@ def trial(rec):
     tap_text('Read the trial', wait=2)
     wait_for(lambda found: 'Join' in found or any(t.startswith('⚠') for t in found), 60)
     rec.frame(2500)
-    if not tap_containing('Join', swipes=3):
+    # The button reads exactly "Join"; the page's title "Join a trial" must not be the one tapped.
+    for _ in range(4):
+        if tap_text('Join', wait=2):
+            break
+        phone.adb('shell', 'input', 'swipe', '90', '1700', '90', '800', '400')
+        time.sleep(1.5)
+    else:
         raise RuntimeError('No Join: ' + ' | '.join(texts())[:300])
     seen = wait_for(lambda found: 'Start sharing' in found or 'Stop sharing' in found or any(t.startswith('⚠') for t in found), 60)
     rec.frame(1500)
-    if 'Start sharing' in seen:
-        tap_text('Start sharing', wait=2)
-        time.sleep(12)
-        rec.frame(3500)
+    if 'Start sharing' not in seen:
+        raise RuntimeError('The participant did not get to Start sharing: ' + ' | '.join(seen)[:300])
+    tap_text('Start sharing', wait=2)
+    time.sleep(12)
+    rec.frame(3500)
 
 
 SCENARIOS = {'model': model, 'meal': meal, 'trial': trial}
