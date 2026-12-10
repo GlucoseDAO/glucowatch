@@ -1,0 +1,1 @@
+{"v":1,"type":"request","horizon_min":30,"capabilities":{"raw_ppg":false,"heart_rate":"none","beat_intervals":"none","motion":"none","max_message_bytes":2048,"screens":["app","glance"],"delivery":["push","poll"],"alarm_ack":true,"buttons":false}}

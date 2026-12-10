@@ -4,7 +4,7 @@ This is the source of truth for what any watch does toward the phone app: the We
 repository and the Garmin app in [gluco-garmin](https://github.com/GlucoseDAO/gluco-garmin), which keeps a
 copy pinned in its `SPEC_VERSION`. Change it here first; a change here means both watches change. The
 requirements W1 to W13 are written to be tested one by one. Status on 2026-12-10: the Wear OS column says
-what is built; everything marked "new in this spec" is not built on either watch yet.
+what is built. The v1 dictionary reference is in `core` and awaits integration on both watches.
 
 This contract describes what a watch and its phone exchange. It defines the
 display and the logical messages. A transport may use native dictionaries or
@@ -55,25 +55,38 @@ The optional light variant uses background `F7FAF9`, text `1A1A1A`, grey
 
 Each top-level message is one JSON object with integer `v: 1` and string
 `type`. Send native dictionaries and arrays on transports that support them.
-JSON examples describe the data model. Timestamp fields ending in `_ms` are
-integer UTC Unix milliseconds. Use a 64-bit integer representation when needed.
-Times are positive and at most 253402300799999. Real numbers must be finite.
+JSON examples describe the data model. Absolute timestamps are integer UTC Unix
+milliseconds from 1 through 253402300799999. Use a 64-bit integer representation.
+`ibi_ms` is a duration. Integer fields require JSON numbers without a fractional
+part or exponent in their spelling. Real fields accept any finite JSON number.
 Strings with a size bound use printable ASCII so the bound is also a byte
-bound before escaping. Omit optional members that have no value. Unknown
-versions and types are ignored. Enforce the smaller of the sender and receiver
-budget when serializing compact UTF-8 JSON. That budget describes the logical
-message only. The transport must apply its own wire limits too.
+bound before escaping. Omit optional members that have no value. A present
+member must have its declared type, which excludes `null`. A well-formed unsupported version or
+type is ignored. Enforce the smaller of the sender and receiver budget when
+serializing compact UTF-8 JSON. That budget describes the logical message only.
+The transport must apply its own wire limits too.
 
 ### Phone to watch
 
 `snapshot` is a full replacement. Send it on change or in response to a
 request. The phone must keep `sent_ms` strictly increasing per destination,
-including through restart, even if its wall clock moves backwards. The watch
-accepts small clock skew (up to 120 seconds into the future for send, reading,
-or alarm time). Forecast points are expected to be in the future. On a
-same-source snapshot without a reading, retain the previous reading for age
-and display and clear its forecast and alarm. An error snapshot can repeat
-the last reading. On a source switch with no reading, clear it.
+including across source changes and through restart, even if its wall clock
+moves backwards. Reject the entire snapshot if its send time does not advance,
+its reading time regresses within the current source, or its send, reading or alarm time
+is more than 120 seconds ahead of the watch clock. A rejected snapshot leaves
+pending acknowledgements intact. Accepted future readings stay hidden until
+their observation time. An absent or hidden reading has no display age or stale
+flag. Staleness uses elapsed milliseconds and begins immediately after 10 minutes.
+
+On a same-source snapshot without a reading, retain the previous reading for
+age and display and clear its forecast and alarm. An error snapshot can repeat
+the last reading. On a source switch with no reading, clear it. Settings and
+scalar model results still follow snapshot replacement.
+
+To fit a selected budget, drop forecast points from the end until one remains,
+then drop the model result, then drop the forecast. If the remaining snapshot
+exceeds the budget, skip sending it. Keep the reading and alarm together when
+an alarm is present.
 
 ```json
 {"v":1,"type":"snapshot","sent_ms":1760000120000,"source":"s2","source_state":"ok","reading":{"t_ms":1760000000000,"mgdl":126,"trend":3},"settings":{"unit":"mmol/L","low_mgdl":70,"high_mgdl":180},"forecast":{"base_ms":1760000000000,"horizon_min":15,"model":"linear","points":[{"t_ms":1760000300000,"mgdl":132.5},{"t_ms":1760000900000,"mgdl":147}]},"alarm":{"id":"a42","kind":"high","level":"warning","t_ms":1760000110000,"base_ms":1760000000000,"acknowledged":false},"model_result":{"name":"30 minute change","value":12.5,"unit":"mg/dL"},"ack_ids":["a41"]}
@@ -82,14 +95,19 @@ the last reading. On a source switch with no reading, clear it.
 | Member | Type, units and rules | Existing binary mapping |
 | --- | --- | --- |
 | `sent_ms` | Required send time and ordering key | New in this spec. |
-| `source` | Required opaque string, 1–64 chars, changes on source/account change | `LinkSnapshot.upstream`. For dictionaries, make it an opaque token. |
-| `source_state` | Required enum `ok`, `unavailable`, `error`, `demo` | Derive from `sourceLabel`, `error`, and availability of readings. The explicit enum is new in this spec. |
+| `source` | Required opaque string, 1–64 chars, changes on source/account change | The reference adapter uses the SHA-256 hex digest of `LinkSnapshot.upstream`. |
+| `source_state` | Required enum `ok`, `unavailable`, `error`, `demo` | A demo label takes precedence, followed by a reported error, then `unavailable` for an absent reading or `ok` for an available reading. |
 | `reading` | Optional object. `t_ms` is observation time, `mgdl` integer 20–600, `trend` integer 0–9 | Latest `GlucoseReading` from the snapshot's history. |
 | `settings` | Optional object. `unit` is `mg/dL` or `mmol/L`. `low_mgdl` and `high_mgdl` are integers 20–600 with low strictly below high. Omission uses defaults | New in this spec. |
-| `forecast` | Optional object. `base_ms` must equal the included reading's time. `horizon_min` integer 1–120. `model` string 1–32 chars. `points` array of 1–24 objects with `t_ms` and real `mgdl` in 20–600. Times are strictly ascending and within the horizon, with the first point within 10 minutes of the base | `Prediction.modelId` and timestamped points. The binary request carries a horizon. Explicit base and reply horizon are new in this spec. Binary uncertainty bands have no v1 display field. |
+| `forecast` | Optional object. `base_ms` must equal the included reading's time. `horizon_min` integer 1–120. `model` string 1–32 chars. `points` array of 1–24 objects with `t_ms` and real `mgdl` in 20–600. Times are strictly ascending, after the base and at or before the horizon end. The first point is at most 10 minutes after the base | `Prediction.modelId` and timestamped points. Use a prediction computed from the included reading. When no request horizon is available, round up the offset of the last included point to whole minutes. Binary uncertainty bands have no v1 display field. |
 | `alarm` | Optional object. `id` string 1–32 chars, unique for the paired phone and never reused. `kind` is `urgent_low`, `falling_low`, or `high`. `level` is `warning` or `urgent`. `t_ms` is issue time. `base_ms` equals the included reading time and is at or before issue time. `acknowledged` is boolean. Omission clears the current alarm | New in this spec. Existing alert kinds are evaluated locally. |
 | `model_result` | Optional object. `name` string 1–32 chars, `value` real from −1e9 to +1e9, `unit` string 1–16 chars (use `1` if unitless) | New in this spec. |
 | `ack_ids` | Optional array of up to 8 distinct alarm ID strings for this pairing. Include confirmed IDs on later snapshots while the watch may still retry. Also set `alarm.acknowledged` if that alarm is still present | New in this spec. |
+
+Keep pending acknowledgements and remembered alarm IDs scoped to the pairing,
+including on source changes. The alarm's `acknowledged` flag affects display
+and prompting. An ID in an accepted snapshot's `ack_ids` clears the pending
+acknowledgement even if its source differs from the current source.
 
 A phone can ask for capabilities with `{"v":1,"type":"capability_request"}`
 (new in this spec). It needs no other fields. A watch answers with a
@@ -111,8 +129,8 @@ snapshot even when it has no new reading.
 | --- | --- | --- |
 | `request` | `horizon_min` integer 0–120, zero requests no forecast. `capabilities` object is required. `raw_ppg`, `alarm_ack`, and `buttons` are booleans. `heart_rate` and `beat_intervals` each use `none`, `stream`, `batch`, or `both`. `motion` is `none` or `minute`. `max_message_bytes` integer 256–1048576. `screens` is a nonempty array of unique values from `app`, `glance`, `watch_face`, `data_field`, `complication`. `delivery` is a nonempty array of unique values from `push`, `poll`. Raw PPG capability is reserved for negotiation, with no v1 PPG payload | `SYNC` carries the requested horizon. Everything else is new in this spec. |
 | `alarm_ack` | `source` and `alarm_id` as above. `t_ms` is when the user acknowledged the alarm | New in this spec. |
-| `heart_rate` | `id` unique per pairing and type, 1–32 chars. `samples` array of 1–60 entries in time order, each with `t_ms` and integer `bpm` 1–300. Stream one sample at a time | New in this spec. |
-| `beat_intervals` | `id` as above. `time_quality` is `measured` or `estimated` for the whole batch. `beats` array of 1–60 entries ordered by ending beat time `t_ms`; `ibi_ms` integer 1–10000. Never claim measured times when only intervals are provided | New in this spec. |
+| `heart_rate` | `id` unique per pairing and type, 1–32 chars. `samples` array of 1–60 entries with strictly increasing `t_ms` and integer `bpm` 1–300. Stream one sample at a time | New in this spec. |
+| `beat_intervals` | `id` as above. `time_quality` is `measured` or `estimated` for the whole batch. `beats` array of 1–60 entries with strictly increasing ending beat time `t_ms` and integer `ibi_ms` 1–10000. Never claim measured times when only intervals are provided | New in this spec. |
 | `motion` | `id` as above. `start_ms` is the UTC minute boundary. Summarize the half-open 60-second window using `sample_count` (integer 1–100000) and `rms_mg` (real 0–100000 in milli-g). Compute RMS of the vector magnitude minus 1 g. Omit a minute with no samples | New in this spec. |
 | `button` | `id` as above. `t_ms` is the press time. `button` is `primary`, `secondary` or `refresh`. Acknowledgement uses its own message | New in this spec. |
 
@@ -131,6 +149,23 @@ and its one MiB frame bound on that transport. Adapt only the logical fields
 above. Credential copy, sign-in handover, history, treatments and loop status
 are outside this dictionary contract. A binary adapter without a mapping
 for a new message must report that feature as unsupported.
+
+## Reference code and test vectors
+
+The pure JVM reference lives in [`glucowatch.core.watchlink`](../core/src/main/kotlin/glucowatch/core/watchlink/).
+An adapter supplies pairing, persistence, the clock, sensor consent and capture,
+and platform alerts. Persist the receiver state with its prompt and acknowledgement
+history. On the phone, keep received event IDs by pairing and message type.
+Sensor producers determine timestamp provenance and compute motion summaries from
+their captured samples.
+
+[`watch-link-vectors/`](watch-link-vectors/) contains synthetic messages in
+`valid/` and `invalid/`. Each invalid filename names the rule it breaks.
+In [`state.json`](watch-link-vectors/state.json), start with an empty state and
+replay each step at `now_ms`. A `snapshot` arrives from the phone, an
+`alarm_ack` represents a local action with acknowledgement capability enabled,
+and `null` advances the clock. Compare the display fields and queued alarm IDs
+in `expect` after each step.
 
 ## Implementation matrix
 
