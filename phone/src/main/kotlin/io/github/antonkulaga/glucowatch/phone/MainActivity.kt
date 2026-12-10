@@ -2006,7 +2006,7 @@ open class MainActivity : Activity() {
             addView(hint("To turn it on you need a key: a long password that lets the app use the service on your account. " +
                 "At openrouter.ai, make an account, add a little credit and create a key, then paste it here. One estimate costs a small fraction of a cent, charged to that account."))
             addView(label("Key")); addView(key)
-            addView(label("Advanced: service address (any that speaks the OpenAI chat API)")); addView(url)
+            addView(label("Advanced: service address. OpenRouter, your own server running open-source models (Ollama, llama.cpp, vLLM), or any service with the same chat format")); addView(url)
             addView(label("Advanced: model (must take pictures)")); addView(name)
             addView(Button(this@MainActivity).apply {
                 text = "Save and test"; tag = "saveFood"; Brand.style(this, false)
