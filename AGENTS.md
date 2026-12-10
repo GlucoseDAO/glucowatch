@@ -201,10 +201,10 @@ The recipe is not in this repo. It is a merge request in `fdroiddata`, one packa
 - app: https://gitlab.com/fdroid/fdroiddata/-/merge_requests/49882 (merged 2026-10-31; the recipe is now
   `metadata/io.github.antonkulaga.glucowatch.yml` in `fdroiddata`)
 - watch face: https://gitlab.com/fdroid/fdroiddata/-/merge_requests/49898 (check the live request for its current state)
-- phone app: not requested yet. It needs its own merge request with `subdir: phone` and the same
-  `NonFreeNet` anti-feature as the app, because it reads Dexcom Share too. An owner-reported
-  hardware link check is recorded for 2026-11-04 in `docs/phone-link.md`; this does not mean
-  a phone recipe has been submitted. Store submission remains separate maintainer work.
+- phone app: https://gitlab.com/fdroid/fdroiddata/-/merge_requests/61618 (opened 2026-12-10 on the
+  owner's word, `subdir: phone`, the same `NonFreeNet` anti-feature as the app). Opened after one
+  owner-reported hardware check of the link (2026-11-04, `docs/phone-link.md`), before the fuller
+  hardware checks that document lists.
 
 `commit` is the full hash of the tag. `Binaries` points at the signed GitHub release.
 `AllowedAPKSigningKeys` is the SHA-256 of the release certificate. Store text and screenshots
