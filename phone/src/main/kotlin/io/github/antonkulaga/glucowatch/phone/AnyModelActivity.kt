@@ -241,7 +241,13 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
                     withContext(Dispatchers.IO) {
                         val token = PhoneSettingsStore(application).load().otherModelToken
                         fun page(address: String) = HuggingFaceDownload.read(java.net.URL(address), token, 4L * 1024 * 1024).toString(Charsets.UTF_8)
-                        HubCatalog.candidates(page(HubCatalog.listingUrl())).take(40).mapNotNull { HubCatalog.choice(page(HubCatalog.detailUrl(it))) }
+                        HubCatalog.candidates(page(HubCatalog.listingUrl())).take(40).mapNotNull { repo ->
+                            // A model the app cannot run yet (another kind of input) is left out, not offered.
+                            runCatching {
+                                val detail = page(HubCatalog.detailUrl(repo))
+                                HubCatalog.manifestUrl(detail)?.let { HubCatalog.runnable(detail, page(it)) }
+                            }.getOrNull()
+                        }
                     }
                 }
                 val choices = found.getOrNull()
@@ -544,7 +550,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         if ("wipe" in auto) store.all().forEach { store.remove(it.id) }
         // An on-phone model from the Hub repository in `anyHub`; `anyPhoto` selects a photo for it once it is installed.
         intent.getStringExtra("anyHub")?.let { hub ->
-            val phone = store.all().firstOrNull { it.id == "auto-phone" }
+            val phone = store.all().firstOrNull { it.id == "auto-phone" || (it.place == AnyPlace.PHONE && it.hub == hub) }
                 ?: AnyModel("auto-phone", "Food model on this phone", inputs = setOf(AnyInput.PHOTO), place = AnyPlace.PHONE, hub = hub).also(store::save)
             open(phone)
             intent.getStringExtra("anyPhoto")?.let { name ->

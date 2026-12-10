@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Animated GIFs of GlucoPhone scenarios for the README, recorded on the emulator with demo data.
+
+Every tap the scenario makes is recorded: a frame just before it with a ring where the finger lands, then the
+screen it leads to. Frames are joined into one GIF per scenario, small enough for a README (GitHub plays a GIF
+from the repository; it does not play a video file there).
+
+    uv run scripts/ui_gifs.py PHOTO [--scenario model meal] [--no-build] [--keep]
+
+PHOTO is the meal photo the scenarios use; it shows in the GIFs, so use one that may be published.
+
+Needs an emulator that reaches huggingface.co (the scenarios download GlucoseDao's food model, 88 MB).
+Output: docs/images/gifs/<scenario>.gif, and the frames in the gitignored data/output/gifs/<scenario>/.
+"""
+import argparse
+import io
+import shlex
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+import phone_screenshots as phone
+from food_screenshots import find_meal_on_chart, nodes, bounds, tap_text, texts
+
+ROOT = phone.ROOT
+GIFS = ROOT / 'docs/images/gifs'
+FRAMES = ROOT / 'data/output/gifs'
+WIDTH = 360
+MODEL = 'GlucoseDao/food-photo-nutrition-dinov2-small'
+PHOTO = None
+RING = (242, 201, 76)  # the palette's yellow: a tap is not a glucose value, but it must stand out on black
+
+
+class Recorder:
+    """Wraps phone.adb so each `input tap` and `input swipe` leaves a frame marked with where it lands."""
+
+    def __init__(self, name):
+        self.name = name
+        self.frames = []   # (image, milliseconds)
+        self.folder = FRAMES / name
+        self.folder.mkdir(parents=True, exist_ok=True)
+        for old in self.folder.glob('*.png'):
+            old.unlink()
+        self._adb = phone.adb
+
+    def __enter__(self):
+        def adb(*args, **kwargs):
+            if args[:3] == ('shell', 'input', 'tap'):
+                self.mark(int(args[3]), int(args[4]))
+            elif args[:3] == ('shell', 'input', 'swipe'):
+                self.mark(int(args[3]), int(args[4]), to=(int(args[5]), int(args[6])))
+            return self._adb(*args, **kwargs)
+        phone.adb = adb
+        return self
+
+    def __exit__(self, *exc):
+        phone.adb = self._adb
+
+    def screen(self):
+        return Image.open(io.BytesIO(self._adb('exec-out', 'screencap', '-p', binary=True))).convert('RGB')
+
+    def keep(self, image, ms):
+        image.save(self.folder / f'{len(self.frames):02d}.png')
+        self.frames.append((image, ms))
+
+    def frame(self, ms=1200):
+        """The screen as it is now, held for [ms]."""
+        self.keep(self.screen(), ms)
+
+    def mark(self, x, y, to=None):
+        image = self.screen()
+        draw = ImageDraw.Draw(image)
+        if to:
+            draw.line([(x, y), to], fill=RING, width=10)
+        for r, w in ((46, 10), (20, 0)):
+            box = (x - r, y - r, x + r, y + r)
+            draw.ellipse(box, outline=RING, width=w) if w else draw.ellipse(box, fill=RING)
+        self.keep(image, 700)
+
+    def save(self):
+        """One GIF, every frame scaled to [WIDTH] and on one shared palette, so it stays small and does not flicker."""
+        height = round(WIDTH * self.frames[0][0].height / self.frames[0][0].width)
+        small = [image.resize((WIDTH, height), Image.Resampling.LANCZOS) for image, _ in self.frames]
+        sheet = Image.new('RGB', (WIDTH, height * len(small)))
+        for i, image in enumerate(small):
+            sheet.paste(image, (0, i * height))
+        palette = sheet.quantize(colors=128, method=Image.Quantize.MEDIANCUT)
+        frames = [image.quantize(palette=palette, dither=Image.Dither.NONE) for image in small]
+        durations = [ms for _, ms in self.frames]
+        durations[-1] = 3000
+        GIFS.mkdir(parents=True, exist_ok=True)
+        target = GIFS / f'{self.name}.gif'
+        frames[0].save(target, save_all=True, append_images=frames[1:], duration=durations, loop=0, optimize=True, disposal=1)
+        print(f'[ui gifs] {target.relative_to(ROOT)}: {len(frames)} frames, {target.stat().st_size // 1024} KB', flush=True)
+
+
+def wait_for(done, seconds):
+    began, seen = time.time(), []
+    while time.time() - began < seconds:
+        seen = texts()
+        if done(seen):
+            break
+        time.sleep(2)
+    return seen
+
+
+def tap_containing(part, swipes=5):
+    for _ in range(swipes + 1):
+        for text in texts():
+            if part in text:
+                return tap_text(text, wait=2)
+        phone.adb('shell', 'input', 'swipe', '540', '1700', '540', '800', '400')
+        time.sleep(1.5)
+    return False
+
+
+def place(photo, name):
+    image = Image.open(photo).convert('RGB')
+    image.thumbnail((1600, 1600))
+    data = io.BytesIO()
+    image.save(data, 'JPEG', quality=88)
+    command = f'run-as {phone.PKG} sh -c ' + shlex.quote(f'umask 077; cat > files/{name}')
+    subprocess.run([phone.ADB, '-s', phone.SERIAL, 'shell', command], input=data.getvalue(), capture_output=True, check=True)
+
+
+def start(*extras):
+    phone.adb('shell', 'am', 'start', '-S', '-W', '-n', f'{phone.PKG}/.MainActivity', '--es', 'source', 'DEMO', *extras)
+    time.sleep(3)
+
+
+def model(rec):
+    """Add a model from GlucoseDao's list, download it, and run it on a meal photo."""
+    start('--es', 'phoneDestination', 'ANY_MODEL', '--es', 'anyAuto', 'wipe')
+    rec.frame(1500)
+    if not tap_text('Add a model', wait=2):
+        raise RuntimeError('No Add a model: ' + ' | '.join(texts())[:300])
+    rec.frame()
+    if not tap_containing('On this phone') or not tap_containing('Choose one of'):
+        raise RuntimeError('No list button: ' + ' | '.join(texts())[:300])
+    name = MODEL.split('/')[1]
+    seen = wait_for(lambda found: any(t.startswith(name + ' ·') for t in found), 90)
+    rec.frame(1500)
+    if not tap_text(next(t for t in seen if t.startswith(name + ' ·')), wait=2):
+        raise RuntimeError('The model was not in the list')
+    rec.frame()
+    if not tap_containing('Save'):
+        raise RuntimeError('No Save: ' + ' | '.join(texts())[:300])
+    rec.frame()
+    if not tap_text('Download', wait=2):
+        raise RuntimeError('No Download: ' + ' | '.join(texts())[:300])
+    rec.frame(900)
+    wait_for(lambda found: 'Take a photo' in found or any(t.startswith('⚠') for t in found), 600)
+    rec.frame(1500)
+    # The system's photo picker is not part of the app: the photo is handed over as a person's pick would be.
+    place(PHOTO, 'gif-meal.jpg')
+    start('--es', 'phoneDestination', 'ANY_MODEL', '--es', 'anyAuto', 'open', '--es', 'anyHub', MODEL, '--es', 'anyPhoto', 'gif-meal.jpg')
+    rec.frame()
+    if not tap_text('Run model', wait=1):
+        raise RuntimeError('No Run model: ' + ' | '.join(texts())[:300])
+    wait_for(lambda found: any('carbs_g' in t for t in found), 120)
+    rec.frame(3000)
+
+
+def meal(rec):
+    """Log a meal from a photo: the installed model fills the numbers, the meal lands on the chart and opens."""
+    place(PHOTO, 'gif-meal.jpg')
+    start()
+    rec.frame(1500)
+    start('--es', 'debugMealPhoto', 'gif-meal.jpg')
+    rec.frame(1500)
+    if not tap_text('Estimate', wait=1):
+        raise RuntimeError('No Estimate: ' + ' | '.join(texts())[:300])
+    wait_for(lambda found: any(t.startswith('⚠') for t in found), 120)
+    rec.frame(2500)
+    if not tap_text('Save', wait=3):
+        raise RuntimeError('No Save in the meal dialog')
+    rec.frame(1500)
+    shot = FRAMES / 'chart.png'
+    shot.write_bytes(rec._adb('exec-out', 'screencap', '-p', binary=True))
+    at = find_meal_on_chart(shot)
+    if at:
+        phone.adb('shell', 'input', 'tap', str(at[0]), str(at[1]))
+        time.sleep(2)
+        rec.frame(3000)
+
+
+SCENARIOS = {'model': model, 'meal': meal}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('photo', type=Path)
+    parser.add_argument('--scenario', nargs='*', choices=list(SCENARIOS), default=list(SCENARIOS))
+    parser.add_argument('--no-build', action='store_true')
+    parser.add_argument('--keep', action='store_true')
+    args = parser.parse_args()
+    global PHOTO
+    PHOTO = args.photo
+    if not PHOTO.is_file():
+        sys.exit(f'Missing {PHOTO}')
+    phone.boot()
+    try:
+        phone.install(not args.no_build)
+        phone.start_source('demo')
+        # The model scenario installs the food model the meal scenario then uses, so it goes first.
+        for name in [s for s in SCENARIOS if s in args.scenario]:
+            with Recorder(name) as rec:
+                SCENARIOS[name](rec)
+            rec.save()
+    finally:
+        if not args.keep:
+            phone.adb('emu', 'kill', check=False)
+            phone.wait_until_closed(phone.PORT)
+
+
+if __name__ == '__main__':
+    main()

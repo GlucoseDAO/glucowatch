@@ -52,6 +52,26 @@ object HubCatalog {
         return HubChoice(id, largest).takeIf { largest in 1..MAX_BYTES }
     }
 
+    /** Where a repository's manifest is read, at the commit its page named, so the list and the install agree. */
+    fun manifestUrl(detail: String): String? {
+        val model = Json.parseToJsonElement(detail).jsonObject
+        val id = model.text("id") ?: return null
+        val sha = model.text("sha")?.takeIf { it.matches(Regex("[0-9a-fA-F]{40}")) } ?: return null
+        return "https://huggingface.co/$id/resolve/$sha/anymodel.json"
+    }
+
+    /**
+     * The repository as a choice only when this app can run it: its manifest parses (today an image in, named
+     * numbers out) and the graph it names is at the top, within the manifest's own limit and [MAX_BYTES].
+     */
+    fun runnable(detail: String, manifest: String): HubChoice? {
+        val parsed = runCatching { AnyManifest.parse(manifest) }.getOrNull() ?: return null
+        val model = Json.parseToJsonElement(detail).jsonObject
+        val id = model.text("id") ?: return null
+        val size = model.files().firstOrNull { it.first == parsed.file }?.second ?: return null
+        return HubChoice(id, size).takeIf { size in 1..minOf(MAX_BYTES, parsed.maxBytes) }
+    }
+
     private fun JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     private fun JsonObject.files(): List<Pair<String, Long?>> =

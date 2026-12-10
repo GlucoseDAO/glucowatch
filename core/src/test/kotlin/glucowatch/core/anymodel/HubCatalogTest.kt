@@ -24,6 +24,23 @@ class HubCatalogTest {
         assertEquals(emptyList(), HubCatalog.candidates("[]"))
     }
 
+    private val photo = """{"file":"food.onnx","task":"food-estimate","licence":"MIT",
+        "input":{"kind":"image","tensor":"pixels","resize_short":256,"crop":224,"interpolation":"bilinear","range":"0..1"},
+        "output":{"kind":"values","tensor":"out","values":[{"name":"carbs_g","unit":"g","low":0,"high":1000}]}}"""
+
+    @Test fun `only a model whose manifest this app can run is offered, sized by the graph it names`() {
+        val page = """{"id":"GlucoseDao/food","sha":"${"b".repeat(40)}","siblings":[{"rfilename":"anymodel.json","size":600},
+            {"rfilename":"food.onnx","size":88000000},{"rfilename":"other.onnx","size":5}]}"""
+        assertEquals("https://huggingface.co/GlucoseDao/food/resolve/${"b".repeat(40)}/anymodel.json", HubCatalog.manifestUrl(page))
+        assertEquals(HubChoice("GlucoseDao/food", 88_000_000), HubCatalog.runnable(page, photo))
+        val sensor = photo.replace("\"kind\":\"image\"", "\"kind\":\"window\"")
+        assertNull(HubCatalog.runnable(page, sensor))
+        assertNull(HubCatalog.runnable(page, photo.replace("food.onnx", "missing.onnx")))
+        assertNull(HubCatalog.runnable(page, photo.replace("\"licence\":\"MIT\"", "\"licence\":\"MIT\",\"max_bytes\":1000")))
+        assertNull(HubCatalog.runnable(page, "not json"))
+        assertNull(HubCatalog.manifestUrl("""{"id":"GlucoseDao/food","sha":"short"}"""))
+    }
+
     @Test fun `a choice needs one graph at the top within the size limit`() {
         val fits = detail("GlucoseDao/food-small", "anymodel.json" to 672, "food.onnx" to 88_454_657, "reference.png" to 411_108)
         assertEquals(HubChoice("GlucoseDao/food-small", 88_454_657), HubCatalog.choice(fits))
