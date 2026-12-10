@@ -1,5 +1,6 @@
 package glucowatch.core.anymodel
 
+import glucowatch.core.HuggingFaceModel
 import glucowatch.core.HttpRequest
 import glucowatch.core.HttpTransport
 import glucowatch.core.UrlConnectionTransport
@@ -33,7 +34,7 @@ enum class AnyPlace(val label: String) {
  * It is described by what it takes ([inputs]), where it runs ([place]), and for a service the address and
  * the model's name there. [instruction] tells a chat model what to do with what it is given, so one service
  * model can be added several times for several uses. [hub] is the Hugging Face repository of an on-phone
- * model. The key is not part of this: it stays in the app's private storage, per service.
+ * model, optionally with its revision. The key stays in the app's private storage, per service.
  */
 data class AnyModel(
     val id: String,
@@ -53,16 +54,21 @@ data class AnyModel(
 
     /** One line for a list: "Photo or text in, text out · openrouter.ai". */
     val line: String
-        get() = inputs.sortedBy { it.ordinal }.joinToString(" or ") { it.label.lowercase() }.replaceFirstChar { it.uppercase() } +
-            " in, text out · " + if (place == AnyPlace.SERVICE) host else "on this phone"
+        get() = if (place == AnyPlace.PHONE) "Photo in, numbers out · on this phone" else
+            inputs.sortedBy { it.ordinal }.joinToString(" or ") { it.label.lowercase() }.replaceFirstChar { it.uppercase() } +
+                " in, text out · $host"
+
+    /** The whole repository is needed because the app reads the manifest before choosing a graph. */
+    fun phoneRepository(): HuggingFaceModel? = runCatching { HuggingFaceModel.parse(hub) }.getOrNull()
+        ?.takeIf { it.file == null && it.directory == null }
 
     /** What is wrong with this description, in words for the person, or null. */
     fun problem(): String? = when {
         name.isBlank() -> "Give the model a name"
-        inputs.none { it.built } -> "Tick what you give the model: a photo, text, or both"
+        place == AnyPlace.SERVICE && inputs.none { it.built } -> "Tick what you give the model: a photo, text, or both"
         place == AnyPlace.SERVICE && !url.startsWith("https://") && !url.startsWith("http://") -> "The service address starts with https://"
         place == AnyPlace.SERVICE && model.isBlank() -> "Say which model at the service, by the name the service uses"
-        place == AnyPlace.PHONE && !Regex("[\\w.-]+/[\\w.-]+").matches(hub.trim()) -> "Say which Hugging Face repository holds the model, as owner/name"
+        place == AnyPlace.PHONE && phoneRepository() == null -> "Give the Hugging Face repository as owner/name or owner/name@revision"
         else -> null
     }
 

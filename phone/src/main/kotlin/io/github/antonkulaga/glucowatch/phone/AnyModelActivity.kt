@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Typeface
 import android.os.Bundle
 import android.provider.MediaStore
@@ -25,8 +26,11 @@ import glucowatch.core.anymodel.AnyModel
 import glucowatch.core.anymodel.AnyModelChat
 import glucowatch.core.anymodel.AnyPlace
 import glucowatch.core.anymodel.AnyTurn
+import glucowatch.core.anymodel.AnyValues
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -54,6 +58,11 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     private var attached: ByteArray? = null
     private var pendingPhoto: File? = null
     private var busy = false
+    private var phoneJob: Job? = null
+    private var phonePhoto: ImageDecoder.Source? = null
+    private var phoneCapture: File? = null
+    private var phoneAnswer: List<AnyValues.NamedValue>? = null
+    private var phoneProblem = ""
     /** An example the form starts from, when the person chose one to change. */
     private var template: AnyModel? = null
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
@@ -63,15 +72,35 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(4), dp(18), dp(28)) }
         scroll = ScrollView(this).apply { setBackgroundColor(Brand.BACKGROUND); addView(body) }
         setContentView(scroll)
+        state?.getString("phoneModel")?.let { id ->
+            current = store.all().firstOrNull { it.id == id && it.place == AnyPlace.PHONE }
+            if (current != null) {
+                page = "model"
+                pendingPhoto = state.getString("phoneCameraFile")?.let(::File)
+            }
+        }
         show()
         if (state == null && BuildConfig.DEBUG) intent.getStringExtra("anyAuto")?.let(::automate)
     }
 
-    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        current?.takeIf { page == "model" && it.place == AnyPlace.PHONE }?.let {
+            outState.putString("phoneModel", it.id)
+            outState.putString("phoneCameraFile", pendingPhoto?.path)
+        }
+    }
+
+    override fun onDestroy() {
+        clearPhone()
+        if (isFinishing) pendingPhoto?.delete()
+        scope.cancel()
+        super.onDestroy()
+    }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (page != "list") { page = "list"; current = null; turns.clear(); attached = null; show() } else @Suppress("DEPRECATION") super.onBackPressed()
+        if (page != "list") { clearPhone(); page = "list"; current = null; turns.clear(); attached = null; show() } else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     private fun show() {
@@ -105,7 +134,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         body.addView(note("From an online service, or an ONNX model from Hugging Face."))
     }
 
-    private fun open(model: AnyModel) { current = model; turns.clear(); attached = null; page = "model"; show() }
+    private fun open(model: AnyModel) { clearPhone(); current = model; turns.clear(); attached = null; page = "model"; show() }
 
     // ---- add or change a model ----
 
@@ -137,9 +166,15 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
                 isEnabled = kind.built; if (!kind.built) setTextColor(Brand.MUTED); tag = "input:${kind.name}"
             }
         }
-        boxes.values.forEach(body::addView)
+        val serviceInputs = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            boxes.values.forEach(::addView)
+        }
+        val phoneInput = note("Photo")
+        body.addView(serviceInputs); body.addView(phoneInput)
         body.addView(caption("What you get back"))
-        body.addView(note("Text. Numbers, pictures and sound are not built yet."))
+        val output = note("")
+        body.addView(output)
 
         body.addView(caption("Where it runs"))
         val service = RadioButton(this).apply { this.text = "Online service"; setTextColor(Brand.TEXT); textSize = 16f; id = View.generateViewId(); tag = "placeService" }
@@ -195,13 +230,19 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         keyState()
 
         val phonePanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val hub = field("owner/name, for example GlucoseDao/food-photo-nutrition-dinov2", base.hub, InputType.TYPE_TEXT_VARIATION_URI)
-        phonePanel.addView(note("Nothing is sent: the model is downloaded once and runs here."))
-        phonePanel.addView(label("Hugging Face repository with the ONNX file")); phonePanel.addView(hub)
-        phonePanel.addView(note("⚠ Saved but not runnable yet. Glucose forecast models already run on the phone: Model tab."))
+        val hub = field("owner/name or owner/name@revision", base.hub, InputType.TYPE_TEXT_VARIATION_URI)
+        phonePanel.addView(label("Hugging Face repository")); phonePanel.addView(hub)
+        phonePanel.addView(note("The repository needs anymodel.json and an .onnx file."))
 
         body.addView(servicePanel); body.addView(phonePanel)
-        fun panels() { servicePanel.visibility = if (service.isChecked) View.VISIBLE else View.GONE; phonePanel.visibility = if (phone.isChecked) View.VISIBLE else View.GONE }
+        fun panels() {
+            val local = phone.isChecked
+            serviceInputs.visibility = if (local) View.GONE else View.VISIBLE
+            phoneInput.visibility = if (local) View.VISIBLE else View.GONE
+            output.text = if (local) "Named numbers" else "Text"
+            servicePanel.visibility = serviceInputs.visibility
+            phonePanel.visibility = phoneInput.visibility
+        }
         place.setOnCheckedChangeListener { _, _ -> panels() }
         place.check(if (base.place == AnyPlace.PHONE) phone.id else service.id); panels()
 
@@ -209,7 +250,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         body.addView(problem)
         body.addView(button(if (existing == null) "Save" else "Save changes", primary = true, tag = "saveModel") {
             val made = base.copy(name = name.text.toString().trim(),
-                inputs = boxes.filter { (kind, box) -> kind.built && box.isChecked }.keys,
+                inputs = if (phone.isChecked) setOf(AnyInput.PHOTO) else boxes.filter { (kind, box) -> kind.built && box.isChecked }.keys,
                 place = if (phone.isChecked) AnyPlace.PHONE else AnyPlace.SERVICE,
                 url = url.text.toString().trim().ifBlank { AnyModel.DEFAULT_URL }, model = modelName.text.toString().trim(),
                 instruction = instruction.text.toString().trim(), hub = hub.text.toString().trim(), action = action.text.toString().trim())
@@ -232,8 +273,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         body.addView(title(model.name))
         body.addView(note(model.line))
         if (model.place == AnyPlace.PHONE) {
-            body.addView(note("This model (${model.hub}) is saved, but running it on the phone is not built yet."))
-            body.addView(button("Change this model") { page = "form"; show() })
+            showPhoneModel(model)
             return
         }
         if (store.key(model.host).isBlank()) {
@@ -282,6 +322,69 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         val answer = lastAnswer
         if (answer != null && !busy && turns.lastOrNull()?.mine == false) scroll.post { scroll.smoothScrollTo(0, (answer.top - dp(8)).coerceAtLeast(0)) }
         else if (turns.isNotEmpty()) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun showPhoneModel(model: AnyModel) {
+        body.addView(note(model.hub))
+        val status = note(phoneProblem)
+        body.addView(status)
+        val results = TextView(this).apply {
+            setTextColor(Brand.TEXT); textSize = 16f; setTextIsSelectable(true)
+            text = phoneAnswer?.mapNotNull { item ->
+                item.value?.let { "${item.name} $it ${item.unit}".trimEnd() }
+            }?.joinToString("\n").orEmpty()
+        }
+        body.addView(results)
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(actions)
+        fun run(label: String, action: suspend () -> Unit) {
+            actions.visibility = View.GONE
+            results.text = ""
+            status.text = label
+            phoneProblem = ""
+            phoneAnswer = null
+            phoneJob = scope.launch {
+                try {
+                    action()
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) { phoneProblem = "⚠ ${e.message ?: "Model failed"}" }
+                phoneJob = null
+                show()
+            }
+        }
+        val installed = store.installed(model)
+        if (installed == null) {
+            actions.addView(button("Download", primary = true) {
+                run("Reading the repository…") {
+                    store.download(model) { progress -> runOnUiThread { status.text = progress.label } }
+                }
+            })
+        } else {
+            val photo = phonePhoto
+            if (photo != null) {
+                actions.addView(note("Photo selected"))
+                actions.addView(button("Run model", primary = true) {
+                    run("Running…") {
+                        val answer = installed.run(photo)
+                        phoneAnswer = answer
+                        if (answer.none { it.value != null }) phoneProblem = "⚠ No usable values"
+                    }
+                })
+            }
+            actions.addView(button("Take a photo") { takePhoto() })
+            actions.addView(button("Pick a photo") { pickPhoto() })
+        }
+        actions.addView(button("Change this model") { clearPhone(); page = "form"; show() })
+    }
+
+    private fun clearPhone() {
+        phoneJob?.cancel()
+        phoneJob = null
+        phoneCapture?.delete()
+        phoneCapture = null
+        phonePhoto = null
+        phoneAnswer = null
+        phoneProblem = ""
     }
 
     private fun send(model: AnyModel, said: String) {
@@ -350,10 +453,14 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         val file = photos.newPhotoFile()
         val capture = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
         val uri = runCatching { FileProvider.getUriForFile(this, "$packageName.photos", file) }.getOrNull()
-        if (uri == null || capture.resolveActivity(packageManager) == null) { toastLine("No camera app was found. Pick a photo instead."); return }
+        if (uri == null) { toastLine("No camera app was found. Pick a photo instead."); return }
         capture.putExtra(MediaStore.EXTRA_OUTPUT, uri).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         pendingPhoto = file
-        @Suppress("DEPRECATION") startActivityForResult(capture, REQUEST_TAKE)
+        @Suppress("DEPRECATION") runCatching { startActivityForResult(capture, REQUEST_TAKE) }.onFailure {
+            pendingPhoto = null
+            file.delete()
+            toastLine("No camera app was found. Pick a photo instead.")
+        }
     }
 
     private fun pickPhoto() {
@@ -367,10 +474,23 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         when (requestCode) {
             REQUEST_TAKE -> {
                 val file = pendingPhoto; pendingPhoto = null
-                if (resultCode == RESULT_OK && file != null && file.isFile) attach(file)
-                file?.delete()
+                if (resultCode == RESULT_OK && file != null && file.isFile && page == "model" && current?.place == AnyPlace.PHONE) {
+                    clearPhone()
+                    phoneCapture = file
+                    phonePhoto = ImageDecoder.createSource(file)
+                    show()
+                } else {
+                    if (resultCode == RESULT_OK && file != null && file.isFile) attach(file)
+                    file?.delete()
+                }
             }
             REQUEST_PICK -> data?.data?.takeIf { resultCode == RESULT_OK }?.let { uri ->
+                if (page == "model" && current?.place == AnyPlace.PHONE) {
+                    clearPhone()
+                    phonePhoto = ImageDecoder.createSource(contentResolver, uri)
+                    show()
+                    return
+                }
                 // A copy in the app's cache, read once and deleted: the picked file itself is not kept.
                 val copy = File(cacheDir, "any-pick.jpg")
                 runCatching { contentResolver.openInputStream(uri)?.use { input -> copy.outputStream().use(input::copyTo) } }

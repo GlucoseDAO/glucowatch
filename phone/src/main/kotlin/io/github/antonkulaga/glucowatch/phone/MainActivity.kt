@@ -8,6 +8,7 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.health.connect.HealthPermissions
@@ -103,6 +104,7 @@ open class MainActivity : Activity() {
     private val modelStore by lazy { PhoneModelStore(this) }
     private val heartSource by lazy { HeartRateSource(this) }
     private val foodLog by lazy { FoodLog(this) }
+    private val anyModels by lazy { AnyModelStore(this) }
 
     private lateinit var value: TextView
     private lateinit var valueUnit: TextView
@@ -1400,9 +1402,8 @@ open class MainActivity : Activity() {
 
     /**
      * The meal dialog, for a new meal or for one being corrected: carbohydrates, fat, protein and weight, a
-     * note, and the photo. With a photo and a food service set up, "Estimate from the photo" fills the fields
-     * from a model's reading of the picture; every number stays editable and nothing is saved until Save.
-     * The photo goes to the service only on that tap, after the person agreed to that service once.
+     * note, and the photo. Estimate fills editable fields from a local food model or the configured service.
+     * A service gets the photo only after the person agrees, and the meal is kept only when they tap Save.
      */
     private fun mealDialog(photo: File?, existing: FoodEntry?) {
         fun number(hint: String, value: Double?) = EditText(this).apply {
@@ -1493,6 +1494,39 @@ open class MainActivity : Activity() {
             }
         }
         estimate.setOnClickListener {
+            val local = anyModels.foodModel()
+            if (local != null && picture != null) {
+                estimate.isEnabled = false
+                guess.visibility = View.GONE
+                status.text = "Estimating on this phone…"
+                scope.launch {
+                    try {
+                        val values = local.run(ImageDecoder.createSource(picture)).associate { it.name to it.value?.toDouble() }
+                        fun amount(name: String, most: Double) = values[name]?.takeIf { it in 0.0..most }
+                        val nutrition = listOf(
+                            grams to amount("carbs_g", 1000.0), fat to amount("fat_g", 1000.0),
+                            protein to amount("protein_g", 1000.0), mass to amount("mass_g", 5000.0),
+                        )
+                        val energy = values["kcal"]?.takeIf { it >= 0.0 }
+                        if (nutrition.all { it.second == null } && energy == null) {
+                            status.text = "⚠ No usable values"
+                            return@launch
+                        }
+                        nutrition.forEach { (field, value) -> if (value != null) field.setText(formatAmount(value, 0)) }
+                        if (energy != null) kcal = energy
+                        estimated = true
+                        spread.text = ""
+                        status.text = ""
+                        guess.text = "⚠ Photo estimate, made on this phone"
+                        guess.visibility = View.VISIBLE
+                        estimate.text = "Again"
+                        Brand.style(estimate, false)
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { status.text = "⚠ ${e.message ?: "No estimate came"}" }
+                    finally { estimate.isEnabled = true }
+                }
+                return@setOnClickListener
+            }
             val settings = store.load()
             val service = settings.foodService
             when {

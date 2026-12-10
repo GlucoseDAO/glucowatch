@@ -1,15 +1,20 @@
 # Food estimates from a photo, and "Any model"
 
-Two features of the phone app that send something to a model you choose. Both are off until you put in a
-key, and both send only what you hand them, when you tap.
+Two features of the phone app for using a model you choose. An online service gets only what you hand it
+when you tap. An installed ONNX model runs with the photo on the phone.
 
 ## Food estimates from a photo
 
-When you log a meal with a photo, **Estimate** (beside the photo) asks a vision model what is on the plate.
-The answer fills carbohydrates, fat, protein and the weight of the meal, and the foods it saw go into the
-note. You correct what is wrong and save. A saved meal can be corrected later: tap it on the glucose chart,
-or in the meal list, then **Correct**.
+When you log a meal with a photo, **Estimate** (beside the photo) asks a model what is on the plate.
+The answer can fill carbohydrates, fat, protein and the weight of the meal. You correct the numbers and
+save. A saved meal can be corrected later by tapping it on the glucose chart or in the meal list, then
+tapping **Correct**.
 
+When a `food-estimate` ONNX model is installed in Any model, **Estimate** uses the first installed match
+in the model list. It reads the photo once, fills the numbers it can, and keeps the photo on the phone.
+Otherwise **Estimate** uses the configured service.
+
+- The online service puts the foods it saw in the note.
 - The photo is read twice. When the two readings differ, the range stands beside the carbohydrates
   ("⚠ 60–73"), and the field holds the middle. For one breakfast photo, repeated readings gave 48 to 102 g,
   so treat the number as a starting point.
@@ -45,16 +50,59 @@ chat.
   Conversations are not kept after you leave the page.
 - A key is kept per service, in the app's private storage, and is never part of a model's description.
 
-**Not built yet:**
+### An ONNX model on the phone
 
-- Running an ONNX model on the phone from this tab. The form can save such an entry and says it cannot run.
-  Glucose forecast models already run on the phone, from the Model tab ([prediction guide](prediction.md)).
-- Sound, glucose readings and heart rate as inputs; numbers, pictures and sound as outputs. The plan is to
-  read these from the model's own manifest ([model contract](model-contract.md)), not to ask the person.
+Choose **On this phone** and enter a Hugging Face repository as `owner/name` or `owner/name@revision`.
+Save, tap **Download**, then take or pick a photo and tap **Run model**. Private repos use the optional
+Hub token from **Model → Imported ONNX → Import another model**. The download pins both files to the same Hub
+commit. After that, the model runs offline.
+
+Put `anymodel.json` and a self-contained `.onnx` graph at the top of the repository. For example:
+
+```json
+{
+  "file": "model.onnx",
+  "task": "food-estimate",
+  "licence": "Apache-2.0",
+  "max_bytes": 100000000,
+  "input": {
+    "kind": "image",
+    "tensor": "pixels",
+    "resize_short": 256,
+    "crop": 224,
+    "interpolation": "bilinear",
+    "range": "0..1"
+  },
+  "output": {
+    "kind": "values",
+    "tensor": "nutrition",
+    "values": [
+      {"name": "carbs_g", "unit": "g", "low": 0, "high": 1000},
+      {"name": "fat_g", "unit": "g", "low": 0, "high": 1000},
+      {"name": "protein_g", "unit": "g", "low": 0, "high": 1000},
+      {"name": "mass_g", "unit": "g", "low": 0, "high": 5000},
+      {"name": "kcal", "unit": "kcal", "low": 0, "high": 10000}
+    ]
+  }
+}
+```
+
+The app applies EXIF orientation and samples large photos during decoding. It resizes the short side to
+`resize_short` with bilinear interpolation, then takes a square centre crop of at most 2048 pixels per
+side. The input is RGB float32 in `[1, 3, crop, crop]` (NCHW), with a
+range of `0..1` or `0..255`. Put any mean and standard deviation normalisation inside the graph.
+The output is a float32 vector `[N]` or `[1, N]`, in the listed order. The app drops non-finite
+numbers and numbers outside their inclusive bounds. Use an empty unit for a unitless number.
+`max_bytes` is optional and can lower the 200 MiB limit. `task` is a label, with `food-estimate` used
+by the meal dialog for the names in the example.
+
+Bicubic interpolation, local text, sound, glucose readings and heart rate inputs, and local text,
+picture and sound outputs are still pending. Glucose forecast ONNX models use the separate
+[prediction contract](prediction.md).
 
 ## Status
 
-Built and run on the emulator with real answers from the service (2026-12-10). Not yet seen on a real phone.
+The online service flow ran on the emulator with real answers (2026-12-10).
 The code is in `core/.../food/`, `core/.../anymodel/`, and the phone's `AnyModelActivity.kt` and
 `MainActivity.kt` (`mealDialog`). `uv run scripts/food_screenshots.py PHOTO.jpg` retakes the screens; it
 needs `OPENROUTER_API_KEY` in `.env` and an emulator that reaches the internet.

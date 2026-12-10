@@ -44,15 +44,23 @@ class AnyModelTest {
         val phone = AnyModel("a", "x", place = AnyPlace.PHONE, hub = "GlucoseDao/food-photo-nutrition-dinov2")
         assertNull(phone.problem())
         assertEquals("", phone.host)
-        assertTrue(phone.line.endsWith("on this phone"))
+        assertEquals("Photo in, numbers out · on this phone", phone.line)
+        assertEquals("main", phone.phoneRepository()?.revision)
+        assertEquals("v1", phone.copy(hub = "${phone.hub}@v1").phoneRepository()?.revision)
+        assertEquals("https://huggingface.co/${phone.hub}/resolve/v1/anymodel.json",
+            phone.copy(hub = "${phone.hub}@v1").phoneRepository()?.artifactUrl("anymodel.json"))
+        assertTrue("repository" in phone.copy(hub = "https://huggingface.co/a/b/resolve/main/model.onnx").problem()!!)
     }
 
     @Test fun `models are stored as JSON and read back, and a broken store reads as empty`() {
-        val mine = recipe.copy(id = "m1", name = "My \"own\" one", inputs = setOf(AnyInput.TEXT), place = AnyPlace.PHONE, hub = "a/b")
+        val mine = recipe.copy(id = "m1", name = "My \"own\" one", inputs = setOf(AnyInput.PHOTO), place = AnyPlace.PHONE, hub = "a/b@v1")
         assertEquals(listOf(recipe, mine), AnyModel.listFromJson(AnyModel.listToJson(listOf(recipe, mine))))
         assertEquals(emptyList(), AnyModel.listFromJson("not json"))
         assertEquals(emptyList(), AnyModel.listFromJson("""[{"name":"no id"}]"""))
         assertFalse("key" in AnyModel.listToJson(listOf(recipe)), "a key is never part of a model's description")
+        val old = AnyModel.listFromJson("""[{"id":"old","name":"Old","place":"PHONE","hub":"a/b","inputs":["TEXT"]}]""").single()
+        assertEquals("main", old.phoneRepository()?.revision)
+        assertEquals(mine.line, old.line)
     }
 
     @Test fun `the request carries the instruction, the conversation in order, and the photo inside`() {

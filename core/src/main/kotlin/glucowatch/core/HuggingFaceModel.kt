@@ -34,7 +34,7 @@ data class HuggingFaceModel(
 
     fun artifactUrl(name: String): String {
         filePath(name)
-        require(isOnnx(name) || name.substringAfterLast('/') in setOf("onnx_meta.json", "scalers.json")) { "Unsupported model artifact" }
+        require(isOnnx(name) || name == "anymodel.json" || name.substringAfterLast('/') in setOf("onnx_meta.json", "scalers.json")) { "Unsupported model artifact" }
         return "$HOST/$repo/resolve/${encodePath(revision)}/${encodePath(name)}"
     }
 

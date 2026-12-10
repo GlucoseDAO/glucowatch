@@ -3,11 +3,9 @@ package io.github.antonkulaga.glucowatch.phone
 import android.content.Context
 import android.net.Uri
 import glucowatch.core.HuggingFaceModel
-import glucowatch.core.HuggingFaceAuth
 import glucowatch.core.GlucosePredictor
 import glucowatch.core.GlucoseDaoContract
 import glucowatch.core.DebugDefaults
-import glucowatch.core.DownloadMeter
 import glucowatch.core.ModelProgress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,12 +15,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.json.JSONObject
-import java.io.ByteArrayOutputStream
-import java.io.InputStream
 import java.io.File
-import java.net.HttpURLConnection
 import java.net.URL
+import io.github.antonkulaga.glucowatch.phone.HuggingFaceDownload.read
+import io.github.antonkulaga.glucowatch.phone.HuggingFaceDownload.download
+import io.github.antonkulaga.glucowatch.phone.HuggingFaceDownload.copyBounded
 
 /**
  * Where a model import stands, for whichever screen is open: an import started on the Model tab, and the
@@ -96,7 +93,7 @@ class PhoneModelStore(context: Context) {
         val stream = app.contentResolver.openInputStream(uri) ?: error("Could not open model file")
         try {
             stream.use { input -> install(uri.lastPathSegment?.substringAfterLast('/') ?: "local .onnx file") { temp ->
-                copyBounded(input, temp.resolve("model.onnx"), "the file", null)
+                copyBounded(input, temp.resolve("model.onnx"), "the file", null, report = ModelImportProgress::report)
             } }
         } finally { ModelImportProgress.report(null) }
     }
@@ -127,8 +124,7 @@ class PhoneModelStore(context: Context) {
         ModelImportProgress.report(ModelProgress(ModelProgress.Stage.LISTING))
         // Pin model and preprocessing files to one commit, even if main moves during the download.
         val info = read(URL(model.listingUrl), token).toString(Charsets.UTF_8)
-        val revision = JSONObject(info).optString("sha").takeIf { it.isNotEmpty() }
-        require(revision != null && revision.matches(Regex("[a-fA-F0-9]{40}"))) { "Hugging Face returned no model revision" }
+        val revision = HuggingFaceDownload.commit(info)
         val pinned = model.copy(revision = revision)
         val artifacts = HuggingFaceModel.parseFileList(info)
         val directory = file.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
@@ -146,10 +142,10 @@ class PhoneModelStore(context: Context) {
             metadata?.let { temp.resolve("onnx_meta.json").writeBytes(it) }
             scalers?.let { temp.resolve("scalers.json").writeBytes(it) }
             download(URL(pinned.downloadUrl(graph)), token) { stream, length ->
-                copyBounded(stream, temp.resolve("model.onnx"), graph.substringAfterLast('/'), length)
+                copyBounded(stream, temp.resolve("model.onnx"), graph.substringAfterLast('/'), length, report = ModelImportProgress::report)
             }
             if (contract?.stream != null) download(URL(pinned.downloadUrl(directory + "history.onnx")), token) { stream, length ->
-                copyBounded(stream, temp.resolve("history.onnx"), "history.onnx", length)
+                copyBounded(stream, temp.resolve("history.onnx"), "history.onnx", length, report = ModelImportProgress::report)
             }
         }
         } finally { ModelImportProgress.report(null) }
@@ -197,73 +193,10 @@ class PhoneModelStore(context: Context) {
             return install("private emulator bundle") { temp ->
                 listOf("model.onnx", "history.onnx", "onnx_meta.json", "scalers.json").forEach { name ->
                     val source = input.resolve(name).takeIf(File::isFile) ?: return@forEach
-                    source.inputStream().use { copyBounded(it, temp.resolve(name), name, source.length()) }
+                    source.inputStream().use { copyBounded(it, temp.resolve(name), name, source.length(), report = ModelImportProgress::report) }
                 }
             }
         } finally { ModelImportProgress.report(null) }
-    }
-
-    private fun read(start: URL, token: String, limit: Long = PhoneModelRuntime.MAX_BYTES): ByteArray =
-        download(start, token, limit) { stream, _ -> readBounded(stream, limit) }
-
-    /** [consume] gets the body and its length as the server stated it, or -1 when it did not. */
-    private fun <T> download(start: URL, token: String, limit: Long = PhoneModelRuntime.MAX_BYTES, consume: (InputStream, Long) -> T): T {
-        var url = start
-        var redirects = 0
-        while (true) {
-            require(url.protocol.equals("https", true)) { "Model downloads must use HTTPS" }
-            val connection = (url.openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = false
-                connectTimeout = 15_000; readTimeout = 90_000
-                setRequestProperty("Accept", "application/octet-stream, application/json")
-                setRequestProperty("User-Agent", "glucowatch")
-                HuggingFaceAuth.authorization(url.toString(), token)?.let { setRequestProperty("Authorization", it) }
-            }
-            try {
-                val status = connection.responseCode
-                if (status in 300..399) {
-                    require(++redirects <= 5) { "Too many Hugging Face redirects" }
-                    url = URL(url, connection.getHeaderField("Location") ?: error("Missing redirect URL"))
-                    continue
-                }
-                require(status != 401 && status != 403) { "Hugging Face denied access. Check your token and model access." }
-                require(status != 404) { "Hugging Face has no such repo, revision or file" }
-                require(status == 200) { "Hugging Face returned HTTP $status" }
-                require(connection.contentLengthLong <= limit) { "Model exceeds the import size limit" }
-                val length = connection.contentLengthLong
-                return connection.inputStream.use { consume(it, length) }
-            } finally { connection.disconnect() }
-        }
-    }
-
-    private fun readBounded(stream: InputStream, limit: Long): ByteArray {
-        val bytes = ByteArrayOutputStream()
-        val chunk = ByteArray(8192)
-        while (true) {
-            val count = stream.read(chunk)
-            if (count < 0) break
-            require(bytes.size().toLong() + count <= limit) { "Model exceeds the import size limit" }
-            bytes.write(chunk, 0, count)
-        }
-        return bytes.toByteArray()
-    }
-
-    /** Copies a model file to [target], reporting how far it is as [part]; [total] is its size when known. */
-    private fun copyBounded(stream: InputStream, target: File, part: String, total: Long?) {
-        val meter = DownloadMeter(part, total, report = ModelImportProgress::report)
-        target.outputStream().use { output ->
-            val chunk = ByteArray(8192)
-            var bytes = 0L
-            while (true) {
-                val count = stream.read(chunk)
-                if (count < 0) break
-                bytes += count
-                require(bytes <= PhoneModelRuntime.MAX_BYTES) { "Model exceeds the import size limit" }
-                output.write(chunk, 0, count)
-                meter.add(count)
-            }
-        }
-        meter.done()
     }
 
     private fun install(source: String, eligible: (() -> Boolean)? = null, write: (File) -> Unit): String {
