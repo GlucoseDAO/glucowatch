@@ -14,9 +14,10 @@ tapping **Correct**.
 |---|---|
 | <img src="images/gifs/meal.gif" width="260" alt="Animation of logging a meal with an estimate made on the phone"> | <img src="images/gifs/model.gif" width="260" alt="Animation of adding the food model from GlucoseDao's list and running it"> |
 
-| From a service | On the phone | A saved meal |
-|---|---|---|
-| <img src="images/anymodel/meal-estimate.png" width="230" alt="The meal dialog filled by an online model, with the range of its two readings"> | <img src="images/anymodel/meal-on-phone.png" width="230" alt="The meal dialog filled by an ONNX model installed on the phone"> | <img src="images/anymodel/meal-open.png" width="230" alt="A saved meal opened from the chart, with its photo and numbers"> |
+The animation shows a model on the phone. With an online service the dialog looks the same, plus the range
+of its two readings and what it was unsure of:
+
+<img src="images/anymodel/meal-estimate.png" width="230" alt="The meal dialog filled by an online model, with the range of its two readings">
 
 When a `food-estimate` ONNX model is installed in Any model, **Estimate** uses the first installed match
 in the model list. It reads the photo once, fills the numbers it can, and keeps the photo on the phone.

@@ -123,19 +123,6 @@ watch app and face. There is no iPhone app.
 
 <table>
   <tr>
-    <th>An estimate from a service</th>
-    <th>An estimate made on the phone</th>
-    <th>A saved meal, opened from the chart</th>
-  </tr>
-  <tr>
-    <td><img src="docs/images/anymodel/meal-estimate.png" width="230" alt="The meal dialog with a photo of a pastry and coffee: carbohydrates, fat, protein and weight filled by an online model, with the range of its two readings and what it was unsure of"></td>
-    <td><img src="docs/images/anymodel/meal-on-phone.png" width="230" alt="The meal dialog with a photo of a plate of melon: the four fields filled by an ONNX model installed on the phone, marked as a photo estimate made on this phone"></td>
-    <td><img src="docs/images/anymodel/meal-open.png" width="230" alt="A saved meal opened from the chart: its photo, its numbers, the foods the model saw, and Correct, Remove and Close"></td>
-  </tr>
-</table>
-
-<table>
-  <tr>
     <th>Report overview</th>
     <th>A day in the report</th>
   </tr>

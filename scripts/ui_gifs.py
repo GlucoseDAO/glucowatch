@@ -5,15 +5,17 @@ Every tap the scenario makes is recorded: a frame just before it with a ring whe
 screen it leads to. Frames are joined into one GIF per scenario, small enough for a README (GitHub plays a GIF
 from the repository; it does not play a video file there).
 
-    uv run scripts/ui_gifs.py PHOTO [--scenario model meal] [--no-build] [--keep]
+    uv run scripts/ui_gifs.py PHOTO [--scenario model meal trial] [--trial-login USER PASSWORD] [--no-build] [--keep]
 
-PHOTO is the meal photo the scenarios use; it shows in the GIFs, so use one that may be published.
+PHOTO is the meal photo the scenarios use; it shows in the GIFs, so use one that may be published. The trial
+scenario needs a trial server the emulator reaches (scripts/trial_iotdb.py start and setup) and its host login.
 
 Needs an emulator that reaches huggingface.co (the scenarios download GlucoseDao's food model, 88 MB).
 Output: docs/images/gifs/<scenario>.gif, and the frames in the gitignored data/output/gifs/<scenario>/.
 """
 import argparse
 import io
+import os
 import shlex
 import subprocess
 import sys
@@ -239,17 +241,98 @@ def meal(rec):
         rec.frame(3000)
 
 
-SCENARIOS = {'model': model, 'meal': meal}
+def type_into(hint, text, secret=False):
+    """Tap the empty field showing [hint] and type [text], as a person would."""
+    if not tap_containing(hint):
+        raise RuntimeError(f'No field "{hint}": ' + ' | '.join(texts())[:300])
+    phone.adb('shell', 'input', 'text', text.replace(' ', '%s'))
+    time.sleep(1)
+
+
+def trial(rec):
+    """A host makes a trial and shares an invitation; a participant opens it, joins and starts sharing.
+
+    One emulator plays both: the host's phone and, after Copy, the participant's, which pastes the link."""
+    server, user, password = TRIAL_SERVER
+    def trials(*extras, fresh=True):
+        phone.adb('shell', 'am', 'start', '-W', *(['-S'] if fresh else []), '-n', f'{phone.PKG}/.TrialsActivity', *extras)
+        time.sleep(3)
+    trials('--es', 'trialAuto', 'leave')
+    rec.frame(1500)
+    if not tap_text('Host a trial', wait=2):
+        raise RuntimeError('No Host a trial: ' + ' | '.join(texts())[:300])
+    rec.frame()
+    type_into('Title, for example', 'Lunch and pulse')
+    rec.frame()
+    type_into('Server address', server)
+    type_into('Host login', user)
+    type_into('Password', password)
+    rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')   # the keyboard, not the screen
+    time.sleep(1)
+    rec.frame(1500)
+    if not tap_containing('Create'):
+        raise RuntimeError('No Create: ' + ' | '.join(texts())[:300])
+    seen = wait_for(lambda found: 'Make invitations' in found or any(t.startswith('⚠') for t in found), 60)
+    if 'Make invitations' not in seen:
+        raise RuntimeError('The trial was not made: ' + ' | '.join(seen)[:300])
+    rec.frame(1500)
+    tap_text('Make invitations', wait=2)
+    wait_for(lambda found: 'Share' in found, 60)
+    rec.frame(1500)
+    # The host sends the invitation the way they like: the phone's own share sheet.
+    tap_text('Share', wait=3)
+    rec.frame(2000)
+    rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    time.sleep(1.5)
+    tap_containing('Copy')
+    rec.frame(1200)
+
+    # The participant: the invitation is all they get, and all they need.
+    trials(fresh=True)
+    rec.frame(1500)
+    if not tap_text('Join a trial', wait=2):
+        raise RuntimeError('No Join a trial: ' + ' | '.join(texts())[:300])
+    rec.frame()
+    tap_containing('Paste the invitation link')
+    rec._adb('shell', 'input', 'keyevent', '279')   # paste
+    time.sleep(1)
+    rec.frame()
+    tap_text('Read the trial', wait=2)
+    wait_for(lambda found: 'Join' in found or any(t.startswith('⚠') for t in found), 60)
+    rec.frame(2500)
+    if not tap_containing('Join', swipes=3):
+        raise RuntimeError('No Join: ' + ' | '.join(texts())[:300])
+    seen = wait_for(lambda found: 'Start sharing' in found or 'Stop sharing' in found or any(t.startswith('⚠') for t in found), 60)
+    rec.frame(1500)
+    if 'Start sharing' in seen:
+        tap_text('Start sharing', wait=2)
+        time.sleep(12)
+        rec.frame(3500)
+
+
+SCENARIOS = {'model': model, 'meal': meal, 'trial': trial}
+TRIAL_SERVER = None
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('photo', type=Path)
     parser.add_argument('--scenario', nargs='*', choices=list(SCENARIOS), default=list(SCENARIOS))
+    parser.add_argument('--trial-server', default='http://10.0.2.2:18080', help='the trial IoTDB as the emulator reaches it')
+    parser.add_argument('--trial-login', nargs=2, metavar=('USER', 'PASSWORD'), help='a host login on that server; needed for the trial scenario')
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true')
     args = parser.parse_args()
-    global PHOTO
+    global PHOTO, TRIAL_SERVER
+    if 'trial' in args.scenario:
+        if not args.trial_login:
+            sys.exit('The trial scenario needs --trial-login USER PASSWORD (scripts/trial_iotdb.py setup makes one)')
+        TRIAL_SERVER = (args.trial_server, *args.trial_login)
+        # The emulator takes http_proxy from the environment and would send the connection to this machine's
+        # server through it too (scripts/trial_screenshots.py): a trial-only run starts it without.
+        if set(args.scenario) == {'trial'}:
+            for key in ('https_proxy', 'HTTPS_PROXY', 'http_proxy', 'HTTP_PROXY'):
+                os.environ.pop(key, None)
     PHOTO = args.photo
     if not PHOTO.is_file():
         sys.exit(f'Missing {PHOTO}')
