@@ -177,10 +177,14 @@ short description file, type its name in the app, and run it.
 
 <table>
   <tr>
-    <th>Adding a model from the list and running it</th>
+    <th>Your own model, by its Hugging Face name</th>
+    <th>A model from GlucoseDao's list</th>
+    <th>A glucose forecast model, imported by name</th>
   </tr>
   <tr>
-    <td><img src="docs/images/gifs/model.gif" width="300" alt="Animation: Any model, Add a model, On this phone, choose the food model from GlucoseDao's list, Save, Download, then Run model on a photo shows the numbers"></td>
+    <td><img src="docs/images/gifs/custom.gif" width="250" alt="Animation: Any model, Add a model, a name, On this phone, the Hugging Face repository typed in, Save, Download, then Run model on a photo shows the numbers"></td>
+    <td><img src="docs/images/gifs/model.gif" width="250" alt="Animation: Any model, Add a model, On this phone, choose the food model from GlucoseDao's list, Save, Download, then Run model on a photo shows the numbers"></td>
+    <td><img src="docs/images/gifs/forecast.gif" width="250" alt="Animation: Model tab, Imported ONNX, Import another model, a forecast model's Hugging Face name typed in, Find ONNX model, Download and import, and the home chart then draws its forecast"></td>
   </tr>
 </table>
 
@@ -189,6 +193,9 @@ short description file, type its name in the app, and run it.
   has a complete example to copy.
 - **Pinned and private:** a download is pinned to one Hub commit; private repositories work with your Hub
   token. After the download the model never needs the network.
+- **Not on Hugging Face?** Paste an `https://` link to the model's `anymodel.json` on any server instead of a
+  name; the app fetches the model file next to it and pins it by its checksum. Your Hub token is only ever
+  sent to huggingface.co.
 - **A food model fills meals:** one whose task is `food-estimate` fills a meal's carbohydrates, fat,
   protein and weight when you tap Estimate.
 - **Glucose forecasts** have their own format: import an ONNX forecast model from a file or Hugging Face under
