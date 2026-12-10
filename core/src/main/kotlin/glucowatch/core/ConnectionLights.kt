@@ -20,7 +20,6 @@ object ConnectionLights {
 
     /** A watch on the Phone app source asks about every five minutes. */
     const val WATCH_FRESH_MS = 15 * 60_000L
-    const val WATCH_LOST_MS = 60 * 60_000L
 
     /**
      * @param problem a setting that keeps the source from being asked at all (no login, bad address)
@@ -60,6 +59,9 @@ object ConnectionLights {
     /**
      * @param problem the phone's Bluetooth service fault (Bluetooth off, permission missing)
      * @param lastSyncMillis the newest sync any paired watch made through this phone, or null
+     *
+     * An old sync is yellow, never red: a paired watch that fetches on its own (a copied login) stops
+     * syncing through the phone and is still fine. Red is for a fault the phone knows of.
      */
     fun watch(paired: Int, pairing: Boolean, problem: String?, lastSyncMillis: Long?, now: Long): ConnectionStatus {
         if (problem != null && (paired > 0 || pairing)) return ConnectionStatus(Light.RED, problem)
@@ -69,8 +71,7 @@ object ConnectionLights {
             ?: return ConnectionStatus(Light.YELLOW, "Paired. No sync through this phone yet; set the watch's source to Phone app to relay.")
         return when {
             age <= WATCH_FRESH_MS -> ConnectionStatus(Light.GREEN, "Watch synced ${ago(age)}.")
-            age <= WATCH_LOST_MS -> ConnectionStatus(Light.YELLOW, "Last watch sync ${ago(age)}.")
-            else -> ConnectionStatus(Light.RED, "No watch sync for ${span(age)}. Is the watch in Bluetooth range?")
+            else -> ConnectionStatus(Light.YELLOW, "Last watch sync ${ago(age)}. If the watch's source is Phone app, is it in Bluetooth range?")
         }
     }
 

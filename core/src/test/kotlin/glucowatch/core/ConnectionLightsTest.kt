@@ -43,13 +43,13 @@ class ConnectionLightsTest {
         assertEquals("CareLink: Sign in to CareLink in Connect", failing.text)
     }
 
-    @Test fun `a watch is green while it syncs and red once it has stopped`() {
+    @Test fun `a watch is green while it syncs and yellow once it has stopped, since it may fetch on its own`() {
         assertEquals(Light.OFF, ConnectionLights.watch(0, false, null, null, now).light)
         assertEquals(Light.YELLOW, ConnectionLights.watch(0, true, null, null, now).light)
         assertEquals(Light.YELLOW, ConnectionLights.watch(1, false, null, null, now).light)
         assertEquals(Light.GREEN, ConnectionLights.watch(1, false, null, now - 4 * min, now).light)
         assertEquals(Light.YELLOW, ConnectionLights.watch(1, false, null, now - 30 * min, now).light)
-        assertEquals(Light.RED, ConnectionLights.watch(1, false, null, now - 2 * 60 * min, now).light)
+        assertEquals(Light.YELLOW, ConnectionLights.watch(1, false, null, now - 2 * 60 * min, now).light)
     }
 
     @Test fun `a Bluetooth fault is red only when a watch is paired or pairing`() {
