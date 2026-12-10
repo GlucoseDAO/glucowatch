@@ -54,6 +54,40 @@ data class FoodEstimate(
         get() = items.joinToString(", ") { item -> item.grams?.let { "${item.name} ${it.toInt()} g" } ?: item.name }
 }
 
+/** The lowest and highest value several readings of one photo gave. */
+data class FoodRange(val low: Double, val high: Double) {
+    val middle: Double get() = (low + high) / 2
+
+    /** True when the readings are far enough apart that the middle is not to be trusted: over a quarter of it, and over 5. */
+    val wide: Boolean get() = high - low > maxOf(5.0, 0.25 * middle)
+
+    /** "58 to 79" or, when both readings agree, "79". */
+    fun words(): String = if (low.toLong() == high.toLong()) "${low.toLong()}" else "${low.toLong()} to ${high.toLong()}"
+}
+
+/**
+ * Several readings of the same photo, set side by side. A vision model does not give the same number twice:
+ * one breakfast photo read six times gave 48 to 83 g of carbohydrate. One number would look exact; the range
+ * shows the person how far to trust it.
+ */
+data class FoodReadings(val readings: List<FoodEstimate>) {
+    private fun range(pick: (FoodEstimate) -> Double?): FoodRange? =
+        readings.mapNotNull(pick).takeIf { it.isNotEmpty() }?.let { FoodRange(it.min(), it.max()) }
+
+    val carbs: FoodRange? get() = range { it.carbsG }
+    val fat: FoodRange? get() = range { it.fatG }
+    val protein: FoodRange? get() = range { it.proteinG }
+    val mass: FoodRange? get() = range { it.massG }
+    val kcal: FoodRange? get() = range { it.kcal }
+
+    /** The reading with the most foods named: the one that looked hardest. Its foods and note describe the photo. */
+    val fullest: FoodEstimate? get() = readings.maxByOrNull { it.items.size }
+    val sawFood: Boolean get() = readings.any { it.items.isNotEmpty() || it.carbsG != null }
+
+    /** True when the readings disagree on the carbohydrates enough to say so. */
+    val uncertain: Boolean get() = carbs?.wide == true
+}
+
 /** The service refused, could not be reached, or answered with something that is not an estimate. */
 class FoodEstimateFailure(message: String) : IOException(message)
 
@@ -100,6 +134,33 @@ class FoodEstimator(private val service: FoodService, private val transport: Htt
         if (!service.ready) throw FoodEstimateFailure("Set the food service's address, key and model first")
         if (jpeg.isEmpty()) throw FoodEstimateFailure("There is no photo to estimate")
         return once(jpeg) ?: once(jpeg) ?: throw FoodEstimateFailure("The model's answer could not be read as an estimate, twice. Try again, or enter the numbers yourself.")
+    }
+
+    /**
+     * Asks whether the service takes this key and knows this model, with a few words and no photo. Returns
+     * null when it does, else the reason in words for the person.
+     */
+    fun check(): String? {
+        if (!service.ready) return "Set the address, the key and the model first"
+        val body = buildJsonObject {
+            put("model", service.model)
+            put("max_tokens", 16)
+            put("messages", buildJsonArray { add(buildJsonObject { put("role", "user"); put("content", "Say OK.") }) })
+        }
+        val response = try {
+            transport.execute(HttpRequest("POST", service.url.trim().trimEnd('/') + "/chat/completions",
+                mapOf("Content-Type" to "application/json", "Authorization" to "Bearer ${service.key.trim()}"), body.toString()))
+        } catch (e: IOException) {
+            return "${service.host} could not be reached: ${e.message ?: e.javaClass.simpleName}"
+        }
+        return when (response.status) {
+            in 200..299 -> null
+            401, 403 -> "${service.host} refused the key"
+            402 -> "${service.host} says the account has no credit left"
+            404 -> "${service.host} does not know the model ${service.model}"
+            429 -> "${service.host} is busy or the key's limit is reached; try again in a moment"
+            else -> "${service.host} answered ${response.status}"
+        }
     }
 
     /** One request. Null when the service answered but its text was not an estimate. */

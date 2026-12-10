@@ -109,15 +109,19 @@ def main():
         place_photo(args.photo)
         phone.adb('shell', 'am', 'start', '-S', '-W', '-n', f'{phone.PKG}/.MainActivity', '--es', 'source', 'DEMO',
                   '--es', 'debugMealPhoto', 'debug-meal.jpg', '--ez', 'debugMealEstimate', 'true')
-        deadline = time.time() + 90
+        deadline = time.time() + 120
         seen = []
         while time.time() < deadline:
             seen = texts()
-            if any(t.startswith('A model') or t.startswith('⚠') or t.startswith('The model saw') for t in seen):
+            if any(t.startswith('A photo estimate') or t.startswith('⚠') or t.startswith('The model saw') for t in seen):
                 break
             time.sleep(3)
-        print('[food screenshots] the dialog says: ' + ' | '.join(t for t in seen if len(t) > 12)[:600], flush=True)
+        print('[food screenshots] the dialog says: ' + ' | '.join(t for t in seen if len(t) > 12)[:900].replace('\n', ' / '), flush=True)
         shot('food-2-estimate')
+        if tap_text('Put these numbers into the fields', wait=2):
+            phone.adb('shell', 'input', 'swipe', '540', '1500', '540', '900', '400')
+            time.sleep(1)
+            shot('food-2b-filled')
         if not tap_text('Save', wait=3):
             print('[food screenshots] no Save button was found', flush=True)
         shot('food-3-chart')

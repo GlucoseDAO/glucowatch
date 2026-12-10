@@ -115,6 +115,32 @@ class FoodEstimatorTest {
         assertFalse("sk-test-123" in failure { HttpResponse(401, "{}") })
     }
 
+    @Test fun `two readings of one photo are shown as a range, and a wide one is called uncertain`() {
+        fun reading(carbs: Double, fat: Double?, foods: Int) = FoodEstimate(List(foods) { FoodItem("food $it", 100.0) }, 400.0 + carbs, carbs, fat, null, null, "note $foods")
+        val apart = FoodReadings(listOf(reading(48.0, 20.0, 2), reading(83.0, 46.0, 4)))
+        assertEquals(FoodRange(48.0, 83.0), apart.carbs)
+        assertEquals("48 to 83", apart.carbs!!.words())
+        assertEquals(65.5, apart.carbs!!.middle)
+        assertTrue(apart.uncertain)
+        assertEquals("note 4", apart.fullest!!.note)
+        assertNull(apart.protein)
+        val close = FoodReadings(listOf(reading(77.0, 46.0, 3), reading(79.0, null, 3)))
+        assertFalse(close.uncertain)
+        assertEquals(FoodRange(46.0, 46.0), close.fat)
+        assertEquals("46", close.fat!!.words())
+        assertFalse(FoodReadings(listOf(reading(4.0, null, 1), reading(8.0, null, 1))).uncertain, "a few grams apart is not worth a warning")
+        assertFalse(FoodReadings(listOf(FoodEstimate(emptyList(), null, null, null, null, null, "no food seen"))).sawFood)
+    }
+
+    @Test fun `a key is tested with a few words and no photo`() {
+        val fake = Fake { said("OK") }
+        assertNull(FoodEstimator(service, fake).check())
+        assertFalse("image" in fake.seen.single().body!!)
+        assertTrue("refused the key" in FoodEstimator(service, Fake { HttpResponse(401, "{}") }).check()!!)
+        assertTrue("does not know the model" in FoodEstimator(service, Fake { HttpResponse(404, "{}") }).check()!!)
+        assertTrue("first" in FoodEstimator(FoodService(), fake).check()!!)
+    }
+
     @Test fun `nothing is sent without a key, or without a photo`() {
         val fake = Fake { said("{}") }
         assertTrue("key" in assertFailsWith<FoodEstimateFailure> { FoodEstimator(FoodService(), fake).estimate(jpeg) }.message!!)

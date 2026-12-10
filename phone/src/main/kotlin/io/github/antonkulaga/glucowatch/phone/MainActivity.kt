@@ -70,6 +70,7 @@ import glucowatch.core.link.LinkSource
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
@@ -1416,10 +1417,14 @@ open class MainActivity : Activity() {
             addView(field, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(TextView(this@MainActivity).apply { text = "g"; textSize = 15f; setTextColor(Brand.MUTED); setPadding(dp(6), 0, 0, 0) })
         }
-        val note = EditText(this).apply { hint = "Note (optional)"; isSingleLine = true; setText(existing?.note.orEmpty()) }
+        val note = EditText(this).apply { hint = "Note (optional)"; maxLines = 3; setText(existing?.note.orEmpty()) }
         val status = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(6), 0, dp(2)) }
+        // The estimate gets a panel of its own. It reaches the fields only when the person taps to use it.
+        val guess = TextView(this).apply { textSize = 14f; setTextColor(Brand.TEXT); setPadding(dp(10), dp(8), dp(10), dp(8)); setBackgroundColor(Brand.ROW); visibility = View.GONE }
+        val use = Button(this).apply { text = "Put these numbers into the fields"; tag = "useEstimate"; Brand.style(this, false); visibility = View.GONE }
         var kcal = existing?.kcal
         var estimated = existing?.estimated ?: false
+        val autoUse = BuildConfig.DEBUG && intent.getBooleanExtra("debugMealUse", false)
         val picture = photo ?: existing?.photo?.let(foodLog::photoFile)
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1431,34 +1436,56 @@ open class MainActivity : Activity() {
                     LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(150)))
             }
         }
-        val estimate = Button(this).apply { text = "Estimate from the photo"; tag = "estimateMeal"; Brand.style(this, true) }
-        if (picture != null) body.addView(estimate)
-        body.addView(status)
+        // For a new meal the estimate is the quick way in and comes first. When a saved meal is corrected it
+        // comes last and quieter: the person came to change a number, not to have theirs replaced.
+        val estimate = Button(this).apply {
+            text = if (existing == null) "Estimate from the photo" else "Estimate again from the photo"; tag = "estimateMeal"; Brand.style(this, existing == null)
+        }
+        if (picture != null && existing == null) body.addView(estimate)
+        if (existing == null) { body.addView(status); body.addView(guess); body.addView(use) }
         body.addView(named("Carbohydrates", grams))
         body.addView(named("Fat", fat))
         body.addView(named("Protein", protein))
         body.addView(named("Weight of the meal", mass))
         body.addView(note)
+        if (existing != null) { if (picture != null) body.addView(estimate); body.addView(status); body.addView(guess); body.addView(use) }
 
         fun run(service: glucowatch.core.food.FoodService) {
             estimate.isEnabled = false
-            status.text = "Asking ${service.host}…"
+            guess.visibility = View.GONE; use.visibility = View.GONE
+            status.text = "Asking ${service.host}, twice…"
             scope.launch {
+                // The same photo is read twice, side by side: the two answers together show how far to trust them.
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         val jpeg = picture?.let(foodLog::jpegForEstimate) ?: throw glucowatch.core.food.FoodEstimateFailure("The photo could not be read")
-                        glucowatch.core.food.FoodEstimator(service).estimate(jpeg)
+                        val estimator = glucowatch.core.food.FoodEstimator(service)
+                        val both = kotlinx.coroutines.coroutineScope { List(2) { async { runCatching { estimator.estimate(jpeg) } } }.map { it.await() } }
+                        both.mapNotNull { it.getOrNull() }.ifEmpty { throw both.first().exceptionOrNull()!! }
                     }
                 }
                 estimate.isEnabled = true
-                val found = result.getOrNull()
-                if (found == null) { status.text = "⚠ ${result.exceptionOrNull()?.message ?: "No estimate came"}"; return@launch }
-                fun fill(field: EditText, value: Double?) { if (value != null) field.setText(formatAmount(value, 0)) }
-                fill(grams, found.carbsG); fill(fat, found.fatG); fill(protein, found.proteinG); fill(mass, found.massG)
-                if (note.text.isBlank() && found.summary.isNotEmpty()) note.setText(found.summary.take(120))
-                kcal = found.kcal; estimated = true
-                status.text = if (found.items.isEmpty() && found.carbsG == null) "The model saw no food on this photo. ${found.note}".trim()
-                    else "A model's guess from the picture: check every number before you save. ${found.note}".trim()
+                val readings = result.getOrNull()?.let { glucowatch.core.food.FoodReadings(it) }
+                if (readings == null) { status.text = "⚠ ${result.exceptionOrNull()?.message ?: "No estimate came"}"; return@launch }
+                val best = readings.fullest
+                if (!readings.sawFood) { status.text = "The model saw no food on this photo. ${best?.note.orEmpty()}".trim(); return@launch }
+                status.text = ""
+                val lines = listOfNotNull(
+                    readings.carbs?.let { "Carbohydrates ${it.words()} g" }, readings.fat?.let { "Fat ${it.words()} g" },
+                    readings.protein?.let { "Protein ${it.words()} g" }, readings.mass?.let { "Weight ${it.words()} g" },
+                    best?.summary?.takeIf { it.isNotEmpty() }, best?.note?.takeIf { it.isNotEmpty() })
+                guess.text = "A photo estimate from ${readings.readings.size} reading${if (readings.readings.size == 1) "" else "s"} of this picture. " +
+                    "It is a rough guess: do not dose insulin from it without checking.\n\n" + lines.joinToString("\n") +
+                    if (readings.uncertain) "\n\nThe readings disagree on the carbohydrates. Count or weigh what matters." else ""
+                guess.visibility = View.VISIBLE; use.visibility = View.VISIBLE
+                use.setOnClickListener {
+                    fun fill(field: EditText, range: glucowatch.core.food.FoodRange?) { if (range != null) field.setText(formatAmount(range.middle, 0)) }
+                    fill(grams, readings.carbs); fill(fat, readings.fat); fill(protein, readings.protein); fill(mass, readings.mass)
+                    if (note.text.isBlank()) best?.summary?.takeIf { it.isNotEmpty() }?.let { note.setText(it.take(160)) }
+                    kcal = readings.kcal?.middle; estimated = true
+                    status.text = "Filled from the photo estimate. Change any number that is off, then save."
+                }
+                if (BuildConfig.DEBUG && autoUse) use.performClick()
             }
         }
         estimate.setOnClickListener {
@@ -1525,7 +1552,7 @@ open class MainActivity : Activity() {
         val lines = mealLines(entry) +
             listOfNotNull(entry.insulin.takeIf { it > 0 }?.let { "${if (entry.insulinKind == InsulinKind.BASAL) "Basal" else "Bolus"} ${formatAmount(it, 1)} U" },
                 entry.note.takeIf { it.isNotEmpty() },
-                "These numbers began as a model's guess from the photo.".takeIf { entry.estimated })
+                "Filled from a photo estimate and saved by you; a rough guess unless you corrected it.".takeIf { entry.estimated })
         body.addView(TextView(this).apply { text = lines.joinToString("\n"); textSize = 16f; setTextColor(Brand.TEXT); setPadding(0, dp(10), 0, 0); setLineSpacing(dp(4).toFloat(), 1f) })
         AlertDialog.Builder(this)
             .setTitle("Meal, ${clock.format(Date(entry.timeMillis))}")
@@ -1839,20 +1866,27 @@ open class MainActivity : Activity() {
         val saved = hint(if (s.foodKey.isBlank()) "No key yet: meal photos stay on this phone." else "A key is set. A photo is sent only when you tap Estimate on a meal.")
         return card().apply {
             addView(cardTitle("Food estimates from a photo"))
-            addView(hint("When you log a meal with a photo, a model can guess its carbohydrates, fat and weight for you to check and correct. " +
-                "The photo goes to the service below, with your key, only when you tap Estimate from the photo."))
-            addView(label("Service address (any that speaks the OpenAI chat API)")); addView(url)
+            addView(hint("When you log a meal with a photo, an AI model can guess its carbohydrates, fat and weight for you to check and correct. " +
+                "It is a rough guess, not a measurement. The photo goes to the service below only when you tap Estimate from the photo."))
+            addView(hint("To turn it on you need a key: a long password that lets the app use the service on your account. " +
+                "At openrouter.ai, make an account, add a little credit and create a key, then paste it here. One estimate costs a small fraction of a cent, charged to that account."))
             addView(label("Key")); addView(key)
-            addView(label("Model (must take pictures)")); addView(name)
+            addView(label("Advanced: service address (any that speaks the OpenAI chat API)")); addView(url)
+            addView(label("Advanced: model (must take pictures)")); addView(name)
             addView(Button(this@MainActivity).apply {
-                text = "Save"; tag = "saveFood"; Brand.style(this, false)
+                text = "Save and test"; tag = "saveFood"; Brand.style(this, false)
                 setOnClickListener {
                     val address = url.text.toString().trim().ifBlank { glucowatch.core.food.FoodService.DEFAULT_URL }
                     if (!address.startsWith("https://") && !address.startsWith("http://")) { saved.text = "The address starts with https://"; return@setOnClickListener }
                     store.save(store.load().copy(foodUrl = address, foodKey = key.text.toString().trim(),
                         foodModel = name.text.toString().trim().ifBlank { glucowatch.core.food.FoodService.DEFAULT_MODEL }))
                     val now = store.load().foodService
-                    saved.text = if (now.key.isBlank()) "Saved. No key: meal photos stay on this phone." else "Saved. Estimates come from ${now.model} at ${now.host}."
+                    if (now.key.isBlank()) { saved.text = "Saved. No key: meal photos stay on this phone."; return@setOnClickListener }
+                    saved.text = "Saved. Asking ${now.host} whether it takes the key…"
+                    scope.launch {
+                        val problem = withContext(Dispatchers.IO) { runCatching { glucowatch.core.food.FoodEstimator(now).check() }.getOrElse { it.message ?: "The test failed" } }
+                        saved.text = if (problem == null) "Saved. ${now.host} takes the key; estimates come from ${now.model}." else "Saved, but ⚠ $problem"
+                    }
                 }
             })
             addView(saved)
