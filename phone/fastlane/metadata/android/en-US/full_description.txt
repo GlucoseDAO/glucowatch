@@ -1,4 +1,4 @@
-The optional phone companion of GlucoWatch, the glucose watch face and app for Wear OS. The watch app works without it.
+GlucoPhone shows your glucose, meals and insulin, heart rate and workouts in one place, runs forecast and food models on the phone, and lets you run small trials on yourself, alone or with a group: citizen science with the wearables you already have. It is also the optional phone companion of GlucoWatch, the glucose watch face and app for Wear OS; the watch app works without it.
 
 The phone app reads Dexcom Share, your own Nightscout, optional Medtronic CareLink, or demo data, and does one of two things for the watch:
 
