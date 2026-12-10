@@ -165,9 +165,22 @@ owners. GlucoWatch is not affiliated with or endorsed by them.
 Garmin support is experimental and is not in a release yet.
 
 - **The watch app** is [gluco-garmin](https://github.com/GlucoseDAO/gluco-garmin), a Connect IQ app in its
-  own repository. It shows the reading, its age and trend, the forecast and alarms that GlucoPhone sends it,
-  and has an offline demo. It is written and follows the same tested rules as the Wear OS app, but it has
-  not yet been compiled or run on a watch.
+  own repository, with a glance, a full app and a data field. It shows the reading, its age and trend, the
+  forecast and alarms that GlucoPhone sends it, and has an offline demo. It compiles for six watches
+  (fēnix 7 and 8, Forerunner 265 and 965, Venu 3, vívoactive 5) and passes its tests in Garmin's simulator;
+  it has not yet run on a real watch.
+
+<table>
+  <tr>
+    <th>Glance</th>
+    <th>Full app</th>
+  </tr>
+  <tr>
+    <td><img src="https://raw.githubusercontent.com/GlucoseDAO/gluco-garmin/main/docs/images/screenshots/fenix7-glance.jpg" width="300" alt="Gluco Garmin's glance on a fēnix 7 in Garmin's simulator, demo data: 7.0 mmol/L rising, 2 min old, and a short trend line"></td>
+    <td><img src="https://raw.githubusercontent.com/GlucoseDAO/gluco-garmin/main/docs/images/screenshots/fenix7-app.jpg" width="300" alt="Gluco Garmin's full app on a fēnix 7 in Garmin's simulator, demo data: 7.0 mmol/L rising, a forecast line, Forecast +20 min, no alarm"></td>
+  </tr>
+</table>
+
 - **The phone side is only in the extended build of GlucoPhone**, not in the FOSS build that F-Droid
   compiles. Talking to a Garmin watch needs Garmin's closed Connect IQ Mobile SDK, and the F-Droid build
   carries no closed libraries. The extended build is the same app with such parts added; it is not
