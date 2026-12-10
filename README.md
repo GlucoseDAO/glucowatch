@@ -1,12 +1,13 @@
 # GlucoWatch & GlucoPhone
 
-Glucose tools for your watch and phone that grew into a platform for citizen science on yourself: research
-your own health with the wearables you already have, alone or together with others.
+See the glucose from your CGM on your Wear OS watch and Android phone. Log meals, get forecasts, and run
+small experiments on yourself, alone or with a group: [citizen science](#trials) with the wearables you
+already have.
 
-It starts with blood sugar (glucose). A small sensor on the arm, a CGM (continuous glucose monitor), reads it
-every few minutes; the apps show it, chart it and try to forecast it. Around that: meals and insulin, heart
-rate and workouts, models you can run on the phone, and **trials**, small experiments many people run on
-themselves by the same rules. Without a sensor, both apps run on built-in demo data, so anyone can try them.
+A CGM (continuous glucose monitor) is a small sensor on the arm that reads blood sugar every few minutes.
+The apps show it, chart it and try to forecast it. Around that: meals and insulin, heart rate and workouts,
+models you can run on the phone, and **trials**, small experiments many people run on themselves by the same
+rules. Without a sensor, both apps run on built-in demo data, so anyone can try them.
 
 - **GlucoWatch** shows glucose on a Wear OS watch: an app, a watch face and three tiles (swipe-in screens).
   It fetches readings itself; the phone app is optional.
@@ -109,8 +110,9 @@ Obtainium on a phone does not install the watch packages.
 - **Meals and insulin:** take or pick a photo of food, record carbs, and log insulin doses on the chart.
   Meals, doses and photos stay on the phone.
 - **Food estimates from a photo:** a model fills a meal's carbohydrates, fat, protein and weight for you
-  to correct. It runs on the phone once you add a food model, or on an online service you set up with your own key (OpenRouter or any
-  OpenAI-compatible one); only then does the photo leave the phone, and only when you tap Estimate.
+  to correct. It runs on the phone once you add a food model, or on any OpenAI-compatible
+  service you set up with its address, model and your key (OpenRouter is only the default; a server on your
+  own computer works too); only then does the photo leave the phone, and only when you tap Estimate.
   Tap a meal on the chart to see its photo and numbers. See the [guide](docs/any-model.md).
 - **Any model:** try a model on a photo or text, health or not: a recipe from a photo, a food label read
   out, a chat. Add your own from an online service. See the [guide](docs/any-model.md).
