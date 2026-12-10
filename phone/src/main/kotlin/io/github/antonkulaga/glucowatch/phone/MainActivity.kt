@@ -332,8 +332,13 @@ open class MainActivity : Activity() {
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
             android.window.OnBackInvokedCallback { if (!navigateUp()) finish() },
         )
-        showSection(PhoneDestination.from(intent)?.takeIf { it != PhoneDestination.TRIALS }?.section ?: savedInstanceState?.getInt("section", 0) ?: 0)
-        if (savedInstanceState == null && PhoneDestination.from(intent) == PhoneDestination.TRIALS) PhoneDestination.open(this, PhoneDestination.TRIALS)
+        showSection(PhoneDestination.from(intent)?.takeIf { it != PhoneDestination.TRIALS && it != PhoneDestination.ANY_MODEL }?.section ?: savedInstanceState?.getInt("section", 0) ?: 0)
+        if (savedInstanceState == null) PhoneDestination.from(intent)?.takeIf { it == PhoneDestination.TRIALS || it == PhoneDestination.ANY_MODEL }?.let {
+            // Development: a test script's extras for the Any model screen travel on with it.
+            if (BuildConfig.DEBUG && it == PhoneDestination.ANY_MODEL && intent.hasExtra("anyAuto"))
+                startActivity(Intent(this, AnyModelActivity::class.java).putExtras(intent))
+            else PhoneDestination.open(this, it)
+        }
         updateModelStatus()
 
         source.setOnCheckedChangeListener { _, _ -> updateVisibility() }
@@ -378,7 +383,7 @@ open class MainActivity : Activity() {
         PhoneDestination.from(next)?.let {
             when (it) {
                 PhoneDestination.CONNECT -> showConnectPage("menu")
-                PhoneDestination.TRIALS -> PhoneDestination.open(this, it)
+                PhoneDestination.TRIALS, PhoneDestination.ANY_MODEL -> PhoneDestination.open(this, it)
                 else -> showSection(it.section)
             }
         }
@@ -1192,7 +1197,7 @@ open class MainActivity : Activity() {
     private fun bottomNavigation(): View = PhoneNavigationBar(this, PhoneDestination.HOME) { destination ->
         when (destination) {
             PhoneDestination.CONNECT -> showConnectPage("menu")
-            PhoneDestination.TRIALS -> PhoneDestination.open(this, destination)
+            PhoneDestination.TRIALS, PhoneDestination.ANY_MODEL -> PhoneDestination.open(this, destination)
             else -> showSection(destination.section)
         }
     }.also { navigationBar = it }
@@ -1469,23 +1474,17 @@ open class MainActivity : Activity() {
                 if (readings == null) { status.text = "⚠ ${result.exceptionOrNull()?.message ?: "No estimate came"}"; return@launch }
                 val best = readings.fullest
                 if (!readings.sawFood) { status.text = "The model saw no food on this photo. ${best?.note.orEmpty()}".trim(); return@launch }
+                // The fields are filled at once, for the person to correct. One short line says how far the
+                // two readings were apart, and one what the model was unsure of.
+                fun fill(field: EditText, range: glucowatch.core.food.FoodRange?) { if (range != null) field.setText(formatAmount(range.middle, 0)) }
+                fill(grams, readings.carbs); fill(fat, readings.fat); fill(protein, readings.protein); fill(mass, readings.mass)
+                best?.summary?.takeIf { it.isNotEmpty() }?.let { note.setText(it.take(160)) }
+                kcal = readings.kcal?.middle; estimated = true
                 status.text = ""
-                val lines = listOfNotNull(
-                    readings.carbs?.let { "Carbohydrates ${it.words()} g" }, readings.fat?.let { "Fat ${it.words()} g" },
-                    readings.protein?.let { "Protein ${it.words()} g" }, readings.mass?.let { "Weight ${it.words()} g" },
-                    best?.summary?.takeIf { it.isNotEmpty() }, best?.note?.takeIf { it.isNotEmpty() })
-                guess.text = "A photo estimate from ${readings.readings.size} reading${if (readings.readings.size == 1) "" else "s"} of this picture. " +
-                    "It is a rough guess: do not dose insulin from it without checking.\n\n" + lines.joinToString("\n") +
-                    if (readings.uncertain) "\n\nThe readings disagree on the carbohydrates. Count or weigh what matters." else ""
-                guess.visibility = View.VISIBLE; use.visibility = View.VISIBLE
-                use.setOnClickListener {
-                    fun fill(field: EditText, range: glucowatch.core.food.FoodRange?) { if (range != null) field.setText(formatAmount(range.middle, 0)) }
-                    fill(grams, readings.carbs); fill(fat, readings.fat); fill(protein, readings.protein); fill(mass, readings.mass)
-                    if (note.text.isBlank()) best?.summary?.takeIf { it.isNotEmpty() }?.let { note.setText(it.take(160)) }
-                    kcal = readings.kcal?.middle; estimated = true
-                    status.text = "Filled from the photo estimate. Change any number that is off, then save."
-                }
-                if (BuildConfig.DEBUG && autoUse) use.performClick()
+                guess.text = listOfNotNull(
+                    readings.carbs?.let { "⚠ Photo estimate: carbs ${it.words()} g" + if (readings.uncertain) ", two readings disagree" else "" },
+                    best?.note?.takeIf { it.isNotEmpty() }?.take(120)).joinToString("\n")
+                guess.visibility = View.VISIBLE
             }
         }
         estimate.setOnClickListener {
@@ -1496,8 +1495,7 @@ open class MainActivity : Activity() {
                 settings.foodAgreedHost == service.host -> run(service)
                 else -> AlertDialog.Builder(this)
                     .setTitle("Send this photo to ${service.host}?")
-                    .setMessage("The photo of this meal goes to ${service.host}, to the model ${service.model}, with your key. Nothing else is sent: " +
-                        "no glucose, no name, no other photo. The answer is a guess for you to check.")
+                    .setMessage("This photo goes to ${service.host} (model ${service.model}). Nothing else is sent.")
                     .setPositiveButton("Send") { _, _ -> store.save(store.load().copy(foodAgreedHost = service.host)); run(service) }
                     .setNegativeButton("Cancel", null)
                     .show()
@@ -1552,7 +1550,7 @@ open class MainActivity : Activity() {
         val lines = mealLines(entry) +
             listOfNotNull(entry.insulin.takeIf { it > 0 }?.let { "${if (entry.insulinKind == InsulinKind.BASAL) "Basal" else "Bolus"} ${formatAmount(it, 1)} U" },
                 entry.note.takeIf { it.isNotEmpty() },
-                "Filled from a photo estimate and saved by you; a rough guess unless you corrected it.".takeIf { entry.estimated })
+                "⚠ Photo estimate".takeIf { entry.estimated })
         body.addView(TextView(this).apply { text = lines.joinToString("\n"); textSize = 16f; setTextColor(Brand.TEXT); setPadding(0, dp(10), 0, 0); setLineSpacing(dp(4).toFloat(), 1f) })
         AlertDialog.Builder(this)
             .setTitle("Meal, ${clock.format(Date(entry.timeMillis))}")
@@ -1866,8 +1864,8 @@ open class MainActivity : Activity() {
         val saved = hint(if (s.foodKey.isBlank()) "No key yet: meal photos stay on this phone." else "A key is set. A photo is sent only when you tap Estimate on a meal.")
         return card().apply {
             addView(cardTitle("Food estimates from a photo"))
-            addView(hint("When you log a meal with a photo, an AI model can guess its carbohydrates, fat and weight for you to check and correct. " +
-                "It is a rough guess, not a measurement. The photo goes to the service below only when you tap Estimate from the photo."))
+            addView(hint("A model fills in a meal's carbohydrates, fat and weight from its photo, for you to correct. " +
+                "The photo goes to the service below only when you tap Estimate from the photo."))
             addView(hint("To turn it on you need a key: a long password that lets the app use the service on your account. " +
                 "At openrouter.ai, make an account, add a little credit and create a key, then paste it here. One estimate costs a small fraction of a cent, charged to that account."))
             addView(label("Key")); addView(key)

@@ -113,15 +113,11 @@ def main():
         seen = []
         while time.time() < deadline:
             seen = texts()
-            if any(t.startswith('A photo estimate') or t.startswith('⚠') or t.startswith('The model saw') for t in seen):
+            if any(t.startswith('⚠ Photo estimate') or t.startswith('⚠') or t.startswith('The model saw') for t in seen):
                 break
             time.sleep(3)
         print('[food screenshots] the dialog says: ' + ' | '.join(t for t in seen if len(t) > 12)[:900].replace('\n', ' / '), flush=True)
         shot('food-2-estimate')
-        if tap_text('Put these numbers into the fields', wait=2):
-            phone.adb('shell', 'input', 'swipe', '540', '1500', '540', '900', '400')
-            time.sleep(1)
-            shot('food-2b-filled')
         if not tap_text('Save', wait=3):
             print('[food screenshots] no Save button was found', flush=True)
         shot('food-3-chart')
@@ -134,13 +130,41 @@ def main():
             if tap_text('Correct', wait=2):
                 shot('food-5-correct')
 
+        food_shots = list(captured)
+        captured.clear()
+
+        # The Any model screen: the list, the form, and one real run of "Recipe from a photo" on the same photo.
+        def any_model(*extras):
+            phone.adb('shell', 'am', 'start', '-S', '-W', '-n', f'{phone.PKG}/.MainActivity', '--es', 'source', 'DEMO',
+                      '--es', 'phoneDestination', 'ANY_MODEL', *extras)
+            time.sleep(3)
+        any_model('--es', 'anyAuto', 'wipe')
+        shot('any-1-list')
+        any_model('--es', 'anyAuto', 'form')
+        shot('any-2-form')
+        phone.adb('shell', 'input', 'swipe', '540', '1900', '540', '500', '500')
+        time.sleep(1.5)
+        shot('any-3-form-service')
+        any_model('--es', 'anyAuto', 'wipe example-recipe')
+        shot('any-4-model')
+        any_model('--es', 'anyAuto', 'example-recipe send', '--es', 'anyPhoto', 'debug-meal.jpg')
+        deadline = time.time() + 120
+        while time.time() < deadline and not any(t == 'The model' for t in texts()):
+            time.sleep(3)
+        print('[food screenshots] the recipe: ' + ' | '.join(t for t in texts() if len(t) > 40)[:500].replace('\n', ' / '), flush=True)
+        phone.adb('shell', 'input', 'swipe', '540', '700', '540', '1700', '400')
+        time.sleep(1.5)
+        shot('any-5-answer')
+        any_shots = list(captured)
+
         width, gap = 330, 24
         height = round(2340 * width / 1080)
-        sheet = Image.new('RGB', (gap + len(captured) * (width + gap), height + 2 * gap), (0, 0, 0))
-        for i, name in enumerate(captured):
-            image = Image.open(phone.OUT / f'{name}.png').convert('RGB').resize((width, height), Image.Resampling.LANCZOS)
-            sheet.paste(image, (gap + i * (width + gap), gap))
-        sheet.save(phone.OUT / 'food-overview.png', optimize=True)
+        for names, target in ((food_shots, 'food-overview.png'), (any_shots, 'any-overview.png')):
+            sheet = Image.new('RGB', (gap + len(names) * (width + gap), height + 2 * gap), (0, 0, 0))
+            for i, name in enumerate(names):
+                image = Image.open(phone.OUT / f'{name}.png').convert('RGB').resize((width, height), Image.Resampling.LANCZOS)
+                sheet.paste(image, (gap + i * (width + gap), gap))
+            sheet.save(phone.OUT / target, optimize=True)
         print(f'[food screenshots] {(phone.OUT / "food-overview.png").relative_to(phone.ROOT)}', flush=True)
     finally:
         if not args.keep:

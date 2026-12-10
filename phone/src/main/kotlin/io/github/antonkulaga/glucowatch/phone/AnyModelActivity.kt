@@ -1,0 +1,356 @@
+package io.github.antonkulaga.glucowatch.phone
+
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Typeface
+import android.os.Bundle
+import android.provider.MediaStore
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.core.content.FileProvider
+import glucowatch.core.anymodel.AnyInput
+import glucowatch.core.anymodel.AnyModel
+import glucowatch.core.anymodel.AnyModelChat
+import glucowatch.core.anymodel.AnyPlace
+import glucowatch.core.anymodel.AnyTurn
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * "Any model": models a person adds to try on anything, health or not: a recipe from a photo, a label read
+ * out, a plain chat. Three pages: the list (my models, and ready-made examples added with one tap), a form
+ * to add or change a model (what it takes, where it runs, what it is told to do), and the model's own page,
+ * built from that description: a photo button when it takes photos, a text box when it takes text, and the
+ * conversation below.
+ *
+ * A model at a service is sent only what the person puts into its conversation, after they agreed to that
+ * service once. Conversations are not kept: leaving the page forgets them.
+ */
+class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
+    private val scope = MainScope()
+    private val store by lazy { AnyModelStore(this) }
+    private val photos by lazy { FoodLog(this) }
+    private lateinit var body: LinearLayout
+    private lateinit var scroll: ScrollView
+    private var page = "list"
+    private var current: AnyModel? = null
+    private val turns = mutableListOf<AnyTurn>()
+    private var attached: ByteArray? = null
+    private var pendingPhoto: File? = null
+    private var busy = false
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(4), dp(18), dp(28)) }
+        scroll = ScrollView(this).apply { setBackgroundColor(Brand.BACKGROUND); addView(body) }
+        setContentView(scroll)
+        show()
+        if (state == null && BuildConfig.DEBUG) intent.getStringExtra("anyAuto")?.let(::automate)
+    }
+
+    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (page != "list") { page = "list"; current = null; turns.clear(); attached = null; show() } else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    private fun show() {
+        body.removeAllViews()
+        val model = current
+        when {
+            page == "form" -> showForm(model)
+            page == "model" && model != null -> showModel(model)
+            else -> showList()
+        }
+    }
+
+    // ---- the list ----
+
+    private fun showList() {
+        page = "list"; current = null
+        val mine = store.all()
+        body.addView(title("Any model"))
+        body.addView(note("Try a model on anything: a recipe from a photo, a label read out, a question. It need not be about health."))
+        if (mine.isNotEmpty()) {
+            body.addView(caption("My models"))
+            mine.forEach { model -> body.addView(entry(model.name, model.line, "open:${model.id}") { open(model) }) }
+        }
+        val fresh = AnyModel.examples.filter { example -> mine.none { it.id == example.id } }
+        if (fresh.isNotEmpty()) {
+            body.addView(caption(if (mine.isEmpty()) "Start with one of these" else "More ready-made ones"))
+            fresh.forEach { example -> body.addView(entry(example.name, example.about, "add:${example.id}") { store.save(example); open(example) }) }
+            body.addView(note("These run at openrouter.ai with a small open model. What you give them is sent there; you are asked before the first time."))
+        }
+        body.addView(caption("Your own"))
+        body.addView(button("Add a model", primary = mine.isEmpty() && fresh.isEmpty()) { current = null; page = "form"; show() })
+        body.addView(note("Any model at a service that speaks the OpenAI chat API, or an ONNX model from Hugging Face that runs on this phone."))
+    }
+
+    private fun open(model: AnyModel) { current = model; turns.clear(); attached = null; page = "model"; show() }
+
+    // ---- add or change a model ----
+
+    private fun showForm(existing: AnyModel?) {
+        val base = existing ?: AnyModel(store.newId(), "")
+        body.addView(title(if (existing == null) "Add a model" else "Change ${existing.name}"))
+        val name = field("For example: Recipe from a photo", base.name)
+        body.addView(caption("Name")); body.addView(name)
+
+        body.addView(caption("What you give it"))
+        val photo = check(AnyInput.PHOTO.label, AnyInput.PHOTO in base.inputs)
+        val text = check(AnyInput.TEXT.label, AnyInput.TEXT in base.inputs)
+        body.addView(photo); body.addView(text)
+        body.addView(note("You get text back. Sound in, and pictures or sound back, are not built yet."))
+
+        body.addView(caption("Where it runs"))
+        val service = RadioButton(this).apply { this.text = "${AnyPlace.SERVICE.label} (what you give it is sent there)"; setTextColor(Brand.TEXT); textSize = 16f; id = View.generateViewId(); tag = "placeService" }
+        val phone = RadioButton(this).apply { this.text = "${AnyPlace.PHONE.label} (an ONNX model from Hugging Face; nothing is sent)"; setTextColor(Brand.TEXT); textSize = 16f; id = View.generateViewId(); tag = "placePhone" }
+        val place = RadioGroup(this).apply { addView(service); addView(phone) }
+        body.addView(place)
+
+        val servicePanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val url = field("https://…", base.url, InputType.TYPE_TEXT_VARIATION_URI)
+        val modelName = field("The model's name at the service", base.model, InputType.TYPE_TEXT_VARIATION_URI)
+        val key = field("Leave empty to keep the key already set", "", InputType.TYPE_TEXT_VARIATION_PASSWORD).apply { typeface = Typeface.DEFAULT; isSaveEnabled = false; importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO }
+        val instruction = EditText(this).apply {
+            hint = "For example: Write a recipe for the dish on the photo."; setText(base.instruction); minLines = 3; maxLines = 8; gravity = Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setTextColor(Brand.TEXT); setHintTextColor(Brand.MUTED); textSize = 16f
+        }
+        servicePanel.addView(caption("What it should do")); servicePanel.addView(instruction)
+        servicePanel.addView(note("The model reads this before everything you give it. One model can be added several times with different instructions."))
+        servicePanel.addView(caption("The service"))
+        servicePanel.addView(label("Address")); servicePanel.addView(url)
+        servicePanel.addView(label("Model")); servicePanel.addView(modelName)
+        servicePanel.addView(label("Key")); servicePanel.addView(key)
+        val keyNote = note("")
+        servicePanel.addView(keyNote)
+        fun keyState() {
+            val host = base.copy(url = url.text.toString().trim()).host
+            keyNote.text = if (store.key(host).isNotBlank()) "A key for $host is already set on this phone." else
+                "No key for $host yet. A key is a long password from the service's website that lets the app use your account there."
+        }
+        url.setOnFocusChangeListener { _, focused -> if (!focused) keyState() }
+        keyState()
+
+        val phonePanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val hub = field("owner/name, for example GlucoseDao/food-photo-nutrition-dinov2", base.hub, InputType.TYPE_TEXT_VARIATION_URI)
+        phonePanel.addView(caption("The model on Hugging Face")); phonePanel.addView(hub)
+        phonePanel.addView(note("Not runnable yet: this version can save the entry, and running photo models on the phone comes next. Glucose forecasts on the phone already work, on the Model tab."))
+
+        body.addView(servicePanel); body.addView(phonePanel)
+        fun panels() { servicePanel.visibility = if (service.isChecked) View.VISIBLE else View.GONE; phonePanel.visibility = if (phone.isChecked) View.VISIBLE else View.GONE }
+        place.setOnCheckedChangeListener { _, _ -> panels() }
+        place.check(if (base.place == AnyPlace.PHONE) phone.id else service.id); panels()
+
+        val problem = note("").apply { setTextColor(Brand.TEXT) }
+        body.addView(problem)
+        body.addView(button(if (existing == null) "Save" else "Save changes", primary = true, tag = "saveModel") {
+            val made = base.copy(name = name.text.toString().trim(),
+                inputs = setOfNotNull(AnyInput.PHOTO.takeIf { photo.isChecked }, AnyInput.TEXT.takeIf { text.isChecked }),
+                place = if (phone.isChecked) AnyPlace.PHONE else AnyPlace.SERVICE,
+                url = url.text.toString().trim().ifBlank { AnyModel.DEFAULT_URL }, model = modelName.text.toString().trim(),
+                instruction = instruction.text.toString().trim(), hub = hub.text.toString().trim())
+            val wrong = made.problem()
+            if (wrong != null) { problem.text = "⚠ $wrong"; scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }; return@button }
+            if (made.place == AnyPlace.SERVICE && key.text.isNotBlank()) store.setKey(made.host, key.text.toString())
+            store.save(made); open(made)
+        })
+        if (existing != null) body.addView(button("Remove this model") {
+            AlertDialog.Builder(this).setTitle("Remove ${existing.name}?")
+                .setPositiveButton("Remove") { _, _ -> store.remove(existing.id); page = "list"; current = null; show() }
+                .setNegativeButton("Keep", null).show()
+        })
+        body.addView(button("Cancel") { if (existing != null) open(existing) else { page = "list"; show() } })
+    }
+
+    // ---- one model's page ----
+
+    private fun showModel(model: AnyModel) {
+        body.addView(title(model.name))
+        body.addView(note(model.line))
+        if (model.place == AnyPlace.PHONE) {
+            body.addView(note("This model (${model.hub}) is saved, but running it on the phone is not built yet."))
+            body.addView(button("Change this model") { page = "form"; show() })
+            return
+        }
+        if (store.key(model.host).isBlank()) {
+            body.addView(note("⚠ No key for ${model.host} yet. Put one in under Change this model."))
+        }
+        turns.forEach { turn -> body.addView(bubble(turn)) }
+        if (busy) body.addView(note("Waiting for ${model.host}…").apply { tag = "waiting" })
+
+        attached?.let { jpeg ->
+            body.addView(ImageView(this).apply {
+                setImageBitmap(BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)); adjustViewBounds = true; contentDescription = "The photo you are about to send"
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(180)).apply { topMargin = dp(10) })
+            body.addView(button("Remove the photo") { attached = null; show() })
+        }
+        val words = EditText(this).apply {
+            hint = when {
+                AnyInput.TEXT !in model.inputs -> ""
+                turns.isEmpty() && AnyInput.PHOTO in model.inputs -> "A question or a note to go with the photo (optional)"
+                turns.isEmpty() -> "Write to the model"
+                else -> "Ask more"
+            }
+            minLines = 1; maxLines = 5; tag = "words"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setTextColor(Brand.TEXT); setHintTextColor(Brand.MUTED); textSize = 16f
+        }
+        if (AnyInput.PHOTO in model.inputs && attached == null && !busy) {
+            body.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(button("Take a photo", primary = turns.isEmpty()) { takePhoto() }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+                addView(button("Pick a photo") { pickPhoto() }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            })
+        }
+        if (AnyInput.TEXT in model.inputs) body.addView(words)
+        val needsPhoto = AnyInput.TEXT !in model.inputs
+        if (!busy && !(needsPhoto && attached == null)) body.addView(button("Send", primary = attached != null || AnyInput.PHOTO !in model.inputs || turns.isNotEmpty(), tag = "send") {
+            val said = words.text.toString().trim()
+            if (said.isEmpty() && attached == null) return@button
+            send(model, said)
+        })
+        if (turns.isNotEmpty() && !busy) body.addView(button("Start over") { turns.clear(); attached = null; show() })
+        body.addView(button("Change this model") { page = "form"; show() })
+        if (turns.isEmpty()) body.addView(note(model.about.ifBlank { "What you send goes to ${model.host}." }))
+        if (turns.isNotEmpty()) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun send(model: AnyModel, said: String) {
+        val key = store.key(model.host)
+        if (key.isBlank()) { toastLine("Put in a key for ${model.host} first: Change this model."); return }
+        if (!store.agreed(model.host)) {
+            AlertDialog.Builder(this)
+                .setTitle("Send to ${model.host}?")
+                .setMessage("Your words and photos in this conversation go to ${model.host} (model ${model.model}). Nothing else is sent.")
+                .setPositiveButton("Send") { _, _ -> store.agree(model.host); send(model, said) }
+                .setNegativeButton("Cancel", null).show()
+            return
+        }
+        turns += AnyTurn(true, said, attached)
+        attached = null; busy = true; show()
+        val sent = turns.toList()
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { AnyModelChat(model, key).ask(sent) } }
+            busy = false
+            if (current?.id != model.id || page != "model") return@launch
+            turns += AnyTurn(false, result.getOrElse { "⚠ ${it.message ?: "No answer came"}" })
+            show()
+        }
+    }
+
+    private fun bubble(turn: AnyTurn) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(12), dp(8), dp(12), dp(8)); setBackgroundColor(if (turn.mine) Brand.BACKGROUND else Brand.ROW)
+        addView(TextView(this@AnyModelActivity).apply { text = if (turn.mine) "You" else "The model"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.MUTED) })
+        turn.jpeg?.let { jpeg ->
+            addView(ImageView(this@AnyModelActivity).apply { setImageBitmap(BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)); adjustViewBounds = true; contentDescription = "A photo you sent" },
+                LinearLayout.LayoutParams(dp(150), dp(150)))
+        }
+        if (turn.text.isNotEmpty()) addView(TextView(this@AnyModelActivity).apply {
+            text = turn.text; textSize = 16f; setTextColor(Brand.TEXT); setTextIsSelectable(true); setLineSpacing(dp(3).toFloat(), 1f)
+        })
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+    }
+
+    // ---- photos ----
+
+    private fun takePhoto() {
+        val file = photos.newPhotoFile()
+        val capture = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        val uri = runCatching { FileProvider.getUriForFile(this, "$packageName.photos", file) }.getOrNull()
+        if (uri == null || capture.resolveActivity(packageManager) == null) { toastLine("No camera app was found. Pick a photo instead."); return }
+        capture.putExtra(MediaStore.EXTRA_OUTPUT, uri).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        pendingPhoto = file
+        @Suppress("DEPRECATION") startActivityForResult(capture, REQUEST_TAKE)
+    }
+
+    private fun pickPhoto() {
+        val pick = Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+        @Suppress("DEPRECATION") runCatching { startActivityForResult(pick, REQUEST_PICK) }.onFailure { toastLine("No app to pick a photo with was found.") }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        when (requestCode) {
+            REQUEST_TAKE -> {
+                val file = pendingPhoto; pendingPhoto = null
+                if (resultCode == RESULT_OK && file != null && file.isFile) attach(file)
+                file?.delete()
+            }
+            REQUEST_PICK -> data?.data?.takeIf { resultCode == RESULT_OK }?.let { uri ->
+                // A copy in the app's cache, read once and deleted: the picked file itself is not kept.
+                val copy = File(cacheDir, "any-pick.jpg")
+                runCatching { contentResolver.openInputStream(uri)?.use { input -> copy.outputStream().use(input::copyTo) } }
+                if (copy.isFile) attach(copy)
+                copy.delete()
+            }
+        }
+    }
+
+    /** Keeps a copy of the photo small enough to send; the file itself is the caller's to delete. */
+    private fun attach(file: File) {
+        attached = photos.jpegForEstimate(file)
+        if (attached == null) toastLine("That file could not be read as a photo.")
+        if (page == "model") show()
+    }
+
+    // ---- development ----
+
+    /** `anyAuto`: "form" opens the form; "example-recipe" adds and opens that example; with `anyPhoto` (a file in the app's files) and "send" it runs once. */
+    private fun automate(auto: String) {
+        if (auto == "form") { page = "form"; show(); return }
+        if ("wipe" in auto) store.all().forEach { store.remove(it.id) }
+        val model = AnyModel.examples.firstOrNull { it.id in auto } ?: run { show(); return }
+        store.save(model); open(model)
+        intent.getStringExtra("anyPhoto")?.let { name -> filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let(::attach) }
+        if ("send" in auto) { store.agree(model.host); send(model, intent.getStringExtra("anyText").orEmpty()) }
+    }
+
+    // ---- small parts ----
+
+    private fun toastLine(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
+    private fun title(text: String) = TextView(this).apply { this.text = text; textSize = 22f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT); setPadding(0, dp(10), 0, dp(4)) }
+    private fun caption(text: String) = TextView(this).apply { this.text = text; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT); setPadding(0, dp(18), 0, dp(2)) }
+    private fun label(text: String) = TextView(this).apply { this.text = text; textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(8), 0, 0) }
+    private fun note(text: String) = TextView(this).apply { this.text = text; textSize = 14f; setTextColor(Brand.MUTED); setPadding(0, dp(4), 0, dp(4)) }
+    private fun button(text: String, primary: Boolean = false, tag: String = text, action: () -> Unit) = Button(this).apply {
+        this.text = text; this.tag = tag; Brand.style(this, primary); setOnClickListener { action() }
+    }
+    private fun check(text: String, checked: Boolean) = CheckBox(this).apply { this.text = text; isChecked = checked; setTextColor(Brand.TEXT); textSize = 16f }
+    private fun field(hint: String, value: String, type: Int = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) = EditText(this).apply {
+        this.hint = hint; setText(value); isSingleLine = true; inputType = InputType.TYPE_CLASS_TEXT or type
+        setTextColor(Brand.TEXT); setHintTextColor(Brand.MUTED); textSize = 16f
+    }
+    /** A list row: the name, and under it one muted line. */
+    private fun entry(name: String, line: String, tag: String, action: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); setBackgroundColor(Brand.ROW)
+        isClickable = true; isFocusable = true; this.tag = tag; contentDescription = "$name. $line"
+        addView(TextView(this@AnyModelActivity).apply { text = name; textSize = 17f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT) })
+        if (line.isNotEmpty()) addView(TextView(this@AnyModelActivity).apply { text = line; textSize = 14f; setTextColor(Brand.MUTED); setPadding(0, dp(2), 0, 0) })
+        setOnClickListener { action() }
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+    }
+
+    private companion object { const val REQUEST_TAKE = 71; const val REQUEST_PICK = 72 }
+}

@@ -17,6 +17,8 @@ enum class PhoneDestination(val label: String, val section: Int, val icon: Int) 
     ALARMS("Alarms", 4, R.drawable.ic_alarms), WORKOUTS("Workouts", 5, R.drawable.ic_workouts),
     /** Trials is a screen of its own ([TrialsActivity]), not a section of the dashboard: its number names no section. */
     TRIALS("Trials", 9, R.drawable.ic_trials),
+    /** Any model is a screen of its own too ([AnyModelActivity]). */
+    ANY_MODEL("Any model", 10, R.drawable.ic_anymodel),
     EXPORT("Export", 7, R.drawable.ic_export), ABOUT("About", 8, R.drawable.ic_about);
     companion object {
         const val EXTRA = "phoneDestination"
@@ -25,6 +27,10 @@ enum class PhoneDestination(val label: String, val section: Int, val icon: Int) 
         fun open(activity: Activity, destination: PhoneDestination) {
             if (destination == TRIALS) {
                 if (activity !is TrialsActivity) activity.startActivity(Intent(activity, TrialsActivity::class.java))
+                return
+            }
+            if (destination == ANY_MODEL) {
+                if (activity !is AnyModelActivity) activity.startActivity(Intent(activity, AnyModelActivity::class.java))
                 return
             }
             activity.startActivity(Intent(activity, MainActivity::class.java).putExtra(EXTRA, destination.name)
