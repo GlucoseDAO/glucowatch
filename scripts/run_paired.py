@@ -175,6 +175,7 @@ def pair_apps():
         for permission in ('BLUETOOTH_CONNECT', 'POST_NOTIFICATIONS'):
             adb(serial, 'shell', 'pm', 'grant', package, f'android.permission.{permission}', check=False)
     adb(PHONE, 'shell', 'am', 'start', '-W', '-n', f'{PHONE_PKG}/.MainActivity')
+    tap(PHONE, 'Connect', exact=True)
     tap(PHONE, 'Watch', exact=True)
     tap(PHONE, 'Pair a watch', exact=True)
     wait_for(PHONE, 'Waiting for watch')
