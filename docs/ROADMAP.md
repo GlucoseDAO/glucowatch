@@ -78,19 +78,6 @@ automatic collection of the downloaded sensor, pump and FIT files "still need de
 says no teal. The file is no longer at the path the document names: find where the watch app's colours
 live now, bring them to `GlucosePalette`, and correct the document. Checked on the demo captures.
 
-## RM9 — A list of our best datasets and models for wearable data, grouped by data type
-
-**State:** building
-**Owner:** lead (collecting), then builder (the catalogue keeps it)
-
-The owner, 2026-12-07, in the channel's topic `ml`: collect from the seat that trains the PPG models and
-from the glucose-forecasting lead what was trained that the suite can use, "a list of all relevant
-datasets and models grouped by datatype (give only best, not experimental old ones)"; the suite is to
-take user-added models for every wearable signal (heart rate and others), not glucose only. Also the
-multi-modality tracks recorded by a maintainer. The desk's secretary looks for the food-model
-experiments. Asked of both seats on 2026-12-07; done when the list is posted in `ml` and handed to the
-builder for its catalogue.
-
 ## RM10 — A way to move ONNX Runtime past 1.28.0 without its telemetry
 
 **State:** waits until 2027-01-11: look whether a model or a fix needs a newer runtime; until then 1.28.0 stays
@@ -175,7 +162,8 @@ no endpoint is ever a default.
 
 **Moved to glucosuite-ml.**
 
-Carbs from a photo and from ingredients (was RM14, RM15), the held-out benchmark and the model survey are
+Carbs from a photo and from ingredients (was RM14, RM15), the list of our best datasets and models per
+signal (was RM9; the survey carries it), the held-out benchmark and the model survey are
 planned and run in [glucosuite-ml](https://github.com/GlucoseDAO/glucosuite-ml/blob/main/docs/ROADMAP.md)
 as its RM2 to RM7, by its builder and runner seats (the owner, 2026-12-09: "move the food research to
 glucosuite-ml/builder"; D15). Their history up to the move is in this file's git log. The app takes
