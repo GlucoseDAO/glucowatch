@@ -148,8 +148,11 @@ class AnyModelChat(private val model: AnyModel, private val key: String, private
             mapOf("Content-Type" to "application/json", "Authorization" to "Bearer ${key.trim()}"), body.toString())
     }
 
-    /** Asks the service whether it takes the key and knows the model, with two words and no photo. Null when it does, else why not. */
-    fun check(): String? = runCatching { ask(listOf(AnyTurn(true, "Say OK."))) }.fold({ null }, { it.message ?: "The test failed" })
+    /**
+     * Asks the service whether it takes the key and knows the model, with two words; with [jpeg] (any small
+     * picture) also whether the model takes a photo. Null when it does, else why not.
+     */
+    fun check(jpeg: ByteArray? = null): String? = runCatching { ask(listOf(AnyTurn(true, "Say OK.", jpeg))) }.fold({ null }, { it.message ?: "The test failed" })
 
     /** Sends the conversation and returns the model's next words. */
     fun ask(turns: List<AnyTurn>): String {

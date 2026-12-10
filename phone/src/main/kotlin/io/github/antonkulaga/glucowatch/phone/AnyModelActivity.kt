@@ -54,6 +54,8 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     private var attached: ByteArray? = null
     private var pendingPhoto: File? = null
     private var busy = false
+    /** An example the form starts from, when the person chose one to change. */
+    private var template: AnyModel? = null
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
     override fun onCreate(state: Bundle?) {
@@ -99,7 +101,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             fresh.forEach { example -> body.addView(entry(example.name, example.about, "add:${example.id}") { store.save(example); open(example) }) }
         }
         body.addView(caption("Your own"))
-        body.addView(button("Add a model", primary = mine.isEmpty() && fresh.isEmpty()) { current = null; page = "form"; show() })
+        body.addView(button("Add a model", primary = mine.isEmpty() && fresh.isEmpty()) { current = null; template = null; page = "form"; show() })
         body.addView(note("From an online service, or an ONNX model from Hugging Face."))
     }
 
@@ -108,8 +110,24 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     // ---- add or change a model ----
 
     private fun showForm(existing: AnyModel?) {
-        val base = existing ?: AnyModel(store.newId(), "")
+        val base = existing ?: template?.copy(id = store.newId(), name = "My " + template!!.name.replaceFirstChar { it.lowercase() }) ?: AnyModel(store.newId(), "")
         body.addView(title(if (existing == null) "Add a model" else "Change ${existing.name}"))
+        if (existing == null) {
+            // The easy way in: take a working example and change what differs.
+            body.addView(caption("Start from"))
+            body.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                AnyModel.examples.chunked(2).forEach { pair ->
+                    addView(LinearLayout(this@AnyModelActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        pair.forEach { example ->
+                            addView(button(example.name, primary = template?.id == example.id, tag = "from:${example.id}") { template = example; show() },
+                                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+                        }
+                    })
+                }
+            })
+        }
         val name = field("For example: Recipe from a photo", base.name)
         body.addView(caption("Name")); body.addView(name)
 
@@ -140,23 +158,34 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         }
         val action = field("Send", base.action)
         val keyNote = note("")
-        servicePanel.addView(note("What you give it is sent to this service."))
-        servicePanel.addView(label("Address (API base URL)")); servicePanel.addView(url)
-        servicePanel.addView(label("Model ID")); servicePanel.addView(modelName)
+        val advanced = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "advanced" }
+        advanced.addView(label("Address (API base URL)")); advanced.addView(url)
+        advanced.addView(label("Model ID")); advanced.addView(modelName)
+        advanced.addView(label("Button text")); advanced.addView(action)
+        // The defaults work as they are; a person who changed them sees them at once.
+        val changed = base.url != AnyModel.DEFAULT_URL || base.model != AnyModel.DEFAULT_MODEL
+        advanced.visibility = if (changed) View.VISIBLE else View.GONE
+        servicePanel.addView(caption("What it should do")); servicePanel.addView(instruction)
         servicePanel.addView(label("API key")); servicePanel.addView(key)
         servicePanel.addView(keyNote)
-        servicePanel.addView(button("Test", tag = "testModel") {
+        servicePanel.addView(button("Test the key and model", primary = true, tag = "testModel") {
             val tried = base.copy(name = "test", url = url.text.toString().trim().ifBlank { AnyModel.DEFAULT_URL }, model = modelName.text.toString().trim(), place = AnyPlace.SERVICE)
             val useKey = key.text.toString().trim().ifBlank { store.key(tried.host) }
+            val withPhoto = boxes[AnyInput.PHOTO]?.isChecked == true
             keyNote.text = "Asking ${tried.host}…"
             scope.launch {
-                val wrong = withContext(Dispatchers.IO) { tried.problem() ?: AnyModelChat(tried, useKey).check() }
-                keyNote.text = if (wrong == null) "✓ ${tried.host} answers with ${tried.model}." else "⚠ $wrong"
+                val wrong = withContext(Dispatchers.IO) {
+                    // A tiny grey square stands in for a photo: enough to learn whether the model takes pictures.
+                    val square = if (!withPhoto) null else java.io.ByteArrayOutputStream().also {
+                        Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF888888.toInt()) }.compress(Bitmap.CompressFormat.JPEG, 80, it)
+                    }.toByteArray()
+                    tried.problem() ?: AnyModelChat(tried, useKey).check(square)
+                }
+                keyNote.text = if (wrong == null) "✓ ${tried.host} takes the key, and ${tried.model} answers" + (if (withPhoto) " to a photo." else ".") else "⚠ $wrong"
             }
         })
-        servicePanel.addView(caption("What it should do")); servicePanel.addView(instruction)
-        servicePanel.addView(note("The model reads this first. Add one model several times for several uses."))
-        servicePanel.addView(label("Button text (optional)")); servicePanel.addView(action)
+        servicePanel.addView(button("Advanced: another service or model", tag = "advancedToggle") { advanced.visibility = if (advanced.visibility == View.VISIBLE) View.GONE else View.VISIBLE })
+        servicePanel.addView(advanced)
         fun keyState() {
             val host = base.copy(url = url.text.toString().trim()).host
             keyNote.text = if (store.key(host).isNotBlank()) "A key for $host is already set on this phone." else
@@ -187,14 +216,14 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             val wrong = made.problem()
             if (wrong != null) { problem.text = "⚠ $wrong"; scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }; return@button }
             if (made.place == AnyPlace.SERVICE && key.text.isNotBlank()) store.setKey(made.host, key.text.toString())
-            store.save(made); open(made)
+            template = null; store.save(made); open(made)
         })
         if (existing != null) body.addView(button("Remove this model") {
             AlertDialog.Builder(this).setTitle("Remove ${existing.name}?")
                 .setPositiveButton("Remove") { _, _ -> store.remove(existing.id); page = "list"; current = null; show() }
                 .setNegativeButton("Keep", null).show()
         })
-        body.addView(button("Cancel") { if (existing != null) open(existing) else { page = "list"; show() } })
+        body.addView(button("Cancel") { template = null; if (existing != null) open(existing) else { page = "list"; show() } })
     }
 
     // ---- one model's page ----
@@ -210,7 +239,8 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         if (store.key(model.host).isBlank()) {
             body.addView(note("⚠ No key for ${model.host} yet. Put one in under Change this model."))
         }
-        turns.forEach { turn -> body.addView(bubble(turn)) }
+        var lastAnswer: View? = null
+        turns.forEach { turn -> body.addView(bubble(turn).also { if (!turn.mine) lastAnswer = it }) }
         if (busy) body.addView(note("Waiting for ${model.host}…").apply { tag = "waiting" })
 
         attached?.let { jpeg ->
@@ -248,7 +278,10 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         if (turns.isNotEmpty() && !busy) body.addView(button("Start over") { turns.clear(); attached = null; show() })
         body.addView(button("Change this model") { page = "form"; show() })
         if (turns.isEmpty()) body.addView(note(model.about.ifBlank { "What you send goes to ${model.host}." }))
-        if (turns.isNotEmpty()) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        // A fresh answer is read from its beginning; while waiting, the end of the page is where things happen.
+        val answer = lastAnswer
+        if (answer != null && !busy && turns.lastOrNull()?.mine == false) scroll.post { scroll.smoothScrollTo(0, (answer.top - dp(8)).coerceAtLeast(0)) }
+        else if (turns.isNotEmpty()) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun send(model: AnyModel, said: String) {

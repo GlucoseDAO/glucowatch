@@ -69,6 +69,9 @@ class GlucoseChartView(context: Context) : View(context) {
     /** Where each drawn meal can be tapped: its picture, or its small icon when it has none. */
     private val mealBoxes = mutableListOf<Pair<RectF, FoodEntry>>()
 
+    /** Where the forecast's label starts in this drawing, so the "Now" label stays left of it. */
+    private var forecastLabelLeft: Float? = null
+
     /** Told whenever the window moves, so the screen can show "Now" and the right period. */
     var onWindowChanged: (live: Boolean, hours: Double) -> Unit = { _, _ -> }
 
@@ -281,10 +284,12 @@ class GlucoseChartView(context: Context) : View(context) {
             paint.color = Brand.FORECAST
             paint.textSize = dp(10f)
             val minutes = (points.last().timeMillis - origin) / 60_000L
-            val text = "Prediction · $minutes min"
-            val at = ((from + right - paint.measureText(text)) / 2).coerceAtLeast(left)
+            // The forecast is a narrow strip at the right edge: its label ends at the edge, and "Now" keeps clear of it.
+            val text = "+$minutes min"
+            val at = (right - paint.measureText(text)).coerceAtLeast(left)
             canvas.drawText(text, at, top - dp(7f), paint)
-        }
+            forecastLabelLeft = at
+        } else forecastLabelLeft = null
         drawGrid(canvas, left, right, top, bottom, start, end, ::x)
         drawLevels(canvas, left, right, min, max, ::y)
         drawGaps(canvas, left, right, top, bottom, start, minOf(end, now), ::x)
@@ -321,7 +326,8 @@ class GlucoseChartView(context: Context) : View(context) {
         paint.style = Paint.Style.FILL
         paint.textSize = dp(10f)
         val label = "Now"
-        canvas.drawText(label, (x(now) - paint.measureText(label) / 2).coerceIn(left, right - paint.measureText(label)), top - dp(7f), paint)
+        val most = (forecastLabelLeft?.let { it - dp(6f) } ?: right) - paint.measureText(label)
+        canvas.drawText(label, (x(now) - paint.measureText(label) / 2).coerceIn(left, most.coerceAtLeast(left)), top - dp(7f), paint)
     }
 
     private fun drawGaps(

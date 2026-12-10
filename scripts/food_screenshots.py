@@ -146,6 +146,8 @@ def main():
         shot('any-1-list')
         any_model('--es', 'anyAuto', 'form')
         shot('any-2-form')
+        if tap_text('Recipe from a photo', wait=2):
+            shot('any-2b-form-from-example')
         phone.adb('shell', 'input', 'swipe', '540', '1900', '540', '500', '500')
         time.sleep(1.5)
         shot('any-3-form-service')

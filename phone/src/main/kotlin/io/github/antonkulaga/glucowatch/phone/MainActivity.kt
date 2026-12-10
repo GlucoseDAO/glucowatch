@@ -1423,44 +1423,45 @@ open class MainActivity : Activity() {
             addView(TextView(this@MainActivity).apply { text = name; textSize = 15f; setTextColor(Brand.TEXT) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f))
             addView(field, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(TextView(this@MainActivity).apply { text = "g"; textSize = 15f; setTextColor(Brand.MUTED); setPadding(dp(6), 0, 0, 0) })
-            extra?.let(::addView)
+            // Every row keeps the same room at its end, so the number fields line up whether or not a range stands there.
+            addView(extra ?: View(this@MainActivity), LinearLayout.LayoutParams(dp(74), LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         val note = EditText(this).apply { hint = "Note (optional)"; maxLines = 3; setText(existing?.note.orEmpty()) }
         val status = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(6), 0, dp(2)) }
         // The estimate gets a panel of its own. It reaches the fields only when the person taps to use it.
         val guess = TextView(this).apply { textSize = 14f; setTextColor(Brand.TEXT); setPadding(dp(10), dp(8), dp(10), dp(8)); setBackgroundColor(Brand.ROW); visibility = View.GONE }
-        val use = Button(this).apply { text = "Put these numbers into the fields"; tag = "useEstimate"; Brand.style(this, false); visibility = View.GONE }
         var kcal = existing?.kcal
         var estimated = existing?.estimated ?: false
-        val autoUse = BuildConfig.DEBUG && intent.getBooleanExtra("debugMealUse", false)
         val picture = photo ?: existing?.photo?.let(foodLog::photoFile)
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(8), dp(22), 0)
         }
+        // The photo and, beside it, the one action on it. For a new meal the estimate is the quick way in; on a
+        // saved meal it is quieter: the person came to change a number, not to have theirs replaced.
+        val estimate = Button(this).apply {
+            text = if (existing == null) "Estimate" else "Estimate again"; tag = "estimateMeal"; Brand.style(this, existing == null)
+        }
         picture?.let { file ->
             BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = if (photo != null) 4 else 1 })?.let { bitmap ->
-                body.addView(ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds = true; contentDescription = "The photo of this meal" },
-                    LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(150)))
+                body.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    addView(ImageView(this@MainActivity).apply { setImageBitmap(bitmap); adjustViewBounds = true; contentDescription = "The photo of this meal" },
+                        LinearLayout.LayoutParams(0, dp(120), 1f))
+                    addView(estimate, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(10) })
+                })
             }
         }
-        // For a new meal the estimate is the quick way in and comes first. When a saved meal is corrected it
-        // comes last and quieter: the person came to change a number, not to have theirs replaced.
-        val estimate = Button(this).apply {
-            text = if (existing == null) "Estimate from the photo" else "Estimate again from the photo"; tag = "estimateMeal"; Brand.style(this, existing == null)
-        }
-        if (picture != null && existing == null) body.addView(estimate)
-        if (existing == null) { body.addView(status); body.addView(guess); body.addView(use) }
+        body.addView(status); body.addView(guess)
         body.addView(named("Carbohydrates", grams, spread))
         body.addView(named("Fat", fat))
         body.addView(named("Protein", protein))
         body.addView(named("Weight of the meal", mass))
         body.addView(note)
-        if (existing != null) { if (picture != null) body.addView(estimate); body.addView(status); body.addView(guess); body.addView(use) }
 
         fun run(service: glucowatch.core.food.FoodService) {
             estimate.isEnabled = false
-            guess.visibility = View.GONE; use.visibility = View.GONE
+            guess.visibility = View.GONE
             status.text = "Asking ${service.host}, twice…"
             scope.launch {
                 // The same photo is read twice, side by side: the two answers together show how far to trust them.
@@ -1488,7 +1489,7 @@ open class MainActivity : Activity() {
                 guess.text = "⚠ Photo estimate. " + best?.note?.take(120).orEmpty()
                 guess.visibility = View.VISIBLE
                 // The fields are now the thing to look at; asking again is a small second choice.
-                estimate.text = "Estimate again"; Brand.style(estimate, false)
+                estimate.text = "Again"; Brand.style(estimate, false)
             }
         }
         estimate.setOnClickListener {

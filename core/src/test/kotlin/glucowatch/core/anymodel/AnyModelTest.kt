@@ -84,6 +84,8 @@ class AnyModelTest {
         val fake = Fake { said("OK") }
         assertNull(AnyModelChat(recipe, "k", fake).check())
         assertFalse("image_url" in fake.seen.single().body!!)
+        assertNull(AnyModelChat(recipe, "k", fake).check(jpeg))
+        assertTrue("image_url" in fake.seen.last().body!!, "with a picture the test also shows whether the model takes photos")
         assertTrue("refused the key" in AnyModelChat(recipe, "k", Fake { HttpResponse(401, "{}") }).check()!!)
     }
 
