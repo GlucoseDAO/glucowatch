@@ -1,0 +1,1 @@
+Version 0.1.20.04 (25) aligns phone, watch and face. When the phone is chosen as the source, the watch shows the phone's forecast, and Check prediction answers at once. GlucoPhone adds food estimates from a meal photo, an Any model screen, prediction trials, a choice of forecast length and a clearer chart with meals in their own row. Watch pairing stays compatible.

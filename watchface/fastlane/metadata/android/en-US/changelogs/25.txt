@@ -1,0 +1,1 @@
+Version aligned with GlucoWatch and GlucoPhone 0.1.20.04 (25). The watch app shows the phone's forecast when the phone is the source. Phone adds food estimates from a photo, Any model and trials. Watch face layout, complication slot order and Bluetooth pairing remain unchanged.

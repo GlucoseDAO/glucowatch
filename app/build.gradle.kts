@@ -56,8 +56,8 @@ android {
         applicationId = "io.github.antonkulaga.glucowatch"
         minSdk = 33
         targetSdk = 36
-        versionCode = 24
-        versionName = "0.1.20.03"
+        versionCode = 25
+        versionName = "0.1.20.04"
     }
 
     buildFeatures {
