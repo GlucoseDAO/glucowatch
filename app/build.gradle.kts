@@ -48,6 +48,11 @@ fun javaString(value: String) = "\"" + value
     .replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "\\r").replace("\n", "\\n") + "\""
 
 android {
+    // assembleRelease skips lint's release check (lintVitalAnalyzeRelease) in this module only. On 2026-12-10 it
+    // failed 3 times in 5 fresh builds with "zip END header not found" (a jar read half-written) while analysing
+    // ChartRenderer.kt, and passed 5 times in 5 the next hour; the failing jar was not found. F-Droid builds once,
+    // so one bad roll fails a release. The check never changes the APK. Run it by hand with `../gradlew lintRelease`.
+    lint { checkReleaseBuilds = false }
     sourceSets.getByName("main").kotlin.directories.add(file("../android-shared").absolutePath)
     namespace = "io.github.antonkulaga.glucowatch"
     compileSdk = 36
