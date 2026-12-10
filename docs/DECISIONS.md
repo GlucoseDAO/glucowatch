@@ -163,3 +163,16 @@ declared in the recipe; the README, the GitHub release notes and the guides desc
 build's included, each marked with the build it is in. Wording that sounds like a closed or tracking service
 ("OpenAI API", "ChatGPT") is avoided in both: name the open option first and the online one as a choice.
 Rejected: one text for both audiences, which either hides features or invites a reviewer's objection.
+
+## D21. Settings save and check themselves; no "Save and test" buttons (2026-12-11)
+
+Winternewt, a tester, in `ui`, after entering a model key that worked only on the third try: "there's a save
+and test button on the bottom. As with watch previously, noone does that!!!! Remove that pattern everywhere,
+you autosave and autotest all. Keep maybe a test button for those who want a toast, that is all. An input and
+a lamp. Error is a toast if any". The watch's settings already save on leaving (PR #12). Every settings form,
+on the phone and on the watch, saves a value as soon as it is entered and tests it in the background; a lamp
+beside it shows the result (green works, yellow checking or stale, red failed, grey not set), and a failure
+also shows its reason once as a short message. A separate Test button may stay, for a person who wants to
+check again; a Save button does not.
+Rejected: "Save and test" at the bottom of a form, which people do not see or do not press, so the value they
+typed is lost.
