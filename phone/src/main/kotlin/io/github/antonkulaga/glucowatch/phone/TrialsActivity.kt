@@ -757,6 +757,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 val session = entry.session ?: return@setPositiveButton
                 val endpoint = entry.mine
                 session.stop(System.currentTimeMillis()); store.save(entry)
+                // Nothing more leaves for this trial, not even what waited to be sent; only the withdrawal itself below.
+                store.withdraw(entry.id)
+                TrialRounds.schedule(this)
                 scope.launch {
                     val sent = endpoint != null && withContext(Dispatchers.IO) {
                         runCatching { TrialBackends.open(endpoint).insert(entry.id, session.person, TrialLayout.CONSENT, listOf(TrialRow(System.currentTimeMillis(), mapOf(TrialLayout.GIVEN to 0.0)))) }.isSuccess

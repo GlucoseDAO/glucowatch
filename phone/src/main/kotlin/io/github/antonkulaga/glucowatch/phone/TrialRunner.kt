@@ -57,7 +57,9 @@ internal class TrialRunner(
      */
     suspend fun round(entries: List<TrialEntry>, nowMs: Long = System.currentTimeMillis()): Map<String, Round> = sending.withLock {
         val running = entries.filter { it.running }
-        val read = mutableMapOf<String, List<TrialReading>>()
+        // Readings read once per round for every trial, by the source they came from and the track: a trial pinned to
+        // another account never gets them.
+        val read = mutableMapOf<Pair<String, String>, List<TrialReading>>()
         val result = mutableMapOf<String, Round>()
         for (entry in running) {
             val session = entry.session ?: continue
@@ -101,7 +103,14 @@ internal class TrialRunner(
                         // Nothing is scored on a failed read: a guess waits for the host's readings rather than count as unscored.
                         problem = "The host's readings could not be read: ${e.message}"; null
                     }
-                } else read.getOrPut(rules.track) { readings(rules.track, nowMs - HISTORY_MS) }
+                } else {
+                    val key = PhoneSettingsStore(context).load().accountKey
+                    if (!entry.acceptsSource(key)) { sourceChanged = true; break }
+                    val got = read.getOrPut(key to rules.track) { readings(rules.track, nowMs - HISTORY_MS) }
+                    // The account switched while they were read: they may be either account's, so no trial gets them.
+                    if (PhoneSettingsStore(context).load().accountKey != key) { read.remove(key to rules.track); sourceChanged = true; break }
+                    got
+                }
                 if (latest == null) continue
                 if (!entry.acceptsSource(PhoneSettingsStore(context).load().accountKey)) { sourceChanged = true; break }
                 // Stop or Leave may have come while the readings were fetched, here or on the screen: nothing more is taken then.
@@ -182,7 +191,12 @@ internal class TrialRunner(
                 val batch = batches[left.first()]
                 if (batch == null) { left.removeAt(0); continue } // nothing usable was kept for it
                 try {
-                    batch.rows.chunked(400).forEach { client.insert(session.trial.id, session.person, batch.track, it) }
+                    // Checked before every chunk: a withdrawal or removal while a batch goes out stops it there.
+                    for (chunk in batch.rows.chunked(400)) {
+                        if (!store.active(entry)) break
+                        client.insert(session.trial.id, session.person, batch.track, chunk)
+                    }
+                    if (!store.active(entry)) break
                     sent += batch.rows.size
                     store.acknowledge(entry.id, left.first(), session.person)
                     left.removeAt(0)

@@ -85,7 +85,12 @@ internal class TrialStore(private val context: Context) {
     /** Every trial of this phone, in the order they were added. One whose saved text is unreadable is skipped. */
     fun all(): List<TrialEntry> = ids().mapNotNull(::get)
 
-    fun get(id: String): TrialEntry? = prefs.getString("trial:$id", null)?.let { text ->
+    // The text and its revision are read together, under the lock saves take: a save between the two would give an old
+    // session the new revision, and saveIfCurrent would then write the old state back.
+    fun get(id: String): TrialEntry? = synchronized(mutations) { read(id) }
+
+    private fun read(id: String): TrialEntry? = prefs.getString("trial:$id", null)?.let { text ->
+        val revision = rev(id)
         runCatching {
             val o = JSONObject(text)
             TrialEntry(TrialProtocol.parse(o.getString("trial")), o.optJSONObject("host")?.let(::endpoint), o.optJSONObject("mine")?.let(::endpoint),
@@ -95,7 +100,7 @@ internal class TrialStore(private val context: Context) {
                 } ?: mutableListOf(), o.optString("sourceKey").takeIf { it.isNotEmpty() },
                 o.optLong("consentMs", 0L).takeIf { it > 0 },
                 o.optInt("backgroundSeconds", TrialRounds.DEFAULT_SECONDS).takeIf { it in TrialRounds.CHOICES } ?: TrialRounds.DEFAULT_SECONDS)
-                .also { it.rev = rev(id) }
+                .also { it.rev = revision }
         }.getOrNull()
     }
 
@@ -142,11 +147,19 @@ internal class TrialStore(private val context: Context) {
     fun remove(id: String) = synchronized(mutations) {
         check(prefs.edit().putBoolean("removed:$id", true).commit()) { "Could not record trial deletion" }
         TrialArchive.deleteTrial(PhoneTracks(context).store, id)
-        check(prefs.edit().remove("trial:$id").remove("outbox:$id").remove("pending:$id").remove("ack:$id")
+        check(prefs.edit().remove("trial:$id").remove("outbox:$id").remove("pending:$id").remove("ack:$id").remove("withdrawn:$id")
             .putString("ids", ids().filter { it != id }.joinToString(",")).commit()) { "Could not finish trial deletion" }
     }
 
-    fun active(id: String): Boolean = prefs.contains("trial:$id") && !prefs.getBoolean("removed:$id", false)
+    fun active(id: String): Boolean = prefs.contains("trial:$id") && !prefs.getBoolean("removed:$id", false) && !prefs.getBoolean("withdrawn:$id", false)
+
+    /**
+     * Consent withdrawn: from this moment nothing more of the trial is sent, not even rows that waited (a plain Stop
+     * still lets those go). The trial stays on the phone until the person confirms its removal.
+     */
+    fun withdraw(id: String) = synchronized(mutations) {
+        check(prefs.edit().putBoolean("withdrawn:$id", true).remove("pending:$id").commit()) { "Could not record the withdrawal" }
+    }
     fun active(entry: TrialEntry): Boolean = active(entry.id) && get(entry.id)?.session?.person == entry.session?.person
 
     /**
