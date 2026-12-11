@@ -167,7 +167,11 @@ Then streaming and sharing with the screen off. The owner, 2026-12-11, in `#gluc
 we have an option to stream all the time with warning about bettery or stream with period? I mean if we make a
 trial pushign people to costantly ahve screen open is idiotic and terrible and against usability". Today both stop
 when the Trials screen closes. The person picks one of two modes: all the time (a foreground service, with a
-battery warning) or every N minutes. The mechanism follows Astra's architecture review (RM18). Done when an
+battery warning) or at an interval the person sets in seconds, minutes or hours; readings taken between sends
+(heart rate comes far more often than glucose) wait in the phone's cache and go with the next send (the owner:
+"Actually we have to have a choice between streamins in minutes, seconds or hours"). The mechanism follows
+Astra's architecture review (RM18): a `dataSync` foreground service started from the screen, falling back to
+periodic work at Android 15's six-hour cap. Done when an
 emulator with its screen off keeps streaming in either mode for an hour, and a second one sees the readings.
 
 ## RM17 — "My view": a phone tab that shows the tracks the person picks, on one time axis
@@ -196,6 +200,12 @@ the streamed trial (RM16): the followed person streams to a trial server and inv
 following several patients among them. The follower adds a "Following X" tab in Settings, where the custom tab
 (RM17) is made. Glucose and heart rate, read-only. Before it is built, Astra reviews the architecture for
 conflicts between the two uses (a trial that ends against a stream with no end, per-follower access and revoking
-it, the source account a share is pinned to, background streaming). Done when a second emulator shows the first
+it, the source account a share is pinned to, background streaming). Her review, 2026-12-11 (posted in
+`#glucowatch > ui`): a share is its own type, `FollowShare`, reusing the trial's IoTDB transport, with its own id,
+consent, store and invitation; its data under `root.follows.<id>`, outside the leaderboard's and Grafana's reach;
+one read-only login per follower per share, revoked alone; pinned to the glucose account and heart-rate source
+consented to; followers read only what is new; another person's readings never feed one's own alarms. Build
+order: the shared transport and the share's store and grants; consent, Stop and Revoke; incremental reads in the
+RM17 tab and background publishing; checks that one share cannot read another and old trials still work. Done when a second emulator shows the first
 one's glucose and heart rate in its own tab, and a follower removed by the shared person stops getting new
 readings.
