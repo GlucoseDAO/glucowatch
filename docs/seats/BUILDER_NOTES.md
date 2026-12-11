@@ -370,3 +370,10 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   include `install`, `solo`, `foodkey`; `CHECK_TABS=1` with `forecast` times a tab switch during a model check.
 - Open: Livia's "trial restarts after a scheduled start" not reproduced; asked for her steps if it recurs.
   The owner's question on where the extended build lives (default: a separate repository).
+
+## 2026-12-11 morning: watch updates hours late (Livia, 0.1.22, power saving on)
+
+- No watch-side change to the refresh since 0.1.20.04. Likely cause: Galaxy power saving drops or defers the
+  5-minute alarm, or sleeps the app and clears it; opening the app re-arms it.
+- e13a140 then cf8a044: the face and tiles fetch when no attempt was made for 6.5 minutes (`fetchedAt`), which
+  re-arms the alarm. Built, not tried on a real watch. Open: Livia's result with power saving off for an hour.
