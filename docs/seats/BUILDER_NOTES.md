@@ -377,3 +377,6 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   5-minute alarm, or sleeps the app and clears it; opening the app re-arms it.
 - e13a140 then cf8a044: the face and tiles fetch when no attempt was made for 6.5 minutes (`fetchedAt`), which
   re-arms the alarm. Built, not tried on a real watch. Open: Livia's result with power saving off for an hour.
+- Phone CPU (Livia's Device care flag): 2810aeb, history merge and forecast no longer repeated per watch sync.
+- Release 0.1.23 for Livia: blocked: desk #171 (owner's go; default no release). On yes: version bump in the
+  three modules, changelogs, tag, sign from inside each module, GitHub release.
