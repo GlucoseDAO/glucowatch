@@ -244,7 +244,7 @@ full build cannot be a flavor or a flag on `main`. The design is D17 as amended 
 The owner, the same night: "What is also super important that we have to keep sync between watch and phone
 versions. @**Livia Zaharia** had cases where watch lost connection to phone after phone app updates and did not get
 lates dexcom values", asking gluco-astra how to keep the watch updated without draining its battery. So the watch
-update is not a nicety: the phone notices a watch on another version over the link and updates it, and the link
+update is not a nicety: the phone notices a watch on another version over the link and updates it (the watch app and the face, which Wear OS installs separately: the owner, "watch face and watch are often distributed separately"), and the link
 survives a phone update (it reconnects by itself, and a version mismatch is said on both screens, never a silent
 loss of readings). gluco-astra designs it; the builder builds it, the watch-link spec first.
 Order: the extra repository, the interfaces in `main` and the generator script with its scanner check; the updater
