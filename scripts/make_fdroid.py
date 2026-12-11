@@ -22,8 +22,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MARK = '// full-only'
 # Where the full build is wired in, and how many marked lines each must have: a change elsewhere is refused.
-MARKED = {'settings.gradle.kts': 2, 'phone/settings.gradle.kts': 2, 'phone/build.gradle.kts': 1}
-DELETED = ['extra.lock', 'scripts/fetch_extra.py']
+MARKED = {'settings.gradle.kts': 3, 'phone/settings.gradle.kts': 3, 'phone/build.gradle.kts': 1}
+DELETED = ['extra.lock', 'scripts/fetch_extra.py', 'scripts/check_builds.py']
 # Build scripts and manifests: code comments may name the extra repository, these may not.
 BUILD_FILES = re.compile(r'(\.gradle\.kts|\.gradle|\.xml|\.pro|\.properties|\.toml)$')
 FORBIDDEN = ['extra-updater', 'glucowatch-extra', 'extra/updater', 'REQUEST_INSTALL_PACKAGES', 'INSTALL_PACKAGES', MARK]
