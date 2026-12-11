@@ -23,6 +23,7 @@ checked yet, a watch that has not synced recently), red is not working, grey is 
 | Demo data | Nothing | Sample glucose, treatments and a forecast; works offline |
 | Dexcom Share | Dexcom username, password and account region | Glucose and trend; enable Share in the official Dexcom app with at least one follower |
 | Nightscout | Your site's URL and, for a private site, a read token | Glucose, uploaded treatments, insulin/carbs on board and loop forecasts when available |
+| Nocturne (phone) | A share link, or your Nocturne address and a read token | The same as Nightscout: Nocturne serves Nightscout's API |
 | Dexcom G6 notifications (phone only) | Official G6 app on the same phone, Quick Glance on, notification access | New glucose readings collected locally; no Share login or glucose backfill |
 | CareLink (MiniMed) | A care partner account and the account's country | Pump data where uploaded; can also supply glucose, depending on the device |
 
@@ -30,6 +31,10 @@ Abbott FreeStyle Libre support is planned. No release includes it yet.
 
 **Dexcom Share:** choose **Outside US (EU)**, **US**, or **Japan** for your account.
 A wrong region can look like a failed login. Share does not supply insulin or carbs.
+
+**Nocturne:** paste a share link (`…share.nocturne…`), which needs no token, or your own Nocturne address with a
+read token. The link that creates a Nocturne account (`…/start?token=…`) holds no glucose; open it in a browser to set
+up Nocturne first. The phone reads Nocturne as the Nightscout site it is, so the watch sees it as Nightscout.
 
 **Nightscout:** enter your site's address. Use API v1 unless you specifically need v3;
 API v3 requires a token. For a private site, create a token with the `readable` role under
