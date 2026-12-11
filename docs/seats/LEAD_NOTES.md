@@ -312,3 +312,7 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   force: leftover branches (desk #168, delete nothing), glucosuite-ml public (desk #169, private until after the
   workshop), tests on GitHub with a badge (desk #170, none). "Who lands in glucosuite-ml" is moot (its own seats).
   Still mine to ask later, not filed: the bottom bar as 5 tabs plus "More", once testers have seen the arrows.
+- 2026-12-11 13:00 CET: Livia may release (D22, the owner's word; kit #1143 filed for Winternewt on the team
+  file's default "member"). I told the owner the release keystore was his alone; it is on this machine, as
+  `AGENTS.md` says. Rule for myself: a claim of where something is, or who holds it, is checked before it is
+  sent. Release check of main 2810aeb: job 6818042, result to Livia and the builder.
