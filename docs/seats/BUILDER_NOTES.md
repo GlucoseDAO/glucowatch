@@ -347,3 +347,26 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   path ("Everything is sent"). Open, `unattended`: the Parquet export picker likely shows the body-owned
   meal and model signals already (owners(settings) includes body); trial owners are not exported yet, and
   the session's own 26 h and 200-score caps remain as the screen's working memory (the archive keeps all).
+
+## 2026-12-11, night (all on `main`, emulator-checked unless said)
+
+- **Settings save themselves (D21):** Connect → Food photos (key, lamp), sensor and pump (saved and tested on
+  leaving the page or app, never per keystroke: Dexcom lockouts), Any model (existing saves each change; new is
+  "Add this model"), trial host form (server tested as typed, plus `TrialBackend.storageProblem()` = IoTDB
+  `show datanodes`). Failures: one toast. "Test again" stays everywhere.
+- **Phone forecast runs off the main thread** (`render` → `forecastJob`); model check: estimated bar to 99 %, at
+  background thread priority. The 45-min forecast GIF run measured 5.6 s to open Home before the priority change;
+  not re-measured after it.
+- **Meals:** editing the weight rescales carbs/fat/protein/kcal and "N g" in the note; typed numbers stay.
+- **Solo trials:** Lock on a partial drawing (gaps interpolated); drafts kept across page rebuilds; doses and
+  meals marked on the chart; 1 h ahead, 3 h past, any length (`TrialRunner.LENGTHS`).
+- **Watch:** tiles and face drop dose/meal amounts where they hit the reading or the face's slot-2/3 text band.
+- **Watch app lint:** `checkReleaseBuilds = false` in `app/` (2e8be9b); cause of the intermittent "zip END
+  header" never reproduced (10 fresh clones passed). APK unchanged by it.
+- **Install pictures:** `docs/images/install/1..7`, `gifs/install.gif` (emulator image has no Play: no Play
+  Protect, no 24-h verification screen).
+- Job scripts (in the builder's jobs folder on the cluster, outside the repo): `fresh-app-trace.sbatch REF` (fresh clone, stack
+  trace, APK sha), `watch-shots.sbatch WORKTREE x` (watch demo screenshots), `ui-gifs.sbatch` scenarios now
+  include `install`, `solo`, `foodkey`; `CHECK_TABS=1` with `forecast` times a tab switch during a model check.
+- Open: Livia's "trial restarts after a scheduled start" not reproduced; asked for her steps if it recurs.
+  The owner's question on where the extended build lives (default: a separate repository).
