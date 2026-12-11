@@ -58,7 +58,7 @@ SHA512 = ('a6c5dd40a7220840f73176ef7fbcd2c4757be552a8604837f28a7e89ed3192d1'
           'd4bd2038d86904ed7edfb5a620b1b9863c6eed5619851486f5aac4c6bdfbe0d4')
 MIRRORS = (f'https://dlcdn.apache.org/iotdb/{VERSION}/{ARCHIVE}.zip',
            f'https://archive.apache.org/dist/iotdb/{VERSION}/{ARCHIVE}.zip')
-DEFAULT_URL = 'http://127.0.0.1:18080'
+DEFAULT_URL = os.environ.get('TRIAL_IOTDB_URL', 'http://127.0.0.1:18080')
 ROOT = Path(__file__).resolve().parent.parent / 'data' / 'output' / 'iotdb'
 SETTINGS = {'enable_rest_service': 'true', 'enable_mqtt_service': 'true', 'mqtt_host': '0.0.0.0'}
 
@@ -214,7 +214,7 @@ def launch(target, action):
 
 def start(args):
     if not shutil.which('java') and not os.environ.get('JAVA_HOME'):
-        raise Failed('IoTDB needs Java 8 or newer; none is on the PATH and JAVA_HOME is not set')
+        raise Failed(f'IoTDB {VERSION} needs Java 17 or newer; none is on the PATH and JAVA_HOME is not set')
     db = Iotdb()
     if db.up():
         print(f'IoTDB is already up at {DEFAULT_URL}')

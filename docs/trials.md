@@ -324,6 +324,19 @@ For a one-day workshop where the venue's Wi-Fi gets in the way, use a server tha
 [the GlucoseDAO one](#the-glucosedao-trial-server)) rather than a laptop in the room, and test one invitation on
 a real phone before the session.
 
+**Or in containers, with Podman.** If you'd rather not install Java, `trials/compose.yaml` runs IoTDB, the
+three logins and Grafana with one dashboard for every trial (pick it from the **Trial** dropdown):
+
+```bash
+cp trials/trials.env.example trials/trials.env      # put your own passwords in it; it is gitignored
+podman-compose --env-file trials/trials.env -f trials/compose.yaml up -d
+```
+
+REST is then on `127.0.0.1:18080` and Grafana on `127.0.0.1:3000`, both reachable from this machine only; the
+https steps below are the same. Running `up` again keeps the data and sets the passwords from `trials.env`.
+`podman compose` (with a space) works too; where it hands off to `docker-compose`, start Podman's socket
+first with `systemctl --user start podman.socket`. Tested with Podman 4.9.3 on Linux, 2026-12-11.
+
 More commands for organisers and developers:
 
 ```bash
@@ -385,6 +398,10 @@ uv run scripts/trial_grafana.py start TRIAL --password S    # Grafana with a sta
 The dashboard reads as `student`, so it can never write. Each person is one line; the dashed lines are the
 curves people drew, stored at the times they are about, so a guess runs ahead of the real line until that
 catches up. It is a starting point: copy a panel and change its query.
+
+`uv run scripts/trial_grafana.py board trials/grafana/trials.json` writes the one dashboard for every trial that
+the containers use. It has a **Trial** dropdown filled live from the server, so new trials appear without a new
+dashboard.
 
 Students who would rather code can read the same data with `pip install apache-iotdb`, over IoTDB's REST API,
 or by MQTT. How a trial is laid out on the server is in the docstring of `scripts/trial_iotdb.py`.

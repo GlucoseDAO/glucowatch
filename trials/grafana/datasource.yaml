@@ -1,0 +1,13 @@
+# The IoTDB data source, read as the student login. Grafana fills $IOTDB_STUDENT_PASSWORD from compose.yaml.
+apiVersion: 1
+datasources:
+  - name: IoTDB
+    uid: iotdb
+    type: apache-iotdb-datasource
+    access: proxy
+    isDefault: true
+    jsonData:
+      url: http://iotdb:18080
+      username: student
+    secureJsonData:
+      password: $IOTDB_STUDENT_PASSWORD

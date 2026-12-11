@@ -22,3 +22,6 @@ config.yml
 # Python bytecode and the uv environment for the scripts (pyproject.toml)
 __pycache__/
 .venv/
+
+# Trial server passwords (see trials/trials.env.example)
+trials/trials.env
