@@ -184,6 +184,6 @@ put it to the owner as a question, since the seat rules said "Nobody but a maint
 team file lists her as a member. The owner: "Why the fuck you do not let @**Livia Zaharia** release and ask me
 for permission? Where the fuck in instructions you have such bullshit". So Livia decides and makes a release
 herself: the seats prepare it (version pairs, the checks before a tag, the "Keep these out of a release tag"
-list read against the diff) and hand it to her as to the owner. Seats still never tag, sign or read the
-release keystore; signing needs the keystore, which the owner holds.
+list read against the diff) and hand it to her as to the owner. The release keystore is on the seats' machine
+(`AGENTS.md`), so a release she asks for waits on no one; the lead, by its own rules, does not sign.
 Rejected: routing a release Livia asks for to the owner for a go.
