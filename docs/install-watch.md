@@ -25,6 +25,9 @@ complications without installing our face.
 
 Wear Installer 2 is an option, not the default. Both routes install the same release APKs. Obtainium on a phone updates phone apps;
 it does not transfer the watch APKs. GlucoPhone's Bluetooth pairing does not install apps either.
+Each release carries several APKs, so Obtainium needs a filter per app (**Filter APKs by Regular Expression**): the
+phone app `^glucowatch-phone-.*\.apk$`, the watch app `^glucowatch-[0-9].*\.apk$`, the watch face
+`^glucowatch-watchface-.*\.apk$`. The last two apply only to an Obtainium installed on the watch itself.
 
 Both routes need the watch setup below. A computer is needed only for the computer route;
 GlucoWatch runs without it afterward.
