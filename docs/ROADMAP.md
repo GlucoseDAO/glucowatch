@@ -11,15 +11,15 @@ item below names `scripts/food_*.py`, `scripts/workshop_*.py`, the benchmark bui
 Written on 2026-12-07 from the open issues and the documents, and shown to the owner that day. A
 maintainer may reorder, change or strike any item.
 
-## RM2 — Check the releases 0.1.19 to 0.1.20.02 as the seat checks every change
+## RM2 — Check the latest release on the watch as the seat checks every change
 
 **State:** unattended
 **Owner:** lead
 
-`./gradlew :core:test` and the `demo` captures on the trunk, looked at, with the findings posted in the
-channel. Read without building so far: the three modules agree on `versionCode` 23 and `0.1.20.02`, the
-month added no dependency, repository or binary, and the commit "Release 0.1.20.02" (`1659fa8`) had no
-tag at 16:30 CET on 2026-12-07; the tag `v0.1.20.02` was pushed later that day.
+Releases moved from 0.1.20.02 to 0.1.22 (tag `v0.1.22`, `0dfbcec`) while this waited. Done on 2026-12-10 for the
+trunk after it: `:core:check` and the three release builds (several runs; the watch app's intermittent lint crash
+is fixed by `2e8be9b`), the phone's store check on Android 16 and 10. Still to do: the watch's `demo` captures
+(face, three tiles, app) on the watch emulator, looked at, findings posted in the channel.
 
 ## RM3 — The phone link tried on a real watch and phone
 
@@ -69,15 +69,6 @@ the condition: the index publisher's support for images in a subdirectory, confi
 
 `docs/workouts.md`: the live Strava and Google login, the browser's download completing, and the
 automatic collection of the downloaded sensor, pump and FIT files "still need debugging on hardware".
-
-## RM8 — One palette on the watch app
-
-**State:** unattended
-**Owner:** lead
-
-`docs/phone-link.md` says the watch app's `ui/Brand.kt` still holds the older teal, while `AGENTS.md`
-says no teal. The file is no longer at the path the document names: find where the watch app's colours
-live now, bring them to `GlucosePalette`, and correct the document. Checked on the demo captures.
 
 ## RM10 — A way to move ONNX Runtime past 1.28.0 without its telemetry
 
