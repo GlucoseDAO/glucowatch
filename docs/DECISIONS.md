@@ -204,5 +204,5 @@ connected than just tell the user to connect." So a fresh install shows no readi
 how, on phone and watch, for glucose, heart rate and every other track. Demo data stays (F-Droid needs the
 apps to work with no account and no network, `AGENTS.md`), but only as an explicit choice ("Try with demo
 data"), and every screen, tile, face and trial fed by it says "demo" where the numbers are. A trial never
-streams demo data as if it were a person's. Store images still come from demo captures, labelled as such.
+streams demo data as if it were a person's. Store images still come from demo captures (`AGENTS.md`).
 Rejected: demo data as the default source, which showed invented glucose and heart rate as if real.
