@@ -7,6 +7,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.view.MotionEvent
 import android.view.View
+import glucowatch.core.GlucosePalette
+import glucowatch.core.GlucoseUnit
 import glucowatch.core.trial.OpenCurve
 import glucowatch.core.trial.TrialReading
 import glucowatch.core.trial.TrialRules
@@ -83,6 +85,17 @@ internal class TrialCurveView(context: Context) : View(context) {
     private val thin = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Brand.MUTED; style = Paint.Style.STROKE; strokeWidth = dp(1f); alpha = 90 }
     private val dashed = Paint(thin).apply { pathEffect = DashPathEffect(floatArrayOf(dp(3f), dp(4f)), 0f); alpha = 160 }
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Brand.MUTED; textSize = dp(11f) }
+    // Glucose as on the main chart (GlucoseChartView): the target band, white dashes at its edges, readings in the
+    // glucose colour code. The guess stays the forecast grey and dashed, so it never reads as a measurement.
+    private val band = Paint().apply { color = GlucoseChartView.BAND; style = Paint.Style.FILL }
+    private val target = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GlucoseChartView.TARGET_LINE; style = Paint.Style.STROKE; strokeWidth = dp(1f); pathEffect = DashPathEffect(floatArrayOf(dp(4f), dp(4f)), 0f) }
+    private val segment = Paint(line)
+
+    /** The person's glucose unit for the axis labels; values stay in mg/dL, as the trial stores them. */
+    var unit: GlucoseUnit = GlucoseUnit.MGDL
+        set(value) { field = value; invalidate() }
+
+    private fun glucose(rules: TrialRules) = rules.track == "glucose"
     private val clock = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
 
     /**
@@ -156,10 +169,18 @@ internal class TrialCurveView(context: Context) : View(context) {
         val rules = rules ?: return
         val shown = smoothed(rules)
         frame(rules, shown)
+        val isGlucose = glucose(rules)
+        if (isGlucose) {
+            val bandTop = y(minOf(high, Brand.TARGET_HIGH.toDouble())); val bandBottom = y(maxOf(low, Brand.TARGET_LOW.toDouble()))
+            if (bandBottom > bandTop) canvas.drawRect(left, bandTop, right, bandBottom, band)
+            listOf(Brand.TARGET_LOW, Brand.TARGET_HIGH).map { it.toDouble() }.filter { it > low && it < high }
+                .forEach { canvas.drawLine(left, y(it), right, y(it), target) }
+        }
         for (i in 0..3) {
             val value = low + (high - low) * i / 3
             canvas.drawLine(left, y(value), right, y(value), thin)
-            canvas.drawText(value.roundToInt().toString(), dp(4f), y(value) + dp(4f), label)
+            val text = if (isGlucose) unit.format(value) else value.roundToInt().toString()
+            canvas.drawText(text, dp(4f), y(value) + dp(4f), label)
         }
         // The columns a guess snaps to, and the moment the curve starts from.
         grid.forEach { canvas.drawLine(x(it), bottom, x(it), bottom + dp(4f), thin) }
@@ -178,15 +199,21 @@ internal class TrialCurveView(context: Context) : View(context) {
         if (rules.smoothS > 0) readings.filter { it.timeMs >= fromMs }.forEach { canvas.drawCircle(x(it.timeMs), y(it.value), dp(1.6f), raw) }
         val path = Path()
         var started = false
-        var previous = 0L
+        var previous: TrialReading? = null
         for (point in shown) {
             if (point.timeMs < fromMs) continue
             // A hole in the readings is drawn as a hole, never bridged.
-            val gap = started && point.timeMs - previous > maxOf(3 * rules.stepS * 1000L, 12 * 60_000L)
-            if (!started || gap) path.moveTo(x(point.timeMs), y(point.value)) else path.lineTo(x(point.timeMs), y(point.value))
-            started = true; previous = point.timeMs
+            val gap = started && point.timeMs - previous!!.timeMs > maxOf(3 * rules.stepS * 1000L, 12 * 60_000L)
+            if (isGlucose) {
+                // Each stretch in the colour of its level, as on Home.
+                if (started && !gap) {
+                    segment.color = GlucosePalette.ramp(((previous!!.value + point.value) / 2).roundToInt())
+                    canvas.drawLine(x(previous.timeMs), y(previous.value), x(point.timeMs), y(point.value), segment)
+                } else canvas.drawCircle(x(point.timeMs), y(point.value), dp(1.4f), segment.also { it.color = GlucosePalette.ramp(point.value.roundToInt()) })
+            } else if (!started || gap) path.moveTo(x(point.timeMs), y(point.value)) else path.lineTo(x(point.timeMs), y(point.value))
+            started = true; previous = point
         }
-        canvas.drawPath(path, line)
+        if (!isGlucose) canvas.drawPath(path, line)
 
         // Doses and meals: a short tick on the axis and the amount above it, alternating height so neighbours stay readable.
         marks.filter { it.timeMs in fromMs..untilMs }.sortedBy { it.timeMs }.forEachIndexed { i, mark ->

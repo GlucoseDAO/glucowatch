@@ -760,9 +760,11 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         for (rules in trial.tracks) {
             val choice = session.choices[rules.track] ?: continue
             val name = known[rules.track] ?: rules.track
-            body.addView(caption(if (session.follows) "The host's ${name.lowercase()}, ${rules.unit}" else "$name, ${rules.unit}"))
+            // Glucose in the person's own unit, as on Home; the trial itself keeps mg/dL.
+            val shownUnit = if (rules.track == TrialRunner.GLUCOSE) PhoneSettingsStore(this).load().unit.label else rules.unit
+            body.addView(caption(if (session.follows) "The host's ${name.lowercase()}, $shownUnit" else "$name, $shownUnit"))
             if (!choice.share) { body.addView(note(if (entry.localOnly) "Not selected for this trial." else "Not shared by you in this trial.")); continue }
-            val chart = TrialCurveView(this)
+            val chart = TrialCurveView(this).apply { unit = PhoneSettingsStore(this@TrialsActivity).load().unit }
             charts[rules.track] = chart
             body.addView(chart, LinearLayout.LayoutParams(-1, dp(220)))
             chart.show(rules, session.readings(rules.track), System.currentTimeMillis(), session.openCurve(rules.track))
