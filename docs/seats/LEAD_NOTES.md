@@ -329,3 +329,9 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   streaming (RM16), then following (RM18). State: urgent, waits on the builder's branch.
 - RM18's design is Astra's review (e3bf0d6). v0.1.26 tag moved to 8e1eabf; the release not yet on GitHub when last
   checked: check with `gh release view` before anyone reports it.
+- 00:00 CET: camera-input reviewed for D24 (Astra by `codex exec`): five P1s and the four users' findings posted in
+  `#glucowatch > ui` (649429225, 649429595); it lands after the builder's fixes. Sync to main posted
+  (649429656): `done:` waits on trials-background and camera-input landing. Astra is now a seat,
+  `glucowatch/gluco-astra` (the owner, 00:00): ask it in the channel for reviews from now on; the uncommitted
+  README row for it is its setter's to commit. Human decisions: desk #168–170 re-posted with `keep`
+  (names hd-desk168/169/170); edit them to ✅/↩️ when answered.
