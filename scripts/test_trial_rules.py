@@ -18,6 +18,7 @@ SHARED_CANONICAL = ('{"dot":"0.1","organizer":"","summary":"","title":"Squats an
                     '"x-nonce":"","x-tracks":[{"high":230,"horizon_s":3600,"low":30,"predict":true,"smooth_s":300,"start_in_s":0,'
                     '"step_s":300,"track":"heart_rate","unit":"beats/min"}]}')
 MIXED_ID = 'be195deb7aa1cd5afcaf24937ac462a90152578520db3412d1b6163618e2c0b6'
+CONSENT_ID = '6225cd96dcac4d75ad82767b093758925d6646f6f8fe60b27028a606e8a26a7d'
 STREAMED_ID = 'e41a89be311d800d9097bf231593f826b4c23e3b4b80f9036fe41b74c885c756'
 SHARED_ID = 'bc32a188f5633c98f6b1dcacb07def1b8c427077c81ef22ad685cd14e730dac5'
 
@@ -28,6 +29,20 @@ class FileTest(unittest.TestCase):
 
     def test_the_id_is_the_hash_of_that_form(self):
         self.assertEqual(trial_id(normal_trial(SHARED)), SHARED_ID)
+
+    def test_a_consent_form_is_part_of_the_file_and_needs_its_fields(self):
+        form = {'controller': 'Example University', 'contact': 'trials@example.org', 'purpose': 'Teaching', 'retention_days': 90, 'legal_basis': 'consent'}
+        spec = normal_trial({'title': 'Workshop', 'x-subject': 'host', 'x-prediction': {'track': 'glucose'}, 'x-consent': form})
+        self.assertIn(b'"type":"Protocol","x-consent":{"contact":"trials@example.org","controller":"Example University","legal_basis":"consent","link":"","purpose":"Teaching","retention_days":90},"x-nonce"', canonical(spec))
+        self.assertEqual(trial_id(spec), CONSENT_ID)
+        for bad in ({**form, 'contact': ''}, {**form, 'retention_days': 0}, {**form, 'retention_days': '90'}, {**form, 'link': 'ftp://x'}, 'yes'):
+            with self.assertRaises(BadTrial):
+                normal_trial({'title': 'Workshop', 'x-prediction': {'track': 'glucose'}, 'x-consent': bad})
+
+    def test_a_field_these_rules_do_not_know_is_refused(self):
+        with self.assertRaises(BadTrial):
+            normal_trial({'title': 'Workshop', 'x-prediction': {'track': 'glucose'}, 'x-tasks': []})
+        normal_trial({'title': 'Workshop', 'x-prediction': {'track': 'glucose'}, 'other': 1})   # only x- fields are rules
 
     def test_a_streamed_trial_names_its_subject_and_others_do_not(self):
         streamed = normal_trial({'title': 'Workshop', 'x-subject': 'host', 'x-prediction': {'track': 'glucose'}})

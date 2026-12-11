@@ -28,12 +28,16 @@ class IotdbFailure(message: String) : TrialFailure(message)
  *     root.trials.t<id>.p<person>.<track>.truth        what really was at that moment, by the track's smoothing rule
  *     root.trials.t<id>.p<person>.<track>.error        |guess - truth| at that moment
  *     root.trials.t<id>.p<person>.<track>.base_error   the same for "no change"
+ *     root.trials.t<id>.p<person>.consent.given        1 when the person agreed to the trial's consent form, 0 when they withdrew
  *     root.trial_info.t<id>.protocol                   the trial file itself, as text
  *     root.trial_claims.t<id>.p<person>.device         which phone took a per-person invitation
  *
  * <id> is the first 12 hex digits of the trial's id; <person> is a pseudonym of letters and digits.
  */
 object TrialLayout {
+    /** The device of a person's consent record, beside their tracks: [GIVEN] is 1 when they agreed, 0 when they withdrew. */
+    const val CONSENT = "consent"
+    const val GIVEN = "given"
     const val VALUE = "value"
     const val GUESS = "guess"
     const val GUESS_MADE = "guess_made"

@@ -356,7 +356,28 @@ the shared link instead of pasting it.
 - **How a guess is scored:** the average gap between your curve and the readings that came, beside the
   same gap for "nothing changes". A guess with readings for fewer than half its points is not scored.
 - **The server** is an Apache IoTDB that the host runs; the repository has a script that sets one up, with
-  a starter Grafana dashboard. This project runs no server.
+  a starter Grafana dashboard. GlucoseDAO runs one for its workshops (`https://iotdb.glucosedao.org`, logins
+  from the organisers); the app knows no server by name.
+
+### No sensor? A streamed trial
+
+For a class or a workshop where most people wear no CGM: the host ticks **Everyone guesses my readings** and
+taps **Stream my readings**. Every participant's phone then shows the host's glucose (and heart rate) for the
+last hours, and they guess where it goes next. A participant sends only their guesses and scores.
+[Details](docs/trials.md#a-trial-for-people-without-a-sensor).
+
+### Consent, when an institution needs it
+
+A host may add a data-protection form: who is responsible, the purpose, how long data is kept, a contact, and
+optionally the legal basis and an information sheet. Participants read it and tick that they agree before they
+can join; the agreement and any withdrawal are recorded on the server. Without a form a trial works as before.
+[Details](docs/trials.md#consent-and-data-protection).
+
+### Run or simulate a trial server
+
+`uv run scripts/trial_iotdb.py start` and `setup` give a local server with three logins; `demo` fills a trial
+with made-up participants, and `scripts/trial_stream_check.py` plays a streamed trial with several emulated
+phones. [Run a trial server](docs/trials.md#run-a-trial-server), [simulate a trial](docs/trials.md#simulate-a-trial).
 
 **Limits today:** trials have run on the Android emulator, not yet on a real phone or watch. Sharing runs
 while the Trials screen is open, not in the background; readings from the last six hours are sent when it is

@@ -124,6 +124,10 @@ You need a trial server and its host login (see [Run a trial server](#run-a-tria
    server.
 
 
+   If your institution asks for consent (GDPR or an ethics board), fill **Data protection** first: who is
+   responsible for the data, a contact for questions, withdrawal and deletion, the purpose, how many days the
+   data is kept, and optionally the legal basis and a link to your information sheet. See
+   [Consent and data protection](#consent-and-data-protection).
 5. On the trial's page, choose how many people to invite and tap **Make invitations**. Each invitation is one
    link. Send each person their own, with **Share** or **Copy**.
 6. To take part in your shared trial, tap **Take part myself**. You join through an invitation
@@ -217,6 +221,27 @@ carries their own.
 Its operators answer server and dashboard questions in the project's chat. Anyone can still run their own server
 ([Run a trial server](#run-a-trial-server)); the app knows no server by name.
 
+## Consent and data protection
+
+A host may add a consent form to any shared trial, streamed or not. It is part of the trial file, so it cannot
+be changed after people joined: a changed form is a new trial.
+
+- **Joining.** The participant's join page shows the form (who is responsible, the purpose, how long the data is
+  kept, the legal basis, the contact, the information link) and a box, "I have read this and agree to take
+  part". **Join** works only once it is ticked.
+- **The record.** Before anything else is sent, the phone writes the agreement to the trial server:
+  `consent.given = 1` in the participant's branch, at the time of joining. The trial's id is the hash of its
+  file, form included, so the record says which text was agreed to. If the server cannot take the record, the
+  person has not joined.
+- **Withdrawing.** **Withdraw consent** on the trial's page stops sharing at once, records `consent.given = 0`,
+  shows the contact to ask for deletion (with the participant's made-up id), and removes the trial from the
+  phone.
+- **Deleting.** What was already sent stays until the people running the server delete it: a participant's
+  login may write only its own branch and cannot delete. The host answers deletion requests.
+
+The app produces the form and the records. Whether the form is enough for an institution, and keeping its
+promises (the purpose, the retention, deletion), stays with the host. A trial without a form works as before.
+
 ## How a guess is judged
 
 - **The curve.** Your drawing snaps to a grid of a point every 5 minutes over the trial's length (1 hour unless
@@ -251,7 +276,9 @@ What keeps them apart:
 ## Run a trial server
 
 The server is an Apache IoTDB. The repository has a tool that fetches the official release, checks it and
-sets it up; nothing of IoTDB is kept in the repository. It needs Java, which anyone who builds the app has.
+sets it up; nothing of IoTDB is kept in the repository. IoTDB 2.0 needs Java 17 or newer; the JDK 21 that builds
+the app will do (Temurin 21 from adoptium.net, `brew install --cask temurin@21`, or
+`winget install EclipseAdoptium.Temurin.21.JDK`).
 
 ```bash
 uv run scripts/trial_iotdb.py start        # download once, turn on REST and MQTT, start
@@ -266,8 +293,19 @@ uv run scripts/trial_iotdb.py setup        # the trial layout and three logins; 
 | `student` | Dashboards and analysis | Read every trial. It is refused when it writes. |
 | `phone` | A group link shared by everyone, when per-person invitations are not wanted | Write into any trial. |
 
-For phones outside your own network the server needs a public address and https. Android refuses plain http
-in a release build of the app.
+Phones need **https** with a certificate they trust: a release build of the app refuses plain http, even on
+your own Wi-Fi (debug builds and the emulator's `http://10.0.2.2:18080` are the exception). To expose a server:
+
+1. Give it a name in DNS and open ports 80 and 443 to it.
+2. Put a reverse proxy in front of IoTDB's REST port; [Caddy](https://caddyserver.com/docs/quick-starts/reverse-proxy)
+   gets the certificate by itself: `caddy reverse-proxy --from trials.example.org --to 127.0.0.1:18080`.
+3. Keep IoTDB's own ports (REST, MQTT, RPC) closed to the outside; only the proxy reaches them.
+4. Change the `root` password before the server is reachable, and keep it out of the app.
+5. Make invitations with the https address; it travels inside each invitation.
+
+For a one-day workshop where the venue's Wi-Fi gets in the way, use a server that already has https (such as
+[the GlucoseDAO one](#the-glucosedao-trial-server)) rather than a laptop in the room, and test one invitation on
+a real phone before the session.
 
 More commands for organisers and developers:
 
@@ -277,6 +315,47 @@ uv run scripts/trial_iotdb.py demo TRIAL --people 6 --phone-password P --student
 uv run scripts/trial_iotdb.py board TRIAL --password S                 # a leaderboard in the terminal
 uv run scripts/trial_iotdb.py stop
 ```
+
+### Simulate a trial
+
+To try a trial, rehearse a workshop or test a change, without real participants. Three levels, each needing
+the one before it only where said:
+
+1. **A server with made-up people** (no phone, no emulator). Start a local server as above, store a trial and let
+   made-up participants play it, with an hour of history and then live readings, guesses and scores:
+
+   ```bash
+   uv run scripts/trial_iotdb.py start && uv run scripts/trial_iotdb.py setup --phone-password P --student-password S --host-password H
+   echo '{"title": "Rehearsal", "x-tracks": [{"track": "glucose", "horizon_s": 900}, {"track": "heart_rate"}]}' > trial.json
+   uv run scripts/trial_iotdb.py trial trial.json --user phone --password P
+   uv run scripts/trial_iotdb.py demo TRIAL --people 6 --phone-password P --student-password S
+   uv run scripts/trial_iotdb.py board TRIAL --password S  # the leaderboard
+   ```
+
+   `--replay recorded.csv` adds a recorded person (a CSV with a time column and one column per track) beside the
+   made-up ones. The trial file's format is in the docstring of `scripts/trial_rules.py`. Point Grafana at the server ([Dashboards](#dashboards)) to watch it.
+
+2. **One phone in the trial** (the Android emulator; create the AVD first, see
+   [development.md](development.md#4-create-the-virtual-devices)). `scripts/trial_screenshots.py` stores a trial
+   on the local server, opens it in GlucoPhone with demo data, joins, starts sharing, locks a guess and captures
+   each screen; `--results-after 20` waits until the guess is scored.
+
+3. **A streamed trial with several phones**: one host phone streaming made-up glucose and heart rate, up to three
+   participant phones with no glucose source guessing it, checked on the server at the end:
+
+   ```bash
+   uv run scripts/trial_stream_check.py --host-password-file FILE --guests 3          # the local server
+   uv run scripts/trial_stream_check.py --host-password-file FILE --guests 3 \
+       --url https://iotdb.example.org --app-url https://iotdb.example.org            # a real one
+   ```
+
+   The host login's password is read from FILE, never typed on the command line, and no screenshot shows it or an
+   invitation link. `--consent` adds a test consent form and checks that every participant's agreement reached the
+   server. Each emulator wants about 2 CPU cores and 2 GB of memory. On a machine that reaches the internet through
+   a proxy, the phones get it as their own setting (the script reads `https_proxy`).
+
+A simulated trial on a shared server stays there: give it a title that says so ("Emulator check …"), so the
+server's operators can tell it from a real one.
 
 ### Dashboards
 

@@ -81,7 +81,7 @@ def awake():
 
 def counts(db, tid):
     """Per branch of the trial: how many readings, guesses and scored points the server holds."""
-    answer = db.query(f'select count(value), count(guess), count(error) from {trial_path(tid)}.** align by device')
+    answer = db.query(f'select count(value), count(guess), count(error), count(given) from {trial_path(tid)}.** align by device')
     columns = answer.get('column_names') or answer.get('expressions') or []
     rows = list(zip(*answer.get('values', []))) if answer.get('values') else []
     found = {}
@@ -89,7 +89,8 @@ def counts(db, tid):
         record = dict(zip(columns, row))
         device = str(record.get('Device', ''))
         branch = device.removeprefix(trial_path(tid) + '.').split('.')[0]
-        found[branch] = {k: int(record.get(f'count({k})') or 0) for k in ('value', 'guess', 'error')}
+        counted = {k: int(record.get(f'count({k})') or 0) for k in ('value', 'guess', 'error', 'given')}
+        found[branch] = {k: found.get(branch, {}).get(k, 0) + v for k, v in counted.items()}
     return found
 
 
@@ -112,6 +113,7 @@ def main():
     parser.add_argument('--host-password-file', type=Path, required=True, help='a file holding the host login\'s password')
     parser.add_argument('--guests', type=int, default=2, choices=(1, 2, 3), help='how many participant phones')
     parser.add_argument('--minutes', type=int, default=30, help='how long to wait for the guesses to be scored')
+    parser.add_argument('--consent', action='store_true', help='the host adds a test consent form; participants agree, and the server must hold each agreement')
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true')
     args = parser.parse_args()
@@ -147,7 +149,7 @@ def main():
         phone.start_source('demo')
         before = streamed_trials(host_db)
         # Glucose only, a quarter hour ahead, streamed by the host.
-        open_trials(auto='leave,host,stream', extras=as_host)
+        open_trials(auto='leave,host,stream' + (',consent' if args.consent else ''), extras=as_host)
         time.sleep(45)
         shot(HOST, 'stream-1-host-streaming')
 
@@ -173,7 +175,7 @@ def main():
             time.sleep(10)
             if number == 1:
                 shot(guest, 'stream-2-guest-join')
-            open_trials(auto='leave,start', data=link)
+            open_trials(auto='leave,start' + (',agree' if args.consent else ''), data=link)
             time.sleep(45)
             if number == 1:
                 shot(guest, 'stream-3-guest-playing')
@@ -222,6 +224,8 @@ def main():
                 failures.append(f'{branch} sent no guess')
             if not c['error']:
                 failures.append(f'{branch} was not scored')
+            if args.consent and not c['given']:
+                failures.append(f'{branch} joined without a consent record')
         overview(captured)
     finally:
         for device in [HOST] + guests:

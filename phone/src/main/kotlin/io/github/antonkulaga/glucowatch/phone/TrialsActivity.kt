@@ -19,6 +19,9 @@ import kotlin.math.roundToInt
 import glucowatch.core.trial.GuessRefused
 import glucowatch.core.trial.TrackChoice
 import glucowatch.core.trial.TrialBackends
+import glucowatch.core.trial.TrialConsent
+import glucowatch.core.trial.TrialLayout
+import glucowatch.core.trial.TrialRow
 import glucowatch.core.trial.TrialEndpoint
 import glucowatch.core.trial.TrialFailure
 import glucowatch.core.trial.TrialInvite
@@ -242,6 +245,17 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(streamed)
         body.addView(note("For people without a sensor: your phone streams the ticked data while your trial screen is open, " +
             "and every participant guesses your readings instead of their own. Everyone with an invitation sees your readings."))
+        // Optional: what a host's institution may require before anyone joins (GDPR and the like).
+        body.addView(caption("Data protection (optional)"))
+        body.addView(note("Fill this when your institution asks for consent. Participants then read it and agree before they can join, " +
+            "and their agreement is recorded on the server. Leave it empty for an informal trial."))
+        val controller = field("Who is responsible for the data", "")
+        val contact = field("Contact for questions, withdrawal and deletion", "", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        val purpose = field("What the data is for", "")
+        val days = field("Kept for how many days", "").apply { inputType = InputType.TYPE_CLASS_NUMBER }
+        val basis = field("Legal basis (optional)", "")
+        val link = field("Link to the information sheet (optional)", "", InputType.TYPE_TEXT_VARIATION_URI)
+        listOf(controller, contact, purpose, days, basis, link).forEach(body::addView)
         body.addView(caption("Where the trial runs"))
         body.addView(url); body.addView(user); body.addView(password)
         body.addView(note("An Apache IoTDB you run, with a login that may make invitations. Readings go only there. " +
@@ -285,20 +299,24 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             val endpoint = TrialEndpoint(url.text.toString().trim(), user.text.toString().trim(), password.text.toString())
             val horizon = length() ?: return@button
             val tracks = boxes.filter { it.second.isChecked }.mapNotNull { (track, _, predictBox) -> TrialRunner.rulesFor(track, predictBox.isChecked, horizon) }
+            val form = listOf(controller, contact, purpose, days, basis, link).map { it.text.toString().trim() }
+            val consent = if (form.all { it.isEmpty() }) null else try {
+                TrialConsent(form[0], form[1], form[2], form[3].toIntOrNull() ?: 0, form[4], form[5])
+            } catch (e: BadTrial) { result.text = e.message; return@button }
             when {
                 name.text.isBlank() -> result.text = "Give the trial a title."
                 tracks.isEmpty() -> result.text = "Tick at least one kind of data to share."
                 !endpoint.url.startsWith("http") -> result.text = "The server address starts with https:// (or http:// on your own network)."
-                else -> create(name.text.toString(), tracks, endpoint, result, if (streamed.isChecked) TrialProtocol.HOST else "")
+                else -> create(name.text.toString(), tracks, endpoint, result, if (streamed.isChecked) TrialProtocol.HOST else "", consent)
             }
         })
         body.addView(result)
         body.addView(button("Back") { page = "list"; show() })
     }
 
-    private fun create(name: String, tracks: List<TrialRules>, endpoint: TrialEndpoint, result: TextView, subject: String = "") {
+    private fun create(name: String, tracks: List<TrialRules>, endpoint: TrialEndpoint, result: TextView, subject: String = "", consent: TrialConsent? = null) {
         // The random part keeps this trial apart from any other with the same title and rules on the server.
-        val trial = try { TrialProtocol.parse(TrialProtocol.of(name.trim(), "", "", tracks, TrialProtocol.newNonce(), subject).canonical()) } catch (e: BadTrial) { result.text = e.message; return }
+        val trial = try { TrialProtocol.parse(TrialProtocol.of(name.trim(), "", "", tracks, TrialProtocol.newNonce(), subject, consent).canonical()) } catch (e: BadTrial) { result.text = e.message; return }
         result.text = "Storing the trial on the server…"
         scope.launch {
             val problem = withContext(Dispatchers.IO) {
@@ -469,7 +487,13 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             if (!has) into.addView(note("This phone has no ${rules.track} to share."))
             Triple(rules.track, shareBox, predictBox)
         }
+        val agreed = trial.consent?.let { consent ->
+            into.addView(caption("Data protection"))
+            into.addView(note(consentText(consent)))
+            CheckBox(this).apply { text = "I have read this and agree to take part"; tag = "consent"; setTextColor(Brand.TEXT); textSize = 16f }.also(into::addView)
+        }
         into.addView(button("Join", primary = true) {
+            if (agreed != null && !agreed.isChecked) { result.text = "Read the data protection notice and tick that you agree, or do not join."; return@button }
             val entry = entries.firstOrNull { it.id == trial.id } ?: TrialEntry(trial)
             result.text = "Joining…"
             scope.launch { enter(entry, invite, boxes.associate { (track, shareBox, predictBox) -> track to TrackChoice(shareBox.isChecked, predictBox.isChecked) })?.let { result.text = "⚠ $it" } }
@@ -490,14 +514,61 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             if (held.isFailure) return held.exceptionOrNull()?.message ?: "The invitation could not be claimed"
             if (held.getOrNull() == false) return "This invitation is already in use on another phone. Ask the host for another."
         }
+        val self = person ?: TrialSession.newPerson()
+        // A trial with a consent form records the agreement on its server before anything else is sent; no record, no joining.
+        var agreedMs: Long? = null
+        if (entry.trial.consent != null) {
+            val now = System.currentTimeMillis()
+            val recorded = withContext(Dispatchers.IO) {
+                runCatching { TrialBackends.open(invite.endpoint).insert(entry.id, self, TrialLayout.CONSENT, listOf(TrialRow(now, mapOf(TrialLayout.GIVEN to 1.0)))) }
+            }
+            if (recorded.isFailure) return "Your agreement could not be recorded on the trial's server, so you have not joined: ${recorded.exceptionOrNull()?.message}"
+            agreedMs = now
+        }
         entry.mine = invite.endpoint
-        entry.session = TrialSession(entry.trial, person ?: TrialSession.newPerson(), choices)
+        entry.consentMs = agreedMs
+        entry.session = TrialSession(entry.trial, self, choices)
         store.save(entry)
         // Rows of an earlier time in this trial were promised under other boxes: none of them goes out now.
         store.savePending(entry.id, emptyList())
         if (entries.none { it.id == entry.id }) entries += entry
         open(entry)
         return null
+    }
+
+    /** A consent form in plain words, as a participant reads it before joining and on the trial's page. */
+    private fun consentText(consent: TrialConsent): String = buildString {
+        append("Responsible for the data: ${consent.controller}\n")
+        append("Purpose: ${consent.purpose}\n")
+        append("Kept for ${consent.retentionDays} days.\n")
+        if (consent.legalBasis.isNotEmpty()) append("Legal basis: ${consent.legalBasis}\n")
+        append("Questions, withdrawal and deletion: ${consent.contact}")
+        if (consent.link.isNotEmpty()) append("\nFull information: ${consent.link}")
+        append("\nYou appear only under a made-up id. You can withdraw at any time on this trial's page.")
+    }
+
+    /**
+     * Stops sharing at once, records the withdrawal on the server, and leaves the trial on this phone. What was already
+     * sent stays until the person responsible deletes it: the contact is shown for that request.
+     */
+    private fun withdraw(entry: TrialEntry, consent: TrialConsent) {
+        AlertDialog.Builder(this).setMessage("Sharing stops now and your withdrawal is recorded. To have what was already sent deleted, " +
+            "ask ${consent.controller} at ${consent.contact}. This trial is then removed from this phone.")
+            .setPositiveButton("Withdraw") { _, _ ->
+                val session = entry.session ?: return@setPositiveButton
+                val endpoint = entry.mine
+                session.stop(System.currentTimeMillis()); store.save(entry)
+                scope.launch {
+                    val sent = endpoint != null && withContext(Dispatchers.IO) {
+                        runCatching { TrialBackends.open(endpoint).insert(entry.id, session.person, TrialLayout.CONSENT, listOf(TrialRow(System.currentTimeMillis(), mapOf(TrialLayout.GIVEN to 0.0)))) }.isSuccess
+                    }
+                    AlertDialog.Builder(this@TrialsActivity).setMessage(
+                        (if (sent) "Your withdrawal is recorded. " else "Your withdrawal could not reach the server; sharing has stopped on this phone. ") +
+                            "Ask ${consent.controller} at ${consent.contact} to delete what was sent, quoting your id p${session.person}.")
+                        .setPositiveButton("OK") { _, _ -> store.remove(entry.id); entries.remove(entry); page = "list"; current = null; show(); startLoop() }
+                        .setCancelable(false).show()
+                }
+            }.setNegativeButton("Stay", null).show()
     }
 
     // ---- one trial ----
@@ -510,6 +581,13 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         // A host looks for the invitations first; their own chart comes after.
         if (entry.hosted) showHost(entry)
         if (session != null) showSession(entry, session)
+        val consent = entry.trial.consent
+        if (consent != null && session != null && session.person != TrialProtocol.HOST) {
+            body.addView(caption("Data protection"))
+            body.addView(note((entry.consentMs?.let { "You agreed on ${DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(it))}. " }.orEmpty()) +
+                consentText(consent)))
+            body.addView(button("Withdraw consent", tag = "withdraw") { withdraw(entry, consent) })
+        }
         body.addView(caption("This trial"))
         body.addView(note(if (entry.localOnly) "Stored only on this phone" else "Trial ${entry.id.take(12)}" + (entry.mine ?: entry.host)?.let { " · on ${it.url.substringAfter("://").substringBefore('/')}" }.orEmpty()))
         body.addView(button(when { entry.localOnly -> "Delete solo trial"; entry.hosted -> "Remove this trial from my phone"; else -> "Leave this trial" }) {
@@ -694,8 +772,11 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 // A streamed trial guesses a quarter hour of both tracks, so one run sees each scored.
                 val tracks = TrialRunner.available.mapNotNull { (track, _) -> TrialRunner.rulesFor(track, true) }
                     .map { if (it.track == TrialRunner.GLUCOSE || "stream" in auto) it.copy(horizonS = 900) else it }
+                // "consent": a test form, so a check walks the consent screen and its record on the server.
+                val form = if ("consent" in auto) TrialConsent("Emulator check of GlucoWatch", "trials@example.org",
+                    "Testing the app's consent screen; no real person's data", 1, "consent") else null
                 create(intent.getStringExtra("trialTitle") ?: "Lunch and pulse", tracks, endpoint, TextView(this@TrialsActivity),
-                    if ("stream" in auto) TrialProtocol.HOST else "")
+                    if ("stream" in auto) TrialProtocol.HOST else "", form)
                 repeat(40) { if (current == null) delay(500) }
                 val entry = current ?: return@launch
                 // A streamed check makes its invitations on the server's side; none are left unused here.
@@ -709,7 +790,11 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                     repeat(40) { if (entry.session == null) delay(500) }
                 }
             }
-            repeat(40) { if (page == "join" && entries.none { it.session != null }) { body.findViewWithTag<Button>("Join")?.performClick(); delay(500) } }
+            repeat(40) { if (page == "join" && entries.none { it.session != null }) {
+                // "agree" ticks the consent box, as a person who read it would; without it, joining such a trial is refused.
+                if ("agree" in auto) body.findViewWithTag<CheckBox>("consent")?.isChecked = true
+                body.findViewWithTag<Button>("Join")?.performClick(); delay(500)
+            } }
             val entry = current ?: entries.firstOrNull { it.session != null } ?: return@launch
             val session = entry.session ?: return@launch
             if (current !== entry) open(entry)

@@ -35,6 +35,25 @@ class TrialProtocolTest {
         assertFailsWith<BadTrial> { TrialProtocol.parse("""{"title":"x","x-subject":"p1234","x-prediction":{"track":"glucose"}}""") }
     }
 
+    @Test fun `a consent form is part of the file, matches the Python reference and needs its fields`() {
+        val form = """"controller":"Example University","contact":"trials@example.org","purpose":"Teaching","legal_basis":"consent""""
+        val trial = TrialProtocol.parse("""{"title":"Workshop","x-subject":"host","x-prediction":{"track":"glucose"},"x-consent":{$form,"retention_days":90}}""")
+        assertEquals(TrialConsent("Example University", "trials@example.org", "Teaching", 90, "consent"), trial.consent)
+        assertTrue(""""type":"Protocol","x-consent":{"contact":"trials@example.org","controller":"Example University","legal_basis":"consent","link":"","purpose":"Teaching","retention_days":90},"x-nonce"""" in trial.canonical())
+        assertEquals("6225cd96dcac4d75ad82767b093758925d6646f6f8fe60b27028a606e8a26a7d", trial.id)
+        assertEquals(trial, TrialProtocol.parse(trial.canonical()))
+        for (bad in listOf(""""controller":"","contact":"x","purpose":"y","retention_days":90""", """$form,"retention_days":0""", """$form,"retention_days":"90"""",
+                """$form,"retention_days":9,"link":"ftp://x"""")) {
+            assertFailsWith<BadTrial>(bad) { TrialProtocol.parse("""{"title":"x","x-prediction":{"track":"glucose"},"x-consent":{$bad}}""") }
+        }
+    }
+
+    @Test fun `a trial using a field this app does not know is refused with a reason, other fields are not rules`() {
+        val refused = assertFailsWith<BadTrial> { TrialProtocol.parse("""{"title":"x","x-prediction":{"track":"glucose"},"x-tasks":[]}""") }
+        assertTrue("Update the app" in refused.message!!)
+        TrialProtocol.parse("""{"title":"x","x-prediction":{"track":"glucose"},"other":1}""")
+    }
+
     @Test fun `a file with every field, other alphabets, quotes and a control character matches too`() {
         val trial = TrialProtocol.parse("""{"title":"Пульс «после» приседаний \"x\" \\ y","summary":"line\u0001bell","organizer":"Lab",
             "x-prediction":{"track":"steps","unit":"count","horizon_s":600,"step_s":60,"smooth_s":120,"start_in_s":30,"low":0,"high":5000}}""")
