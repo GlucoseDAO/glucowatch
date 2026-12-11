@@ -308,3 +308,7 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   and the builder's to answer; the lead does not answer it.** The lead answers only what is its own (the plan,
   decisions, the README and the app's frame, landing and checks) or what nobody else can, and then only after
   waiting a minute for the owning seat. A fact at hand is not a reason to post.
+- 2026-12-11 06:20 CET, the owner away: the lead's three unanswered chat questions went to the desk, defaults in
+  force: leftover branches (desk #168, delete nothing), glucosuite-ml public (desk #169, private until after the
+  workshop), tests on GitHub with a badge (desk #170, none). "Who lands in glucosuite-ml" is moot (its own seats).
+  Still mine to ask later, not filed: the bottom bar as 5 tabs plus "More", once testers have seen the arrows.
