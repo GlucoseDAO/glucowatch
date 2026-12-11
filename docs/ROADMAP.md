@@ -171,7 +171,10 @@ battery warning) or at an interval the person sets in seconds, minutes or hours;
 (heart rate comes far more often than glucose) wait in the phone's cache and go with the next send (the owner:
 "Actually we have to have a choice between streamins in minutes, seconds or hours"). The mechanism follows
 Astra's architecture review (RM18): a `dataSync` foreground service started from the screen, falling back to
-periodic work at Android 15's six-hour cap. Done when an
+periodic work at Android 15's six-hour cap.
+Then three things the D24 user reviews of background trials found (the builder, 2026-12-11, `#glucowatch > ui`),
+state unattended: trial charts in the person's own units (mmol/L where they chose it); a wider drawing area on a
+phone; after scoring, the person's own curve drawn against what happened. Done when an
 emulator with its screen off keeps streaming in either mode for an hour, and a second one sees the readings.
 
 ## RM17 — "My view": a phone tab that shows the tracks the person picks, on one time axis
@@ -206,6 +209,20 @@ consent, store and invitation; its data under `root.follows.<id>`, outside the l
 one read-only login per follower per share, revoked alone; pinned to the glucose account and heart-rate source
 consented to; followers read only what is new; another person's readings never feed one's own alarms. Build
 order: the shared transport and the share's store and grants; consent, Stop and Revoke; incremental reads in the
-RM17 tab and background publishing; checks that one share cannot read another and old trials still work. Done when a second emulator shows the first
+RM17 tab and background publishing; checks that one share cannot read another and old trials still work. The
+doctor in the D24 user reviews of background trials asked for a list of patients, one row each with the last
+reading and its age, opening that patient's tab: part of this item. Done when a second emulator shows the first
 one's glucose and heart rate in its own tab, and a follower removed by the shared person stops getting new
 readings.
+
+## RM19 — Trials for research: a study a scientist can run and hand in
+
+**State:** after RM12 (the workshop, 2026-12-12)
+**Owner:** builder, with lead (what a study needs)
+
+The scientist in the D24 user reviews of background trials (the builder, 2026-12-11, `#glucowatch > ui`) could
+not run a study with today's trials. What they asked for: "everyone predicts their own readings" made obvious when
+hosting; a research consent preset with a retention period; CSV export of the trial; a host's view of which
+participant has done how much; rankings that can be switched off. Done when a host on an emulator makes a study
+trial from the preset, three participants complete it on the real server, and the host exports one CSV with
+everyone's guesses and scores and no leaderboard shown to them.
