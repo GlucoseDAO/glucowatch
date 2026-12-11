@@ -195,3 +195,14 @@ release"). When a step cannot be taken, the first message says "not released", w
 command that finishes it.
 Rejected: routing a maintainer's release request to the owner for a go; a rule no one decided kept because it
 was written down.
+
+## D23. No made-up numbers unless the person picks demo data; an unconnected source says "connect" (2026-12-11)
+
+The owner, in `general chat`, on learning that a trial host's heart rate came from the phone's demo data:
+"why the fuck do we show made up numbers by default!!!! We do not want to decieve users, if data source is not
+connected than just tell the user to connect." So a fresh install shows no readings, only what to connect and
+how, on phone and watch, for glucose, heart rate and every other track. Demo data stays (F-Droid needs the
+apps to work with no account and no network, `AGENTS.md`), but only as an explicit choice ("Try with demo
+data"), and every screen, tile, face and trial fed by it says "demo" where the numbers are. A trial never
+streams demo data as if it were a person's. Store images still come from demo captures, labelled as such.
+Rejected: demo data as the default source, which showed invented glucose and heart rate as if real.
