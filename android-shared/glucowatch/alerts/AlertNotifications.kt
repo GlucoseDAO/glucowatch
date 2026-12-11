@@ -22,6 +22,10 @@ class AlertPreferences(context: Context) {
         lowMgdl = prefs.getInt("lowMgdl", 90), urgentLowMgdl = prefs.getInt("urgent", 54),
         fallMgdlPerMinute = prefs.getFloat("fall", 2f).toDouble(), highMgdl = prefs.getInt("highMgdl", 220),
         forecastMinutes = prefs.getInt("forecast", 20), repeatMinutes = prefs.getInt("repeat", 15))
+    /** How a warning reaches the person; sound and vibration unless they chose one of them. */
+    var delivery: AlertDelivery
+        get() = AlertDelivery.of(prefs.getString("delivery", null))
+        set(value) { prefs.edit().putString("delivery", value.name).apply() }
     fun save(s: GlucoseAlertSettings) { prefs.edit().putBoolean("enabled", s.enabled).putBoolean("low", s.lowEnabled)
         .putBoolean("high", s.highEnabled).putInt("lowMgdl", s.lowMgdl).putInt("urgent", s.urgentLowMgdl)
         .putFloat("fall", s.fallMgdlPerMinute.toFloat()).putInt("highMgdl", s.highMgdl)
@@ -30,17 +34,16 @@ class AlertPreferences(context: Context) {
 
 /** Same evaluation and notification behavior on each device. Never sends pump commands. */
 object AlertNotifications {
-    const val CHANNEL = "glucose_danger_alerts"
+    /** The channel earlier versions used: the device's quiet notification sound, now replaced by [channelId]. */
+    private const val LEGACY_CHANNEL = "glucose_danger_alerts"
     private const val ID = 31
-    fun channel(context: Context): NotificationManager = context.getSystemService(NotificationManager::class.java).also {
-        it.createNotificationChannel(NotificationChannel(CHANNEL, "Glucose warnings", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Rapid falls near low glucose, urgent lows and high glucose"; enableVibration(true)
-            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-        })
-    }
+    /** The channel for the person's chosen delivery, made if missing. */
+    fun channelId(context: Context): String = AlertDelivery.channel(context, "glucose_warnings", "Glucose warnings",
+        "Rapid falls near low glucose, urgent lows and high glucose", AlertPreferences(context).delivery, listOf(LEGACY_CHANNEL))
+    fun channel(context: Context): NotificationManager = context.getSystemService(NotificationManager::class.java).also { channelId(context) }
     fun available(context: Context): Boolean {
         val manager = channel(context)
-        return manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL).importance != NotificationManager.IMPORTANCE_NONE &&
+        return manager.areNotificationsEnabled() && manager.getNotificationChannel(channelId(context))?.importance.let { it != null && it != NotificationManager.IMPORTANCE_NONE } &&
             (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
     }
     @Synchronized
@@ -58,7 +61,7 @@ object AlertNotifications {
         if (!escalation && now - p.getLong("sent", 0) < settings.repeatMinutes * 60_000L) return
         if (!available(context)) return
         val open = PendingIntent.getActivity(context, ID, Intent(context, destination), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val notification = Notification.Builder(context, CHANNEL).setSmallIcon(icon).setContentTitle(event.title)
+        val notification = Notification.Builder(context, channelId(context)).setSmallIcon(icon).setContentTitle(event.title)
             .setContentText("${event.mgdl} mg/dL. ${event.message}")
             .setStyle(Notification.BigTextStyle().bigText("${event.mgdl} mg/dL${if (event.predicted) " now; forecast crosses threshold" else ""}. ${event.message}"))
             .setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE)

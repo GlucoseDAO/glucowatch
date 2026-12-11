@@ -150,3 +150,15 @@ planned and run in [glucosuite-ml](https://github.com/GlucoseDAO/glucosuite-ml/b
 as its RM2 to RM7, by its builder and runner seats (the owner, 2026-12-09: "move the food research to
 glucosuite-ml/builder"; D15). Their history up to the move is in this file's git log. The app takes
 published models only.
+
+## RM16 — A trial where participants predict the host's streamed track
+
+**State:** urgent (the workshop is 2026-12-12, RM12)
+**Owner:** builder
+
+The owner, 2026-12-11, in `general chat`, when the builder said a participant can only guess their own
+readings: "there should be ways to stream the track you want to predict as a host either directly form you
+or to upload the file. First do direct from you". The host's live glucose (or another track) is what every
+participant of the trial predicts; the host's data reaches them through the trial's server, as the shared
+trials already send scores. First the live stream from the host's phone; then a file the host uploads.
+Done when a participant on a second emulator guesses the host's readings and is scored against them.

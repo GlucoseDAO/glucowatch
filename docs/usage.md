@@ -62,6 +62,10 @@ On either device, **Alarms & notifications** enables optional low, rapid-fall an
 with editable thresholds and recent warning history. Enable these separately on the phone and watch,
 and allow notifications. Demo data and stale readings do not trigger warnings; Android can delay
 background checks. Warnings never control the pump. [Warning settings](prediction.md#alarms-and-notifications).
+A warning comes with the device's alarm tone and three long vibrations unless you pick **Sound only** or
+**Vibration only** under **How a warning reaches you**. The watch's **Old reading alert** in Settings offers
+the same three choices and **Off**; it starts at sound and vibration (from 0.1.24; before, it only vibrated).
+The tone plays on the alarm volume, so check that volume on the watch.
 Fill the newest device and its first day in `.env` (`GLUCOWATCH_LATEST_DEVICE`, `GLUCOWATCH_DEVICE_SINCE`)
 or in the YAML import (`latest_device`, `device_since`).
 The file starts on the device day when the interval reaches further back. [Export files](export.md)
