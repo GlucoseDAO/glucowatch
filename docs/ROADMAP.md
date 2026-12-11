@@ -174,7 +174,10 @@ Astra's architecture review (RM18): a `dataSync` foreground service started from
 periodic work at Android 15's six-hour cap.
 Then three things the D24 user reviews of background trials found (the builder, 2026-12-11, `#glucowatch > ui`),
 state unattended: trial charts in the person's own units (mmol/L where they chose it); a wider drawing area on a
-phone; after scoring, the person's own curve drawn against what happened. Done when an
+phone; after scoring, the person's own curve drawn against what happened. And the owner, 2026-12-12: "the problems with glucose charts in
+trials, they do not have proper colors and low/high zones like main lucose chart. Can trial-based prediction
+sharing just reuse similar stuff from major glucose chart": the trial charts draw glucose with the main chart's
+code (`GlucosePalette`, the low and high bands, the person's units), not a chart of their own; state urgent. Done when an
 emulator with its screen off keeps streaming in either mode for an hour, and a second one sees the readings.
 
 ## RM17 — "My view": a phone tab that shows the tracks the person picks, on one time axis
