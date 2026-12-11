@@ -173,3 +173,18 @@ and select all time series to be shown together in setting?" In Settings the per
 (glucose, heart rate, steps, meals, doses, a model's forecast); the tab draws them stacked on one shared time
 axis. One custom tab first. It goes first in the bar, which also answers whether the bar becomes five tabs
 plus "More". Done when a phone with glucose and heart rate connected shows both, aligned, on the emulator.
+
+## RM18 — Following someone: a tab with another person's glucose and heart rate, on their word
+
+**State:** after RM17
+**Owner:** builder, with lead (the design and its place in Settings)
+
+The owner, 2026-12-11, in `#glucowatch > ui`: "do we have any options to create follower tabs, like following
+somebody else glucose or heart-rate? I think for deabetics it can be useful but it should be in settings together
+with creation of custom tabs. And you have to brainstorm with astra how to make it, should we use IOT database as we
+already use it for trials?" The lead's proposal: reuse the streamed trial (RM16) without the guessing and with
+no end. The person being followed shares through a trial server and invites each follower. The follower adds a
+"Following X" tab in Settings, where the custom tab (RM17) is made. Glucose and heart rate, read-only. The
+alternative for glucose alone is reading that person's own Nightscout. Astra reviews the design before it is
+built. Done when a second emulator shows the first one's glucose and heart rate in its own tab, and a follower
+removed by the shared person stops getting new readings.
