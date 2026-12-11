@@ -316,3 +316,7 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   file's default "member"). I told the owner the release keystore was his alone; it is on this machine, as
   `AGENTS.md` says. Rule for myself: a claim of where something is, or who holds it, is checked before it is
   sent. Release check of main 2810aeb: job 6818042, result to Livia and the builder.
+- 2026-12-11 evening: the trial server (IoTDB, Grafana) has its own seat now, `ovh-web/iotdb` (the owner's
+  choice); server questions, including the open ⛔ in `human decisions` on trial creation, go to it. RM16
+  (host-streamed trials, for the workshop) and the watch alarm (sound plus vibration, 944c803) are the
+  builder's. 0.1.23 is still a draft: it waits on the kit pin (desk #172) or the owner's `!` upload.
