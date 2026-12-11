@@ -171,6 +171,23 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
         accepted(call("/rest/v2/nonQuery", buildJsonObject { put("sql", sql) }.toString()), "The trial was not stored")
     }
 
+    override fun readings(trialId: String, person: String, track: String, fromMs: Long): List<TrialReading> {
+        val device = TrialLayout.trackPath(trialId, person, track)
+        val answer = try {
+            query("select ${TrialLayout.VALUE} from $device where time >= $fromMs")
+        } catch (e: IotdbFailure) {
+            // Nothing streamed yet: IoTDB has no such series and says so; that is no reading, not a failure.
+            if (e.message.orEmpty().contains("does not exist", ignoreCase = true) || e.message.orEmpty().contains("not exist", ignoreCase = true)) return emptyList()
+            throw e
+        }
+        val times = (answer["timestamps"] as? JsonArray)?.map { it.jsonPrimitive.content.toLong() } ?: return emptyList()
+        val values = ((answer["values"] as? JsonArray)?.firstOrNull() as? JsonArray) ?: return emptyList()
+        return times.indices.mapNotNull { i ->
+            val v = (values.getOrNull(i) as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()
+            v?.takeIf { it.isFinite() }?.let { TrialReading(times[i], it) }
+        }.sortedBy { it.timeMs }
+    }
+
     override fun participants(trialId: String): Set<String> {
         val root = TrialLayout.trialPath(trialId)
         val devices = (query("show devices $root.**")["values"] as? JsonArray)?.firstOrNull() as? JsonArray ?: return emptySet()

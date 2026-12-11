@@ -18,6 +18,7 @@ SHARED_CANONICAL = ('{"dot":"0.1","organizer":"","summary":"","title":"Squats an
                     '"x-nonce":"","x-tracks":[{"high":230,"horizon_s":3600,"low":30,"predict":true,"smooth_s":300,"start_in_s":0,'
                     '"step_s":300,"track":"heart_rate","unit":"beats/min"}]}')
 MIXED_ID = 'be195deb7aa1cd5afcaf24937ac462a90152578520db3412d1b6163618e2c0b6'
+STREAMED_ID = 'e41a89be311d800d9097bf231593f826b4c23e3b4b80f9036fe41b74c885c756'
 SHARED_ID = 'bc32a188f5633c98f6b1dcacb07def1b8c427077c81ef22ad685cd14e730dac5'
 
 
@@ -27,6 +28,14 @@ class FileTest(unittest.TestCase):
 
     def test_the_id_is_the_hash_of_that_form(self):
         self.assertEqual(trial_id(normal_trial(SHARED)), SHARED_ID)
+
+    def test_a_streamed_trial_names_its_subject_and_others_do_not(self):
+        streamed = normal_trial({'title': 'Workshop', 'x-subject': 'host', 'x-prediction': {'track': 'glucose'}})
+        self.assertIn(b'"x-nonce":"","x-subject":"host","x-tracks"', canonical(streamed))
+        self.assertEqual(trial_id(streamed), STREAMED_ID)
+        self.assertNotIn(b'x-subject', canonical(normal_trial({'title': 'Workshop', 'x-subject': '', 'x-prediction': {'track': 'glucose'}})))
+        with self.assertRaises(BadTrial):
+            normal_trial({'title': 'Workshop', 'x-subject': 'p1234', 'x-prediction': {'track': 'glucose'}})
 
     def test_key_order_and_spacing_do_not_change_the_id(self):
         other = json.loads('{"x-prediction": {"track": "heart_rate"},   "title": "  Squats   and pulse "}')

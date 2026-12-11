@@ -235,6 +235,13 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(caption("How far ahead people guess"))
         val (lengthView, length) = lengthChooser(result)
         body.addView(lengthView)
+        val streamed = CheckBox(this).apply {
+            text = "Everyone guesses my readings"; tag = "streamed"; setTextColor(Brand.TEXT); textSize = 16f
+            isChecked = BuildConfig.DEBUG && intent.getBooleanExtra("trialStreamed", false)
+        }
+        body.addView(streamed)
+        body.addView(note("For people without a sensor: your phone streams the ticked data while your trial screen is open, " +
+            "and every participant guesses your readings instead of their own. Everyone with an invitation sees your readings."))
         body.addView(caption("Where the trial runs"))
         body.addView(url); body.addView(user); body.addView(password)
         body.addView(note("An Apache IoTDB you run, with a login that may make invitations. Readings go only there. " +
@@ -282,16 +289,16 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 name.text.isBlank() -> result.text = "Give the trial a title."
                 tracks.isEmpty() -> result.text = "Tick at least one kind of data to share."
                 !endpoint.url.startsWith("http") -> result.text = "The server address starts with https:// (or http:// on your own network)."
-                else -> create(name.text.toString(), tracks, endpoint, result)
+                else -> create(name.text.toString(), tracks, endpoint, result, if (streamed.isChecked) TrialProtocol.HOST else "")
             }
         })
         body.addView(result)
         body.addView(button("Back") { page = "list"; show() })
     }
 
-    private fun create(name: String, tracks: List<TrialRules>, endpoint: TrialEndpoint, result: TextView) {
+    private fun create(name: String, tracks: List<TrialRules>, endpoint: TrialEndpoint, result: TextView, subject: String = "") {
         // The random part keeps this trial apart from any other with the same title and rules on the server.
-        val trial = try { TrialProtocol.parse(TrialProtocol.of(name.trim(), "", "", tracks, TrialProtocol.newNonce()).canonical()) } catch (e: BadTrial) { result.text = e.message; return }
+        val trial = try { TrialProtocol.parse(TrialProtocol.of(name.trim(), "", "", tracks, TrialProtocol.newNonce(), subject).canonical()) } catch (e: BadTrial) { result.text = e.message; return }
         result.text = "Storing the trial on the server…"
         scope.launch {
             val problem = withContext(Dispatchers.IO) {
@@ -330,7 +337,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private fun showHost(entry: TrialEntry) {
         val host = entry.host ?: return
         body.addView(caption("You host this trial"))
-        body.addView(note("Each person you invite gets one invitation link. It lets them into this trial only, and they write only their own readings."))
+        body.addView(note("Each person you invite gets one invitation link. It lets them into this trial only, and they write only their own " +
+            if (entry.trial.streamed) "guesses and scores." else "readings."))
+        if (entry.trial.streamed) body.addView(note("Everyone you invite guesses your readings. Stream them below and keep this screen open while they play."))
         val count = field("How many", "1").apply { inputType = InputType.TYPE_CLASS_NUMBER }
         val result = note("")
         val make = button("Make invitations", primary = true) {}
@@ -348,7 +357,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val joined = note("")
         body.addView(joined)
         scope.launch {
-            val people = withContext(Dispatchers.IO) { runCatching { TrialBackends.open(host).participants(entry.id) }.getOrNull() }
+            // The host's own stream is not a participant.
+            val people = withContext(Dispatchers.IO) { runCatching { TrialBackends.open(host).participants(entry.id) - TrialProtocol.HOST }.getOrNull() }
             if (people != null) {
                 joined.text = when (people.size) {
                     0 -> "Nobody has sent data yet."
@@ -371,7 +381,16 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                     statusView?.text = "${invitation.label}'s invitation link is copied"
                 })))
         }
-        if (entry.session == null) {
+        if (entry.session == null && entry.trial.streamed) {
+            body.addView(button("Stream my readings", primary = true, tag = "stream") {
+                // The host writes their own branch with the host login; no invitation is made for it.
+                entry.mine = host
+                entry.session = TrialSession(entry.trial, TrialProtocol.HOST, entry.trial.tracks.associate { it.track to TrackChoice(share = true, predict = false) })
+                    .apply { start(System.currentTimeMillis()) }
+                store.save(entry)
+                show(); startLoop()
+            })
+        } else if (entry.session == null) {
             val own = note("")
             body.addView(button("Take part myself", tag = "self") {
                 own.text = "Making your own invitation…"
@@ -434,13 +453,17 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         into.addView(caption(trial.title))
         if (trial.summary.isNotBlank()) into.addView(note(trial.summary))
         if (trial.organizer.isNotBlank()) into.addView(note("Run by ${trial.organizer}"))
-        into.addView(note("You choose what you give. While you are sharing, the readings you tick go to the trial's server. " +
+        if (trial.streamed) into.addView(note("In this trial everyone guesses the host's readings, so you need no sensor. " +
+            "Nothing of yours is sent but the guesses you draw and how close they were, under a made-up id, never your name. You can watch:"))
+        else into.addView(note("You choose what you give. While you are sharing, the readings you tick go to the trial's server. " +
             "The host and the people with the trial's dashboard see them under a made-up id, never your name. " +
             "Predict also sends the guesses you draw and how close they were. This trial asks for:"))
         val known = TrialRunner.available.toMap()
         val boxes = trial.tracks.map { rules ->
-            val has = rules.track in known
-            val shareBox = share(known[rules.track] ?: rules.track, has).apply { isEnabled = has }
+            // In a streamed trial the readings are the host's: this phone need not have the track at all.
+            val has = trial.streamed || rules.track in known
+            val shareBox = (if (trial.streamed) CheckBox(this).apply { text = "Watch the host's ${known[rules.track] ?: rules.track}"; isChecked = true; setTextColor(Brand.TEXT); textSize = 16f }
+                else share(known[rules.track] ?: rules.track, has)).apply { isEnabled = has }
             val predictBox = predict(has && rules.predict).apply { isEnabled = has && rules.predict; visibility = if (rules.predict) View.VISIBLE else View.INVISIBLE }
             into.addView(row(shareBox, predictBox)); bind(shareBox, predictBox, canPredict = rules.predict)
             if (!has) into.addView(note("This phone has no ${rules.track} to share."))
@@ -503,12 +526,23 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val trial = entry.trial
         body.addView(note(if (entry.localOnly) {
             if (session.running) "Solo trial running · readings, guesses and scores stay on this phone" else "Solo trial · saved only on this phone"
+        } else if (session.follows) {
+            if (session.running) "Playing since ${clock.format(Instant.ofEpochMilli(session.sharingSince ?: session.startedMs!!))}: you guess the host's readings · others see you as p${session.person}"
+            else "Not playing: nothing leaves this phone · others see you as p${session.person}"
+        } else if (trial.streamed) {
+            if (session.running) "Streaming your readings since ${clock.format(Instant.ofEpochMilli(session.sharingSince ?: session.startedMs!!))}, while this screen is open · everyone in the trial guesses them"
+            else "Not streaming: the people in this trial get no new readings"
         } else if (session.running) "Sharing since ${clock.format(Instant.ofEpochMilli(session.sharingSince ?: session.startedMs!!))}, while this screen is open · others see you as p${session.person}"
             else "Not sharing: nothing leaves this phone · others see you as p${session.person}"))
         val sameSource = entry.acceptsSource(PhoneSettingsStore(this).load().accountKey)
         if (!sameSource) body.addView(note("This solo trial belongs to your previous data source. Switch back to continue, or create a new solo trial. Its saved results remain here."))
         body.addView(note("This changes nothing else in the app: your glucose, alarms and forecasts work as before."))
-        val action = if (entry.localOnly) { if (session.running) "Stop trial" else "Start trial" } else { if (session.running) "Stop sharing" else "Start sharing" }
+        val action = when {
+            entry.localOnly -> if (session.running) "Stop trial" else "Start trial"
+            session.follows -> if (session.running) "Stop playing" else "Start playing"
+            trial.streamed -> if (session.running) "Stop streaming" else "Start streaming"
+            else -> if (session.running) "Stop sharing" else "Start sharing"
+        }
         body.addView(button(action, primary = true, tag = if (session.running) "Stop" else "Start") {
             val now = System.currentTimeMillis()
             if (session.running) session.stop(now) else if (entry.acceptsSource(PhoneSettingsStore(this).load().accountKey)) session.start(now) else return@button
@@ -528,14 +562,15 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         for (rules in trial.tracks) {
             val choice = session.choices[rules.track] ?: continue
             val name = known[rules.track] ?: rules.track
-            body.addView(caption("$name, ${rules.unit}"))
+            body.addView(caption(if (session.follows) "The host's ${name.lowercase()}, ${rules.unit}" else "$name, ${rules.unit}"))
             if (!choice.share) { body.addView(note(if (entry.localOnly) "Not selected for this trial." else "Not shared by you in this trial.")); continue }
             val chart = TrialCurveView(this)
             charts[rules.track] = chart
             body.addView(chart, LinearLayout.LayoutParams(-1, dp(220)))
             chart.show(rules, session.readings(rules.track), System.currentTimeMillis(), session.openCurve(rules.track))
             drafts["${entry.id}/${rules.track}"]?.let(chart::restore)
-            chart.marks = doseAndMealMarks()
+            // A follower's chart is the host's: this phone's doses and meals do not belong on it.
+            chart.marks = if (session.follows) emptyList() else doseAndMealMarks()
             if (!choice.predict) { body.addView(note(if (entry.localOnly) "Kept on this phone while the trial runs. No guesses for this one." else "Shared while the trial runs. No guesses for this one.")); continue }
             val hint = note(guessHint(session, rules))
             hints[rules.track] = hint
@@ -577,9 +612,18 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val minutes = { seconds: Int -> if (seconds % 60 == 0) "${seconds / 60} min" else "$seconds s" }
         return when {
             open != null -> "Your guess is locked. It covers ${span(rules, open.lockedMs)}, and the result comes at ${clock.format(Instant.ofEpochMilli(session.settlesAt(rules, open.lockedMs)))}."
-            !session.running -> if (session.localOnly) "Start the trial to draw a guess." else "Start sharing to draw a guess."
+            !session.running -> when {
+                session.localOnly -> "Start the trial to draw a guess."
+                session.follows -> "Start playing to draw a guess."
+                else -> "Start sharing to draw a guess."
+            }
             session.readings(rules.track).isEmpty() && System.currentTimeMillis() - (session.sharingSince ?: session.startedMs ?: 0L) < 90_000L ->
-                "Loading your ${rules.track.replace('_', ' ')} readings… the first ones come within a minute."
+                "Loading ${if (session.follows) "the host's" else "your"} ${rules.track.replace('_', ' ')} readings… the first ones come within a minute."
+            session.follows && session.readings(rules.track).lastOrNull().let { it == null || System.currentTimeMillis() - it.timeMs > session.freshMs(rules) } -> {
+                val last = session.readings(rules.track).lastOrNull()
+                "⚠ The host has streamed no ${rules.track.replace('_', ' ')} reading " + (if (last == null) "yet" else "since ${clock.format(Instant.ofEpochMilli(last.timeMs))}") +
+                    ". The host streams while their trial screen is open; a guess can be drawn once a fresh reading comes."
+            }
             session.readings(rules.track).lastOrNull().let { it == null || System.currentTimeMillis() - it.timeMs > session.freshMs(rules) } -> {
                 val last = session.readings(rules.track).lastOrNull()
                 "⚠ No ${rules.track.replace('_', ' ')} reading " + (if (last == null) "in the last day" else "since ${clock.format(Instant.ofEpochMilli(last.timeMs))}") +
@@ -647,12 +691,19 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             if ("host" in auto) {
                 // A host's whole path: make a trial on the given server, invite two people, take part oneself.
                 val endpoint = TrialEndpoint(intent.getStringExtra("trialServer").orEmpty(), intent.getStringExtra("trialUser").orEmpty(), intent.getStringExtra("trialPassword").orEmpty())
+                // A streamed trial guesses a quarter hour of both tracks, so one run sees each scored.
                 val tracks = TrialRunner.available.mapNotNull { (track, _) -> TrialRunner.rulesFor(track, true) }
-                    .map { if (it.track == TrialRunner.GLUCOSE) it.copy(horizonS = 900) else it }
-                create(intent.getStringExtra("trialTitle") ?: "Lunch and pulse", tracks, endpoint, TextView(this@TrialsActivity))
+                    .map { if (it.track == TrialRunner.GLUCOSE || "stream" in auto) it.copy(horizonS = 900) else it }
+                create(intent.getStringExtra("trialTitle") ?: "Lunch and pulse", tracks, endpoint, TextView(this@TrialsActivity),
+                    if ("stream" in auto) TrialProtocol.HOST else "")
                 repeat(40) { if (current == null) delay(500) }
                 val entry = current ?: return@launch
-                invite(entry, 2); if (current === entry) show()
+                // A streamed check makes its invitations on the server's side; none are left unused here.
+                if ("stream" !in auto) invite(entry, 2); if (current === entry) show()
+                if ("stream" in auto) {
+                    body.findViewWithTag<Button>("stream")?.performClick()
+                    repeat(40) { if (entry.session == null) delay(500) }
+                }
                 if ("self" in auto) {
                     body.findViewWithTag<Button>("self")?.performClick()
                     repeat(40) { if (entry.session == null) delay(500) }
