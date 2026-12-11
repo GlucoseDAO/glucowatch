@@ -788,7 +788,7 @@ class GlucoseChartView(context: Context) : View(context) {
         }
     }
 
-    private companion object {
+    internal companion object {
         /** The chart always covers at least this, so the target band never fills the whole height. */
         const val MIN_MGDL = 60.0
         const val MAX_MGDL = 195.0
