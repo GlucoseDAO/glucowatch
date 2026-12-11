@@ -87,15 +87,17 @@ class GlucoseRepository(context: Context) {
     fun state(): GlucoseState {
         val settings = settingsStore.load()
         val now = System.currentTimeMillis()
-        val demo = settings.source == DataSource.DEMO
-        val extras = if (demo) emptyList() else settings.extras
-        val readings = if (demo) DemoData.readings(now) else CacheFormat.decodeReadings(cached(settings, SourceSync.READINGS))
-        val treatments = if (demo) DemoData.treatments(now) else mergeTreatments(
+        // Made-up numbers only when the person chose demo data (D23); a fresh install has none at all.
+        val demo = settings.demo
+        val unconnected = !settings.connected
+        val extras = if (demo || unconnected) emptyList() else settings.extras
+        val readings = if (demo) DemoData.readings(now) else if (unconnected) emptyList() else CacheFormat.decodeReadings(cached(settings, SourceSync.READINGS))
+        val treatments = if (demo) DemoData.treatments(now) else if (unconnected) emptyList() else mergeTreatments(
             (listOf(cached(settings, SourceSync.TREATMENTS)) + extras.map { cachedExtra(settings, it, SourceSync.TREATMENTS) })
                 .map(CacheFormat::decodeTreatments),
         )
         // Loop reports of all sources, newest values winning (a pump's IOB next to a sensor's readings).
-        val loop = if (demo) DemoData.loopStatus(now) else
+        val loop = if (demo) DemoData.loopStatus(now) else if (unconnected) null else
             (listOf(cached(settings, SourceSync.LOOP)) + extras.map { cachedExtra(settings, it, SourceSync.LOOP) })
                 .mapNotNull(CacheFormat::decodeLoop).sortedBy { it.timeMillis }
                 .fold(null as LoopStatus?) { older, newer -> newer.mergedOnto(older) }

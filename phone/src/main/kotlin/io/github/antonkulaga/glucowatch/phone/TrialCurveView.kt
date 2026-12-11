@@ -38,8 +38,41 @@ internal class TrialCurveView(context: Context) : View(context) {
     /** Called whenever the drawing changes; true once every column has a value. */
     var onDrawn: (Boolean) -> Unit = {}
 
-    /** The guess as drawn, one value per column, or null while a column is still empty. */
-    val guesses: List<Double>? get() = drawn.takeIf { it.isNotEmpty() && it.all { v -> v != null } }?.map { it!! }
+    /**
+     * The guess, one value per column, or null while nothing is drawn. A column left empty takes the straight line
+     * between its drawn neighbours, or the nearest drawn value at either end (Livia: Lock did nothing while the
+     * curve stopped short of the last column).
+     */
+    val guesses: List<Double>? get() {
+        val known = drawn.indices.filter { drawn[it] != null }
+        if (known.isEmpty()) return null
+        return drawn.indices.map { i ->
+            drawn[i] ?: run {
+                val before = known.lastOrNull { it < i }; val after = known.firstOrNull { it > i }
+                when {
+                    before == null -> drawn[after!!]!!
+                    after == null -> drawn[before]!!
+                    else -> (drawn[before]!! + (drawn[after]!! - drawn[before]!!) * (i - before) / (after - before)).roundToInt().toDouble()
+                }
+            }
+        }
+    }
+
+    /** An insulin dose or a meal at a moment, shown along the bottom of the chart as sugar-sugar did. */
+    data class Mark(val timeMs: Long, val text: String)
+
+    /** Doses and meals near the chart's window (Livia: the trial chart showed no insulin or food). */
+    var marks: List<Mark> = emptyList()
+        set(value) { field = value; invalidate() }
+
+    /** What is drawn so far, kept by the page across a rebuild of the screen. */
+    val draft: List<Double?> get() = drawn.toList()
+
+    /** Puts back a drawing kept from before the page was rebuilt, when the columns are still the same. */
+    fun restore(values: List<Double?>) {
+        if (open != null || values.size != drawn.size || values.all { it == null }) return
+        drawn = values.toTypedArray(); invalidate(); post { onDrawn(true) }
+    }
 
     private val density = resources.displayMetrics.density
     private fun dp(value: Float) = value * density
@@ -105,8 +138,10 @@ internal class TrialCurveView(context: Context) : View(context) {
     private fun frame(rules: TrialRules, shown: List<TrialReading>) {
         val ends = grid.lastOrNull() ?: nowMs
         val span = (rules.startInS + rules.horizonS) * 1000L
-        fromMs = (open?.lockedMs ?: nowMs) - maxOf(span, 20 * 60_000L)
-        untilMs = maxOf(ends, nowMs) + rules.stepS * 500L
+        // The last three hours before now (as sugar-sugar showed), or the guess's own span if that is longer;
+        // a sideways drag on the past ([panMs]) moves the whole window back, up to a day.
+        fromMs = (open?.lockedMs ?: nowMs) - maxOf(span, PAST_MS) - panMs
+        untilMs = maxOf(ends, nowMs) + rules.stepS * 500L - panMs
         val visible = shown.filter { it.timeMs >= fromMs }.map { it.value } + (open?.guesses ?: drawn.filterNotNull())
         val least = visible.minOrNull() ?: (rules.low + (rules.high - rules.low) * 0.3)
         val most = visible.maxOrNull() ?: least
@@ -130,8 +165,14 @@ internal class TrialCurveView(context: Context) : View(context) {
         grid.forEach { canvas.drawLine(x(it), bottom, x(it), bottom + dp(4f), thin) }
         val nowX = x(nowMs)
         canvas.drawLine(nowX, top, nowX, bottom, dashed)
-        canvas.drawText("now", nowX - dp(10f), height - dp(6f), label)
-        grid.lastOrNull()?.let { canvas.drawText(clock.format(Instant.ofEpochMilli(it)), x(it) - dp(28f), height - dp(6f), label) }
+        // "now" sits left of its line and the guess's end time right of it, so a short guess never prints one over the other.
+        val nowText = "now"
+        canvas.drawText(nowText, nowX - label.measureText(nowText) - dp(3f), height - dp(6f), label)
+        grid.lastOrNull()?.let {
+            val end = clock.format(Instant.ofEpochMilli(it))
+            val at = (x(it) - label.measureText(end) / 2).coerceAtLeast(nowX + dp(3f)).coerceAtMost(width - label.measureText(end) - dp(1f))
+            canvas.drawText(end, at, height - dp(6f), label)
+        }
         canvas.drawText(clock.format(Instant.ofEpochMilli(fromMs)), left, height - dp(6f), label)
 
         if (rules.smoothS > 0) readings.filter { it.timeMs >= fromMs }.forEach { canvas.drawCircle(x(it.timeMs), y(it.value), dp(1.6f), raw) }
@@ -146,6 +187,13 @@ internal class TrialCurveView(context: Context) : View(context) {
             started = true; previous = point.timeMs
         }
         canvas.drawPath(path, line)
+
+        // Doses and meals: a short tick on the axis and the amount above it, alternating height so neighbours stay readable.
+        marks.filter { it.timeMs in fromMs..untilMs }.sortedBy { it.timeMs }.forEachIndexed { i, mark ->
+            val mx = x(mark.timeMs)
+            canvas.drawLine(mx, bottom, mx, bottom - dp(8f), line)
+            canvas.drawText(mark.text, mx - dp(10f), bottom - dp(if (i % 2 == 0) 11f else 23f), label)
+        }
 
         val values: List<Double?> = open?.guesses ?: drawn.toList()
         val anchor = open?.lockedMs ?: nowMs
@@ -163,8 +211,11 @@ internal class TrialCurveView(context: Context) : View(context) {
             canvas.drawCircle(px, py, dp(3.2f), dot)
         }
         canvas.drawPath(curve, guess)
-        if (open == null && values.all { it == null } && grid.isNotEmpty()) {
-            canvas.drawText("Draw your guess here", x(grid.first()) + dp(6f), top + dp(16f), label)
+        if (panMs > 0) canvas.drawText("Earlier readings · drag to the left to come back to now", left + dp(6f), top + dp(16f), label)
+        else if (open == null && values.all { it == null } && grid.isNotEmpty()) {
+            // A short guess leaves a narrow strip: the hint moves left so it is never cut at the edge.
+            val hint = "Draw your guess here"
+            canvas.drawText(hint, (x(grid.first()) + dp(6f)).coerceAtMost(width - label.measureText(hint) - dp(2f)), top + dp(16f), label)
         }
     }
 
@@ -173,12 +224,14 @@ internal class TrialCurveView(context: Context) : View(context) {
     @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val rules = rules ?: return false
-        if (open != null || grid.isEmpty()) return false
+        // A touch that starts on the past, or on a locked chart, stays a scroll for its whole length; only one that
+        // starts ahead of now draws.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN)
+            onPast = event.x < (if (grid.isEmpty()) right else firstColumnEdge()) || open != null
+        if (onPast) return pan(event)
+        if (open != null || grid.isEmpty() || panMs > 0) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                // Only the part ahead of "now" takes a drawing. A touch on the past is left to the page, so a
-                // finger that lands on the chart can still scroll.
-                if (event.x < firstColumnEdge()) return false
                 parent?.requestDisallowInterceptTouchEvent(true); lastColumn = -1; place(rules, event.x, event.y)
             }
             MotionEvent.ACTION_MOVE -> {
@@ -190,6 +243,37 @@ internal class TrialCurveView(context: Context) : View(context) {
         }
         return true
     }
+
+    /**
+     * A touch on the past: a sideways drag scrolls the window back in time (right = earlier); an upward or
+     * downward one is left to the page, so the page still scrolls under a finger that lands on the chart.
+     */
+    private fun pan(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y; lastX = event.x; panning = false; return true }
+            MotionEvent.ACTION_MOVE -> {
+                if (!panning) {
+                    val dx = abs(event.x - downX); val dy = abs(event.y - downY)
+                    if (dy > dp(8f) && dy > dx) return false
+                    if (dx < dp(8f)) return true
+                    panning = true; parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                val msPerPx = (untilMs - fromMs).toFloat() / (right - left).coerceAtLeast(1f)
+                panMs = (panMs + ((event.x - lastX) * msPerPx).toLong()).coerceIn(0L, MAX_PAN_MS)
+                lastX = event.x
+                invalidate()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { panning = false; parent?.requestDisallowInterceptTouchEvent(false) }
+        }
+        return true
+    }
+
+    private var panMs = 0L
+    private var panning = false
+    private var onPast = false
+    private var downX = 0f
+    private var downY = 0f
+    private var lastX = 0f
 
     /** Where the drawable part begins: half a column before the first point of the curve. */
     private fun firstColumnEdge() = x(grid.first()) - (x(grid.last()) - x(grid.first())) / (2f * (grid.size - 1).coerceAtLeast(1))
@@ -208,7 +292,14 @@ internal class TrialCurveView(context: Context) : View(context) {
         }
         drawn[column] = value
         lastColumn = column
-        onDrawn(drawn.all { it != null })
+        onDrawn(drawn.any { it != null })
         invalidate()
+    }
+
+    companion object {
+        /** How much of the past the chart shows at first. */
+        const val PAST_MS = 3 * 3_600_000L
+        /** How far back a drag can go: the phone hands a trial a day of readings. */
+        const val MAX_PAN_MS = 21 * 3_600_000L
     }
 }

@@ -10,11 +10,13 @@ The file, as JSON:
     {"dot": "0.1", "type": "Protocol", "title": ..., "summary": ..., "organizer": ...,
      "x-nonce": "k3j9x0q2ab",    random letters and digits a host's app adds, so two trials with the same
                                  title and rules are still two trials; empty when a file is written by hand
+     "x-subject": "host",        only in a streamed trial: the host streams the tracks from their phone and
+                                 every participant guesses the host's readings, not their own
      "x-tracks": [
        {"track": "glucose" | "heart_rate" | another name,   "unit": "mg/dL",
         "predict": true,      people draw guesses for this track; false means it is only shared
         "start_in_s": 0,      a curve starts this long after it is locked
-        "horizon_s": 1800,    and covers this long
+        "horizon_s": 3600,    and covers this long
         "step_s": 300,        one point every step; the drawing snaps to these moments
         "smooth_s": 0,        the truth is the mean of the readings in a window this wide around each point;
                               0 takes the nearest reading. Heart rate is noisy, so it gets 30
@@ -31,10 +33,13 @@ import re
 ID_RE = re.compile(r'^[A-Za-z0-9_]{1,32}$')
 BLANKS = re.compile(r'[ \t\n\r]+')
 NONCE_RE = re.compile(r'^[A-Za-z0-9]{0,32}$')
+WHOLE_RE = re.compile(r'^-?[0-9]{1,9}$')
+# The extension fields these rules read; a trial with another one is refused, as its rules would be ignored.
+KNOWN_EXTENSIONS = {'x-consent', 'x-nonce', 'x-prediction', 'x-subject', 'x-tracks'}
 
 DEFAULTS = {
-    'heart_rate': dict(unit='beats/min', start_in_s=60, horizon_s=180, step_s=15, smooth_s=30, low=30, high=230),
-    'glucose': dict(unit='mg/dL', start_in_s=0, horizon_s=1800, step_s=300, smooth_s=0, low=30, high=450),
+    'heart_rate': dict(unit='beats/min', start_in_s=0, horizon_s=3600, step_s=300, smooth_s=300, low=30, high=230),
+    'glucose': dict(unit='mg/dL', start_in_s=0, horizon_s=3600, step_s=300, smooth_s=0, low=30, high=450),
 }
 
 
@@ -102,6 +107,9 @@ def normal_trial(body):
     """Checks a trial file and fills its defaults, so the same choices always give the same id."""
     if not isinstance(body, dict):
         raise BadTrial('A trial is a JSON object')
+    unknown = sorted(k for k in body if k.startswith('x-') and k not in KNOWN_EXTENSIONS)
+    if unknown:
+        raise BadTrial(f'This trial uses "{unknown[0]}", which these rules do not know. Update them.')
     title = text(body.get('title'), 80)
     if not title:
         raise BadTrial('A trial needs a title')
@@ -115,11 +123,14 @@ def normal_trial(body):
     nonce = body.get('x-nonce', '')
     if not isinstance(nonce, str) or not NONCE_RE.match(nonce):
         raise BadTrial('x-nonce is at most 32 letters and digits')
+    subject = body.get('x-subject', '')
+    if subject not in ('', 'host'):
+        raise BadTrial('x-subject is "host" or left out')
     tracks = sorted((normal_track(item) for item in listed), key=lambda t: t['track'])
     names = [t['track'] for t in tracks]
     if len(set(names)) != len(names):
         raise BadTrial('A track is named once in a trial')
-    return {
+    spec = {
         'dot': '0.1',
         'type': 'Protocol',
         'title': title,
@@ -128,6 +139,38 @@ def normal_trial(body):
         'x-nonce': nonce,
         'x-tracks': tracks,
     }
+    # Whose readings everyone guesses: only written when the host streams them, so older trials keep their ids.
+    if subject:
+        spec['x-subject'] = subject
+    consent = body.get('x-consent')
+    if consent is not None:
+        spec['x-consent'] = normal_consent(consent)
+    return spec
+
+
+def normal_consent(raw):
+    """The host's consent form: who is responsible, a contact, the purpose and how long data is kept, all required;
+    the legal basis and an information link when the host has them."""
+    if not isinstance(raw, dict):
+        raise BadTrial('x-consent is an object')
+    days = raw.get('retention_days')
+    if isinstance(days, bool) or not isinstance(days, int) or not WHOLE_RE.match(str(days)):
+        raise BadTrial('x-consent.retention_days is a whole number of days')
+    form = {
+        'contact': text(raw.get('contact'), 200),
+        'controller': text(raw.get('controller'), 200),
+        'legal_basis': text(raw.get('legal_basis'), 200),
+        'link': text(raw.get('link'), 400),
+        'purpose': text(raw.get('purpose'), 1000),
+        'retention_days': days,
+    }
+    if not form['controller'] or not form['contact'] or not form['purpose']:
+        raise BadTrial('Consent needs who is responsible, a contact and the purpose')
+    if not 1 <= days <= 3650:
+        raise BadTrial('Consent keeps data for 1 to 3650 days')
+    if form['link'] and not form['link'].startswith(('https://', 'http://')):
+        raise BadTrial('The information link is a web address')
+    return form
 
 
 def track_rules(spec, track):

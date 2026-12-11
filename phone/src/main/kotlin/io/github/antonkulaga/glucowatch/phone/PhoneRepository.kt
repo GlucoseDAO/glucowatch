@@ -68,13 +68,15 @@ class PhoneRepository(context: Context) {
     fun state(): PhoneState {
         val settings = settingsStore.load()
         val now = System.currentTimeMillis()
-        val demo = settings.source == LinkSource.DEMO
+        // Made-up numbers only when the person chose demo data (D23); a fresh install has none at all.
+        val demo = settings.demo
+        val unconnected = !settings.connected
         val combined = CombinedSourceSync.read(syncCache(settings), settings.extras.map { syncCache(settings, it) })
         return PhoneState(
             settings = settings,
-            readings = if (demo) DemoData.readings(now, HISTORY_HOURS) else combined.readings,
-            treatments = if (demo) DemoData.treatments(now, HISTORY_HOURS) else combined.treatments,
-            loop = if (demo) DemoData.loopStatus(now) else combined.loop,
+            readings = if (demo) DemoData.readings(now, HISTORY_HOURS) else if (unconnected) emptyList() else combined.readings,
+            treatments = if (demo) DemoData.treatments(now, HISTORY_HOURS) else if (unconnected) emptyList() else combined.treatments,
+            loop = if (demo) DemoData.loopStatus(now) else if (unconnected) null else combined.loop,
             lastError = listOfNotNull(
                 notificationProblem(settings, combined.readings.lastOrNull(), now),
                 cached(settings, "error").takeIf { cache.getString(PLAN, null) == settings.configurationKey }?.ifEmpty { null },
@@ -90,15 +92,19 @@ class PhoneRepository(context: Context) {
             modelStore.prepareDefault()
             val settings = settingsStore.load()
             val now = System.currentTimeMillis()
-            // Preserve any retained observations before a new fetch trims the rolling cache.
-            archiveAvailable(state())
-            if (cache.getString(ACCOUNT, null) != settings.accountKey) {
+            val before = state()
+            val switched = cache.getString(ACCOUNT, null) != settings.accountKey
+            val recent = !switched && cache.getString(PLAN, null) == settings.configurationKey &&
+                now - (cached(settings, "fetchedAt").toLongOrNull() ?: 0L) < maxAgeMs
+            val fetching = settings.source != LinkSource.DEMO && !recent
+            // Preserve any retained observations before a new fetch trims the rolling cache. Without a fetch
+            // nothing changed since the last archive, and a watch asks every few minutes.
+            if (fetching || switched) archiveAvailable(before)
+            if (switched) {
                 store(settings) { clear() }
             }
-            val recent = cache.getString(PLAN, null) == settings.configurationKey &&
-                now - (cached(settings, "fetchedAt").toLongOrNull() ?: 0L) < maxAgeMs
             when {
-                settings.source == LinkSource.DEMO || recent -> Unit
+                !fetching -> Unit
                 else -> {
                     val prefixes = settings.extras.map { prefix(settings, it) }
                     store(settings) {
@@ -125,7 +131,8 @@ class PhoneRepository(context: Context) {
                     }
                 }
             }
-            state().also { archiveAvailable(it); PhoneAlerts.evaluate(appContext, it) }
+            val after = if (fetching || switched) state().also(::archiveAvailable) else before
+            after.also { PhoneAlerts.evaluate(appContext, it) }
         }
     }
 
@@ -249,7 +256,7 @@ class PhoneRepository(context: Context) {
         // The watch asks for as much as it can draw; the person's chosen length on the phone caps it, so the
         // watch shows the same window as the phone's chart.
         val forecast = if (horizonMinutes <= 0 || state.readings.isEmpty()) null
-            else forecast(state, minOf(horizonMinutes, defaultForecastMinutes(state)))
+            else watchForecast(state, minOf(horizonMinutes, defaultForecastMinutes(state)))
         // The phone keeps two weeks for its own chart; the watch caches a day, so send it a day.
         // That keeps the Bluetooth message the size it always was.
         val dayAgo = System.currentTimeMillis() - SourceSync.DAY_MS
@@ -262,6 +269,21 @@ class PhoneRepository(context: Context) {
             forecast = forecast,
             error = state.lastError.takeIf { settings.source != LinkSource.DEMO },
         )
+    }
+
+    /**
+     * The forecast for a watch's sync. A watch asks every few minutes, and every minute while a reading is late,
+     * but the forecast changes only with a new reading, a new treatment or another model: the last one is reused
+     * until then, so the model runs once per reading, not once per sync.
+     */
+    private fun watchForecast(state: PhoneState, horizonMinutes: Int): Prediction? {
+        val latest = state.readings.last()
+        if (System.currentTimeMillis() - latest.timeMillis > 15 * 60_000L) return null // as forecast() says
+        val model = if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor()?.let(System::identityHashCode) else null
+        val key = listOf(state.settings.accountKey, state.settings.predictorId, model, horizonMinutes, latest.timeMillis, latest.mgdl,
+            state.treatments.size, state.treatments.lastOrNull()?.timeMillis, state.therapy.hashCode()).joinToString("|")
+        lastWatchForecast?.takeIf { it.first == key }?.let { return it.second }
+        return forecast(state, horizonMinutes).also { lastWatchForecast = key to it }
     }
 
     /** The last fetch's failure for [of], only while it belongs to the current settings. */
@@ -460,6 +482,7 @@ class PhoneRepository(context: Context) {
 
         /** A watch that polls every minute while a reading is late still costs at most two fetches a minute. */
         private const val FRESH_MS = 30_000L
+        @Volatile private var lastWatchForecast: Pair<String, Prediction?>? = null
         private val lock = Mutex()
     }
 }

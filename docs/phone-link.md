@@ -17,7 +17,7 @@ The watch still works on its own. The phone app is optional and does two things:
 
 In GlucoPhone's **Connect** tab, select **Dexcom** and check **Use G6 notifications instead of
 Dexcom Share**. Turn on **Quick Glance** in the official G6 app on the same phone. Tap **Allow
-notification access**, enable GlucoPhone in Android settings, then return and tap **Save & test**.
+notification access**, enable GlucoPhone in Android settings, then return and leave the page: it saves and tests itself.
 The next G6 notification update can take five minutes. Uncheck the box and save to return to Share;
 the saved Share credentials are retained. Existing installs continue using Share by default.
 On the watch, choose **Phone app** as the source. Notification mode cannot supply a login for
@@ -25,7 +25,7 @@ the watch to copy, and does not require Share, followers or internet access for 
 Any separately selected insulin sources still use their own network connections.
 
 The platform `NotificationListenerService` receives notifications after Android grants access.
-When the glucose provider changes, **Save & test** asks whether to keep the glucose history already
+When the glucose provider changes, leaving the Sensor page asks whether to keep the glucose history already
 on the chart or clear it. Keeping history carries only glucose points into the new provider's cache;
 new readings then come from the newly selected provider. Treatments and connection state are loaded
 again from the currently selected therapy sources. The switch uses the repository lock and account

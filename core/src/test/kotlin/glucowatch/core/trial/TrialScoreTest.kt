@@ -7,8 +7,8 @@ import kotlin.test.assertNull
 
 /** The same examples as `scripts/test_trial_rules.py`, with seconds written as milliseconds. */
 class TrialScoreTest {
-    private val pulse = TrialProtocol.parse("""{"title":"Squats and pulse","x-prediction":{"track":"heart_rate"}}""").tracks.single()
-    private val sugar = TrialProtocol.parse("""{"title":"Lunch","x-prediction":{"track":"glucose"}}""").tracks.single()
+    private val pulse = TrialProtocol.parse("""{"title":"Squats and pulse","x-prediction":{"track":"heart_rate","start_in_s":60,"horizon_s":180,"step_s":15,"smooth_s":30}}""").tracks.single()
+    private val sugar = TrialProtocol.parse("""{"title":"Lunch","x-prediction":{"track":"glucose","horizon_s":1800}}""").tracks.single()
     private fun readings(vararg pairs: Pair<Int, Number>) = pairs.map { TrialReading(it.first * 1000L, it.second.toDouble()) }
     private val locked = 1_000_000L
 

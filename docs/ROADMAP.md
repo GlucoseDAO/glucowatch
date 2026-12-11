@@ -11,16 +11,6 @@ item below names `scripts/food_*.py`, `scripts/workshop_*.py`, the benchmark bui
 Written on 2026-12-07 from the open issues and the documents, and shown to the owner that day. A
 maintainer may reorder, change or strike any item.
 
-## RM2 — Check the releases 0.1.19 to 0.1.20.02 as the seat checks every change
-
-**State:** unattended
-**Owner:** lead
-
-`./gradlew :core:test` and the `demo` captures on the trunk, looked at, with the findings posted in the
-channel. Read without building so far: the three modules agree on `versionCode` 23 and `0.1.20.02`, the
-month added no dependency, repository or binary, and the commit "Release 0.1.20.02" (`1659fa8`) had no
-tag at 16:30 CET on 2026-12-07; the tag `v0.1.20.02` was pushed later that day.
-
 ## RM3 — The phone link tried on a real watch and phone
 
 **State:** waits until 2026-12-21: look whether a maintainer has tried the link on hardware, and ask if not
@@ -69,15 +59,6 @@ the condition: the index publisher's support for images in a subdirectory, confi
 
 `docs/workouts.md`: the live Strava and Google login, the browser's download completing, and the
 automatic collection of the downloaded sensor, pump and FIT files "still need debugging on hardware".
-
-## RM8 — One palette on the watch app
-
-**State:** unattended
-**Owner:** lead
-
-`docs/phone-link.md` says the watch app's `ui/Brand.kt` still holds the older teal, while `AGENTS.md`
-says no teal. The file is no longer at the path the document names: find where the watch app's colours
-live now, bring them to `GlucosePalette`, and correct the document. Checked on the demo captures.
 
 ## RM10 — A way to move ONNX Runtime past 1.28.0 without its telemetry
 
@@ -169,3 +150,26 @@ planned and run in [glucosuite-ml](https://github.com/GlucoseDAO/glucosuite-ml/b
 as its RM2 to RM7, by its builder and runner seats (the owner, 2026-12-09: "move the food research to
 glucosuite-ml/builder"; D15). Their history up to the move is in this file's git log. The app takes
 published models only.
+
+## RM16 — A trial where participants predict the host's streamed track
+
+**State:** urgent (the workshop is 2026-12-12, RM12): the live stream is done ([4207a2a](https://github.com/GlucoseDAO/glucowatch/commit/4207a2a), passed on iotdb.glucosedao.org with 4 emulated phones); the file upload is next
+**Owner:** builder
+
+The owner, 2026-12-11, in `general chat`, when the builder said a participant can only guess their own
+readings: "there should be ways to stream the track you want to predict as a host either directly form you
+or to upload the file. First do direct from you". The host's live glucose (or another track) is what every
+participant of the trial predicts; the host's data reaches them through the trial's server, as the shared
+trials already send scores. First the live stream from the host's phone; then a file the host uploads.
+Done when a participant on a second emulator guesses the host's readings and is scored against them.
+
+## RM17 — "My view": a phone tab that shows the tracks the person picks, on one time axis
+
+**State:** after RM12 (the workshop, 2026-12-12)
+**Owner:** builder (the tab), with lead (its place in the bar)
+
+The owner, 2026-12-11, in `general chat`: "should we have an option on the phone app to create a custom tab
+and select all time series to be shown together in setting?" In Settings the person ticks the tracks
+(glucose, heart rate, steps, meals, doses, a model's forecast); the tab draws them stacked on one shared time
+axis. One custom tab first. It goes first in the bar, which also answers whether the bar becomes five tabs
+plus "More". Done when a phone with glucose and heart rate connected shows both, aligned, on the emulator.

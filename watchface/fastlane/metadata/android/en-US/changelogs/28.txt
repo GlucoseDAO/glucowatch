@@ -1,0 +1,1 @@
+Version aligned with GlucoWatch and GlucoPhone 0.1.23 (28). A dose label no longer runs into the forecast or the insulin-and-carbs text. Install matching watch and phone updates from the same signing source.

@@ -36,6 +36,7 @@ internal object BuildDefaults {
             nightscoutUrl.isNotEmpty() -> DataSource.NIGHTSCOUT
             else -> s.source
         },
+        demoChosen = s.demoChosen || source.equals("demo", ignoreCase = true),
         username = username.ifEmpty { s.username },
         password = password.ifEmpty { s.password },
         region = region.takeIf { it.isNotEmpty() }?.let(Region::parse) ?: s.region,

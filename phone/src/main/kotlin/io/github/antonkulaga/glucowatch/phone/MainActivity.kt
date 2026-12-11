@@ -106,6 +106,8 @@ open class MainActivity : Activity() {
     private val watches by lazy { PairedWatches(this) }
     private val modelStore by lazy { PhoneModelStore(this) }
     private val heartSource by lazy { HeartRateSource(this) }
+    /** The person changed the source in Connect themselves; only then is "Demo data" their choice (D23). */
+    private var sourceTouched = false
     private val foodLog by lazy { FoodLog(this) }
     private val anyModels by lazy { AnyModelStore(this) }
 
@@ -248,9 +250,10 @@ open class MainActivity : Activity() {
             intent.getStringExtra("source")?.let { name ->
                 runCatching { LinkSource.valueOf(name.uppercase()) }.getOrNull()?.let { chosen ->
                     val previous = store.load()
-                    if (previous.source != chosen) {
+                    // DEMO is also a fresh install's placeholder: choosing it is a change when it was not chosen yet (D23).
+                    if (previous.source != chosen || chosen == LinkSource.DEMO && !previous.demoChosen) {
                         repository.clearCache()
-                        store.save(previous.copy(source = chosen))
+                        store.save(previous.copy(source = chosen, demoChosen = chosen == LinkSource.DEMO || previous.demoChosen))
                     }
                 }
             }
@@ -349,7 +352,11 @@ open class MainActivity : Activity() {
         }
         updateModelStatus()
 
-        source.setOnCheckedChangeListener { _, _ -> updateVisibility() }
+        source.setOnCheckedChangeListener { _, _ ->
+            sourceTouched = true
+            updateVisibility()
+            if (selected(source) == LinkSource.DEMO.name) saveAndTest()
+        }
         updateVisibility()
         updateWatches()
         PairingWindow.listener = {
@@ -505,6 +512,38 @@ open class MainActivity : Activity() {
             lastSyncMillis = watches.lastSync(),
             now = System.currentTimeMillis(),
         ))
+        if (::foodLamp.isInitialized) showLamp(foodLamp, foodStatus())
+    }
+
+    private lateinit var foodLamp: TextView
+    private var foodTest: Job? = null
+    private var foodTyping: Job? = null
+    private lateinit var connectFood: LinearLayout
+    private val foodChecks by lazy { getSharedPreferences("food-service-check", MODE_PRIVATE) }
+
+    /** What was last tested is remembered by a fingerprint of address, key and model, never the key itself. */
+    private fun foodFingerprint(service: glucowatch.core.food.FoodService) =
+        glucowatch.core.link.LinkCrypto.sha256("${service.url}\n${service.key}\n${service.model}".toByteArray())
+            .take(12).joinToString("") { "%02x".format(it) }
+
+    private fun foodStatus(): ConnectionStatus {
+        val service = store.load().foodService
+        val print = foodFingerprint(service)
+        return when {
+            !service.ready -> ConnectionStatus(Light.OFF, "No key: meal photos stay on this phone, without estimates.")
+            foodChecks.getString("ok", null) == print -> ConnectionStatus(Light.GREEN, "${service.host} takes the key.")
+            foodChecks.getString("failed", null) == print -> ConnectionStatus(Light.RED, "⚠ " + foodChecks.getString("problem", "The key was refused").orEmpty())
+            else -> ConnectionStatus(Light.YELLOW, "Key saved, being tested…")
+        }
+    }
+
+    private fun rememberFoodCheck(service: glucowatch.core.food.FoodService, problem: String?) {
+        val print = foodFingerprint(service)
+        foodChecks.edit().apply {
+            if (problem == null) putString("ok", print).remove("failed").remove("problem")
+            else putString("failed", print).putString("problem", problem).remove("ok")
+        }.apply()
+        updateLamps()
     }
 
     private fun menuChoice(parent: LinearLayout, title: String, description: String, action: () -> Unit) {
@@ -515,7 +554,7 @@ open class MainActivity : Activity() {
     }
     private fun buildAnalysis(parent: LinearLayout, predictions: Boolean = false) {
         parent.removeAllViews(); analysisPage = if (predictions) "predictions" else "menu"
-        parent.addView(sectionTitle(if (predictions) "Predictions" else "Analysis"))
+        parent.addView(sectionTitle(if (predictions) "Analysis › Predictions" else "Analysis"))
         if (predictions) {
             menuChoice(parent, "Check prediction", "Compare the selected model's forecast with observed glucose.") { checkPrediction() }
             menuChoice(parent, "Prediction history", "Saved forecasts and their results.") { startActivity(Intent(this, PredictionHistoryActivity::class.java)) }
@@ -1246,12 +1285,24 @@ open class MainActivity : Activity() {
         when (destination) {
             PhoneDestination.CONNECT -> showConnectPage("menu")
             PhoneDestination.TRIALS, PhoneDestination.ANY_MODEL -> PhoneDestination.open(this, destination)
-            else -> showSection(destination.section)
+            else -> { openAtTop(destination.section); showSection(destination.section) }
         }
     }.also { navigationBar = it }
 
+    /**
+     * A tab in the bottom bar always opens at its first page. It used to reopen the page last seen inside it, so a
+     * tester could not find Analysis → Insulin analysis behind the Predictions page she had left open (2026-12-11).
+     */
+    private fun openAtTop(section: Int) {
+        when (section) {
+            2 -> if (modelPage != "menu" && !modelInstalling) showModelMenu()
+            6 -> if (analysisPage != "menu") buildAnalysis(sections[6])
+        }
+    }
+
     private fun showSection(index: Int) {
         val target = index.takeIf { it in sections.indices } ?: 0
+        if (target != 1 && currentSection == 1 && connectPage in setOf("sensor", "pump")) saveConnectionOnLeaving()
         currentSection = target
         if (target == 4) alarmsPanel.refresh()
         sections.forEachIndexed { i, section -> section.visibility = if (i == target) View.VISIBLE else View.GONE }
@@ -1260,11 +1311,14 @@ open class MainActivity : Activity() {
         scroller.scrollTo(0, 0)
     }
     private fun showConnectPage(page: String) {
+        // D21: what was typed on the sensor or pump page is saved and tested on leaving it, not by a button.
+        if (page != connectPage && connectPage in setOf("sensor", "pump")) saveConnectionOnLeaving()
         connectPage = page
         if (page == "menu") updateLamps()
         connectMenu.visibility = if (page == "menu") View.VISIBLE else View.GONE
         connectSensor.visibility = if (page == "sensor") View.VISIBLE else View.GONE
         connectPump.visibility = if (page == "pump") View.VISIBLE else View.GONE
+        if (::connectFood.isInitialized) connectFood.visibility = if (page == "food") View.VISIBLE else View.GONE
         showSection(1)
     }
     private fun navigateUp(): Boolean {
@@ -1430,6 +1484,23 @@ open class MainActivity : Activity() {
 
     /** A meal starts from a new photo, an image already on the phone, or no picture at all. */
     private fun logMeal() {
+        // Without a key (and no food model on this phone) a photo gets no estimate: say so before the camera
+        // opens, not after the photo is taken.
+        if (!store.load().foodService.ready && anyModels.foodModel() == null) {
+            AlertDialog.Builder(this)
+                .setTitle("No food estimates yet")
+                .setMessage("Estimating a meal from its photo needs a key for the food service (OpenRouter or your own), " +
+                    "or a food model on this phone. You can still log the meal and its photo and type the carbohydrates yourself.")
+                .setPositiveButton("Set up the key") { _, _ -> showConnectPage("food") }
+                .setNegativeButton("Log without estimates") { _, _ -> chooseMeal() }
+                .setNeutralButton("Cancel", null)
+                .show()
+            return
+        }
+        chooseMeal()
+    }
+
+    private fun chooseMeal() {
         AlertDialog.Builder(this)
             .setTitle("Log a meal")
             .setItems(arrayOf("Take a photo", "Choose an image", "Without a picture")) { _, which ->
@@ -1531,6 +1602,45 @@ open class MainActivity : Activity() {
         val guess = TextView(this).apply { textSize = 14f; setTextColor(Brand.TEXT); setPadding(dp(10), dp(8), dp(10), dp(8)); setBackgroundColor(Brand.ROW); visibility = View.GONE }
         var kcal = existing?.kcal
         var estimated = existing?.estimated ?: false
+        // Livia: a wrong weight, corrected, must carry the rest with it. While the weight is being edited, the
+        // other amounts (and a weight written in the note, "about 300 g") scale from what they were when the
+        // editing began; a field the person changes after that keeps their number.
+        var basis: List<Double?>? = null
+        var basisKcal: Double? = null
+        var basisNote = ""
+        var scaling = false
+        fun read(field: EditText) = field.text.toString().replace(',', '.').toDoubleOrNull()
+        // A number the person typed is theirs: the weight never rescales it.
+        val typed = mutableSetOf<EditText>()
+        listOf(grams, fat, protein).forEach { field ->
+            field.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) { if (!scaling && field.hasFocus()) typed += field }
+            })
+        }
+        mass.setOnFocusChangeListener { _, focused ->
+            if (focused) { basis = listOf(read(mass), read(grams), read(fat), read(protein)); basisKcal = kcal; basisNote = note.text.toString() }
+        }
+        mass.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (scaling || !mass.hasFocus()) return
+                val was = basis ?: return
+                val oldMass = was[0]?.takeIf { it > 0 } ?: return
+                val newMass = read(mass)?.takeIf { it > 0 } ?: return
+                val factor = newMass / oldMass
+                scaling = true
+                listOf(grams, fat, protein).forEachIndexed { i, field ->
+                    if (field !in typed) was[i + 1]?.let { field.setText(formatAmount(it * factor, 0)) }
+                }
+                kcal = basisKcal?.let { it * factor }
+                val oldWords = formatAmount(oldMass, 0)
+                if (basisNote.isNotEmpty()) note.setText(basisNote.replace(Regex("(?<![0-9.,])${Regex.escape(oldWords)}(\\s?g\\b)"), "${formatAmount(newMass, 0)}$1"))
+                scaling = false
+            }
+        })
         val picture = photo ?: existing?.photo?.let(foodLog::photoFile)
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1561,7 +1671,7 @@ open class MainActivity : Activity() {
         fun run(service: glucowatch.core.food.FoodService) {
             estimate.isEnabled = false
             guess.visibility = View.GONE
-            status.text = "Asking ${service.host}, twice…"
+            status.text = "Estimating from the photo… a few seconds."
             scope.launch {
                 // The same photo is read twice, side by side: the two answers together show how far to trust them.
                 val result = withContext(Dispatchers.IO) {
@@ -1580,6 +1690,7 @@ open class MainActivity : Activity() {
                 // The fields are filled at once, for the person to correct. One short line says how far the
                 // two readings were apart, and one what the model was unsure of.
                 fun fill(field: EditText, range: glucowatch.core.food.FoodRange?) { if (range != null) field.setText(formatAmount(range.middle, 0)) }
+                typed.clear()
                 fill(grams, readings.carbs); fill(fat, readings.fat); fill(protein, readings.protein); fill(mass, readings.mass)
                 best?.summary?.takeIf { it.isNotEmpty() }?.let { note.setText(it.take(160)) }
                 kcal = readings.kcal?.middle; estimated = true
@@ -1610,6 +1721,7 @@ open class MainActivity : Activity() {
                             status.text = "⚠ No usable values"
                             return@launch
                         }
+                        typed.clear()
                         nutrition.forEach { (field, value) -> if (value != null) field.setText(formatAmount(value, 0)) }
                         if (energy != null) kcal = energy
                         estimated = true
@@ -1628,7 +1740,7 @@ open class MainActivity : Activity() {
             val settings = store.load()
             val service = settings.foodService
             when {
-                !service.ready -> status.text = "Put a key for the food service in first: Model tab, Food estimates."
+                !service.ready -> status.text = "Put a key for the food service in first: Connect → Food photos."
                 settings.foodAgreedHost == service.host -> run(service)
                 else -> AlertDialog.Builder(this)
                     .setTitle("Send this photo to ${service.host}?")
@@ -1777,7 +1889,12 @@ open class MainActivity : Activity() {
         sensorLamp = lampChoice(connectMenu, "Sensor", "Choose and configure the glucose source.") { showConnectPage("sensor") }
         pumpLamp = lampChoice(connectMenu, "Pump", "Insulin sources, pump sign-in and device dates.") { showConnectPage("pump") }
         watchLamp = lampChoice(connectMenu, "Watch", "Pair, sync and manage communication with GlucoWatch.") { showSection(3) }
-        source = radios(LinkSource.entries.map { it.name to if (it == LinkSource.SHARE) "Dexcom" else PhoneSettings(source = it).sourceLabel }, s.source.name)
+        foodLamp = lampChoice(connectMenu, "Food photos", "The key for meal estimates from a photo (OpenRouter or your own service).") { showConnectPage("food") }
+        connectFood = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }.also(connect::addView)
+        connectFood.addView(foodCard(s))
+        // A fresh install has no source: nothing is ticked, so tapping "Demo data" is a real choice (D23).
+        source = radios(LinkSource.entries.map { it.name to if (it == LinkSource.SHARE) "Dexcom" else PhoneSettings(source = it).sourceLabel },
+            if (s.connected) s.source.name else "")
         dexcomNotifications = CheckBox(this).apply {
             text = "Use G6 notifications instead of Dexcom Share"
             setTextColor(Brand.TEXT)
@@ -1792,7 +1909,7 @@ open class MainActivity : Activity() {
             }
         }
         notificationFields = listOf(
-            hint("Reads the official G6 app's ongoing Quick Glance notification on this phone. Enable Quick Glance in G6, allow notification access below, then tap Save & test. No Dexcom login or internet is needed for glucose. New readings can take five minutes to arrive."),
+            hint("Reads the official G6 app's ongoing Quick Glance notification on this phone. Enable Quick Glance in G6, allow notification access below, then come back: the phone saves and tests on leaving this page. No Dexcom login or internet is needed for glucose. New readings can take five minutes to arrive."),
             hint("Android grants access to notifications from all apps; GlucoPhone only processes G6. It stores glucose locally and shares it with your paired watch. Choose Phone app as the watch's source. History starts here; notification times may differ from sensor times."),
             notificationAccess,
         )
@@ -1874,7 +1991,7 @@ open class MainActivity : Activity() {
             shareFields.forEach(::addView)
             nightscoutFields.forEach(::addView)
             addView(label("Units")); addView(unit)
-            addView(Button(this@MainActivity).apply { text = "Save & test"; Brand.style(this, true); setOnClickListener { saveAndTest() } })
+            addView(Button(this@MainActivity).apply { text = "Test again"; Brand.style(this, false); setOnClickListener { saveAndTest(force = true) } })
         })
         connectPump.addView(card().apply {
             addView(cardTitle("Pump connection"))
@@ -1886,7 +2003,7 @@ open class MainActivity : Activity() {
             addView(hint("Combined exports start on this day unless you allow incomplete data. Sensor-only or pump-only exports can use earlier dates."))
             addView(latestDevice)
             addView(label("Device start date")); addView(deviceSince)
-            addView(Button(this@MainActivity).apply { text = "Save & test"; Brand.style(this, true); setOnClickListener { saveAndTest() } })
+            addView(Button(this@MainActivity).apply { text = "Test again"; Brand.style(this, false); setOnClickListener { saveAndTest(force = true) } })
             addView(Button(this@MainActivity).apply { text = "Shared Nightscout connection settings"; Brand.style(this, false); setOnClickListener { showConnectPage("sensor") } })
         })
         connect.addView(result)
@@ -1966,7 +2083,7 @@ open class MainActivity : Activity() {
             addView(removeButton)
         }
         model.addView(importCard)
-        model.addView(foodCard(s))
+        menuChoice(model, "Food estimates from a photo", "Its key is set under Connect → Food photos.") { showConnectPage("food") }
         predictor.setOnCheckedChangeListener { _, _ -> saveModelChoice() }
         forecastLength.setOnCheckedChangeListener { _, _ ->
             store.save(store.load().copy(forecastMinutes = selected(forecastLength).toInt()))
@@ -1981,12 +2098,36 @@ open class MainActivity : Activity() {
     private fun showModelProgress(progress: glucowatch.core.ModelProgress?) {
         val shown = if (progress == null) View.GONE else View.VISIBLE
         modelProgress.visibility = shown; modelProgressText.visibility = shown
+        if (progress?.stage != glucowatch.core.ModelProgress.Stage.CHECKING) { checkingTicker?.cancel(); checkingTicker = null }
         if (progress == null) return
+        if (progress.stage == glucowatch.core.ModelProgress.Stage.CHECKING) {
+            // Loading and test-running a graph gives no count to show, and on a phone it can take minutes. The bar
+            // is an estimate paced by the model's size: it slows as it goes and never passes 99 % until it is done.
+            if (checkingTicker?.isActive != true) {
+                val began = System.currentTimeMillis()
+                val pace = 60_000.0 + 3_000.0 * (progress.bytes / 1_048_576.0)
+                modelProgress.isIndeterminate = false
+                checkingTicker = scope.launch {
+                    while (true) {
+                        val spent = System.currentTimeMillis() - began
+                        val share = 0.99 * (1 - kotlin.math.exp(-spent / pace))
+                        modelProgress.progress = (share * 1000).toInt()
+                        modelProgressText.text = "${progress.label}: ${(share * 100).toInt()} % (an estimate), " +
+                            "${spent / 60_000} min ${spent / 1000 % 60} s so far. This can take a few minutes; " +
+                            "the other tabs work meanwhile."
+                        delay(1_000)
+                    }
+                }
+            }
+            return
+        }
         modelProgressText.text = progress.label
         val fraction = progress.fraction
         modelProgress.isIndeterminate = fraction == null
         if (fraction != null) modelProgress.progress = (fraction * 1000).toInt()
     }
+
+    private var checkingTicker: Job? = null
 
     /**
      * Where a meal photo may be sent for an estimate of its carbohydrates, fat and weight. Off until a key is
@@ -1998,7 +2139,7 @@ open class MainActivity : Activity() {
             textSize = 16f; typeface = Typeface.DEFAULT; isSaveEnabled = false; importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         }
         val name = field("Model", s.foodModel, InputType.TYPE_TEXT_VARIATION_URI)
-        val saved = hint(if (s.foodKey.isBlank()) "No key yet: meal photos stay on this phone." else "A key is set. A photo is sent only when you tap Estimate on a meal.")
+        val saved = hint(if (s.foodKey.isBlank()) "No key yet: meal photos stay on this phone." else "A key is set. A photo is sent only when you tap Estimate on a meal. Changes are saved and tested as you type.")
         return card().apply {
             addView(cardTitle("Food estimates from a photo"))
             addView(hint("A model fills in a meal's carbohydrates, fat and weight from its photo, for you to correct. " +
@@ -2008,21 +2149,36 @@ open class MainActivity : Activity() {
             addView(label("Key")); addView(key)
             addView(label("Advanced: service address. OpenRouter, your own server running open-source models (Ollama, llama.cpp, vLLM), or any service with the same chat format")); addView(url)
             addView(label("Advanced: model (must take pictures)")); addView(name)
-            addView(Button(this@MainActivity).apply {
-                text = "Save and test"; tag = "saveFood"; Brand.style(this, false)
-                setOnClickListener {
-                    val address = url.text.toString().trim().ifBlank { glucowatch.core.food.FoodService.DEFAULT_URL }
-                    if (!address.startsWith("https://") && !address.startsWith("http://")) { saved.text = "The address starts with https://"; return@setOnClickListener }
-                    store.save(store.load().copy(foodUrl = address, foodKey = key.text.toString().trim(),
-                        foodModel = name.text.toString().trim().ifBlank { glucowatch.core.food.FoodService.DEFAULT_MODEL }))
-                    val now = store.load().foodService
-                    if (now.key.isBlank()) { saved.text = "Saved. No key: meal photos stay on this phone."; return@setOnClickListener }
-                    saved.text = "Saved. Asking ${now.host} whether it takes the key…"
-                    scope.launch {
-                        val problem = withContext(Dispatchers.IO) { runCatching { glucowatch.core.food.FoodEstimator(now).check() }.getOrElse { it.message ?: "The test failed" } }
-                        saved.text = if (problem == null) "Saved. ${now.host} takes the key; estimates come from ${now.model}." else "Saved, but ⚠ $problem"
-                    }
+            // Saved and tested on its own a moment after the typing stops; the lamp on Connect says the result.
+            fun saveFood(quietly: Boolean) {
+                val address = url.text.toString().trim().ifBlank { glucowatch.core.food.FoodService.DEFAULT_URL }
+                if (!address.startsWith("https://") && !address.startsWith("http://")) { saved.text = "The address starts with https://"; return }
+                store.save(store.load().copy(foodUrl = address, foodKey = key.text.toString().trim(),
+                    foodModel = name.text.toString().trim().ifBlank { glucowatch.core.food.FoodService.DEFAULT_MODEL }))
+                val now = store.load().foodService
+                if (now.key.isBlank()) { saved.text = "No key: meal photos stay on this phone, without estimates."; updateLamps(); return }
+                saved.text = "Checking the key…"
+                foodTest?.cancel()
+                foodTest = scope.launch {
+                    val problem = withContext(Dispatchers.IO) { runCatching { glucowatch.core.food.FoodEstimator(now).check() }.getOrElse { it.message ?: "The test failed" } }
+                    rememberFoodCheck(now, problem)
+                    saved.text = if (problem == null) "${now.host} takes the key; estimates come from ${now.model}." else "⚠ $problem"
+                    if (problem != null) android.widget.Toast.makeText(this@MainActivity, "Food photos: $problem", android.widget.Toast.LENGTH_LONG).show()
+                    else if (!quietly) android.widget.Toast.makeText(this@MainActivity, "${now.host} takes the key", android.widget.Toast.LENGTH_SHORT).show()
                 }
+            }
+            val watcher = object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    foodTyping?.cancel()
+                    foodTyping = scope.launch { delay(1_500); saveFood(quietly = true) }
+                }
+            }
+            listOf(key, url, name).forEach { it.addTextChangedListener(watcher) }
+            addView(Button(this@MainActivity).apply {
+                text = "Test again"; tag = "testFood"; Brand.style(this, false)
+                setOnClickListener { foodTyping?.cancel(); saveFood(quietly = false) }
             })
             addView(saved)
             addView(hint("The default is OpenRouter (openrouter.ai), where you make a key, with a small open model. The key stays in this phone's private storage."))
@@ -2194,7 +2350,7 @@ open class MainActivity : Activity() {
             (if (listing.files.size == 1) "" else "s") + ". Tap one to import it."
         listing.files.take(MAX_LISTED_FILES).forEach { file ->
             target.addView(actionRow(R.drawable.ic_model, "Download & import $file", Brand.TEXT) {
-                modelStatus.text = "Downloading and checking $file…"
+                modelStatus.text = "Downloading and checking $file. Checking can take a few minutes on a phone."
                 target.removeAllViews()
                 val settings = saveModelSettings()
                 modelImport = scope.launch { installModel { modelStore.importHuggingFace(listing.model, file, if (target === modelFiles) settings.huggingFaceToken else settings.otherModelToken) } }
@@ -2343,7 +2499,7 @@ open class MainActivity : Activity() {
             }
             REQUEST_MODEL -> {
                 val uri = data?.data?.takeIf { resultCode == RESULT_OK } ?: return
-                modelStatus.text = "Checking model…"
+                modelStatus.text = "Checking the model. This can take a few minutes on a phone; the other tabs work meanwhile."
                 val target = if (ownPanel.visibility == View.VISIBLE) ownFiles else modelFiles
                 target.removeAllViews()
                 modelImport = scope.launch { installModel { modelStore.importFile(uri) } }
@@ -2424,7 +2580,7 @@ open class MainActivity : Activity() {
         val settings = store.load()
         chart.showHeart = settings.heartTrack
         val now = System.currentTimeMillis()
-        if (settings.source == LinkSource.DEMO) {
+        if (settings.demo) {
             showHeart(DemoData.heartRate(now, HEART_HOURS))
             return
         }
@@ -2455,19 +2611,7 @@ open class MainActivity : Activity() {
         chart.readings = state.readings
         chart.unit = u
         val forecastMinutes = repository.defaultForecastMinutes(state)
-        chart.forecast = repository.forecast(state, forecastMinutes)
         forecastNote.text = "$forecastMinutes min"
-        if (BuildConfig.DEBUG && intent.getBooleanExtra("exportDebugSnapshot", false) && latest != null) {
-            val json = org.json.JSONObject()
-                .put("upstream", glucowatch.core.link.LinkCrypto.sha256(state.settings.configurationKey.toByteArray()).take(12).joinToString("") { "%02x".format(it) })
-                .put("sourceLabel", state.settings.sourceLabel)
-                .put("readings", glucowatch.core.CacheFormat.encodeReadings(state.readings.filter { now-it.timeMillis <= 24*3_600_000L }))
-                .put("treatments", glucowatch.core.CacheFormat.encodeTreatments(state.treatments.filter { now-it.timeMillis <= 24*3_600_000L }))
-                .put("loop", glucowatch.core.CacheFormat.encodeLoop(state.loop))
-                .put("forecast", glucowatch.core.CacheFormat.encodePrediction(chart.forecast))
-                .put("error", state.lastError.orEmpty())
-            filesDir.resolve("debug-phone-snapshot.json").writeText(json.toString())
-        }
         val logged = foodLog.all()
         chart.food = logged.filter { it.isMeal }
         // Insulin logged on the phone joins what Nightscout reported, so a Share user has some too.
@@ -2485,7 +2629,12 @@ open class MainActivity : Activity() {
             trendArrow.text = ""
             age.text = ""
             statusPill.visibility = View.GONE
-            sourceLine.text = if (state.settings.source == LinkSource.DEMO) "Demo data" else "${state.settings.sourceLabel} · No glucose readings yet"
+            sourceLine.text = when {
+                !state.settings.connected -> "Not connected. Open Connect to choose your glucose source (Dexcom, Nightscout, CareLink), " +
+                    "or pick Demo data there to try the app with made-up numbers."
+                state.settings.demo -> DEMO_LABEL
+                else -> "${state.settings.sourceLabel} · No glucose readings yet"
+            }
             rangeValue.text = "—"
             changeValue.text = "—"
             changeNote.text = "Need 30 min history"
@@ -2508,7 +2657,7 @@ open class MainActivity : Activity() {
                 latest.mgdl > Brand.TARGET_HIGH -> "HIGH"
                 else -> "IN RANGE"
             }
-            statusPill.text = status
+            statusPill.text = if (state.settings.demo) "DEMO" else status
             statusPill.setTextColor(readingColor)
             statusPill.background = outline(readingColor)
             val recentDelta = state.readings.filter {
@@ -2518,6 +2667,8 @@ open class MainActivity : Activity() {
                 "${state.settings.label(state.settings.source)} has no recent glucose readings."
             else "${state.settings.sourceLabel}  ·  ${latest.trend.description.ifEmpty { "trend unavailable" }}" +
                 (recentDelta?.let { "  ·  ${u.formatDelta(it)} in 5 min" } ?: "")
+            // Every number on this screen is made up in demo mode: say so above everything else (D23).
+            if (state.settings.demo) sourceLine.text = DEMO_LABEL + "\n" + sourceLine.text
 
             val day = state.readings.filter { it.timeMillis >= now - 24 * 3_600_000L }
             rangeValue.text = if (day.isEmpty()) "—"
@@ -2534,9 +2685,6 @@ open class MainActivity : Activity() {
                 else -> u.label
             }
             changeNote.setTextColor(if (change?.hasGap == true) Brand.RED else Brand.MUTED)
-            val forecast = chart.forecast?.points?.lastOrNull()
-            forecastValue.text = forecast?.let { u.format(it.mgdl) } ?: "—"
-            forecastValue.setTextColor(forecast?.let { Brand.glucoseColor(it.mgdl.toInt()) } ?: Brand.TEXT)
         }
         modelForecastNote.text = if (state.settings.predictorId == OnnxPredictor.ID) {
             val model = modelStore.predictor() as? glucowatch.core.GlucoseDaoPredictor
@@ -2553,6 +2701,38 @@ open class MainActivity : Activity() {
             }
         } else ""
         state.lastError?.takeIf { state.settings.source != LinkSource.DEMO }?.let { sourceLine.append("\n⚠ $it") }
+        // An imported ONNX model can take seconds per forecast on a phone: it runs off the main thread, so the tabs
+        // stay usable. The chart keeps the previous forecast until the new one is ready.
+        forecastJob?.cancel()
+        forecastJob = scope.launch {
+            val forecast = withContext(Dispatchers.Default) { repository.forecast(state, forecastMinutes) }
+            showForecast(state, forecast)
+        }
+    }
+
+    private var forecastJob: Job? = null
+
+    private fun showForecast(state: PhoneState, prediction: glucowatch.core.Prediction?) {
+        val latest = state.latest
+        val u = state.settings.unit
+        val now = System.currentTimeMillis()
+        chart.forecast = prediction
+        if (latest != null) {
+            val forecast = prediction?.points?.lastOrNull()
+            forecastValue.text = forecast?.let { u.format(it.mgdl) } ?: "—"
+            forecastValue.setTextColor(forecast?.let { Brand.glucoseColor(it.mgdl.toInt()) } ?: Brand.TEXT)
+        }
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("exportDebugSnapshot", false) && latest != null) {
+            val json = org.json.JSONObject()
+                .put("upstream", glucowatch.core.link.LinkCrypto.sha256(state.settings.configurationKey.toByteArray()).take(12).joinToString("") { "%02x".format(it) })
+                .put("sourceLabel", state.settings.sourceLabel)
+                .put("readings", glucowatch.core.CacheFormat.encodeReadings(state.readings.filter { now-it.timeMillis <= 24*3_600_000L }))
+                .put("treatments", glucowatch.core.CacheFormat.encodeTreatments(state.treatments.filter { now-it.timeMillis <= 24*3_600_000L }))
+                .put("loop", glucowatch.core.CacheFormat.encodeLoop(state.loop))
+                .put("forecast", glucowatch.core.CacheFormat.encodePrediction(chart.forecast))
+                .put("error", state.lastError.orEmpty())
+            filesDir.resolve("debug-phone-snapshot.json").writeText(json.toString())
+        }
     }
 
     /** The start of what the chart shows, wherever it has been dragged. */
@@ -2613,8 +2793,11 @@ open class MainActivity : Activity() {
             return null
         }
         val deviceName = latestDevice.findViewById<RadioButton>(latestDevice.checkedRadioButtonId)?.tag as? String
+        val picked = LinkSource.valueOf(selected(source))
         return old.copy(
-            source = LinkSource.valueOf(selected(source)),
+            source = picked,
+            // Ticking Demo data in Connect is the person's own choice of made-up numbers (D23).
+            demoChosen = old.demoChosen || picked == LinkSource.DEMO && sourceTouched,
             dexcomNotifications = dexcomNotifications.isChecked,
             username = username.text.toString().trim(),
             password = password.text.toString(),
@@ -2630,12 +2813,31 @@ open class MainActivity : Activity() {
         )
     }
 
-    private fun saveAndTest() {
-        val old = store.load()
+    /**
+     * Saves and tests the Connect form when it is left, only if something changed. Not after each pause in typing:
+     * a half-typed Dexcom password sent over and over can lock the Dexcom account.
+     */
+    private fun saveConnectionOnLeaving(quietly: Boolean = false) {
+        if (!::result.isInitialized) return
         val new = connectionSettings() ?: return
+        if (new == store.load()) return
+        saveAndTest(asking = !quietly)
+    }
+
+    override fun onPause() {
+        // Leaving the app counts as leaving the page; no question is asked while the app goes away.
+        if (currentSection == 1 && connectPage in setOf("sensor", "pump")) saveConnectionOnLeaving(quietly = true)
+        super.onPause()
+    }
+
+    private fun saveAndTest(force: Boolean = false, asking: Boolean = true) {
+        val old = store.load()
+        val new = connectionSettings() ?: run { android.widget.Toast.makeText(this, result.text, android.widget.Toast.LENGTH_LONG).show(); return }
+        if (!force && new == old) return
         val providerChanged = old.glucoseProvider != new.glucoseProvider &&
             old.source != LinkSource.DEMO && new.source != LinkSource.DEMO
         if (providerChanged) {
+            if (!asking) return
             AlertDialog.Builder(this)
                 .setTitle("Change glucose source?")
                 .setMessage("You are changing from ${old.sourceLabel} to ${new.sourceLabel}. " +
@@ -2701,6 +2903,11 @@ open class MainActivity : Activity() {
                 state.lastError != null -> "⚠ ${state.lastError}"
                 state.latest == null -> "Connected, but no readings in the last 24 h"
                 else -> "OK. Paired watches get this now."
+            }
+            updateLamps(state)
+            // D21: a failure also comes once as a short message; the lamps on Connect keep the state.
+            state.lastError?.takeIf { new.source != LinkSource.DEMO }?.let {
+                android.widget.Toast.makeText(this@MainActivity, it, android.widget.Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -2983,6 +3190,8 @@ open class MainActivity : Activity() {
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
     private companion object {
+        /** Where demo numbers are shown: they are made up, never a person's (D23). */
+        const val DEMO_LABEL = "DEMO · made-up numbers, not anyone's real glucose. Choose your own source under Connect."
         const val REQUEST_BLUETOOTH = 1
         const val REQUEST_MODEL = 2
         const val REQUEST_HEART = 3

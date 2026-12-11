@@ -19,10 +19,12 @@ enum class DataSource(val label: String) {
     PHONE("Phone app"),
 }
 
-enum class StaleAlert(val label: String) {
-    OFF("Off"),
-    VIBRATE("Vibrate"),
-    SOUND("Sound and vibrate"),
+/** The old-reading warning: off, or how it reaches the person. SOUND is sound and vibration, the name it had before. */
+enum class StaleAlert(val label: String, val delivery: glucowatch.alerts.AlertDelivery?) {
+    OFF("Off", null),
+    SOUND("Sound and vibration", glucowatch.alerts.AlertDelivery.BOTH),
+    SOUND_ONLY("Sound only", glucowatch.alerts.AlertDelivery.SOUND),
+    VIBRATE("Vibration only", glucowatch.alerts.AlertDelivery.VIBRATE),
 }
 
 data class Settings(
@@ -53,9 +55,14 @@ data class Settings(
     val predictionEnabled: Boolean = false,
     val predictorId: String = LinearTrendPredictor.ID,
     val horizonMinutes: Int = 30,
-    val staleAlert: StaleAlert = StaleAlert.VIBRATE,
+    val staleAlert: StaleAlert = StaleAlert.SOUND,
     /** Hex id of the paired phone app (see PhonePairingStore); empty before pairing. */
     val phoneId: String = "",
+    /**
+     * The person picked demo data themselves (D23). A fresh install has [source] DEMO only as a placeholder and shows no
+     * readings, only how to connect; made-up numbers appear only after this choice, labelled DEMO.
+     */
+    val demoChosen: Boolean = false,
 ) {
     // Ask for the largest supported bundle; the phone/local engine limits this to its metadata.
     val forecastHorizonMinutes get() = if (predictorId in setOf("onnx", PhoneLink.MODEL_ID)) 600 else horizonMinutes
@@ -88,6 +95,11 @@ data class Settings(
 
     /** The main source's [keyOf]: readings of another account never serve as history for this one. */
     val accountKey get() = keyOf(source)
+
+    /** False on a fresh install with no source chosen: nothing is shown but how to connect. */
+    val connected get() = source != DataSource.DEMO || demoChosen
+    /** Demo data the person chose: shown, and labelled DEMO wherever its numbers are. */
+    val demo get() = source == DataSource.DEMO && demoChosen
 
     companion object {
         /** Sources that can add insulin and carbs to another source's readings. */
@@ -153,6 +165,8 @@ class SettingsStore(context: Context) {
         val d = Settings()
         return Settings(
             source = enumOr(prefs.getString("source", null), d.source),
+            // Before D23 a saved source was always shown, demo included; such an install keeps its data, labelled.
+            demoChosen = prefs.getBoolean("demoChosen", prefs.contains("source")),
             username = prefs.getString("username", d.username)!!,
             password = prefs.getString("password", d.password)!!,
             region = enumOr(prefs.getString("region", null), d.region),
@@ -171,7 +185,9 @@ class SettingsStore(context: Context) {
             predictionEnabled = prefs.getBoolean("prediction", d.predictionEnabled),
             predictorId = prefs.getString("predictor", d.predictorId)!!,
             horizonMinutes = prefs.getInt("horizon", d.horizonMinutes),
-            staleAlert = enumOr(prefs.getString("staleAlert", null), d.staleAlert),
+            // Vibration alone was the default until 0.1.24 and was saved with every other setting, so a saved
+            // VIBRATE cannot tell a choice from the default: only Off carries over, the rest starts at sound and vibration.
+            staleAlert = enumOr(prefs.getString("staleAlertMode", null) ?: prefs.getString("staleAlert", null)?.takeIf { it == StaleAlert.OFF.name }, d.staleAlert),
             phoneId = prefs.getString("phoneId", d.phoneId)!!,
         )
     }
@@ -179,6 +195,7 @@ class SettingsStore(context: Context) {
     fun save(s: Settings) {
         prefs.edit()
             .putString("source", s.source.name)
+            .putBoolean("demoChosen", s.demoChosen)
             .putString("username", s.username)
             .putString("password", s.password)
             .putString("region", s.region.name)
@@ -197,7 +214,7 @@ class SettingsStore(context: Context) {
             .putBoolean("prediction", s.predictionEnabled)
             .putString("predictor", s.predictorId)
             .putInt("horizon", s.horizonMinutes)
-            .putString("staleAlert", s.staleAlert.name)
+            .putString("staleAlertMode", s.staleAlert.name)
             .putString("phoneId", s.phoneId)
             .apply()
     }

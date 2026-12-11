@@ -30,7 +30,7 @@ Otherwise **Estimate** uses the configured service.
 - One short line says what the model was unsure of ("whether the coffee has sugar").
 - A meal whose numbers came from a photo keeps a "⚠ Photo estimate" mark.
 
-**Setting it up:** Model tab, "Food estimates from a photo". Paste a key and tap **Save and test**. The
+**Setting it up:** Connect tab, **Food photos** (its lamp turns green once the key is tested). Paste a key: it is saved and tested on its own a moment later. The
 default service is [OpenRouter](https://openrouter.ai) with the model `qwen/qwen4-35b-a3b`; any service that
 speaks the common chat format works (the chat-completions format that open-source servers such as Ollama,
 llama.cpp and vLLM also use; it does not mean ChatGPT), with any model that takes pictures. One estimate cost about
@@ -109,6 +109,47 @@ The output is a float32 vector `[N]` or `[1, N]`, in the listed order. The app d
 numbers and numbers outside their inclusive bounds. Use an empty unit for a unitless number.
 `max_bytes` is optional and can lower the 200 MiB limit. `task` is a label, with `food-estimate` used
 by the meal dialog for the names in the example.
+
+#### A model fed the phone's sensors
+
+A model can take a recording of the phone's own motion sensors instead of a photo, and answer with events in
+it, such as steps. The model page then shows **Start recording**: the person starts it, puts the phone where the
+model expects it (a trouser pocket for a gait model), moves, and taps **Stop and run**. The screen stays on while
+recording, and the recording stops by itself at `max_seconds`. The page shows the count, the mean time between
+events and its spread, beside the earlier recordings. Each result is kept with the model's other results.
+
+```json
+"input": {
+  "kind": "sensors",
+  "tensor": "sensors",
+  "channels": ["accelerometer.x", "accelerometer.y", "accelerometer.z", "gyroscope.x", "gyroscope.y", "gyroscope.z"],
+  "rate_hz": 100,
+  "min_seconds": 10,
+  "max_seconds": 120
+},
+"output": {
+  "kind": "events",
+  "tensor": "strike",
+  "threshold": 0.3,
+  "min_gap_samples": 25,
+  "event": "step"
+}
+```
+
+Channels are `accelerometer` (gravity included), `gyroscope`, `linear_acceleration`, `gravity` and
+`magnetic_field`, each with `.x`, `.y` or `.z`, in Android's units. The app records each sensor with its own
+timestamps, then puts all channels on one clock at `rate_hz`: from the latest first reading of any sensor to
+the earliest last one, each axis interpolated linearly between its own readings. The input is float32
+`[1, C, T]` in the listed channel order, with T from `min_seconds` to `max_seconds` worth of samples. The output
+is a float32 score per sample, `[1, T]` or `[T]`. An event is a local maximum above `threshold`; of two closer
+than `min_gap_samples`, the higher is kept (the rule of scipy's `find_peaks` with `height` and `distance`).
+A photo model must answer with `values` and a sensor model with `events`.
+
+`uv run scripts/any_sensor_check.py OWNER/NAME EVENTS.csv REFERENCE.json` checks a sensor model on the emulator
+against its author's reference walk: raw events (`timestamp_ns,sensor,x,y,z`) through the app's resampling, the
+graph and the peak picking, compared with the author's step count and mean interval. The emulator's sensors are
+not moved, so the recording itself stays a hardware check. `GlucoseDao/gait-steps-phone-pocket` passed it on
+2026-12-11: 51 steps, mean step time 0.58 s, as its authors measured.
 
 Bicubic interpolation, local text, sound, glucose readings and heart rate inputs, and local text,
 picture and sound outputs are still pending. Glucose forecast ONNX models use the separate

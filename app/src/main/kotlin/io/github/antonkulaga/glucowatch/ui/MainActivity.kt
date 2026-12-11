@@ -240,7 +240,8 @@ class MainActivity : Activity() {
         val region = if (state.settings.region == Region.OUS) "EU" else state.settings.region.name
         source.text = listOfNotNull(
             when (state.settings.source) {
-                DataSource.DEMO -> "Demo data"
+                DataSource.DEMO -> if (state.settings.demo) "DEMO · made-up numbers, not anyone's glucose"
+                    else "Not connected. Choose your source in Settings, or pair the phone app."
                 DataSource.SHARE -> "Dexcom Share · $region"
                 DataSource.NIGHTSCOUT -> "Nightscout · API ${state.settings.nightscoutApi.name.lowercase()}"
                 DataSource.CARELINK -> "CareLink"

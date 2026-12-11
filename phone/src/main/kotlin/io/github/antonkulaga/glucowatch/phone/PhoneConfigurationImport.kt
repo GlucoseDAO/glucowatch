@@ -82,6 +82,7 @@ class PhoneConfigurationImport(context: Context) {
 /** Omitted settings keep their current value. Account changes use PhoneRepository's cache guard. */
 fun ImportedConfiguration.applyTo(old: PhoneSettings): PhoneSettings = old.copy(
     source = source ?: old.source,
+    demoChosen = old.demoChosen || source == glucowatch.core.link.LinkSource.DEMO,
     username = this["DEXCOM_USERNAME"] ?: old.username,
     password = this["DEXCOM_PASSWORD"] ?: old.password,
     region = this["DEXCOM_REGION"]?.let(Region::parse) ?: old.region,

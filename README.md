@@ -21,7 +21,7 @@ apps show it, chart it and try to forecast it, on the phone and on the watch.
 - **GlucoWatch** shows glucose on a Wear OS watch: an app, a watch face and three tiles (swipe-in screens).
   It fetches readings itself; the phone app is optional.
 - **GlucoPhone** is the phone app: a dashboard, meals and insulin, forecasts, reports, a Bluetooth relay to
-  the watch, and trials: guess your next half hour of glucose or heart rate, alone or with a group
+  the watch, and trials: guess your next hour of glucose or heart rate, alone or with a group
   ([what a trial is](#trials)).
 
 Free and open source (Apache-2.0). There is no project server, and nothing needs Google Play Services.
@@ -31,7 +31,7 @@ Free and open source (Apache-2.0). There is no project server, and nothing needs
 
 | What you want to do | Follow this guide |
 |---|---|
-| Try it with no sensor and no account | Install GlucoPhone ([phone installation](docs/install-phone.md)); it opens on demo data |
+| Try it with no sensor and no account | Install GlucoPhone ([phone installation](docs/install-phone.md)), open **Connect** and choose **Demo data**: made-up numbers, labelled DEMO |
 | Clone, build and run on a simulator | [Development: setup through first run](docs/development.md) |
 | Change the code and open a pull request | [Contributing: fork, branch, checks and PR](CONTRIBUTING.md); [tasks for newcomers](#try-it-tell-us-build-with-us) |
 | Install on an Android phone | [Phone installation](docs/install-phone.md) |
@@ -65,18 +65,22 @@ the `-phone-` file goes on the Android phone; the watch app and the optional fac
 <summary><b>Install GlucoPhone on a phone, step by step</b> (and the warnings Android shows you)</summary>
 
 **From a phone, no computer.** Android will warn you several times: that is normal for any app that does not
-come from Google Play.
+come from Google Play. The pictures are from an emulator; on your phone the screens look much the same.
 
-1. On the phone, open the [latest release](https://github.com/GlucoseDAO/glucowatch/releases/latest), and
-   under **Assets** tap `glucowatch-phone-<version>.apk`. The browser may warn that the file "can harm your
-   device": choose **Download anyway**.
-2. Tap the downloaded file. Android says your browser is **not allowed to install unknown apps**: tap
-   **Settings**, turn on **Allow from this source**, and go back.
-3. Tap **Install**. If **Play Protect** says the app is unknown or asks to scan it, choose **Install anyway**
-   (sometimes under **More details**). If Android asks you to allow unverified developers and wait 24 hours,
-   see the red box above.
-4. Open **GlucoPhone**. It starts on **Demo data**, so you see a reading and a chart at once. For your own
-   data, open **Connect**.
+<img src="docs/images/gifs/install.gif" width="300" alt="Animation of the whole install on a phone: the release page, the downloaded file, Android saying it is not allowed to install unknown apps, Allow from this source, Install, App installed, GlucoPhone open on demo data">
+
+| Step | What you see | What to tap |
+|---|---|---|
+| 1 | <img src="docs/images/install/1-release-file.png" width="200" alt="The release page's Assets list with the phone APK"> | On the [latest release](https://github.com/GlucoseDAO/glucowatch/releases/latest), under **Assets**, tap `glucowatch-phone-<version>.apk`. If the browser warns the file "might be harmful", tap **Download anyway** |
+| 2 | <img src="docs/images/install/2-downloaded.png" width="200" alt="File downloaded, with Open"> | **Open** (or tap the file in Downloads) |
+| 3 | <img src="docs/images/install/3-unknown-apps-blocked.png" width="200" alt="Your phone currently isn't allowed to install unknown apps from this source"> | **Settings**. Android blocks installs from a browser until you allow it, once per browser |
+| 4 | <img src="docs/images/install/4-allow-from-this-source.png" width="200" alt="Install unknown apps: Allow from this source"> | Turn on **Allow from this source**, then go back |
+| 5 | <img src="docs/images/install/5-install.png" width="200" alt="Do you want to install this app?"> | **Install**. If **Play Protect** asks to scan or calls the app unknown, choose **Install anyway** (sometimes under **More details**). If Android asks you to allow unverified developers and wait 24 hours, see the red box above |
+| 6 | <img src="docs/images/install/6-installed.png" width="200" alt="App installed, with Open"> | **Open** |
+| 7 | <img src="docs/images/install/7-app-open.png" width="200" alt="GlucoPhone open on demo data"> | From 0.1.25 GlucoPhone starts **Not connected** and shows no numbers: open **Connect** and choose your source, or **Demo data** to try it (labelled DEMO). The picture is from an earlier version |
+
+Not in the pictures: the Play Protect and 24-hour screens appear only on phones with Google Play, which the
+emulator lacks; they are described in words in step 5.
 
 **From a computer, no 24-hour wait.**
 
@@ -292,15 +296,15 @@ Garmin support is experimental and is not in a release yet.
 
 **A trial is a small experiment people run on themselves**, each at home with their own sensor or watch, by
 the same rules, so the results can be put side by side. In the app it is a game: draw where you think your
-glucose (or heart rate) goes in the next half hour, then see how close you were, and whether you beat a lazy
+glucose (or heart rate) goes in the next hour (or any length you choose), then see how close you were, and whether you beat a lazy
 "nothing changes" guess.
 
-<img src="docs/images/trials/how-a-trial-works.svg" width="900" alt="How a trial works, four steps: 1 the host makes the rules (which data, what is guessed, the server); 2 each person joins with an invitation link, ticks what to share and taps Start sharing, appearing under a made-up id; 3 each person draws the next 30 minutes of glucose and locks the guess; 4 the guess is scored against what happened and against 'no change', and the host's dashboard shows everyone who shares. Playing on your own: create a solo trial, then steps 3 and 4, and nothing from it leaves the phone. Only ticked data, only between Start and Stop, goes only to the host's server.">
+<img src="docs/images/trials/how-a-trial-works.svg" width="900" alt="How a trial works, four steps: 1 the host makes the rules (which data, what is guessed, the server); 2 each person joins with an invitation link, ticks what to share and taps Start sharing, appearing under a made-up id; 3 each person draws the next hour of glucose and locks the guess; 4 the guess is scored against what happened and against 'no change', and the host's dashboard shows everyone who shares. Playing on your own: create a solo trial, then steps 3 and 4, and nothing from it leaves the phone. Only ticked data, only between Start and Stop, goes only to the host's server.">
 
 ### Try it alone in one minute
 
 Open **Trials → Play on my own**, choose glucose, heart rate or both, tap **Create solo trial**, then **Start trial**. Draw a guess
-and lock it; when the half hour has passed, the app scores it. Nothing from this trial leaves the phone, and with demo data
+and lock it; when that time has passed, the app scores it. Nothing from this trial leaves the phone, and with demo data
 you need no sensor. Details: [playing alone](docs/trials.md#play-on-my-own).
 
 ### Why do it with a group
@@ -352,7 +356,32 @@ the shared link instead of pasting it.
 - **How a guess is scored:** the average gap between your curve and the readings that came, beside the
   same gap for "nothing changes". A guess with readings for fewer than half its points is not scored.
 - **The server** is an Apache IoTDB that the host runs; the repository has a script that sets one up, with
-  a starter Grafana dashboard. This project runs no server.
+  a starter Grafana dashboard. GlucoseDAO runs one for its workshops (`https://iotdb.glucosedao.org`, logins
+  from the organisers); the app knows no server by name.
+
+### No sensor? A streamed trial
+
+<img src="docs/images/gifs/streamed-trial.gif" width="300" align="right" alt="Animation, each frame labelled with its phone: the host streams; participant 1 opens the invitation, sees the host's last 3 hours and locks a guess; participants 2 and 3 lock theirs; 20 minutes later each is scored">
+
+For a class or a workshop where most people wear no CGM: the host ticks **Everyone guesses my readings** and
+taps **Stream my readings**. Every participant's phone then shows the host's glucose (and heart rate) for the
+last hours, and they guess where it goes next. A participant sends only their guesses and scores.
+[Details](docs/trials.md#a-trial-for-people-without-a-sensor).
+The animation is a run on the GlucoseDAO trial server with four emulated phones and made-up data.
+<br clear="right">
+
+### Consent, when an institution needs it
+
+A host may add a data-protection form: who is responsible, the purpose, how long data is kept, a contact, and
+optionally the legal basis and an information sheet. Participants read it and tick that they agree before they
+can join; the agreement and any withdrawal are recorded on the server. Without a form a trial works as before.
+[Details](docs/trials.md#consent-and-data-protection).
+
+### Run or simulate a trial server
+
+`uv run scripts/trial_iotdb.py start` and `setup` give a local server with three logins; `demo` fills a trial
+with made-up participants, and `scripts/trial_stream_check.py` plays a streamed trial with several emulated
+phones. [Run a trial server](docs/trials.md#run-a-trial-server), [simulate a trial](docs/trials.md#simulate-a-trial).
 
 **Limits today:** trials have run on the Android emulator, not yet on a real phone or watch. Sharing runs
 while the Trials screen is open, not in the background; readings from the last six hours are sent when it is

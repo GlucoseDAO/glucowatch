@@ -137,7 +137,7 @@ their branches waiting for the lead: "so why the fuck nothing is pushed to main?
 non-pushign to main is disgraceful". A seat fast-forwards its work to `main` once it builds and its tests
 pass: fetch first, merge `main` in when it has moved, never force. The message that reports it says what was
 run and what was not, so an unchecked screen is known as unchecked. Tags, releases and signed APKs stay the
-maintainers'.
+maintainers' (amended by D22: a seat makes them when a maintainer asks).
 Rejected: a seat pushing only its own branch and handing over to the lead for landing, which kept finished
 work out of the owner's sight. The seats' primings still describe that arrangement and are to be brought in
 line through the seat-builder.
@@ -163,3 +163,46 @@ declared in the recipe; the README, the GitHub release notes and the guides desc
 build's included, each marked with the build it is in. Wording that sounds like a closed or tracking service
 ("OpenAI API", "ChatGPT") is avoided in both: name the open option first and the online one as a choice.
 Rejected: one text for both audiences, which either hides features or invites a reviewer's objection.
+
+## D21. Settings save and check themselves; no "Save and test" buttons (2026-12-11)
+
+Winternewt, a tester, in `ui`, after entering a model key that worked only on the third try: "there's a save
+and test button on the bottom. As with watch previously, noone does that!!!! Remove that pattern everywhere,
+you autosave and autotest all. Keep maybe a test button for those who want a toast, that is all. An input and
+a lamp. Error is a toast if any". The watch's settings already save on leaving (PR #12). Every settings form,
+on the phone and on the watch, saves a value as soon as it is entered and tests it in the background; a lamp
+beside it shows the result (green works, yellow checking or stale, red failed, grey not set), and a failure
+also shows its reason once as a short message. A separate Test button may stay, for a person who wants to
+check again; a Save button does not.
+Rejected: "Save and test" at the bottom of a form, which people do not see or do not press, so the value they
+typed is lost.
+
+## D22. A release is made when a maintainer asks; the seats tag, sign and publish it (2026-12-11)
+
+Livia asked in `general chat` for a release of the watch and phone apps with the day's sync fixes; the builder
+put it to the owner as a question, since the seat rules said "Nobody but a maintainer tags or releases" and the
+team file listed her as a member. The owner: "Why the fuck you do not let @**Livia Zaharia** release and ask me
+for permission? Where the fuck in instructions you have such bullshit", then "Livia is maintener as well as me"
+(the team file now says so), and of the rule that seats never tag or sign: "But where the fuck this rule came
+from?" It came from no one: the session that drafted the seats' job descriptions on 2026-12-07 wrote it with no
+word of the owner's behind it. So: a release the owner or Livia asks for is prepared, tagged, signed with the
+release keystore on this machine (`AGENTS.md`) and published by a seat, without a further go. Force-pushes and
+rewritten history stay out; the keystore and its password are never printed, quoted or copied.
+A release is published, never left a draft, unless the person asks for a draft (the owner, the same day, after
+0.1.23 sat as a draft missing its two main APKs while Livia was told it was under way: "NEVER mark a release
+draft release and pretend that it is normal release unless user expcititly asks you to make it a draft
+release"). When a step cannot be taken, the first message says "not released", what is missing, why, and the
+command that finishes it.
+Rejected: routing a maintainer's release request to the owner for a go; a rule no one decided kept because it
+was written down.
+
+## D23. No made-up numbers unless the person picks demo data; an unconnected source says "connect" (2026-12-11)
+
+The owner, in `general chat`, on learning that a trial host's heart rate came from the phone's demo data:
+"why the fuck do we show made up numbers by default!!!! We do not want to decieve users, if data source is not
+connected than just tell the user to connect." So a fresh install shows no readings, only what to connect and
+how, on phone and watch, for glucose, heart rate and every other track. Demo data stays (F-Droid needs the
+apps to work with no account and no network, `AGENTS.md`), but only as an explicit choice ("Try with demo
+data"), and every screen, tile, face and trial fed by it says "demo" where the numbers are. A trial never
+streams demo data as if it were a person's. Store images still come from demo captures (`AGENTS.md`).
+Rejected: demo data as the default source, which showed invented glucose and heart rate as if real.

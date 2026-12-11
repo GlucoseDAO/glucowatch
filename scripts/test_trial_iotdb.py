@@ -7,7 +7,8 @@ from pathlib import Path
 from trial_iotdb import TEMPLATE_SQL, Failed, Pretender, Replay, configure, insert_body, person_path, sample_every, track_path, trial_path
 from trial_rules import ends, grid, normal_trial, track_rules, trial_id
 
-SPEC = normal_trial({'title': 'Squats and pulse', 'x-prediction': {'track': 'heart_rate'}})
+# The rules these tests were written for, spelled out, so a change of the defaults does not move them.
+SPEC = normal_trial({'title': 'Squats and pulse', 'x-prediction': {'track': 'heart_rate', 'start_in_s': 60, 'horizon_s': 180, 'step_s': 15, 'smooth_s': 30}})
 RULES = track_rules(SPEC, 'heart_rate')
 TID = trial_id(SPEC)
 
@@ -82,20 +83,20 @@ class PretenderTest(unittest.TestCase):
         self.assertNotEqual(Pretender(RULES, 5).who, Pretender(RULES, 6).who)
 
     def test_one_person_keeps_their_id_on_every_track_and_only_readings_on_a_shared_one(self):
-        glucose = track_rules(normal_trial({'title': 'g', 'x-prediction': {'track': 'glucose'}}), 'glucose')
+        glucose = track_rules(normal_trial({'title': 'g', 'x-prediction': {'track': 'glucose', 'horizon_s': 1800}}), 'glucose')
         self.assertEqual(Pretender(RULES, 5).who, Pretender(glucose, 5).who)
         quiet = Pretender(RULES, 5)
         rows = [row for t in range(0, 900, 5) for row in quiet.step(t, may_guess=False)]
         self.assertEqual({key for _, values in rows for key in values}, {'value'})
 
     def test_a_cgm_is_sampled_every_five_minutes_and_a_watch_every_few_seconds(self):
-        glucose = track_rules(normal_trial({'title': 'g', 'x-prediction': {'track': 'glucose'}}), 'glucose')
+        glucose = track_rules(normal_trial({'title': 'g', 'x-prediction': {'track': 'glucose', 'horizon_s': 1800}}), 'glucose')
         self.assertEqual((sample_every(glucose), sample_every(RULES)), (300, 5))
 
 
 class ReplayTest(unittest.TestCase):
     def test_a_recording_is_shifted_to_start_where_asked_and_played_as_it_comes_due(self):
-        glucose = track_rules(normal_trial({'title': 'g', 'x-prediction': {'track': 'glucose'}}), 'glucose')
+        glucose = track_rules(normal_trial({'title': 'g', 'x-prediction': {'track': 'glucose', 'horizon_s': 1800}}), 'glucose')
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'day.csv'
             lines = ['time,glucose,heart_rate'] + [f'2026-10-11T22:{m:02d}:00,{100 + m},{"" if m % 10 else 70}' for m in range(0, 60, 5)]

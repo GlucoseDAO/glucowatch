@@ -5,7 +5,7 @@ Every tap the scenario makes is recorded: a frame just before it with a ring whe
 screen it leads to. Frames are joined into one GIF per scenario, small enough for a README (GitHub plays a GIF
 from the repository; it does not play a video file there).
 
-    uv run scripts/ui_gifs.py PHOTO [--scenario model meal trial custom forecast] [--trial-login USER PASSWORD] [--no-build] [--keep]
+    uv run scripts/ui_gifs.py PHOTO [--scenario model meal trial custom forecast solo] [--trial-login USER PASSWORD] [--no-build] [--keep]
 
 PHOTO is the meal photo the scenarios use; it shows in the GIFs, so use one that may be published. The trial
 scenario needs a trial server the emulator reaches (scripts/trial_iotdb.py start and setup) and its host login.
@@ -148,7 +148,7 @@ def model(rec):
     if not tap_text(next(t for t in seen if t.startswith(name + ' ·')), wait=2):
         raise RuntimeError('The model was not in the list')
     rec.frame()
-    if not tap_containing('Save'):
+    if not tap_containing('Add this model'):
         raise RuntimeError('No Save: ' + ' | '.join(texts())[:300])
     rec.frame()
     if not tap_text('Download', wait=2):
@@ -330,7 +330,7 @@ def custom(rec):
     rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     time.sleep(1)
     rec.frame(1800)
-    if not tap_containing('Save'):
+    if not tap_containing('Add this model'):
         raise RuntimeError('No Save: ' + ' | '.join(texts())[:300])
     rec.frame()
     if not tap_text('Download', wait=2):
@@ -376,14 +376,222 @@ def forecast(rec):
     if graph is None:
         raise RuntimeError('No model file listed: ' + ' | '.join(seen)[:300])
     tap_text(graph, wait=2)
-    wait_for(lambda found: any('is ready' in t or t.startswith('Current model') for t in found) or any(t.startswith('⚠') for t in found), 900)
+    if CHECK_TABS:
+        # While the model is checked: the estimated bar shows, and another tab opens at once.
+        wait_for(lambda found: any('Checking the model on this phone:' in t for t in found), 900)
+        time.sleep(4)
+        rec.frame(2200)
+        began = time.time()
+        phone.select_tab('Home')
+        wait_for(lambda found: 'Refresh now' in found, 60)
+        print(f'[ui gifs] Home opened {time.time() - began:.1f}s after the tap, during the check', flush=True)
+        rec.frame(2200)
+        phone.select_tab('Model')
+        time.sleep(2)
+        rec.frame(2200)
+    wait_for(lambda found: any('is ready' in t or t.startswith('Current model') or t.startswith('Ready:') for t in found) or any(t.startswith('⚠') for t in found), 1800)
     rec.frame(2000)
     start()
     time.sleep(8)
     rec.frame(3500)
 
 
-SCENARIOS = {'model': model, 'meal': meal, 'trial': trial, 'custom': custom, 'forecast': forecast}
+def chart_bounds(track='glucose'):
+    for node in nodes():
+        if node.attrib.get('content-desc', '').startswith(f'Chart of {track}'):
+            return bounds(node)
+    return None
+
+
+def solo(rec):
+    """Play on my own: choose the length (1 h by default), create, start, see the last three hours, scroll back, guess."""
+    phone.adb('shell', 'am', 'start', '-S', '-W', '-n', f'{phone.PKG}/.TrialsActivity', '--es', 'trialAuto', 'leave')
+    time.sleep(3)
+    rec.frame(1200)
+    if not tap_text('Play on my own', wait=2):
+        raise RuntimeError('No Play on my own: ' + ' | '.join(texts())[:300])
+    rec.frame(2200)
+    if not tap_containing('Create solo trial'):
+        raise RuntimeError('No Create solo trial: ' + ' | '.join(texts())[:300])
+    rec.frame()
+    if not tap_containing('Start trial'):
+        raise RuntimeError('No Start trial: ' + ' | '.join(texts())[:300])
+    time.sleep(1)
+    rec.frame(1800)
+    wait_for(lambda found: any(t.startswith('Drag across') for t in found) or any(t.startswith('⚠ No') for t in found), 120)
+    rec.frame(2000)
+    box = chart_bounds()
+    if box is None:
+        raise RuntimeError('No glucose chart: ' + ' | '.join(texts())[:300])
+    left, top, right, bottom = box
+    middle = (top + bottom) // 2
+    # Back in time: drag the past to the right, then return.
+    phone.adb('shell', 'input', 'swipe', str(left + 120), str(middle), str(left + 520), str(middle), '600')
+    time.sleep(1)
+    rec.frame(1800)
+    phone.adb('shell', 'input', 'swipe', str(left + 520), str(middle), str(left + 60), str(middle), '600')
+    time.sleep(1)
+    box = chart_bounds() or box
+    left, top, right, bottom = box
+    # A guess across the right part, rising a little, then locked.
+    start_x = left + (right - left) * 3 // 4
+    phone.adb('shell', 'input', 'swipe', str(start_x), str(middle), str(right - 20), str(middle - 120), '900')
+    time.sleep(1)
+    rec.frame(1500)
+    if not tap_containing('Lock in my guess', swipes=2):
+        raise RuntimeError('No Lock in my guess: ' + ' | '.join(texts())[:300])
+    time.sleep(2)
+    rec.frame(3500)
+
+
+INSTALL_PAGE = 'https://github.com/GlucoseDAO/glucowatch/releases/latest'
+# The buttons a person presses, in the order the screens come; each screen's frame is kept as a still too.
+INSTALL_STEPS = ['Download anyway', 'Download', 'Keep', 'Open', 'Settings', 'Install', 'Update']
+
+
+def centre_of(text):
+    for node in nodes():
+        if node.attrib.get('text') == text:
+            left, top, right, bottom = bounds(node)
+            return (left + right) // 2, (top + bottom) // 2
+    return 0, 0
+
+
+def install(rec):
+    """Installing the phone APK from the release page as a person does: each warning and screen on the way."""
+    from install_phone_browser import ensure_chrome
+    ensure_chrome(phone.ADB, phone.SERIAL)
+    rec._adb('uninstall', phone.PKG, check=False)
+    rec._adb('shell', 'pm', 'clear', 'com.android.chrome', check=False)
+    rec._adb('shell', 'rm', '-f', '/sdcard/Download/glucowatch-phone-*.apk', check=False)
+    tag = INSTALL_ASSET
+    # The release page first, so the picture shows where the file comes from.
+    rec._adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', INSTALL_PAGE, 'com.android.chrome')
+    time.sleep(12)
+    # Chrome's first-run screens and its notification prompt are not part of installing the app: passed unrecorded.
+    for skip in ('Use without an account', 'Accept & continue', 'Continue', 'No thanks', 'No, thanks', 'Got it', 'No thanks'):
+        if skip in texts():
+            rec._adb('shell', 'input', 'tap', *map(str, centre_of(skip)))
+            time.sleep(3)
+    rec.frame(2000)
+    # Down to the release's files, as a person scrolls, and the phone APK tapped there.
+    found = False
+    for _ in range(20):
+        # A web page lists text far below the screen too: tap the link only once it is in view.
+        x, y = centre_of(tag)
+        if 350 < y < 2000:
+            time.sleep(1)
+            rec.frame(1800)
+            phone.adb('shell', 'input', 'tap', str(x), str(y))
+            found = True
+            break
+        rec._adb('shell', 'input', 'swipe', '540', '1700', '540', '900', '500')
+        time.sleep(1.5)
+    if found:
+        rec.frame(2000)
+    else:
+        print('[install] the file link was not found on the page; opening it by address', flush=True)
+        rec._adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', f'https://github.com/GlucoseDAO/glucowatch/releases/latest/download/{tag}', 'com.android.chrome')
+    time.sleep(8)
+    log = []
+    done = False
+    for step in range(18):
+        seen = texts()
+        log.append(' | '.join(seen)[:300])
+        print(f'[install] screen {step}: ' + log[-1], flush=True)
+        rec.frame(2200)
+        if any(t.strip().rstrip('.').lower() == 'app installed' for t in seen):
+            done = True
+            tap_text('Open', wait=4)
+            rec.frame(2500)
+            break
+        pressed = False
+        if 'Allow from this source' in seen:
+            # The setting's switch, not its words, takes the tap.
+            switch = next((n for n in nodes() if n.attrib.get('checkable') == 'true'), None)
+            if switch is not None and switch.attrib.get('checked') != 'true':
+                left, top, right, bottom = bounds(switch)
+                phone.adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
+                time.sleep(2)
+                rec.frame(2200)
+            rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+            time.sleep(4)
+            continue
+        # Chrome's Downloads list: the file is opened by tapping its name.
+        if 'Downloads' in seen and tag in seen and tap_text(tag, wait=3):
+            time.sleep(4)
+            continue
+        for label in INSTALL_STEPS:
+            # Dialog buttons may be in capitals ("SETTINGS"): matched without regard to case.
+            shown = next((t for t in seen if t.strip().lower() == label.lower()), None)
+            if shown is not None and tap_text(shown, wait=4):
+                pressed = True
+                if label == 'Allow from this source':
+                    rec.frame(1800)
+                    rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+                    time.sleep(3)
+                break
+        if not pressed:
+            time.sleep(6)
+    (FRAMES / 'install' / 'screens.txt').write_text('\n'.join(log))
+    # The release-signed app would block the next debug install: it goes again.
+    rec._adb('uninstall', phone.PKG, check=False)
+    if not done:
+        raise RuntimeError('The install did not finish; screens are in data/output/gifs/install/screens.txt')
+
+
+def foodkey(rec):
+    """Connect → Food photos: the key tested and the lamp green; then no key, and Log a meal asks before the camera."""
+    start()
+    phone.select_tab('Connect')
+    time.sleep(1)
+    rec.frame(1800)
+    if not tap_containing('Food photos'):
+        raise RuntimeError('No Food photos card: ' + ' | '.join(texts())[:300])
+    rec.frame(1500)
+    if not tap_containing('Test again'):
+        raise RuntimeError('No Test again: ' + ' | '.join(texts())[:300])
+    seen = wait_for(lambda found: any('takes the key' in t or t.startswith('Saved, but') or 'No key' in t for t in found), 90)
+    print('[ui gifs] food key test: ' + ' | '.join(t for t in seen if 'key' in t)[:300], flush=True)
+    rec.frame(2200)
+    rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    time.sleep(1.5)
+    rec.frame(2500)
+    # No key: the field emptied and saved, as a person without an account has it.
+    tap_containing('Food photos')
+    time.sleep(1)
+    for node in nodes():
+        if node.attrib.get('password') == 'true':
+            left, top, right, bottom = bounds(node)
+            phone.adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
+            break
+    time.sleep(0.5)
+    # Select all (Ctrl+A) and delete; then a run of deletes in case the field ignored the selection.
+    rec._adb('shell', 'input', 'keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_A', check=False)
+    rec._adb('shell', 'input', 'keyevent', 'KEYCODE_DEL')
+    rec._adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
+    rec._adb('shell', 'input', 'keyevent', *(['KEYCODE_DEL'] * 120))
+    rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    time.sleep(3)  # saved on its own after the typing stops
+    rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    time.sleep(1.5)
+    rec.frame(2500)
+    phone.select_tab('Home')
+    time.sleep(1)
+    if not tap_containing('Log a meal'):
+        raise RuntimeError('No Log a meal: ' + ' | '.join(texts())[:300])
+    time.sleep(1.5)
+    rec.frame(3000)
+    print('[ui gifs] meal start says: ' + ' | '.join(texts())[:300], flush=True)
+    if not tap_text('Set up the key', wait=2):
+        raise RuntimeError('No Set up the key: ' + ' | '.join(texts())[:300])
+    time.sleep(1.5)
+    rec.frame(3000)
+
+
+CHECK_TABS = os.environ.get('CHECK_TABS') == '1'
+SCENARIOS = {'foodkey': foodkey, 'model': model, 'meal': meal, 'trial': trial, 'custom': custom, 'forecast': forecast, 'solo': solo, 'install': install}
+INSTALL_ASSET = None
 TRIAL_SERVER = None
 
 
@@ -393,10 +601,12 @@ def main():
     parser.add_argument('--scenario', nargs='*', choices=list(SCENARIOS), default=list(SCENARIOS))
     parser.add_argument('--trial-server', default='http://10.0.2.2:18080', help='the trial IoTDB as the emulator reaches it')
     parser.add_argument('--trial-login', nargs=2, metavar=('USER', 'PASSWORD'), help='a host login on that server; needed for the trial scenario')
+    parser.add_argument('--install-asset', default='glucowatch-phone-0.1.22.apk', help='the phone APK on the latest release, for the install scenario')
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true')
     args = parser.parse_args()
-    global PHOTO, TRIAL_SERVER
+    global PHOTO, TRIAL_SERVER, INSTALL_ASSET
+    INSTALL_ASSET = args.install_asset
     if 'trial' in args.scenario:
         if not args.trial_login:
             sys.exit('The trial scenario needs --trial-login USER PASSWORD (scripts/trial_iotdb.py setup makes one)')

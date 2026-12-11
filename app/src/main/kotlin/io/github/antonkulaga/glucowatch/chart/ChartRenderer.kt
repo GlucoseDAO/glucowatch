@@ -125,6 +125,7 @@ object ChartRenderer {
         palette: Palette = Palette.DARK, now: Long = System.currentTimeMillis(),
         overlay: Boolean = false,
         washOnly: Boolean = false,
+        amounts: Boolean = true,
     ): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -377,13 +378,16 @@ object ChartRenderer {
                 if (it.isBasal) c.drawRect(cx - dot, rowY + dot * 1.4f, cx + dot, rowY + dot * 2.6f, paint)
                 else c.drawCircle(cx, rowY, dot, paint)
                 val tx = cx + dot * 1.6f
-                if (labels && tx >= free && tx >= inset && tx + markLabel.measureText(t) <= width - inset) {
+                if (labels && t.isNotEmpty() && tx >= free && tx >= inset && tx + markLabel.measureText(t) <= width - inset) {
                     outlined(c, t, tx, rowY + textSize * (if (it.isBasal) 0.05f else 0.34f), markLabel, color, palette.background)
                     free = tx + markLabel.measureText(t) + dot * 2
                 }
             }
         }
-        if (carbs.isNotEmpty()) row(carbs, carbRow / 2 + stroke, palette.carbs) { "${formatAmount(it.carbs, 0)}g" }
+        // [amounts] off: the dots stay, their "45g" and "4.5U" go. A tile writes the reading over the chart, and
+        // the amounts landed on it.
+        // On a tile the meal row (at the top, where the reading is written) goes altogether; dose circles stay on the line.
+        if (carbs.isNotEmpty() && amounts) row(carbs, carbRow / 2 + stroke, palette.carbs) { "${formatAmount(it.carbs, 0)}g" }
 
         // Put each bolus on the glucose measured at about the same time. When glucose is missing,
         // retain a compact row below the plot rather than inventing a glucose level. Circle area
@@ -398,7 +402,7 @@ object ChartRenderer {
                 .coerceIn(dot * 0.8f, dot * 2.1f)
             paint.color = if (bolus.automatic) palette.insulin and 0x00FFFFFF or 0x99000000.toInt() else palette.insulin
             c.drawCircle(cx, cy, radius, paint)
-            if (!labels || bolus.automatic) return@forEach
+            if (!labels || !amounts || bolus.automatic) return@forEach
 
             val text = "${formatAmount(bolus.insulin, 1)}U"
             val textWidth = markLabel.measureText(text)
@@ -491,7 +495,7 @@ object ChartRenderer {
             if (bolus.automatic) return@forEach
             val text = "${formatAmount(bolus.insulin, 1)}U"
             val bounds = RectF(cx + 10f, cy - 16f, cx + 10f + markLabel.measureText(text), cy + 4f)
-            if (bounds.right <= width - 8f && taken.none { RectF.intersects(it, bounds) }) {
+            if (bounds.right <= width - 8f && taken.none { RectF.intersects(it, bounds) } && FACE_TEXT_ROWS.none { RectF.intersects(it, bounds) }) {
                 outlined(c, text, bounds.left, cy + 6f, markLabel, palette.insulin, 0xFF000000.toInt())
                 taken += bounds
             }
@@ -583,6 +587,12 @@ object ChartRenderer {
     }
 
     private const val TREATMENT_READING_WINDOW_MS = 10 * 60_000L
+
+    /**
+     * Where watchface.xml writes text over the face chart (slots 2 and 3: the forecast and the insulin and carbs, at
+     * y 372 to 400 on the 450-pixel face), with a margin. A dose label there would run into it; the dot stays.
+     */
+    private val FACE_TEXT_ROWS = listOf(RectF(12f, 362f, 296f, 408f))
 
     /**
      * The stored day as one strip. [width] is the whole day, wider than the watch, so the screen

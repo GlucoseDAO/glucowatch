@@ -41,7 +41,8 @@ internal class TrialRunner(
         GLUCOSE -> repository.refresh(maxAgeMs = 60_000L).readings.filter { it.timeMillis >= fromMs }.map { TrialReading(it.timeMillis, it.mgdl.toDouble()) }
         HEART -> {
             val now = System.currentTimeMillis()
-            val samples = if (PhoneSettingsStore(context).load().source == LinkSource.DEMO) DemoData.heartRate(now, 6)
+            // Demo heart rate only when demo data was chosen (D23); otherwise only what Health Connect really holds.
+            val samples = if (PhoneSettingsStore(context).load().demo) DemoData.heartRate(now, 6)
                 else runCatching { HeartRateSource(context).samples(fromMs) }.getOrDefault(emptyList())
             samples.filter { it.timeMillis >= fromMs }.map { TrialReading(it.timeMillis, it.bpm.toDouble()) }
         }
@@ -69,9 +70,17 @@ internal class TrialRunner(
             withContext(Dispatchers.IO) { TrialArchive.keepSession(tracks.store, session, nowMs) { store.active(entry) } }
             val fresh = mutableListOf<Outgoing>()
             var sourceChanged = false
+            var problem: String? = null
             for (rules in session.trial.tracks) {
                 if (session.choices[rules.track]?.share != true) continue
-                val latest = read.getOrPut(rules.track) { readings(rules.track, nowMs - HISTORY_MS) }
+                // A follower of a streamed trial guesses the host's readings, read back from the trial's server.
+                val latest = if (session.follows) {
+                    val endpoint = entry.mine
+                    if (endpoint == null) { problem = "This trial has no login on this phone"; break }
+                    try {
+                        withContext(Dispatchers.IO) { backend(endpoint).readings(session.trial.id, session.trial.subject, rules.track, nowMs - HISTORY_MS) }
+                    } catch (e: TrialFailure) { problem = "The host's readings could not be read: ${e.message}"; emptyList() }
+                } else read.getOrPut(rules.track) { readings(rules.track, nowMs - HISTORY_MS) }
                 if (!entry.acceptsSource(PhoneSettingsStore(context).load().accountKey)) { sourceChanged = true; break }
                 // Stop or Leave may have come while the readings were fetched: nothing more is taken then.
                 if (!session.running) break
@@ -79,7 +88,8 @@ internal class TrialRunner(
                 if (out.rows.isNotEmpty()) fresh += out
             }
             keep(entry, fresh, nowMs)
-            result[entry.id] = if (sourceChanged) Round(0, 0, "Data source changed while reading. This solo trial was not updated.") else deliver(entry)
+            result[entry.id] = if (sourceChanged) Round(0, 0, "Data source changed while reading. This solo trial was not updated.")
+                else deliver(entry).let { if (problem != null && it.problem == null) it.copy(problem = problem) else it }
         }
         result
     }
@@ -168,7 +178,8 @@ internal class TrialRunner(
         private val sendLocks = ConcurrentHashMap<String, Mutex>()
         const val GLUCOSE = "glucose"
         const val HEART = "heart_rate"
-        const val HISTORY_MS = 6 * 3_600_000L
+        // A day: the chart shows the last three hours and scrolls back through the rest.
+        const val HISTORY_MS = 24 * 3_600_000L
 
         /** The kinds of data this phone can give a trial, with the name the person sees. */
         val available: List<Pair<String, String>> = listOf(GLUCOSE to "Glucose", HEART to "Heart rate")
@@ -178,9 +189,16 @@ internal class TrialRunner(
          * five-minute steps. The phone knows heart rate by the minute, so a heart-rate curve covers ten
          * minutes in one-minute steps, judged against a two-minute average, starting a minute after the lock.
          */
-        fun rulesFor(track: String, predict: Boolean): TrialRules? = when (track) {
-            HEART -> TrialRules(HEART, "beats/min", startInS = 60, horizonS = 600, stepS = 60, smoothS = 120, low = 30, high = 230, predict = predict)
-            else -> TrialProtocol.defaultsFor(track, predict)
+        fun rulesFor(track: String, predict: Boolean, horizonS: Int = DEFAULT_HORIZON_S): TrialRules? = when (track) {
+            // Heart rate as glucose: a point every five minutes, each judged against a five-minute average.
+            HEART -> TrialRules(HEART, "beats/min", startInS = 0, horizonS = horizonS, stepS = 300, smoothS = 300, low = 30, high = 230, predict = predict)
+            else -> TrialProtocol.defaultsFor(track, predict)?.copy(horizonS = horizonS)
         }
+
+        /** How far ahead a trial made on this phone guesses unless the person picks another length: one hour. */
+        const val DEFAULT_HORIZON_S = 3600
+
+        /** The lengths offered, in minutes; any other whole number of five-minute steps up to a day can be typed. */
+        val LENGTHS = listOf(15, 30, 60, 120, 240)
     }
 }

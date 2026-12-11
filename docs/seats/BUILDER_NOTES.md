@@ -347,3 +347,62 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   path ("Everything is sent"). Open, `unattended`: the Parquet export picker likely shows the body-owned
   meal and model signals already (owners(settings) includes body); trial owners are not exported yet, and
   the session's own 26 h and 200-score caps remain as the screen's working memory (the archive keeps all).
+
+## 2026-12-11, night (all on `main`, emulator-checked unless said)
+
+- **Settings save themselves (D21):** Connect → Food photos (key, lamp), sensor and pump (saved and tested on
+  leaving the page or app, never per keystroke: Dexcom lockouts), Any model (existing saves each change; new is
+  "Add this model"), trial host form (server tested as typed, plus `TrialBackend.storageProblem()` = IoTDB
+  `show datanodes`). Failures: one toast. "Test again" stays everywhere.
+- **Phone forecast runs off the main thread** (`render` → `forecastJob`); model check: estimated bar to 99 %, at
+  background thread priority. The 45-min forecast GIF run measured 5.6 s to open Home before the priority change;
+  not re-measured after it.
+- **Meals:** editing the weight rescales carbs/fat/protein/kcal and "N g" in the note; typed numbers stay.
+- **Solo trials:** Lock on a partial drawing (gaps interpolated); drafts kept across page rebuilds; doses and
+  meals marked on the chart; 1 h ahead, 3 h past, any length (`TrialRunner.LENGTHS`).
+- **Watch:** tiles and face drop dose/meal amounts where they hit the reading or the face's slot-2/3 text band.
+- **Watch app lint:** `checkReleaseBuilds = false` in `app/` (2e8be9b); cause of the intermittent "zip END
+  header" never reproduced (10 fresh clones passed). APK unchanged by it.
+- **Install pictures:** `docs/images/install/1..7`, `gifs/install.gif` (emulator image has no Play: no Play
+  Protect, no 24-h verification screen).
+- Job scripts (in the builder's jobs folder on the cluster, outside the repo): `fresh-app-trace.sbatch REF` (fresh clone, stack
+  trace, APK sha), `watch-shots.sbatch WORKTREE x` (watch demo screenshots), `ui-gifs.sbatch` scenarios now
+  include `install`, `solo`, `foodkey`; `CHECK_TABS=1` with `forecast` times a tab switch during a model check.
+- Open: Livia's "trial restarts after a scheduled start" not reproduced; asked for her steps if it recurs.
+  The owner's question on where the extended build lives (default: a separate repository).
+
+## 2026-12-11 morning: watch updates hours late (Livia, 0.1.22, power saving on)
+
+- No watch-side change to the refresh since 0.1.20.04. Likely cause: Galaxy power saving drops or defers the
+  5-minute alarm, or sleeps the app and clears it; opening the app re-arms it.
+- e13a140 then cf8a044: the face and tiles fetch when no attempt was made for 6.5 minutes (`fetchedAt`), which
+  re-arms the alarm. Built, not tried on a real watch. Open: Livia's result with power saving off for an hour.
+- Phone CPU (Livia's Device care flag): 2810aeb, history merge and forecast no longer repeated per watch sync.
+- Release 0.1.23 for Livia: blocked: desk #171 (owner's go; default no release). On yes: version bump in the
+  three modules, changelogs, tag, sign from inside each module, GitHub release.
+- Release 0.1.23 (owner: Livia's request is enough, D22): tag v0.1.23 on 969741e pushed; draft with notes, the face
+  APK, config.example.yaml and SHA256SUMS. The watch and phone APKs were refused by the kit's forge gate (kit #1144);
+  the owner was given the one upload-and-publish command. Signed APKs in the release folder under glucowatch-data.
+  Desk #171 is moot: to withdraw.
+
+## 2026-12-11 evening: workshop trials (RM16), alarms, consent
+
+- **Streamed trials** (RM16, Anton 649316563): 4207a2a. Host streams `phost`, the last 3 h first; participants read
+  it, send only guesses and scores. Real server run (iotdb.glucosedao.org, trial 4a2734b5d80b, title "Emulator
+  check …", 1 host + 3 participant emulators): server shows host 42 glucose + 211 HR readings, participants 0
+  readings, 4 guesses per track, scored. The host login's password is in a private file beside the keystore, never
+  in the repo. Emulators need Android's own proxy setting on the cluster (`network()` in trial_stream_check.py).
+  Open: trial chart's "now" and end-time labels overlap; rerun with Livia's Nocturne once its share host resolves
+  (NXDOMAIN at 18:05).
+- **Consent forms and trial designs**: 787e029 (`x-consent`, unknown `x-` fields refused, docs/citizen-trials.md
+  "Trial designs"). Later, unattended: rounds, replay of a host stream (needs a gate beside the server),
+  questionnaires and measurement requests (`x-tasks`).
+- **Watch alarms**: 944c803 sound + vibration by default, sound only / vibration only. Strength from level plus
+  forecast, Low at 70, low repeat 5 min (Anton 649327149, 649327733): in `.worktrees/alarm`, two Astra passes,
+  tests running; LOW goes on the watch link as falling_low until the spec learns "low" (spec first, then both watches).
+- **Trial server setup** (with ovh-web/iotdb, 649333027): Astra's analysis posted; theirs compose + script fixes,
+  mine docs (https and Java 17 done in 787e029).
+- **Assistant chat** (glucosuite-ml/builder 649335105): proposed an "Attach my data" switch with preview, asked
+  once per service, no-dosing prompt; waits for their test set and Anton's call on cloud services.
+- **Release 0.1.24 for the workshop**: needed (streamed trials). APK uploads still blocked by the stale kit pin
+  (desk #172); 0.1.23 still a draft.

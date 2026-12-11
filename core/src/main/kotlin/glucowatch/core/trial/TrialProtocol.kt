@@ -49,11 +49,49 @@ data class TrialRules(
 }
 
 /**
+ * What a host whose institution asks for it states before anyone joins (docs/citizen-trials.md, "Trial designs"):
+ * who is responsible for the data ([controller]), where to ask, withdraw or ask for deletion ([contact]), what the
+ * data is for ([purpose]) and how long it is kept ([retentionDays]), with the legal basis and a link to the full
+ * information sheet when the host has them. Part of the trial file, so the trial's id says which text was agreed to.
+ */
+data class TrialConsent(
+    val controller: String,
+    val contact: String,
+    val purpose: String,
+    val retentionDays: Int,
+    val legalBasis: String = "",
+    val link: String = "",
+) {
+    init {
+        if (controller.isBlank() || contact.isBlank() || purpose.isBlank()) throw BadTrial("Consent needs who is responsible, a contact and the purpose")
+        if (retentionDays !in 1..3650) throw BadTrial("Consent keeps data for 1 to 3650 days")
+        if (link.isNotEmpty() && !link.startsWith("https://") && !link.startsWith("http://")) throw BadTrial("The information link is a web address")
+    }
+}
+
+/**
  * A trial file: the tracks it asks people for, sorted by name. Its [id] is the SHA-256 of its canonical JSON, so everyone who runs a trial runs the same
  * rules, and a changed rule is another trial. `scripts/trial_rules.py` is the same thing in Python; both are
  * tested on the same files and must give the same canonical text and id.
  */
-data class TrialProtocol(val title: String, val summary: String, val organizer: String, val tracks: List<TrialRules>, val nonce: String = "") {
+data class TrialProtocol(
+    val title: String,
+    val summary: String,
+    val organizer: String,
+    val tracks: List<TrialRules>,
+    val nonce: String = "",
+    /**
+     * Whose readings everyone guesses: empty for a trial where each person guesses their own, or [HOST] for one
+     * where the host streams a track from their phone and every participant guesses that stream (for people
+     * without a sensor). Written into the file only when set, so trials made before it keep their ids.
+     */
+    val subject: String = "",
+    /** The host's consent form, or null for a trial that asks for none. */
+    val consent: TrialConsent? = null,
+) {
+
+    /** True when every participant guesses the [subject]'s readings rather than their own. */
+    val streamed: Boolean get() = subject.isNotEmpty()
 
     /** The tracks people draw guesses for; the others are only shared. */
     val predicted: List<TrialRules> get() = tracks.filter { it.predict }
@@ -66,7 +104,17 @@ data class TrialProtocol(val title: String, val summary: String, val organizer: 
         append("{\"dot\":\"0.1\",\"organizer\":").append(quote(organizer))
         append(",\"summary\":").append(quote(summary))
         append(",\"title\":").append(quote(title))
-        append(",\"type\":\"Protocol\",\"x-nonce\":").append(quote(nonce))
+        append(",\"type\":\"Protocol\"")
+        consent?.let {
+            append(",\"x-consent\":{\"contact\":").append(quote(it.contact))
+            append(",\"controller\":").append(quote(it.controller))
+            append(",\"legal_basis\":").append(quote(it.legalBasis))
+            append(",\"link\":").append(quote(it.link))
+            append(",\"purpose\":").append(quote(it.purpose))
+            append(",\"retention_days\":").append(it.retentionDays).append('}')
+        }
+        append(",\"x-nonce\":").append(quote(nonce))
+        if (subject.isNotEmpty()) append(",\"x-subject\":").append(quote(subject))
         append(",\"x-tracks\":[")
         tracks.forEachIndexed { index, rules ->
             if (index > 0) append(',')
@@ -89,22 +137,31 @@ data class TrialProtocol(val title: String, val summary: String, val organizer: 
     }
 
     companion object {
+        /** The [subject] of a trial whose host streams the readings everyone guesses; also the host's branch on the server. */
+        const val HOST = "host"
         private val TRACK = Regex("^[A-Za-z0-9_]{1,32}$")
         private val BLANKS = Regex("[ \t\n\r]+")
         private val WHOLE = Regex("^-?[0-9]{1,9}$")
         private val NONCE = Regex("^[A-Za-z0-9]{0,32}$")
+        /** The extension fields this app reads. A trial with another one is refused: its rules would be ignored. */
+        val KNOWN_EXTENSIONS = setOf("x-consent", "x-nonce", "x-prediction", "x-subject", "x-tracks")
 
         private class Defaults(val unit: String, val startInS: Int, val horizonS: Int, val stepS: Int, val smoothS: Int, val low: Int, val high: Int)
 
         private val defaults = mapOf(
-            "heart_rate" to Defaults("beats/min", 60, 180, 15, 30, 30, 230),
-            "glucose" to Defaults("mg/dL", 0, 1800, 300, 0, 30, 450),
+            // An hour ahead in five-minute steps for both (the owner, 2026-12-10: sugar-sugar guessed an hour);
+            // heart rate is judged against a five-minute average.
+            "heart_rate" to Defaults("beats/min", 0, 3600, 300, 300, 30, 230),
+            "glucose" to Defaults("mg/dL", 0, 3600, 300, 0, 30, 450),
         )
 
         /** Reads a trial file, checks it and fills its defaults, so the same choices always give the same id. */
         fun parse(json: String): TrialProtocol {
             val body = runCatching { Json.parseToJsonElement(json) }.getOrNull() as? JsonObject
                 ?: throw BadTrial("A trial is a JSON object")
+            body.keys.filter { it.startsWith("x-") && it !in KNOWN_EXTENSIONS }.sorted().firstOrNull()?.let {
+                throw BadTrial("This trial uses \"$it\", which this version of the app does not know. Update the app.")
+            }
             val title = text(body["title"], 80)
             if (title.isEmpty()) throw BadTrial("A trial needs a title")
             // One "x-prediction" object in place of the list is a trial of that one predicted track.
@@ -116,15 +173,30 @@ data class TrialProtocol(val title: String, val summary: String, val organizer: 
                 null -> ""
                 else -> (raw as? JsonPrimitive)?.takeIf { it.isString && NONCE.matches(it.content) }?.content ?: throw BadTrial("x-nonce is at most 32 letters and digits")
             }
-            return of(title, text(body["summary"], 400), text(body["organizer"], 80), listed.map(::track), nonce)
+            val subject = when (val raw = body["x-subject"]) {
+                null -> ""
+                else -> (raw as? JsonPrimitive)?.takeIf { it.isString && it.content in setOf("", HOST) }?.content ?: throw BadTrial("x-subject is \"$HOST\" or left out")
+            }
+            val consent = when (val raw = body["x-consent"]) {
+                null, is JsonNull -> null
+                is JsonObject -> {
+                    val days = (raw["retention_days"] as? JsonPrimitive)?.takeIf { !it.isString && WHOLE.matches(it.content) }?.content?.toInt()
+                        ?: throw BadTrial("x-consent.retention_days is a whole number of days")
+                    TrialConsent(text(raw["controller"], 200), text(raw["contact"], 200), text(raw["purpose"], 1000), days,
+                        text(raw["legal_basis"], 200), text(raw["link"], 400))
+                }
+                else -> throw BadTrial("x-consent is an object")
+            }
+            return of(title, text(body["summary"], 400), text(body["organizer"], 80), listed.map(::track), nonce, subject, consent)
         }
 
         /** A trial from its parts, as the app's own screens make one: the tracks sorted by name, each named once. */
-        fun of(title: String, summary: String, organizer: String, tracks: List<TrialRules>, nonce: String = ""): TrialProtocol {
+        fun of(title: String, summary: String, organizer: String, tracks: List<TrialRules>, nonce: String = "", subject: String = "", consent: TrialConsent? = null): TrialProtocol {
             val sorted = tracks.sortedBy { it.track }
             if (sorted.map { it.track }.toSet().size != sorted.size) throw BadTrial("A track is named once in a trial")
             if (!NONCE.matches(nonce)) throw BadTrial("x-nonce is at most 32 letters and digits")
-            return TrialProtocol(title, summary, organizer, sorted, nonce)
+            if (subject !in setOf("", HOST)) throw BadTrial("x-subject is \"$HOST\" or left out")
+            return TrialProtocol(title, summary, organizer, sorted, nonce, subject, consent)
         }
 
         /**

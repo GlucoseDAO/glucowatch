@@ -288,3 +288,57 @@ board. The laptop's clock times locks and scores. A round: count your pulse, do 
     signalling and TURN relays, and iroh, whose Rust library must be built in the F-Droid recipe.
 - **Apache IoTDB** as the receiving end once the app streams. It takes MQTT and REST and loads TsFile files
   as they are, so live data and phone exports end up in one place. Not run here yet.
+
+## Trial designs: what runs, what is built now, what waits (2026-12-11)
+
+Anton asked which kinds of trial the app should carry (synchronous, asynchronous, questionnaires, measurement
+requests) and for consent forms a host's institution may require. Each design below is a set of fields in the
+trial file and a set of series in each person's branch on the server, so a later one needs no change to what
+runs now.
+
+| Design | What people do | State |
+|---|---|---|
+| Live, own data | Everyone guesses their own readings while they play | Runs (0.1.22) |
+| Asynchronous, own data | Each person plays whenever they like; no schedule, the host need not be online | Runs: a trial has no start time |
+| Live, the host's data (streamed) | The host streams, everyone guesses the host's readings; no sensor needed | Built 2026-12-11 (`x-subject: "host"`) |
+| Consent and data protection | The host states who is responsible, the purpose, a contact and how long data is kept; joining needs an explicit yes, recorded on the server; a participant can withdraw | Built now (`x-consent`) |
+| Newer trial, older app | A trial file using a field this app does not know is refused with "update the app", not read wrongly | Built now |
+| Rounds | Everyone locks at the same moments (every 15 min from a start time), for a class scoreboard | Later: `x-rounds` (start, every, window); a lock outside a window is refused |
+| Asynchronous, the host's data (replay) | A late participant plays a recorded stretch of the host's data as if live | Later: needs a reader that releases readings only up to each participant's moving "now". IoTDB cannot limit reads by time per login, so it is a small helper beside the server, or the host's phone; `x-replay` reserved |
+| Questionnaires | Questions at joining, with each guess, or at set times: a scale, a number, a choice, a short text | Later: `x-tasks` items of kind `question`; answers as series `q_<id>` in the person's branch |
+| Measurement requests | "Type your fingerstick glucose", "count your pulse for 30 s", "log your meal", "walk 10 minutes", at set times or after a guess | Later: `x-tasks` items of kind `measure`, each answered as a track of its own, so it is scored and charted like glucose; a reminder is a local notification |
+
+What keeps the later ones open:
+
+- **The trial file.** Every design is an `x-` field. Its canonical form includes the field, so a trial that uses it
+  has its own id. An app that does not know a field refuses the trial with "update the app" (built now), so an
+  older phone never runs a trial with rules it would ignore.
+- **The server.** Each person has a branch, and each kind of record is its own device under it: a track, the
+  consent record, later a question or a measurement. A new kind is a new device, read by the same dashboards.
+- **The phone.** The session takes readings from a source: the phone's own, or the host's branch (streamed).
+  A measurement request is another source, the person typing; a replay is the host's branch read up to a point.
+
+### Consent, as built
+
+A host whose institution asks for it fills **Data protection** when making the trial. It becomes `x-consent` in the
+trial file:
+
+- `controller`: who is responsible for the data (a person or an institution);
+- `contact`: where to ask questions, withdraw or ask for deletion (an e-mail or a web address);
+- `purpose`: what the data is for;
+- `retention_days`: how long the data is kept;
+- `legal_basis` (optional): for example "consent, GDPR Art. 6(1)(a) and 9(2)(a)";
+- `link` (optional): the full information sheet.
+
+The participant's join page shows these before anything else, with one box to tick: "I have read this and agree
+to take part". **Join** works only once it is ticked. The phone then writes the consent record on the server
+(`root.trials.t<id>.p<person>.consent.given = 1` at the time of joining) and keeps the time on the phone. The
+trial's id is the hash of its file, consent text included, so the record says exactly which text was agreed to.
+
+**Withdraw consent** on the trial's page stops sharing at once, writes `given = 0`, and shows the contact to ask
+for deletion of what was already sent. Deleting it is the server's operators' step: a participant's login may
+write only its own branch, and IoTDB's delete right would let it erase its history in ways the host could not
+audit.
+
+The app produces the form and the record; the host stays responsible for what the form says being true, for any
+ethics approval, and for deleting data on request.

@@ -1,15 +1,17 @@
 # Set up your data and connect phone to watch
 
 Install [GlucoPhone](install-phone.md) and/or [GlucoWatch](install-watch.md) first.
-For a first try, leave **Demo data** selected: it works without an account or network.
+A fresh install shows no glucose until you choose a source: it says **Not connected** and points to the setup.
+To try the apps without an account or network, choose **Demo data** yourself; its numbers are made up, and
+every screen, the face and the tiles then say **DEMO**.
 
 [Data sources](#connect-your-data) · [Phone–watch pairing](#connect-your-phone-and-watch) ·
 [Privacy and troubleshooting](#privacy-and-troubleshooting)
 
 ## Connect your data
 
-On GlucoPhone, open **Connect → Sensor**, choose a source, set your display units and tap
-**Save & test**. On GlucoWatch, open **Settings**, choose a source and set your units, then go
+On GlucoPhone, open **Connect → Sensor**, choose a source and set your display units, then go
+back: the phone saves on leaving, tests the connection and shows the result on the Sensor lamp. On GlucoWatch, open **Settings**, choose a source and set your units, then go
 back: the watch saves on leaving, tests the connection and shows the result.
 
 On GlucoPhone's **Connect** tab, the **Sensor**, **Pump** and **Watch** cards each show a lamp
@@ -36,7 +38,7 @@ Loop data is displayed only while fresh. See [Nightscout support](nightscout.md)
 
 **G6 notifications:** on the phone's Connect tab, choose Dexcom and enable
 **Use G6 notifications instead of Dexcom Share**. Turn on Quick Glance in G6, tap
-**Allow notification access**, grant access in Android settings, return and tap **Save & test**.
+**Allow notification access**, grant access in Android settings, return and go back to Connect: the phone saves and tests on leaving.
 New readings can take five minutes to arrive. History starts when collection begins;
 notification timestamps may differ from sensor timestamps. For the watch, use **Phone app** as its source.
 
@@ -62,6 +64,18 @@ On either device, **Alarms & notifications** enables optional low, rapid-fall an
 with editable thresholds and recent warning history. Enable these separately on the phone and watch,
 and allow notifications. Demo data and stale readings do not trigger warnings; Android can delay
 background checks. Warnings never control the pump. [Warning settings](prediction.md#alarms-and-notifications).
+A warning weighs the reading and the forecast together. A reading at or below **70 mg/dL** (editable, up
+to 80) warns whatever its trend, until it is back above. **Strong** warnings ring with the alarm tone and three long
+vibrations: every urgent low, a low that is not yet rising, a fall toward low, and a high that is not coming down.
+**Gentle** warnings give a short tone and a double pulse: a low already rising whose forecast (covering at least half
+the look-ahead) ends above the low line without touching urgent low, a high already falling whose forecast ends
+under the high line without dipping to a low, and a forecast high while still in range. Lows come again every
+**5 minutes** while newer readings stay low, gentle or not; highs every **15**, gentle highs every 30. A new
+warning, or one that turns stronger, comes at once. Each kind has its own **Sound and vibration**, **Sound only**
+or **Vibration only**, and its own system channel. The rule was reviewed by a second model (Codex); it is not
+a medical device, and your CGM's own alerts stay first. The watch's **Old reading alert** in Settings offers
+the same three choices and **Off**; it starts at sound and vibration (from 0.1.24; before, it only vibrated).
+The tone plays on the alarm volume, so check that volume on the watch.
 Fill the newest device and its first day in `.env` (`GLUCOWATCH_LATEST_DEVICE`, `GLUCOWATCH_DEVICE_SINCE`)
 or in the YAML import (`latest_device`, `device_since`).
 The file starts on the device day when the interval reaches further back. [Export files](export.md)
@@ -111,7 +125,7 @@ Joining or hosting a shared trial is a separate choice: the selected trial data 
 its host's server after **Start sharing**. See [solo and shared trials](trials.md).
 
 - **No reading:** check the selected source, Dexcom Share/follower setup or Nightscout token,
-  and the status shown by **Save & test** on the phone, or on leaving the watch's Settings.
+  and the Sensor lamp on the phone's Connect tab (tap **Test again** there), or on leaving the watch's Settings.
 - **Old readings:** check your upstream CGM and internet connection. A successful connection
   does not make an old reading fresh. In phone relay mode, also check Bluetooth range.
 - **Dexcom works on Wi-Fi but fails on mobile:** use watch Settings → **Connection check**.
@@ -119,6 +133,11 @@ its host's server after **Start sharing**. See [solo and shared trials](trials.m
   **Resolve over HTTPS** is off by default; use it only for a diagnosed DNS failure.
 - **Emulator reports `ERR_NAME_NOT_RESOLVED`:** if the PC resolves the same site, follow
   [the emulator DNS guide](emulator-dns.md) for the verified resolver override and restart steps.
+- **Watch updates only when the app is opened, hours late otherwise:** the watch's power saving,
+  or an option that puts apps to sleep, drops or delays the app's 5-minute alarm. Exclude GlucoWatch
+  from sleeping apps (on Galaxy watches, in the battery settings of the Galaxy Wearable app; menu names vary), keep **Alarms & reminders**
+  allowed for it, and compare an hour with power saving off. The face and tiles start a fetch
+  themselves when the app has not tried one for over 6½ minutes.
 - **Phone sync stops:** check Nearby devices permission and the phone's battery restrictions.
   Some manufacturers stop background services; see [known limits](phone-link.md#known-limits).
 - **Empty face:** install both the watch app and face, open the app once, then check complication providers.

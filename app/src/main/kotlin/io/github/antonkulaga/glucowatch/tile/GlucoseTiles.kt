@@ -52,6 +52,7 @@ abstract class GlucoseTile : TileService() {
 
     override fun onTileRequest(request: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> = now {
         val state = GlucoseRepository(this).state()
+        io.github.antonkulaga.glucowatch.data.RefreshReceiver.kickIfMissed(this, state)
         TileBuilders.Tile.Builder()
             .setResourcesVersion(version(state))
             .setFreshnessIntervalMillis(FRESHNESS_MS)
@@ -97,8 +98,11 @@ abstract class GlucoseTile : TileService() {
 
     /** "+3 · 2m ago", or a hint before the first reading. */
     protected fun status(state: GlucoseState, size: Float = 13f): LayoutElementBuilders.LayoutElement {
+        if (!state.settings.connected) return text("Not connected: open the app", size, muted)
         if (state.latest == null) return text("No readings yet", size, muted)
         val line = listOfNotNull(
+            // Made-up numbers say so where they are shown (D23).
+            "DEMO".takeIf { state.settings.demo || state.relayedSource?.startsWith("Demo") == true },
             state.readings.lastDelta()?.let(state.settings.unit::formatDelta),
             state.ageMinutes()?.let { if (it < 1) "now" else "${formatAge(it)} ago" },
         ).joinToString("  ·  ")
@@ -117,7 +121,7 @@ abstract class GlucoseTile : TileService() {
         val width = (device.screenWidthDp * device.screenDensity).toInt().coerceAtLeast(200)
         val height = (heightDp * device.screenDensity).toInt()
         val png = ByteArrayOutputStream().use {
-            ChartRenderer.render(state, width, height, edge = true, palette = palette).compress(Bitmap.CompressFormat.PNG, 100, it)
+            ChartRenderer.render(state, width, height, edge = true, palette = palette, amounts = false).compress(Bitmap.CompressFormat.PNG, 100, it)
             it.toByteArray()
         }
         val image = ResourceBuilders.ImageResource.Builder()

@@ -626,8 +626,11 @@ class SettingsActivity : Activity() {
         val proxyProblem = if (DataSource.valueOf(selected(source)) == DataSource.SHARE && proxyText.isNotEmpty())
             runCatching { ProxyEndpoint.parse(proxyText) }.exceptionOrNull()?.message else null
         if (proxyProblem != null) proxyText = old.shareProxy
+        val picked = DataSource.valueOf(selected(source))
         val new = old.copy(
-            source = DataSource.valueOf(selected(source)),
+            source = picked,
+            // Saving Settings with Demo data selected is the person's own choice of made-up numbers (D23).
+            demoChosen = old.demoChosen || picked == DataSource.DEMO,
             username = username.text.toString().trim(),
             password = password.text.toString(),
             region = Region.valueOf(selected(region)),
@@ -706,6 +709,7 @@ class SettingsActivity : Activity() {
             alsoFrom = e.getString("also")?.split(',')?.mapNotNull { name -> DataSource.entries.firstOrNull { it.name == name.trim().uppercase() } }?.toSet()
                 ?: s.alsoFrom,
             source = e.getString("source")?.let { DataSource.valueOf(it.uppercase()) } ?: s.source,
+            demoChosen = s.demoChosen || e.getString("source").equals("demo", ignoreCase = true),
             username = e.getString("username") ?: s.username,
             password = e.getString("password") ?: s.password,
             region = e.getString("region")?.let(Region::parse) ?: s.region,

@@ -95,11 +95,11 @@ object PhoneWatchSession {
         val previous = state.issued
         val issued = when {
             alerting == null -> null
-            previous != null && previous.source == base.source && previous.kind == alerting.kind &&
+            previous != null && previous.source == base.source && previous.kind == wireKind(alerting.kind) &&
                 nowMs - previous.firstMs in 0 until repeatMs ->
                 if (previous.baseMs == alerting.readingTime) previous
                 else previous.copy(baseMs = alerting.readingTime, tMs = nowMs)
-            else -> IssuedAlarm("a${state.alarmCount + 1}", alerting.kind, base.source, nowMs, alerting.readingTime, nowMs)
+            else -> IssuedAlarm("a${state.alarmCount + 1}", wireKind(alerting.kind), base.source, nowMs, alerting.readingTime, nowMs)
         }
         val count = if (issued != null && issued.id != previous?.id) state.alarmCount + 1 else state.alarmCount
         val alarm = issued?.let {
@@ -187,3 +187,9 @@ object PhoneWatchSession {
         )
     }.getOrDefault(PhoneWatchState())
 }
+
+/**
+ * The kinds the watch link spec names (docs/watch-link.md: urgent_low, falling_low, high). A plain low, added on the phone
+ * 2026-12-11, goes as falling_low, the spec's warning-level low, until the spec and both watches learn "low".
+ */
+internal fun wireKind(kind: GlucoseAlertKind): GlucoseAlertKind = if (kind == GlucoseAlertKind.LOW) GlucoseAlertKind.FALLING_LOW else kind

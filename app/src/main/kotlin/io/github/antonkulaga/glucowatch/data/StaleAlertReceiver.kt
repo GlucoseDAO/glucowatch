@@ -3,15 +3,12 @@ package io.github.antonkulaga.glucowatch.data
 import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.os.SystemClock
 import io.github.antonkulaga.glucowatch.R
 import io.github.antonkulaga.glucowatch.ui.MainActivity
@@ -26,6 +23,7 @@ class StaleAlertReceiver : BroadcastReceiver() {
 
     companion object {
         private const val NOTIFICATION_ID = 10
+        // The channels of earlier versions, deleted once the current one is made.
         private const val VIBRATE_CHANNEL = "stale_vibrate"
         private const val SOUND_CHANNEL = "stale_sound"
         private const val ALERTED_KEY = "lastAlertedReading"
@@ -64,20 +62,9 @@ class StaleAlertReceiver : BroadcastReceiver() {
             val key = "${state.settings.accountKey}:${latest.timeMillis}"
             val prefs = context.getSharedPreferences("stale-alert", Context.MODE_PRIVATE)
             if (prefs.getString(ALERTED_KEY, null) == key) return
-            val channel = if (state.settings.staleAlert == StaleAlert.SOUND) SOUND_CHANNEL else VIBRATE_CHANNEL
-            manager.createNotificationChannel(NotificationChannel(VIBRATE_CHANNEL, "Old glucose reading (vibrate)", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Warn when the latest glucose reading is more than 10 minutes old"
-                setSound(null, null)
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 300, 250, 300)
-            })
-            manager.createNotificationChannel(NotificationChannel(SOUND_CHANNEL, "Old glucose reading (sound)", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Warn with sound when the latest glucose reading is more than 10 minutes old"
-                setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).build())
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 300, 250, 300)
-            })
+            val delivery = state.settings.staleAlert.delivery ?: return
+            val channel = glucowatch.alerts.AlertDelivery.channel(context, "stale_reading", "Old glucose reading",
+                "Warn when the latest glucose reading is more than 10 minutes old", delivery, legacy = listOf(VIBRATE_CHANNEL, SOUND_CHANNEL))
             val open = PendingIntent.getActivity(
                 context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

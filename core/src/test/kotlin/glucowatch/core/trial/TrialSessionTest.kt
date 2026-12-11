@@ -9,7 +9,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TrialSessionTest {
-    private val trial = TrialProtocol.parse("""{"title":"Lunch and pulse","x-tracks":[{"track":"glucose"},{"track":"heart_rate","predict":false}]}""")
+    private val trial = TrialProtocol.parse("""{"title":"Lunch and pulse","x-tracks":[{"track":"glucose","horizon_s":1800},{"track":"heart_rate","predict":false,"start_in_s":60,"horizon_s":180,"step_s":15,"smooth_s":30}]}""")
     private val glucose = trial.track("glucose")!!
     private val t0 = 1_800_000_000_000L
     private val min = 60_000L
@@ -215,5 +215,23 @@ class TrialSessionTest {
         val restored = TrialSession.fromJson(old)
         assertFalse(restored.localOnly)
         assertTrue(restored.onReadings("glucose", every5(-30, 5), t0 + 5 * min).rows.isNotEmpty())
+    }
+
+    @Test fun `a participant of a streamed trial guesses the host's readings, sends none of them, and is scored on them`() {
+        val streamed = TrialProtocol.parse("""{"title":"Workshop","x-subject":"host","x-tracks":[{"track":"glucose","horizon_s":1800}]}""")
+        val host = TrialSession(streamed, TrialProtocol.HOST, mapOf("glucose" to TrackChoice(share = true, predict = false))).apply { start(t0) }
+        val follower = TrialSession(streamed, "a1b2c3d4", mapOf("glucose" to TrackChoice(share = true, predict = true))).apply { start(t0) }
+        assertFalse(host.follows); assertTrue(follower.follows)
+        // The host's phone sends its readings, the last three hours with them; a follower's session takes the same
+        // readings back and sends none of them.
+        assertEquals(every5(-180, 0).map { it.timeMs }, host.onReadings("glucose", every5(-240, 0) { 120.0 }, t0).rows.map { it.timeMs })
+        assertTrue(follower.onReadings("glucose", every5(-30, 0), t0).rows.isEmpty())
+        val locked = follower.lock("glucose", listOf(100.0, 106.0, 111.0, 115.0, 119.0, 126.0, 131.0), t0 + min)
+        assertTrue(locked.rows.all { "guess" in it.values })
+        val late = follower.onReadings("glucose", every5(-30, 35), t0 + 39 * min)
+        assertTrue(late.rows.none { "value" in it.values })
+        assertEquals(6, late.rows.count { "error" in it.values })
+        assertEquals((1.0 + 1.0 + 0.0 + 1.0 + 1.0 + 1.0) / 6, follower.results.single().error!!, 1e-9)
+        assertTrue(TrialSession.fromJson(follower.toJson()).follows)
     }
 }

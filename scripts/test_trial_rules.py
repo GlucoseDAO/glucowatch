@@ -5,16 +5,22 @@ import unittest
 
 from trial_rules import BadTrial, canonical, ends, grid, last_value, normal_trial, predicted, score, track_rules, trial_id, truth_at
 
-PULSE = track_rules(normal_trial({'title': 'Squats and pulse', 'x-prediction': {'track': 'heart_rate'}}), 'heart_rate')
-SUGAR = track_rules(normal_trial({'title': 'Lunch', 'x-prediction': {'track': 'glucose'}}), 'glucose')
+# The grid and score tests below were written for these rules, spelled out so a change of the defaults does not move them.
+PULSE = track_rules(normal_trial({'title': 'Squats and pulse', 'x-prediction': {'track': 'heart_rate', 'start_in_s': 60, 'horizon_s': 180,
+                                                                              'step_s': 15, 'smooth_s': 30}}), 'heart_rate')
+SUGAR = track_rules(normal_trial({'title': 'Lunch', 'x-prediction': {'track': 'glucose', 'horizon_s': 1800}}), 'glucose')
+DEFAULT_PULSE = track_rules(normal_trial({'title': 'Squats and pulse', 'x-prediction': {'track': 'heart_rate'}}), 'heart_rate')
+DEFAULT_SUGAR = track_rules(normal_trial({'title': 'Lunch', 'x-prediction': {'track': 'glucose'}}), 'glucose')
 
 # The same file and id are asserted in core's TrialProtocolTest, so the two languages cannot drift apart.
 SHARED = {'title': 'Squats and pulse', 'x-prediction': {'track': 'heart_rate'}}
 SHARED_CANONICAL = ('{"dot":"0.1","organizer":"","summary":"","title":"Squats and pulse","type":"Protocol",'
-                    '"x-nonce":"","x-tracks":[{"high":230,"horizon_s":180,"low":30,"predict":true,"smooth_s":30,"start_in_s":60,'
-                    '"step_s":15,"track":"heart_rate","unit":"beats/min"}]}')
-MIXED_ID = 'bb5175ae42ee7ee283d8c9ceb359ef3f1578cd8f0b5de1c7175710308b1f582b'
-SHARED_ID = '619bf7c9bde595e564983d30b355b4cb4e9680e4c2a2165c7b2a13a1c43b3aa2'
+                    '"x-nonce":"","x-tracks":[{"high":230,"horizon_s":3600,"low":30,"predict":true,"smooth_s":300,"start_in_s":0,'
+                    '"step_s":300,"track":"heart_rate","unit":"beats/min"}]}')
+MIXED_ID = 'be195deb7aa1cd5afcaf24937ac462a90152578520db3412d1b6163618e2c0b6'
+CONSENT_ID = '6225cd96dcac4d75ad82767b093758925d6646f6f8fe60b27028a606e8a26a7d'
+STREAMED_ID = 'e41a89be311d800d9097bf231593f826b4c23e3b4b80f9036fe41b74c885c756'
+SHARED_ID = 'bc32a188f5633c98f6b1dcacb07def1b8c427077c81ef22ad685cd14e730dac5'
 
 
 class FileTest(unittest.TestCase):
@@ -24,16 +30,38 @@ class FileTest(unittest.TestCase):
     def test_the_id_is_the_hash_of_that_form(self):
         self.assertEqual(trial_id(normal_trial(SHARED)), SHARED_ID)
 
+    def test_a_consent_form_is_part_of_the_file_and_needs_its_fields(self):
+        form = {'controller': 'Example University', 'contact': 'trials@example.org', 'purpose': 'Teaching', 'retention_days': 90, 'legal_basis': 'consent'}
+        spec = normal_trial({'title': 'Workshop', 'x-subject': 'host', 'x-prediction': {'track': 'glucose'}, 'x-consent': form})
+        self.assertIn(b'"type":"Protocol","x-consent":{"contact":"trials@example.org","controller":"Example University","legal_basis":"consent","link":"","purpose":"Teaching","retention_days":90},"x-nonce"', canonical(spec))
+        self.assertEqual(trial_id(spec), CONSENT_ID)
+        for bad in ({**form, 'contact': ''}, {**form, 'retention_days': 0}, {**form, 'retention_days': '90'}, {**form, 'link': 'ftp://x'}, 'yes'):
+            with self.assertRaises(BadTrial):
+                normal_trial({'title': 'Workshop', 'x-prediction': {'track': 'glucose'}, 'x-consent': bad})
+
+    def test_a_field_these_rules_do_not_know_is_refused(self):
+        with self.assertRaises(BadTrial):
+            normal_trial({'title': 'Workshop', 'x-prediction': {'track': 'glucose'}, 'x-tasks': []})
+        normal_trial({'title': 'Workshop', 'x-prediction': {'track': 'glucose'}, 'other': 1})   # only x- fields are rules
+
+    def test_a_streamed_trial_names_its_subject_and_others_do_not(self):
+        streamed = normal_trial({'title': 'Workshop', 'x-subject': 'host', 'x-prediction': {'track': 'glucose'}})
+        self.assertIn(b'"x-nonce":"","x-subject":"host","x-tracks"', canonical(streamed))
+        self.assertEqual(trial_id(streamed), STREAMED_ID)
+        self.assertNotIn(b'x-subject', canonical(normal_trial({'title': 'Workshop', 'x-subject': '', 'x-prediction': {'track': 'glucose'}})))
+        with self.assertRaises(BadTrial):
+            normal_trial({'title': 'Workshop', 'x-subject': 'p1234', 'x-prediction': {'track': 'glucose'}})
+
     def test_key_order_and_spacing_do_not_change_the_id(self):
         other = json.loads('{"x-prediction": {"track": "heart_rate"},   "title": "  Squats   and pulse "}')
         self.assertEqual(trial_id(normal_trial(other)), trial_id(normal_trial(SHARED)))
 
     def test_defaults_follow_the_track(self):
-        self.assertEqual((PULSE['start_in_s'], PULSE['horizon_s'], PULSE['step_s'], PULSE['smooth_s']), (60, 180, 15, 30))
-        self.assertEqual((SUGAR['start_in_s'], SUGAR['horizon_s'], SUGAR['step_s'], SUGAR['smooth_s'], SUGAR['unit']), (0, 1800, 300, 0, 'mg/dL'))
+        self.assertEqual((DEFAULT_PULSE['start_in_s'], DEFAULT_PULSE['horizon_s'], DEFAULT_PULSE['step_s'], DEFAULT_PULSE['smooth_s']), (0, 3600, 300, 300))
+        self.assertEqual((DEFAULT_SUGAR['start_in_s'], DEFAULT_SUGAR['horizon_s'], DEFAULT_SUGAR['step_s'], DEFAULT_SUGAR['smooth_s'], DEFAULT_SUGAR['unit']), (0, 3600, 300, 0, 'mg/dL'))
 
     def test_any_changed_rule_is_another_trial(self):
-        for key, value in (('horizon_s', 240), ('start_in_s', 0), ('smooth_s', 60), ('step_s', 30)):
+        for key, value in (('horizon_s', 1800), ('start_in_s', 60), ('smooth_s', 60), ('step_s', 60)):
             changed = {'title': 'Squats and pulse', 'x-prediction': {'track': 'heart_rate', key: value}}
             self.assertNotEqual(trial_id(normal_trial(changed)), trial_id(normal_trial(SHARED)), key)
 
@@ -68,7 +96,7 @@ class FileTest(unittest.TestCase):
 
     def test_a_random_part_makes_two_trials_of_the_same_rules_two_trials(self):
         salted = normal_trial(dict(SHARED, **{'x-nonce': 'k3j9x0q2ab'}))
-        self.assertEqual(trial_id(salted), '08435c114ce1ec24a4c3fffeee96c05ddd923c3fa4207c18ff7cc9434331d030')
+        self.assertEqual(trial_id(salted), '60fcdbd72c74bb6b7e4660af168b622d9d576f258ca7cb762a7ad202f6cddf8c')
         self.assertNotEqual(trial_id(salted), SHARED_ID)
         for bad in ('with space', 'x' * 33, 7, 'é'):
             with self.assertRaises(BadTrial):

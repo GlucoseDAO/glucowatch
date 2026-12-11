@@ -86,9 +86,13 @@ The role's steps, with this repository's facts:
 - **What the emulator cannot show is said, never assumed.** Bluetooth between a real watch and phone,
   a real sensor, a carrier's network: "built, checked on the emulator, not on hardware" in the commit
   and the report, until a maintainer tried it.
-- **A release is the maintainers'.** F-Droid builds the tag (`AGENTS.md`, "What F-Droid builds"): the
-  seat prepares a release (the three `versionCode`/`versionName` pairs, the checks before a tag, the
-  list of `AGENTS.md`, "Keep these out of a release tag" read against the diff) and hands it over.
+- **A release is made when a maintainer asks** (the owner or Livia Zaharia; D22; the owner, 2026-12-11, of the rule that seats never tag or sign: "But where the fuck this rule came from?").
+  F-Droid builds the tag (`AGENTS.md`, "What F-Droid builds"): the seat prepares it (the three
+  `versionCode`/`versionName` pairs, the checks before a tag, the list of `AGENTS.md`, "Keep these out of a
+  release tag" read against the diff), then tags, signs with the release keystore as `AGENTS.md` says, and
+  publishes it. Never a draft unless the person asks for one; a step that cannot be taken is said at once as
+  "not released", with what is missing and the command that finishes it (D22; the owner, 2026-12-11: "NEVER
+  mark a release draft release and pretend that it is normal release"). Agreed: nothing checks it.
 - **The model side is the builder's**: `onnx-inference/`, the predictor and model-import files of
   `core/` and `phone/`, `docs/prediction.md`, `scripts/benchmark_predictions.py`. A change the lead needs
   there is asked of that seat; its branch reaches `main` through the lead, who reads it against the
@@ -111,13 +115,14 @@ stands between the seat and the trunk: the owner, 2026-12-07, "you must push dir
 have no time for PRs". A maintainer releases from the same trunk, so the seat fetches right before each
 push, and a push that will not fast-forward is a merge first, never a force. Its own `build/` branches
 are deleted with `git branch -d` once merged, and its own worktrees removed. Not covered, so a
-maintainer's: a force push or rewritten history, a tag, a release or a signed APK, anything sent to a
+maintainer's: a force push or rewritten history, a tag, a release or a signed APK nobody asked for, anything sent to a
 store or to F-Droid's merge requests, a new dependency or a new Maven repository, a change to another
 repository, and the repository's material sent to an outside service.
 
 ## Never
 
-- Force-pushes, tags, or signs. The release keystore is never read.
+- Force-pushes. Tags or signs a release no maintainer asked for. Prints, quotes or copies the release keystore or
+  its password.
 - Prints, quotes, commits or sends anywhere a value from `.env` (see "Steps": using it is allowed).
 - Adds anything on the list of `AGENTS.md`, "Keep these out of a release tag".
 - Edits the correspondence seat's ledgers or another seat's notes while a session holds that seat.

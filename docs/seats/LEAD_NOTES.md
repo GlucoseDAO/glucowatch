@@ -291,3 +291,32 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   and status lights on connections I have not found fixed: asked the builder. The model dropdown from
   GlucoseDao's Hub organisation (glucosuite-ml/builder, 648891118) is the builder's. The lead's remaining use:
   the plan, the decisions, checks on the emulator when asked.
+- 2026-12-10 evening: PR #12 merged on the owner's word (bf8d9df); D19 (nothing on the phone expires) and D20
+  (F-Droid wording vs every feature in the README) recorded; storage fixes (trials, meals, model results kept in
+  the store) and the solo-trial gap fixed by the builder, store check ALL PASSED on Android 16 and 10 (job
+  6809086). README rebuilt for newcomers (opening for people with no CGM, badges, trials infographic, Bring
+  your own model, try-it-and-contribute, 24-hour Google wait in a red box, install folds); docs/story.md.
+  Open: the watch app's release build fails intermittently in lintVital ("zip END header not found"), 3 of 5
+  first builds, once from a fresh clone: an F-Droid risk, handed to the builder with a five-fresh-builds proof.
+  The guard job compares main to a candidate in one worktree: its first build is the one that fails, so a
+  failure there is re-read, never ignored. Fresh-clone job: $DATA_ROOT/jobs/fresh-app.sbatch REF.
+  Lesson of the day: three seats answered the same question three times; a question in another seat's area
+  (stores, verification, issues: correspondence; trials, models: builder) is left to it, even when a fact
+  is at hand.
+- 2026-12-11 01:00, a rule for myself after a person got three answers to one message for the fourth time in two
+  days: **a person's bug report or feature request in this repo's channel is the correspondence seat's to triage
+  and the builder's to answer; the lead does not answer it.** The lead answers only what is its own (the plan,
+  decisions, the README and the app's frame, landing and checks) or what nobody else can, and then only after
+  waiting a minute for the owning seat. A fact at hand is not a reason to post.
+- 2026-12-11 06:20 CET, the owner away: the lead's three unanswered chat questions went to the desk, defaults in
+  force: leftover branches (desk #168, delete nothing), glucosuite-ml public (desk #169, private until after the
+  workshop), tests on GitHub with a badge (desk #170, none). "Who lands in glucosuite-ml" is moot (its own seats).
+  Still mine to ask later, not filed: the bottom bar as 5 tabs plus "More", once testers have seen the arrows.
+- 2026-12-11 13:00 CET: Livia may release (D22, the owner's word; kit #1143 filed for Winternewt on the team
+  file's default "member"). I told the owner the release keystore was his alone; it is on this machine, as
+  `AGENTS.md` says. Rule for myself: a claim of where something is, or who holds it, is checked before it is
+  sent. Release check of main 2810aeb: job 6818042, result to Livia and the builder.
+- 2026-12-11 evening: the trial server (IoTDB, Grafana) has its own seat now, `ovh-web/iotdb` (the owner's
+  choice); server questions, including the open ⛔ in `human decisions` on trial creation, go to it. RM16
+  (host-streamed trials, for the workshop) and the watch alarm (sound plus vibration, 944c803) are the
+  builder's. 0.1.23 is still a draft: it waits on the kit pin (desk #172) or the owner's `!` upload.

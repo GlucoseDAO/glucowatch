@@ -11,16 +11,47 @@ import kotlin.test.assertTrue
 class TrialProtocolTest {
     private val pulse = """{"title": "Squats and pulse", "x-prediction": {"track": "heart_rate"}}"""
     private val pulseCanonical = """{"dot":"0.1","organizer":"","summary":"","title":"Squats and pulse","type":"Protocol",""" +
-        """"x-nonce":"","x-tracks":[{"high":230,"horizon_s":180,"low":30,"predict":true,"smooth_s":30,"start_in_s":60,""" +
-        """"step_s":15,"track":"heart_rate","unit":"beats/min"}]}"""
-    private val pulseId = "619bf7c9bde595e564983d30b355b4cb4e9680e4c2a2165c7b2a13a1c43b3aa2"
+        """"x-nonce":"","x-tracks":[{"high":230,"horizon_s":3600,"low":30,"predict":true,"smooth_s":300,"start_in_s":0,""" +
+        """"step_s":300,"track":"heart_rate","unit":"beats/min"}]}"""
+    private val pulseId = "bc32a188f5633c98f6b1dcacb07def1b8c427077c81ef22ad685cd14e730dac5"
 
     @Test fun `the canonical form and the id match the Python reference`() {
         val trial = TrialProtocol.parse(pulse)
         assertEquals(pulseCanonical, trial.canonical())
         assertEquals(pulseId, trial.id)
-        assertEquals("ddbced6a4b1a9624056bb3f78721f07febbcdd920382c18782df538b18446e3a",
+        assertEquals("9a18a36eeeee9c58d381b9cebbef1cd31759ca937370e35c581319472e98845d",
             TrialProtocol.parse("""{"title":"Lunch","x-prediction":{"track":"glucose"}}""").id)
+    }
+
+    @Test fun `a streamed trial names its subject, matches the Python reference and keeps it across a reparse`() {
+        val trial = TrialProtocol.parse("""{"title":"Workshop","x-subject":"host","x-prediction":{"track":"glucose"}}""")
+        assertTrue(trial.streamed)
+        assertTrue(""""x-nonce":"","x-subject":"host","x-tracks"""" in trial.canonical())
+        assertEquals("e41a89be311d800d9097bf231593f826b4c23e3b4b80f9036fe41b74c885c756", trial.id)
+        assertEquals(trial, TrialProtocol.parse(trial.canonical()))
+        // Left out or empty, the file is what it was before streamed trials: the same id.
+        assertEquals("9a18a36eeeee9c58d381b9cebbef1cd31759ca937370e35c581319472e98845d",
+            TrialProtocol.parse("""{"title":"Lunch","x-subject":"","x-prediction":{"track":"glucose"}}""").id)
+        assertFailsWith<BadTrial> { TrialProtocol.parse("""{"title":"x","x-subject":"p1234","x-prediction":{"track":"glucose"}}""") }
+    }
+
+    @Test fun `a consent form is part of the file, matches the Python reference and needs its fields`() {
+        val form = """"controller":"Example University","contact":"trials@example.org","purpose":"Teaching","legal_basis":"consent""""
+        val trial = TrialProtocol.parse("""{"title":"Workshop","x-subject":"host","x-prediction":{"track":"glucose"},"x-consent":{$form,"retention_days":90}}""")
+        assertEquals(TrialConsent("Example University", "trials@example.org", "Teaching", 90, "consent"), trial.consent)
+        assertTrue(""""type":"Protocol","x-consent":{"contact":"trials@example.org","controller":"Example University","legal_basis":"consent","link":"","purpose":"Teaching","retention_days":90},"x-nonce"""" in trial.canonical())
+        assertEquals("6225cd96dcac4d75ad82767b093758925d6646f6f8fe60b27028a606e8a26a7d", trial.id)
+        assertEquals(trial, TrialProtocol.parse(trial.canonical()))
+        for (bad in listOf(""""controller":"","contact":"x","purpose":"y","retention_days":90""", """$form,"retention_days":0""", """$form,"retention_days":"90"""",
+                """$form,"retention_days":9,"link":"ftp://x"""")) {
+            assertFailsWith<BadTrial>(bad) { TrialProtocol.parse("""{"title":"x","x-prediction":{"track":"glucose"},"x-consent":{$bad}}""") }
+        }
+    }
+
+    @Test fun `a trial using a field this app does not know is refused with a reason, other fields are not rules`() {
+        val refused = assertFailsWith<BadTrial> { TrialProtocol.parse("""{"title":"x","x-prediction":{"track":"glucose"},"x-tasks":[]}""") }
+        assertTrue("Update the app" in refused.message!!)
+        TrialProtocol.parse("""{"title":"x","x-prediction":{"track":"glucose"},"other":1}""")
     }
 
     @Test fun `a file with every field, other alphabets, quotes and a control character matches too`() {
@@ -43,9 +74,9 @@ class TrialProtocolTest {
 
     @Test fun `defaults follow the track`() {
         val heart = TrialProtocol.parse(pulse).tracks.single()
-        assertEquals(TrialRules("heart_rate", "beats/min", 60, 180, 15, 30, 30, 230, predict = true), heart)
+        assertEquals(TrialRules("heart_rate", "beats/min", 0, 3600, 300, 300, 30, 230, predict = true), heart)
         val glucose = TrialProtocol.parse("""{"title":"g","x-prediction":{"track":"glucose"}}""").tracks.single()
-        assertEquals(TrialRules("glucose", "mg/dL", 0, 1800, 300, 0, 30, 450), glucose)
+        assertEquals(TrialRules("glucose", "mg/dL", 0, 3600, 300, 0, 30, 450), glucose)
         assertEquals(heart, TrialProtocol.defaultsFor("heart_rate"))
         assertEquals(null, TrialProtocol.defaultsFor("steps"))
     }
@@ -54,7 +85,7 @@ class TrialProtocolTest {
         val one = TrialProtocol.parse("""{"title":"Lunch and pulse","x-tracks":[{"track":"heart_rate","predict":false},{"track":"glucose"},{"track":"steps","unit":"count","predict":false}]}""")
         val two = TrialProtocol.parse("""{"title":"Lunch and pulse","x-tracks":[{"track":"steps","unit":"count","predict":false},{"track":"glucose","predict":true},{"track":"heart_rate","predict":false}]}""")
         assertEquals(listOf("glucose", "heart_rate", "steps"), one.tracks.map { it.track })
-        assertEquals("bb5175ae42ee7ee283d8c9ceb359ef3f1578cd8f0b5de1c7175710308b1f582b", one.id)
+        assertEquals("be195deb7aa1cd5afcaf24937ac462a90152578520db3412d1b6163618e2c0b6", one.id)
         assertEquals(one.id, two.id)
         assertEquals(listOf("glucose"), one.predicted.map { it.track })
         assertEquals("count", one.track("steps")!!.unit)
@@ -68,7 +99,7 @@ class TrialProtocolTest {
 
     @Test fun `a random part makes two trials of the same rules two trials`() {
         val salted = TrialProtocol.parse("""{"title":"Squats and pulse","x-nonce":"k3j9x0q2ab","x-prediction":{"track":"heart_rate"}}""")
-        assertEquals("08435c114ce1ec24a4c3fffeee96c05ddd923c3fa4207c18ff7cc9434331d030", salted.id)
+        assertEquals("60fcdbd72c74bb6b7e4660af168b622d9d576f258ca7cb762a7ad202f6cddf8c", salted.id)
         assertEquals(salted, TrialProtocol.parse(salted.canonical()))
         val fresh = TrialProtocol.newNonce(java.util.Random(1))
         assertTrue(Regex("^[a-z0-9]{10}$").matches(fresh))
@@ -80,7 +111,7 @@ class TrialProtocolTest {
     }
 
     @Test fun `any changed rule is another trial`() {
-        for (change in listOf("\"horizon_s\":240", "\"start_in_s\":0", "\"smooth_s\":60", "\"step_s\":30")) {
+        for (change in listOf("\"horizon_s\":1800", "\"start_in_s\":60", "\"smooth_s\":60", "\"step_s\":60")) {
             val changed = TrialProtocol.parse("""{"title":"Squats and pulse","x-prediction":{"track":"heart_rate",$change}}""")
             assertNotEquals(pulseId, changed.id, change)
         }
@@ -117,11 +148,11 @@ class TrialProtocolTest {
     }
 
     @Test fun `a curve starts after the delay and has both ends`() {
-        val heart = TrialProtocol.parse(pulse).tracks.single()
+        val heart = TrialProtocol.parse("""{"title":"p","x-prediction":{"track":"heart_rate","start_in_s":60,"horizon_s":180,"step_s":15,"smooth_s":30}}""").tracks.single()
         val moments = heart.grid(1_000_000)
         assertEquals(listOf(1_060_000L, 1_075_000L, 1_240_000L, 13L), listOf(moments[0], moments[1], moments.last(), moments.size.toLong()))
         assertEquals(1_255_000, heart.ends(1_000_000))
-        val glucose = TrialProtocol.parse("""{"title":"g","x-prediction":{"track":"glucose"}}""").tracks.single()
+        val glucose = TrialProtocol.parse("""{"title":"g","x-prediction":{"track":"glucose","horizon_s":1800}}""").tracks.single()
         assertContentEquals(longArrayOf(1000, 1300, 1600, 1900, 2200, 2500, 2800).map { it * 1000 }.toLongArray(), glucose.grid(1_000_000))
         assertEquals(2_950_000, glucose.ends(1_000_000))
     }

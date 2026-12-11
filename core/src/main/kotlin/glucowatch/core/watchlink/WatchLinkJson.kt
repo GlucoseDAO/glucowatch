@@ -155,7 +155,7 @@ private fun Forecast.toJson() = buildJsonObject {
 
 private fun Alarm.toJson() = buildJsonObject {
     put("id", id)
-    put("kind", kind.wireName)
+    put("kind", wireKind(kind).wireName)
     put("level", level.wireName)
     put("t_ms", tMs)
     put("base_ms", baseMs)
@@ -236,7 +236,9 @@ private fun JsonObject.alarm(reading: Reading?): Alarm {
     val tMs = time("t_ms")
     if (baseMs != reading?.tMs) invalid("alarm base_ms must equal the included reading time")
     if (baseMs > tMs) invalid("Alarm base time must be at or before issue time")
-    return Alarm(text("id", 32), choice<GlucoseAlertKind>("kind"), choice<AlarmLevel>("level"), tMs, baseMs, boolean("acknowledged"))
+    // Spec v1 names three kinds; the phone's plain LOW goes out as falling_low (wireKind), so "low" is unknown here.
+    val kind = choice<GlucoseAlertKind>("kind").also { if (it == GlucoseAlertKind.LOW) invalid("kind has an unknown value") }
+    return Alarm(text("id", 32), kind, choice<AlarmLevel>("level"), tMs, baseMs, boolean("acknowledged"))
 }
 
 private fun JsonObject.capabilities() = Capabilities(

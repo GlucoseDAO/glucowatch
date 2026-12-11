@@ -12,7 +12,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TrialIotdbTest {
-    private val trial = TrialProtocol.parse("""{"title":"Squats and pulse","x-prediction":{"track":"heart_rate"}}""")
+    private val trial = TrialProtocol.parse("""{"title":"Squats and pulse","x-prediction":{"track":"heart_rate","start_in_s":60,"horizon_s":180,"step_s":15,"smooth_s":30}}""")
     private val endpoint = TrialEndpoint("http://iotdb.example:18080/", "phone", "s3cret")
 
     private class Fake(val answer: (HttpRequest) -> HttpResponse) : HttpTransport {
@@ -29,6 +29,16 @@ class TrialIotdbTest {
             assertFailsWith<IllegalArgumentException>(bad) { TrialLayout.personPath(trial.id, bad) }
             assertFailsWith<IllegalArgumentException>(bad) { TrialLayout.trackPath(trial.id, "a1", bad) }
         }
+    }
+
+    @Test fun `a streamed trial's readings are read back from the host's branch, oldest first, empty before any came`() {
+        val fake = Fake { HttpResponse(200, """{"expressions":["root.trials.t619bf7c9bde5.phost.heart_rate.value"],"column_names":null,""" +
+            """"timestamps":[3000,1000,2000],"values":[[72.5,70.0,null]]}""") }
+        val read = IotdbClient(endpoint, fake).readings(trial.id, TrialProtocol.HOST, "heart_rate", 500)
+        assertEquals(listOf(TrialReading(1000, 70.0), TrialReading(3000, 72.5)), read)
+        assertTrue("select value from root.trials.t619bf7c9bde5.phost.heart_rate where time >= 500" in fake.seen.single().body!!)
+        assertEquals(emptyList(), IotdbClient(endpoint, Fake { HttpResponse(200, """{"expressions":[],"column_names":null,"timestamps":[],"values":[]}""") })
+            .readings(trial.id, TrialProtocol.HOST, "heart_rate", 0))
     }
 
     @Test fun `the insert body matches the Python tool's, types stated`() {
@@ -71,7 +81,7 @@ class TrialIotdbTest {
 
     @Test fun `a trial is stored on the server as its canonical text, quotes doubled for the query`() {
         val fake = Fake { ok }
-        val anna = TrialProtocol.parse("""{"title":"Anna's lunch","x-prediction":{"track":"glucose"}}""")
+        val anna = TrialProtocol.parse("""{"title":"Anna's lunch","x-prediction":{"track":"glucose","horizon_s":1800}}""")
         IotdbClient(endpoint, fake).register(anna, 1234)
         val request = fake.seen.single()
         assertEquals("http://iotdb.example:18080/rest/v2/nonQuery", request.url)
@@ -134,8 +144,26 @@ class TrialIotdbTest {
         val fake = Fake { stored(trial.canonical()) }
         assertEquals(trial, IotdbClient(endpoint, fake).protocol(trial.id))
         assertTrue("root.trial_info.t619bf7c9bde5" in fake.seen.single().body!!)
-        val other = TrialProtocol.parse("""{"title":"Another","x-prediction":{"track":"heart_rate"}}""")
+        val other = TrialProtocol.parse("""{"title":"Another","x-prediction":{"track":"heart_rate","start_in_s":60,"horizon_s":180,"step_s":15,"smooth_s":30}}""")
         assertNull(IotdbClient(endpoint, Fake { stored(other.canonical()) }).protocol(trial.id))
         assertNull(IotdbClient(endpoint, Fake { HttpResponse(200, """{"expressions":[],"timestamps":[],"values":[]}""") }).protocol(trial.id))
+    }
+
+    @Test fun `a server without a storage node is said plainly, with who can fix it`() {
+        val said = IotdbClient.plain("DataNode is not enough, please register more. Current DataNodes: [], replicationFactor: 1")
+        assertTrue(said.startsWith("the server is not ready to store data"), said)
+        assertTrue("whoever runs the server" in said && "replicationFactor" in said, said)
+        assertEquals("some other refusal", IotdbClient.plain("some other refusal"))
+    }
+
+    @Test fun `a server with no running storage node is caught before a trial is made, but not for a login that may not look`() {
+        fun problem(answer: String) = IotdbClient(endpoint, Fake { HttpResponse(200, answer) }).storageProblem()
+        val none = """{"expressions":null,"column_names":["NodeID","Status","RpcAddress"],"values":[[],[],[]]}"""
+        val down = """{"expressions":null,"column_names":["NodeID","Status","RpcAddress"],"values":[[1],["Unknown"],["10.0.0.2"]]}"""
+        val up = """{"expressions":null,"column_names":["NodeID","Status","RpcAddress"],"values":[[1],["Running"],["10.0.0.2"]]}"""
+        assertTrue(problem(none)!!.contains("cannot store data"))
+        assertTrue(problem(down)!!.contains("cannot store data"))
+        assertNull(problem(up))
+        assertNull(problem("""{"code":803,"message":"No permissions for this operation"}"""))
     }
 }
