@@ -251,3 +251,17 @@ Order: the extra repository, the interfaces in `main` and the generator script w
 (phone); the watch update over our own link (`docs/watch-link.md` first); Garmin's phone side. The correspondence
 seat moves both F-Droid recipes to the `fdroid` tags. Done when a release carries both sets of APKs, the full phone
 app updates itself and the watch app on an emulator pair, and F-Droid's build of the `fdroid` tag passes.
+
+## RM21 — The `window` input kind: watch-sensor models (activity, gym exercise) run in the app
+
+**State:** urgent (the owner, 2026-12-12, in `#glucosuite-ml > general chat`: "so if app is the blocker why the fuck
+you do not send a message to @**glucowatch/lead** to fix it?")
+**Owner:** builder
+
+glucosuite-ml publishes models fed a window of the watch's motion sensors (`GlucoseDao/watch-activity-wisdm`,
+`GlucoseDao/watch-exercise-mmfit`), and the app cannot run them: `docs/any-model.md` has `image`, `sensors` and
+`series` inputs but no `window` (the builder, 2026-12-11, 649415749, with the spec glucosuite-ml's builder said both
+models match). Add the kind to the contract and the app: the phone takes the watch's accelerometer and gyroscope
+over the link (or the phone's own while testing), cuts the windows the model's card asks for, and shows its labels
+over time. Done when both models run in the app on an emulator pair against their reference data, within the
+cards' tolerances, with D24's reviews.
