@@ -193,7 +193,7 @@ plus "More". Done when a phone with glucose and heart rate connected shows both,
 
 ## RM18 — Following someone: a tab with another person's glucose and heart rate, on their word
 
-**State:** after RM23 (the beat intervals) and RM17 (the tab)
+**State:** after RM17
 **Owner:** builder, with lead (the design and its place in Settings)
 
 The owner, 2026-12-11, in `#glucowatch > ui`: "do we have any options to create follower tabs, like following
