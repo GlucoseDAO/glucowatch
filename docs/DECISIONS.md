@@ -223,5 +223,11 @@ scenarios adn screenshots". So a feature that a person uses is not done until th
    What the user experience becomes is decided from their findings.
 The findings and what was done about them go in the feature's commit or its roadmap item. A fix to a reported
 fault, a document or a release is exempt.
+After the findings are fixed, the same day the owner added: "check with @**glucowatch/gluco-astra** that you are
+not breaking anything and when you made all those fixes make simulations with screenshots in simulator to make sure
+you did nto break any features and di dnot make clutered stuff". So the fixed branch goes to the `gluco-astra` seat
+once more, and an emulator run captures the screens the change touches and their neighbours (the tabs, Settings,
+the trial pages) next to the same screens on `main`, looking for a feature that broke and a screen that got
+cluttered.
 Rejected: a feature called done on unit tests and emulator screenshots alone; one reviewer doing code and
 experience together.
