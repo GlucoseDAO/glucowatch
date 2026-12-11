@@ -72,22 +72,24 @@ class RefreshReceiver : BroadcastReceiver() {
             scope.launch { refreshNow(app) }
         }
 
-        @Volatile private var lastStaleKick = 0L
+        @Volatile private var lastMissedKick = 0L
+        private const val MISSED_MS = INTERVAL_MS + 90_000
 
         /**
-         * The watch face asks for its complications every few minutes while it shows. When the newest
-         * reading is older than a CGM's interval plus a minute, our own alarm did not fire (power saving
-         * or a battery tool may drop or defer it, or stop the app and clear it): fetch now, which arms
-         * the alarm again. At most once a minute, since five complications ask together.
+         * The watch face and tiles ask for data every few minutes while they show. The alarm never waits
+         * more than [INTERVAL_MS] + 20 s, so a last fetch attempt older than [MISSED_MS] means it did not
+         * fire (power saving or a battery tool may drop or defer it, or stop the app and clear it): fetch
+         * now, which arms it again. The reading's own age says nothing here: it lags the sensor by up to
+         * a CGM interval plus the upload and relay, with every alarm on time. At most once a minute,
+         * since five complications ask together.
          */
-        fun kickIfStale(context: Context, state: GlucoseState, now: Long = System.currentTimeMillis()) {
-            val latest = state.latest?.timeMillis ?: 0L
-            if (now - latest < INTERVAL_MS + 60_000) return
+        fun kickIfMissed(context: Context, state: GlucoseState, now: Long = System.currentTimeMillis()) {
+            if (now - state.lastFetchMillis < MISSED_MS) return
             synchronized(this) {
-                if (now - lastStaleKick < 60_000) return
-                lastStaleKick = now
+                if (now - lastMissedKick < 60_000) return
+                lastMissedKick = now
             }
-            Log.i(TAG, "watch face asked with a reading ${(now - latest) / 60_000} min old: fetching")
+            Log.i(TAG, "no fetch for ${(now - state.lastFetchMillis) / 60_000} min: the alarm was missed, fetching")
             kick(context)
         }
 

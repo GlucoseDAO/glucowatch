@@ -123,7 +123,7 @@ its host's server after **Start sharing**. See [solo and shared trials](trials.m
   or an option that puts apps to sleep, drops or delays the app's 5-minute alarm. Exclude GlucoWatch
   from sleeping apps (on Galaxy watches, in the battery settings of the Galaxy Wearable app; menu names vary), keep **Alarms & reminders**
   allowed for it, and compare an hour with power saving off. The face and tiles start a fetch
-  themselves when they find the newest reading over 6 minutes old.
+  themselves when the app has not tried one for over 6½ minutes.
 - **Phone sync stops:** check Nearby devices permission and the phone's battery restrictions.
   Some manufacturers stop background services; see [known limits](phone-link.md#known-limits).
 - **Empty face:** install both the watch app and face, open the app once, then check complication providers.

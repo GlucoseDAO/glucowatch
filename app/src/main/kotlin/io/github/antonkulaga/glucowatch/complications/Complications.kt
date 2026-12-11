@@ -55,7 +55,7 @@ abstract class GlucoseComplicationService : SuspendingComplicationDataSourceServ
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         val state = GlucoseRepository(this).state()
-        RefreshReceiver.kickIfStale(this, state)
+        RefreshReceiver.kickIfMissed(this, state)
         return build(request.complicationType, state)
     }
 

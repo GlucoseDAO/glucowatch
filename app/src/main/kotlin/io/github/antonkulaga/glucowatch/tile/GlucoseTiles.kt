@@ -52,7 +52,7 @@ abstract class GlucoseTile : TileService() {
 
     override fun onTileRequest(request: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> = now {
         val state = GlucoseRepository(this).state()
-        io.github.antonkulaga.glucowatch.data.RefreshReceiver.kickIfStale(this, state)
+        io.github.antonkulaga.glucowatch.data.RefreshReceiver.kickIfMissed(this, state)
         TileBuilders.Tile.Builder()
             .setResourcesVersion(version(state))
             .setFreshnessIntervalMillis(FRESHNESS_MS)
