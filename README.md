@@ -61,6 +61,13 @@ watch app and face. There is no iPhone app.
 Download the files under **Assets** in the [latest release](https://github.com/GlucoseDAO/glucowatch/releases/latest):
 the `-phone-` file goes on the Android phone; the watch app and the optional face go on the watch.
 
+**Two builds.** The **F-Droid build** is the free-software subset: it is what [F-Droid](https://f-droid.org/packages/io.github.antonkulaga.glucowatch/)
+compiles and carries no closed libraries and no self-updater. The **full build** is the proper complete version:
+the same app plus automatic updates of the phone and watch apps, and parts that need closed libraries, such as the
+phone side of [Garmin watches](#garmin-watches-experimental). Both are signed with the same key, so you can switch
+between them and keep your settings and readings. *As of 2026-12-12 every release is still the F-Droid build alone;
+the first full build comes with a coming release (roadmap RM20).*
+
 <details>
 <summary><b>Install GlucoPhone on a phone, step by step</b> (and the warnings Android shows you)</summary>
 
@@ -285,9 +292,9 @@ Garmin support is experimental and is not in a release yet.
   </tr>
 </table>
 
-- **The phone side is only in the extended build of GlucoPhone**, not in the FOSS build that F-Droid
+- **The phone side is only in the full build of GlucoPhone**, not in the F-Droid build that F-Droid
   compiles. Talking to a Garmin watch needs Garmin's closed Connect IQ Mobile SDK, and the F-Droid build
-  carries no closed libraries. The extended build is the same app with such parts added; it is not
+  carries no closed libraries. The full build is the same app with such parts added ([Two builds](#install-or-update)); it is not
   published yet.
 - **What both builds share:** what a watch and the phone say to each other is open and in this repository,
   [the watch link](docs/watch-link.md), with reference code and test messages any watch app can run.
