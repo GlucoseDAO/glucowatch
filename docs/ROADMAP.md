@@ -165,7 +165,7 @@ Done when a participant on a second emulator guesses the host's readings and is 
 
 ## RM17 — "My view": a phone tab that shows the tracks the person picks, on one time axis
 
-**State:** waits until after the workshop (RM12, 2026-12-12)
+**State:** after RM12 (the workshop, 2026-12-12)
 **Owner:** builder (the tab), with lead (its place in the bar)
 
 The owner, 2026-12-11, in `general chat`: "should we have an option on the phone app to create a custom tab
