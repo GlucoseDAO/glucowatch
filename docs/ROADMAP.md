@@ -163,6 +163,13 @@ participant of the trial predicts; the host's data reaches them through the tria
 trials already send scores. First the live stream from the host's phone; then a file the host uploads.
 Done when a participant on a second emulator guesses the host's readings and is scored against them.
 
+Then streaming and sharing with the screen off. The owner, 2026-12-11, in `#glucowatch > ui`: "For streaming can
+we have an option to stream all the time with warning about bettery or stream with period? I mean if we make a
+trial pushign people to costantly ahve screen open is idiotic and terrible and against usability". Today both stop
+when the Trials screen closes. The person picks one of two modes: all the time (a foreground service, with a
+battery warning) or every N minutes. The mechanism follows Astra's architecture review (RM18). Done when an
+emulator with its screen off keeps streaming in either mode for an hour, and a second one sees the readings.
+
 ## RM17 — "My view": a phone tab that shows the tracks the person picks, on one time axis
 
 **State:** after RM12 (the workshop, 2026-12-12)
