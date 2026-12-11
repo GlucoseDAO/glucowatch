@@ -180,7 +180,9 @@ branch `correspondence-ledgers` follows `origin/main` and carries only note upda
   **Waiting on her:** the console's proof file, one per package. Then build a one-off APK with that file in
   `assets/`, sign it with `~/.config/glucowatch/release.keystore` (apksigner in
   the SDK's build-tools 36.0.0), and send it back to her. Never release it. The certificate reads
-  `CN=GlucoWatch, O=GlucoseDAO, C=RO`.
+  `CN=GlucoWatch, O=GlucoseDAO, C=RO`. Its `human decisions` post is the editable `keep` post named
+  `hd-google-verify` (✅ since 2026-12-11, the decision made); edit that same post with the outcome once
+  she has registered. Questions there always go through `keep`, never `send` (Anton, 2026-12-11).
 - **Workshop issues #9, #10, #11, #13** rewritten on 2026-12-10, on the owner's word, after two simulated
   student readers: each has a "Start here" block. #13 carries `good first issue` and `help wanted`.
 - Desk #147 was withdrawn as moot: a GitLab token (`api`) is at `~/.config/glucowatch/gitlab.token`, used as
