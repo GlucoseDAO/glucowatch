@@ -386,7 +386,8 @@ object ChartRenderer {
         }
         // [amounts] off: the dots stay, their "45g" and "4.5U" go. A tile writes the reading over the chart, and
         // the amounts landed on it.
-        if (carbs.isNotEmpty()) row(carbs, carbRow / 2 + stroke, palette.carbs) { if (amounts) "${formatAmount(it.carbs, 0)}g" else "" }
+        // On a tile the meal row (at the top, where the reading is written) goes altogether; dose circles stay on the line.
+        if (carbs.isNotEmpty() && amounts) row(carbs, carbRow / 2 + stroke, palette.carbs) { "${formatAmount(it.carbs, 0)}g" }
 
         // Put each bolus on the glucose measured at about the same time. When glucose is missing,
         // retain a compact row below the plot rather than inventing a glucose level. Circle area
