@@ -265,3 +265,9 @@ models match). Add the kind to the contract and the app: the phone takes the wat
 over the link (or the phone's own while testing), cuts the windows the model's card asks for, and shows its labels
 over time. Done when both models run in the app on an emulator pair against their reference data, within the
 cards' tolerances, with D24's reviews.
+
+In the same item, glucosuite-ml's other models waiting on the app (its builder, 2026-12-12, 649440269), in this
+order after the `window` kind: the face-expression screen showing percentages, not raw numbers such as
+`9.680309E-7`, with a fresh screenshot for `face-expression-emotiefflib`; emulator checks with a screenshot for
+`food-photo-nutrition-finetuned` (job 6823997), `food-photo-nutrition-dinov2` and `kron-ppg-age` (or what the app
+lacks to run it). Each result goes to glucosuite-ml's builder for the model's card.
