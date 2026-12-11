@@ -231,3 +231,11 @@ the trial pages) next to the same screens on `main`, looking for a feature that 
 cluttered.
 Rejected: a feature called done on unit tests and emulator screenshots alone; one reviewer doing code and
 experience together.
+
+## D25. The tests and release builds run on GitHub for every release tag, not every push (2026-12-12)
+
+The owner, in `#glucowatch > human decisions`, answering desk #170: "I think the tests must run at least on every
+release, not on every push as it can be superlong and delay development." So `.github/workflows/release-check.yml`
+runs `:core:check` and the three release builds, each from inside its module as F-Droid runs them, when a `v*` tag
+is pushed, and by hand from the Actions tab. No "tests pass" badge: the owner did not ask for one.
+Rejected: a run on every push to `main`; no run on GitHub at all.

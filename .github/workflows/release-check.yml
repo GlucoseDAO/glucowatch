@@ -1,0 +1,46 @@
+# The tests and the three release builds, run for every release tag (the owner, 2026-12-12: "the tests must run
+# at least on every release, not on every push as it can be superlong and delay development"; DECISIONS D25).
+# The same commands as AGENTS.md's "Check before a tag", each release build started inside its module as
+# F-Droid starts it. F-Droid ignores this file.
+name: Release check
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0 platform-tools"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Core tests and API compatibility
+        run: ./gradlew :core:check
+
+      - name: Watch app release build
+        working-directory: app
+        run: ../gradlew assembleRelease
+
+      - name: Watch face release build
+        working-directory: watchface
+        run: ../gradlew assembleRelease
+
+      - name: Phone app release build
+        working-directory: phone
+        run: ../gradlew assembleRelease
