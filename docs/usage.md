@@ -119,6 +119,11 @@ its host's server after **Start sharing**. See [solo and shared trials](trials.m
   **Resolve over HTTPS** is off by default; use it only for a diagnosed DNS failure.
 - **Emulator reports `ERR_NAME_NOT_RESOLVED`:** if the PC resolves the same site, follow
   [the emulator DNS guide](emulator-dns.md) for the verified resolver override and restart steps.
+- **Watch updates only when the app is opened, hours late otherwise:** the watch's power saving,
+  or an option that puts apps to sleep, drops or delays the app's 5-minute alarm. Exclude GlucoWatch
+  from sleeping apps (on Galaxy watches, in the battery settings of the Galaxy Wearable app; menu names vary), keep **Alarms & reminders**
+  allowed for it, and compare an hour with power saving off. The face and tiles start a fetch
+  themselves when they find the newest reading over 6 minutes old.
 - **Phone sync stops:** check Nearby devices permission and the phone's battery restrictions.
   Some manufacturers stop background services; see [known limits](phone-link.md#known-limits).
 - **Empty face:** install both the watch app and face, open the app once, then check complication providers.
