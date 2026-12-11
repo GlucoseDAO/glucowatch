@@ -1,0 +1,1 @@
+Trials have a leaderboard: every shared trial's page ranks everyone with a scored guess, for each guessed track, by how close their guesses came, beside "no change", with your own line marked. It updates by itself while the page is open.

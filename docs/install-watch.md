@@ -87,11 +87,11 @@ You need only Android's platform-tools, not Android Studio or a JDK, to install 
 
    Look for `connected to` and a device with status `device`. Accept any authorization prompt.
 8. Install with that connection address and your downloaded file names. These examples use
-   `0.1.25`; replace the address and version with yours:
+   `0.1.26`; replace the address and version with yours:
 
    ```text
-   ./adb -s 192.168.1.23:41234 install -r glucowatch-0.1.25.apk
-   ./adb -s 192.168.1.23:41234 install -r glucowatch-watchface-0.1.25.apk
+   ./adb -s 192.168.1.23:41234 install -r glucowatch-0.1.26.apk
+   ./adb -s 192.168.1.23:41234 install -r glucowatch-watchface-0.1.26.apk
    ```
 
    Install the face only if you use it. Each installation should print `Success`. `-s` selects
