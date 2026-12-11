@@ -400,7 +400,12 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 })))
         }
         if (entry.session == null && entry.trial.streamed) {
+            val streamNote = note("")
             body.addView(button("Stream my readings", primary = true, tag = "stream") {
+                // Never a made-up curve as if it were the host's (D23): demo data streams only in a development build.
+                val own = PhoneSettingsStore(this).load()
+                if (!own.connected) { streamNote.text = "Connect your glucose source first (Connect tab): there is nothing to stream yet."; return@button }
+                if (own.demo && !BuildConfig.DEBUG) { streamNote.text = "This phone shows demo data, which is made up. Choose your real source under Connect to stream."; return@button }
                 // The host writes their own branch with the host login; no invitation is made for it.
                 entry.mine = host
                 entry.session = TrialSession(entry.trial, TrialProtocol.HOST, entry.trial.tracks.associate { it.track to TrackChoice(share = true, predict = false) })
@@ -408,6 +413,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 store.save(entry)
                 show(); startLoop()
             })
+            body.addView(streamNote)
         } else if (entry.session == null) {
             val own = note("")
             body.addView(button("Take part myself", tag = "self") {

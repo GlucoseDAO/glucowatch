@@ -98,8 +98,11 @@ abstract class GlucoseTile : TileService() {
 
     /** "+3 · 2m ago", or a hint before the first reading. */
     protected fun status(state: GlucoseState, size: Float = 13f): LayoutElementBuilders.LayoutElement {
+        if (!state.settings.connected) return text("Not connected: open the app", size, muted)
         if (state.latest == null) return text("No readings yet", size, muted)
         val line = listOfNotNull(
+            // Made-up numbers say so where they are shown (D23).
+            "DEMO".takeIf { state.settings.demo || state.relayedSource?.startsWith("Demo") == true },
             state.readings.lastDelta()?.let(state.settings.unit::formatDelta),
             state.ageMinutes()?.let { if (it < 1) "now" else "${formatAge(it)} ago" },
         ).joinToString("  ·  ")

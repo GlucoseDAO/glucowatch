@@ -31,7 +31,7 @@ Free and open source (Apache-2.0). There is no project server, and nothing needs
 
 | What you want to do | Follow this guide |
 |---|---|
-| Try it with no sensor and no account | Install GlucoPhone ([phone installation](docs/install-phone.md)); it opens on demo data |
+| Try it with no sensor and no account | Install GlucoPhone ([phone installation](docs/install-phone.md)), open **Connect** and choose **Demo data**: made-up numbers, labelled DEMO |
 | Clone, build and run on a simulator | [Development: setup through first run](docs/development.md) |
 | Change the code and open a pull request | [Contributing: fork, branch, checks and PR](CONTRIBUTING.md); [tasks for newcomers](#try-it-tell-us-build-with-us) |
 | Install on an Android phone | [Phone installation](docs/install-phone.md) |
@@ -77,7 +77,7 @@ come from Google Play. The pictures are from an emulator; on your phone the scre
 | 4 | <img src="docs/images/install/4-allow-from-this-source.png" width="200" alt="Install unknown apps: Allow from this source"> | Turn on **Allow from this source**, then go back |
 | 5 | <img src="docs/images/install/5-install.png" width="200" alt="Do you want to install this app?"> | **Install**. If **Play Protect** asks to scan or calls the app unknown, choose **Install anyway** (sometimes under **More details**). If Android asks you to allow unverified developers and wait 24 hours, see the red box above |
 | 6 | <img src="docs/images/install/6-installed.png" width="200" alt="App installed, with Open"> | **Open** |
-| 7 | <img src="docs/images/install/7-app-open.png" width="200" alt="GlucoPhone open on demo data"> | GlucoPhone starts on **Demo data**. For your own data, open **Connect** |
+| 7 | <img src="docs/images/install/7-app-open.png" width="200" alt="GlucoPhone open on demo data"> | From 0.1.25 GlucoPhone starts **Not connected** and shows no numbers: open **Connect** and choose your source, or **Demo data** to try it (labelled DEMO). The picture is from an earlier version |
 
 Not in the pictures: the Play Protect and 24-hour screens appear only on phones with Google Play, which the
 emulator lacks; they are described in words in step 5.

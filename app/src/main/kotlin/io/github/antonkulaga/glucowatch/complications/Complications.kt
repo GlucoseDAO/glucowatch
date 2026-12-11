@@ -83,13 +83,15 @@ class GlucoseValueComplicationService : GlucoseComplicationService() {
     override fun build(type: ComplicationType, state: GlucoseState): ComplicationData? {
         val latest = state.latest ?: return NoDataComplicationData()
         val stale = state.settings.source != DataSource.DEMO && state.isStale()
+        // Made-up numbers say so on the face itself (D23): the watch's own demo data, or the phone relaying its demo.
+        val demo = state.settings.demo || state.relayedSource?.startsWith("Demo") == true
         val unit = state.settings.unit
         val value = unit.format(latest.mgdl.toDouble())
         val text = value + latest.trend.arrow
         val delta = state.readings.lastDelta()?.let(unit::formatDelta)
         // Fresh: show the change since the previous reading; stale: show how old the value is instead.
-        val subtitle = if (stale) "OLD DATA" else delta ?: ""
-        val description = plain("Glucose $value ${unit.label} ${latest.trend.description}" + if (stale) ", reading more than 10 minutes old" else "")
+        val subtitle = if (demo) "DEMO" else if (stale) "OLD DATA" else delta ?: ""
+        val description = plain((if (demo) "Demo, made-up glucose " else "Glucose ") + "$value ${unit.label} ${latest.trend.description}" + if (stale) ", reading more than 10 minutes old" else "")
         val age = TimeDifferenceComplicationText.Builder(
             TimeDifferenceStyle.SHORT_SINGLE_UNIT,
             CountUpTimeReference(Instant.ofEpochMilli(latest.timeMillis)),
@@ -97,7 +99,7 @@ class GlucoseValueComplicationService : GlucoseComplicationService() {
 
         return when (type) {
             ComplicationType.SMALL_IMAGE -> SmallImageComplicationData.Builder(
-                SmallImage.Builder(pngIcon(glucoseImage(state, value, latest.trend.arrow, delta, stale)), SmallImageType.PHOTO).build(),
+                SmallImage.Builder(pngIcon(glucoseImage(state, value, latest.trend.arrow, if (demo) "DEMO" else delta, stale)), SmallImageType.PHOTO).build(),
                 description,
             ).setTapAction(tapAction()).build()
             ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(plain(text), description)
@@ -105,7 +107,7 @@ class GlucoseValueComplicationService : GlucoseComplicationService() {
                 .setTapAction(tapAction())
                 .build()
             ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(plain("$text ${delta.orEmpty()} ${unit.label}"), description)
-                .setTitle(if (stale) plain("OLD DATA") else age)
+                .setTitle(if (demo) plain("DEMO") else if (stale) plain("OLD DATA") else age)
                 .setTapAction(tapAction())
                 .build()
             ComplicationType.RANGED_VALUE -> RangedValueComplicationData.Builder(

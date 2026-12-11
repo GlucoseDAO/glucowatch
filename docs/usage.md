@@ -1,7 +1,9 @@
 # Set up your data and connect phone to watch
 
 Install [GlucoPhone](install-phone.md) and/or [GlucoWatch](install-watch.md) first.
-For a first try, leave **Demo data** selected: it works without an account or network.
+A fresh install shows no glucose until you choose a source: it says **Not connected** and points to the setup.
+To try the apps without an account or network, choose **Demo data** yourself; its numbers are made up, and
+every screen, the face and the tiles then say **DEMO**.
 
 [Data sources](#connect-your-data) · [Phone–watch pairing](#connect-your-phone-and-watch) ·
 [Privacy and troubleshooting](#privacy-and-troubleshooting)

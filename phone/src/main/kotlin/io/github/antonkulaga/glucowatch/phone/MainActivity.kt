@@ -106,6 +106,8 @@ open class MainActivity : Activity() {
     private val watches by lazy { PairedWatches(this) }
     private val modelStore by lazy { PhoneModelStore(this) }
     private val heartSource by lazy { HeartRateSource(this) }
+    /** The person changed the source in Connect themselves; only then is "Demo data" their choice (D23). */
+    private var sourceTouched = false
     private val foodLog by lazy { FoodLog(this) }
     private val anyModels by lazy { AnyModelStore(this) }
 
@@ -250,7 +252,7 @@ open class MainActivity : Activity() {
                     val previous = store.load()
                     if (previous.source != chosen) {
                         repository.clearCache()
-                        store.save(previous.copy(source = chosen))
+                        store.save(previous.copy(source = chosen, demoChosen = chosen == LinkSource.DEMO || previous.demoChosen))
                     }
                 }
             }
@@ -350,6 +352,7 @@ open class MainActivity : Activity() {
         updateModelStatus()
 
         source.setOnCheckedChangeListener { _, _ ->
+            sourceTouched = true
             updateVisibility()
             if (selected(source) == LinkSource.DEMO.name) saveAndTest()
         }
@@ -2574,7 +2577,7 @@ open class MainActivity : Activity() {
         val settings = store.load()
         chart.showHeart = settings.heartTrack
         val now = System.currentTimeMillis()
-        if (settings.source == LinkSource.DEMO) {
+        if (settings.demo) {
             showHeart(DemoData.heartRate(now, HEART_HOURS))
             return
         }
@@ -2623,7 +2626,12 @@ open class MainActivity : Activity() {
             trendArrow.text = ""
             age.text = ""
             statusPill.visibility = View.GONE
-            sourceLine.text = if (state.settings.source == LinkSource.DEMO) "Demo data" else "${state.settings.sourceLabel} · No glucose readings yet"
+            sourceLine.text = when {
+                !state.settings.connected -> "Not connected. Open Connect to choose your glucose source (Dexcom, Nightscout, CareLink), " +
+                    "or tick Demo data there to try the app with made-up numbers."
+                state.settings.demo -> DEMO_LABEL
+                else -> "${state.settings.sourceLabel} · No glucose readings yet"
+            }
             rangeValue.text = "—"
             changeValue.text = "—"
             changeNote.text = "Need 30 min history"
@@ -2646,7 +2654,7 @@ open class MainActivity : Activity() {
                 latest.mgdl > Brand.TARGET_HIGH -> "HIGH"
                 else -> "IN RANGE"
             }
-            statusPill.text = status
+            statusPill.text = if (state.settings.demo) "DEMO" else status
             statusPill.setTextColor(readingColor)
             statusPill.background = outline(readingColor)
             val recentDelta = state.readings.filter {
@@ -2656,6 +2664,8 @@ open class MainActivity : Activity() {
                 "${state.settings.label(state.settings.source)} has no recent glucose readings."
             else "${state.settings.sourceLabel}  ·  ${latest.trend.description.ifEmpty { "trend unavailable" }}" +
                 (recentDelta?.let { "  ·  ${u.formatDelta(it)} in 5 min" } ?: "")
+            // Every number on this screen is made up in demo mode: say so above everything else (D23).
+            if (state.settings.demo) sourceLine.text = DEMO_LABEL + "\n" + sourceLine.text
 
             val day = state.readings.filter { it.timeMillis >= now - 24 * 3_600_000L }
             rangeValue.text = if (day.isEmpty()) "—"
@@ -2780,8 +2790,11 @@ open class MainActivity : Activity() {
             return null
         }
         val deviceName = latestDevice.findViewById<RadioButton>(latestDevice.checkedRadioButtonId)?.tag as? String
+        val picked = LinkSource.valueOf(selected(source))
         return old.copy(
-            source = LinkSource.valueOf(selected(source)),
+            source = picked,
+            // Ticking Demo data in Connect is the person's own choice of made-up numbers (D23).
+            demoChosen = old.demoChosen || picked == LinkSource.DEMO && sourceTouched,
             dexcomNotifications = dexcomNotifications.isChecked,
             username = username.text.toString().trim(),
             password = password.text.toString(),
@@ -3174,6 +3187,8 @@ open class MainActivity : Activity() {
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
     private companion object {
+        /** Where demo numbers are shown: they are made up, never a person's (D23). */
+        const val DEMO_LABEL = "DEMO · made-up numbers, not anyone's real glucose. Choose your own source under Connect."
         const val REQUEST_BLUETOOTH = 1
         const val REQUEST_MODEL = 2
         const val REQUEST_HEART = 3

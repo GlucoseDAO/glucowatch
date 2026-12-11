@@ -68,13 +68,15 @@ class PhoneRepository(context: Context) {
     fun state(): PhoneState {
         val settings = settingsStore.load()
         val now = System.currentTimeMillis()
-        val demo = settings.source == LinkSource.DEMO
+        // Made-up numbers only when the person chose demo data (D23); a fresh install has none at all.
+        val demo = settings.demo
+        val unconnected = !settings.connected
         val combined = CombinedSourceSync.read(syncCache(settings), settings.extras.map { syncCache(settings, it) })
         return PhoneState(
             settings = settings,
-            readings = if (demo) DemoData.readings(now, HISTORY_HOURS) else combined.readings,
-            treatments = if (demo) DemoData.treatments(now, HISTORY_HOURS) else combined.treatments,
-            loop = if (demo) DemoData.loopStatus(now) else combined.loop,
+            readings = if (demo) DemoData.readings(now, HISTORY_HOURS) else if (unconnected) emptyList() else combined.readings,
+            treatments = if (demo) DemoData.treatments(now, HISTORY_HOURS) else if (unconnected) emptyList() else combined.treatments,
+            loop = if (demo) DemoData.loopStatus(now) else if (unconnected) null else combined.loop,
             lastError = listOfNotNull(
                 notificationProblem(settings, combined.readings.lastOrNull(), now),
                 cached(settings, "error").takeIf { cache.getString(PLAN, null) == settings.configurationKey }?.ifEmpty { null },

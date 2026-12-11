@@ -41,7 +41,8 @@ internal class TrialRunner(
         GLUCOSE -> repository.refresh(maxAgeMs = 60_000L).readings.filter { it.timeMillis >= fromMs }.map { TrialReading(it.timeMillis, it.mgdl.toDouble()) }
         HEART -> {
             val now = System.currentTimeMillis()
-            val samples = if (PhoneSettingsStore(context).load().source == LinkSource.DEMO) DemoData.heartRate(now, 6)
+            // Demo heart rate only when demo data was chosen (D23); otherwise only what Health Connect really holds.
+            val samples = if (PhoneSettingsStore(context).load().demo) DemoData.heartRate(now, 6)
                 else runCatching { HeartRateSource(context).samples(fromMs) }.getOrDefault(emptyList())
             samples.filter { it.timeMillis >= fromMs }.map { TrialReading(it.timeMillis, it.bpm.toDouble()) }
         }

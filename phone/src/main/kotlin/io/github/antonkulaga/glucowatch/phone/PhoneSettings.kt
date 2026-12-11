@@ -51,7 +51,16 @@ data class PhoneSettings(
         .takeIf(String::isNotBlank)?.let { runCatching { LatestDevice.parse(it) }.getOrNull() },
     val latestDeviceSince: LocalDate? = BuildConfig.DEV_GLUCOWATCH_DEVICE_SINCE
         .takeIf(String::isNotBlank)?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+    /**
+     * The person picked demo data themselves (D23). A fresh install has [source] DEMO only as a placeholder and shows
+     * no readings at all, only what to connect; made-up numbers appear only after this choice, always labelled.
+     */
+    val demoChosen: Boolean = BuildConfig.DEV_GLUCOWATCH_SOURCE.equals("demo", ignoreCase = true),
 ) {
+    /** False on a fresh install that has no source yet: nothing is shown but what to connect. */
+    val connected get() = source != LinkSource.DEMO || demoChosen
+    /** Demo data the person chose: shown, and labelled as made up wherever its numbers are. */
+    val demo get() = source == LinkSource.DEMO && demoChosen
     val foodService get() = glucowatch.core.food.FoodService(foodUrl.ifBlank { glucowatch.core.food.FoodService.DEFAULT_URL }, foodKey,
         foodModel.ifBlank { glucowatch.core.food.FoodService.DEFAULT_MODEL })
 
@@ -85,7 +94,7 @@ data class PhoneSettings(
     val sourceLabel get() = label(source) + extras.joinToString("") { " + ${label(it)} insulin" }
 
     fun label(of: LinkSource) = when (of) {
-        LinkSource.DEMO -> "Demo data"
+        LinkSource.DEMO -> "Demo data (made-up)"
         LinkSource.SHARE -> if (dexcomNotifications) "Dexcom notifications" else "Dexcom Share"
         LinkSource.NIGHTSCOUT -> "Nightscout"
         LinkSource.CARELINK -> "CareLink (MiniMed)"
@@ -111,6 +120,8 @@ class PhoneSettingsStore(context: Context) {
         val d = PhoneSettings()
         return PhoneSettings(
             source = enumOr(prefs.getString("source", null), d.source),
+            // Before D23 a saved source was always shown, demo included; such an install keeps its data, labelled.
+            demoChosen = prefs.getBoolean("demoChosen", prefs.contains("source") || d.demoChosen),
             username = prefs.getString("username", d.username)!!,
             password = prefs.getString("password", d.password)!!,
             region = enumOr(prefs.getString("region", null), d.region),
@@ -165,6 +176,7 @@ class PhoneSettingsStore(context: Context) {
     fun save(s: PhoneSettings) {
         prefs.edit()
             .putString("source", s.source.name)
+            .putBoolean("demoChosen", s.demoChosen)
             .putString("username", s.username)
             .putString("password", s.password)
             .putString("region", s.region.name)
