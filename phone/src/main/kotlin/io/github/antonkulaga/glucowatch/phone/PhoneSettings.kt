@@ -22,6 +22,11 @@ data class PhoneSettings(
     val nightscoutUrl: String = BuildConfig.DEV_NIGHTSCOUT_URL,
     val nightscoutToken: String = BuildConfig.DEV_NIGHTSCOUT_TOKEN,
     val nightscoutApi: NightscoutApi = runCatching { NightscoutApi.parse(BuildConfig.DEV_NIGHTSCOUT_API) }.getOrDefault(NightscoutApi.V1),
+    /**
+     * The Nightscout site is a Nocturne (free software serving Nightscout's API): the same client reads it, the person
+     * sees "Nocturne", and Connect takes Nocturne's share link. The watch link still says Nightscout, which it is.
+     */
+    val nocturne: Boolean = false,
     val unit: GlucoseUnit = runCatching { GlucoseUnit.parse(BuildConfig.DEV_GLUCOWATCH_UNIT) }.getOrDefault(GlucoseUnit.MMOL),
     val predictorId: String = LinearTrendPredictor.ID,
     val automaticModel: Boolean = true,
@@ -96,7 +101,7 @@ data class PhoneSettings(
     fun label(of: LinkSource) = when (of) {
         LinkSource.DEMO -> "Demo data (made-up)"
         LinkSource.SHARE -> if (dexcomNotifications) "Dexcom notifications" else "Dexcom Share"
-        LinkSource.NIGHTSCOUT -> "Nightscout"
+        LinkSource.NIGHTSCOUT -> if (nocturne) "Nocturne" else "Nightscout"
         LinkSource.CARELINK -> "CareLink (MiniMed)"
     }
 
@@ -128,6 +133,7 @@ class PhoneSettingsStore(context: Context) {
             nightscoutUrl = prefs.getString("nightscoutUrl", d.nightscoutUrl)!!,
             nightscoutToken = prefs.getString("nightscoutToken", d.nightscoutToken)!!,
             nightscoutApi = enumOr(prefs.getString("nightscoutApi", null), d.nightscoutApi),
+            nocturne = prefs.getBoolean("nocturne", d.nocturne),
             unit = enumOr(prefs.getString("unit", null), d.unit),
             predictorId = prefs.getString("predictor", d.predictorId)!!,
             automaticModel = prefs.getBoolean("automaticModel", !prefs.contains("predictor")),
@@ -183,6 +189,7 @@ class PhoneSettingsStore(context: Context) {
             .putString("nightscoutUrl", s.nightscoutUrl)
             .putString("nightscoutToken", s.nightscoutToken)
             .putString("nightscoutApi", s.nightscoutApi.name)
+            .putBoolean("nocturne", s.nocturne)
             .putString("unit", s.unit.name)
             .putString("predictor", s.predictorId)
             .putBoolean("automaticModel", s.automaticModel)

@@ -35,7 +35,8 @@ PORT = 5554
 SERIAL = f'emulator-{PORT}'
 PKG = 'io.github.antonkulaga.glucowatch.phone'
 OUT = ROOT / 'data/output/screenshots/phone-galaxy-s22'
-SCENARIOS = ('demo', 'dexcom', 'nightscout')
+# nocturne: the public Nocturne share link in .env NOCTURNE_URL (the owner's default for screenshots, 2026-12-12).
+SCENARIOS = ('demo', 'dexcom', 'nightscout', 'nocturne')
 
 
 def adb(*args, check=True, binary=False):
@@ -125,9 +126,14 @@ def fetched_at():
 
 
 def start_source(scenario, model_bundle=None, also=None):
-    source = {'demo': 'DEMO', 'dexcom': 'SHARE', 'nightscout': 'NIGHTSCOUT'}[scenario]
+    source = {'demo': 'DEMO', 'dexcom': 'SHARE', 'nightscout': 'NIGHTSCOUT', 'nocturne': 'NOCTURNE'}[scenario]
     before = fetched_at()
     args=['shell', 'am', 'start', '-S', '-W', '-n', f'{PKG}/.MainActivity', '--es', 'source', source]
+    if scenario == 'nocturne':
+        link = dotenv().get('NOCTURNE_URL', '')
+        if not link:
+            raise RuntimeError('The nocturne scenario needs NOCTURNE_URL in .env')
+        args += ['--es', 'nocturneUrl', link]
     if scenario == 'dexcom': args+=['--ez','dexcomNotifications','false']
     if model_bundle and scenario != 'demo': args+=['--ez','importDebugModel','true','--ez','exportDebugSnapshot','true']
     if also: args+=['--es','also',also]

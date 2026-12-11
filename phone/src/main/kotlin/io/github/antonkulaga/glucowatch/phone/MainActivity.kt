@@ -185,6 +185,12 @@ open class MainActivity : Activity() {
     private lateinit var notificationFields: List<View>
     private lateinit var notificationAccess: Button
     private lateinit var nightscoutFields: List<View>
+    private lateinit var nocturneLink: EditText
+    private lateinit var nocturneToken: EditText
+    private lateinit var nocturneFields: List<View>
+
+    /** The source chosen in Connect; Nocturne is a Nightscout site. */
+    private fun pickedSource(): LinkSource = selected(source).let { if (it == NOCTURNE) LinkSource.NIGHTSCOUT else LinkSource.valueOf(it) }
     private lateinit var carelinkFields: List<View>
     private lateinit var carelinkStatus: TextView
     private lateinit var carelinkCountry: EditText
@@ -247,7 +253,15 @@ open class MainActivity : Activity() {
         }
         // Screenshot automation chooses a source without putting credentials in adb arguments.
         if (BuildConfig.DEBUG) {
-            intent.getStringExtra("source")?.let { name ->
+            // A debug run may choose Nocturne with its link (the screenshot scripts); it is a Nightscout site.
+            if (intent.getStringExtra("source").equals(NOCTURNE, ignoreCase = true)) intent.getStringExtra("nocturneUrl")?.let { link ->
+                runCatching { glucowatch.core.NocturneLink.parse(link) }.getOrNull()?.let { site ->
+                    repository.clearCache()
+                    store.save(store.load().copy(source = LinkSource.NIGHTSCOUT, nocturne = true, nightscoutUrl = site.url,
+                        nightscoutToken = site.token.orEmpty(), nightscoutApi = NightscoutApi.V1))
+                }
+            }
+            intent.getStringExtra("source")?.takeUnless { it.equals(NOCTURNE, ignoreCase = true) }?.let { name ->
                 runCatching { LinkSource.valueOf(name.uppercase()) }.getOrNull()?.let { chosen ->
                     val previous = store.load()
                     // DEMO is also a fresh install's placeholder: choosing it is a change when it was not chosen yet (D23).
@@ -1897,8 +1911,11 @@ open class MainActivity : Activity() {
         connectFood = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }.also(connect::addView)
         connectFood.addView(foodCard(s))
         // A fresh install has no source: nothing is ticked, so tapping "Demo data" is a real choice (D23).
-        source = radios(LinkSource.entries.map { it.name to if (it == LinkSource.SHARE) "Dexcom" else PhoneSettings(source = it).sourceLabel },
-            if (s.connected) s.source.name else "")
+        // Nocturne is listed after Nightscout as a choice of its own; underneath it is a Nightscout site.
+        source = radios(LinkSource.entries.flatMap { of ->
+            val entry = of.name to if (of == LinkSource.SHARE) "Dexcom" else PhoneSettings(source = of).sourceLabel
+            if (of == LinkSource.NIGHTSCOUT) listOf(entry, NOCTURNE to "Nocturne") else listOf(entry)
+        }, if (!s.connected) "" else if (s.source == LinkSource.NIGHTSCOUT && s.nocturne) NOCTURNE else s.source.name)
         dexcomNotifications = CheckBox(this).apply {
             text = "Use G6 notifications instead of Dexcom Share"
             setTextColor(Brand.TEXT)
@@ -1940,6 +1957,15 @@ open class MainActivity : Activity() {
 
         shareFields = listOf(label("Account"), username, password, showPassword, label("Region"), region,
             hint("Share must be on in the Dexcom app, with at least one follower."))
+        nocturneLink = field("Share link or your Nocturne address", if (s.nocturne) s.nightscoutUrl else "", InputType.TYPE_TEXT_VARIATION_URI)
+        nocturneToken = field("optional", if (s.nocturne) s.nightscoutToken else "", InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        nocturneFields = listOf(
+            label("Nocturne"), nocturneLink,
+            hint("Paste a share link (…share.nocturne…), which anyone may read, or your own Nocturne address. " +
+                "The link that creates a Nocturne account holds no glucose: open it in a browser first."),
+            label("Access token, for your own address"), nocturneToken,
+            hint("Not needed for a share link. A token with the readable role is safest."),
+        )
         nightscoutFields = listOf(
             label("Nightscout address"), nightscoutUrl,
             label("Token or API secret"), nightscoutToken, hint("A token with the readable role is safer. v3 needs a token."),
@@ -1994,6 +2020,7 @@ open class MainActivity : Activity() {
             notificationFields.forEach(::addView)
             shareFields.forEach(::addView)
             nightscoutFields.forEach(::addView)
+            nocturneFields.forEach(::addView)
             addView(label("Units")); addView(unit)
             addView(Button(this@MainActivity).apply { text = "Test again"; Brand.style(this, false); setOnClickListener { saveAndTest(force = true) } })
         })
@@ -2781,7 +2808,8 @@ open class MainActivity : Activity() {
     // ---------------------------------------------------------------- source, pairing
 
     private fun updateVisibility() {
-        val chosen = LinkSource.valueOf(selected(source))
+        val chosen = pickedSource()
+        val nocturne = selected(source) == NOCTURNE
         fun used(of: LinkSource) = chosen == of || (chosen != LinkSource.DEMO && therapySources[of]?.isChecked == true)
         therapySources.forEach { (of, checkbox) -> checkbox.isEnabled = chosen != LinkSource.DEMO && chosen != of }
         dexcomNotifications.visibility = if (chosen == LinkSource.SHARE) View.VISIBLE else View.GONE
@@ -2789,7 +2817,8 @@ open class MainActivity : Activity() {
         notificationFields.forEach { it.visibility = if (notifications) View.VISIBLE else View.GONE }
         notificationAccess.text = if (DexcomNotificationService.hasAccess(this)) "Notification access allowed · Manage" else "Allow notification access"
         shareFields.forEach { it.visibility = if (chosen == LinkSource.SHARE && !notifications) View.VISIBLE else View.GONE }
-        nightscoutFields.forEach { it.visibility = if (used(LinkSource.NIGHTSCOUT)) View.VISIBLE else View.GONE }
+        nightscoutFields.forEach { it.visibility = if (used(LinkSource.NIGHTSCOUT) && !nocturne) View.VISIBLE else View.GONE }
+        nocturneFields.forEach { it.visibility = if (nocturne) View.VISIBLE else View.GONE }
         carelinkFields.forEach { it.visibility = if (used(LinkSource.CARELINK)) View.VISIBLE else View.GONE }
         carelinkStatus.text = PhoneCareLinkStore(this).load()?.let { "Signed in (${it.country})" } ?: "Not signed in"
     }
@@ -2802,8 +2831,15 @@ open class MainActivity : Activity() {
             return null
         }
         val deviceName = latestDevice.findViewById<RadioButton>(latestDevice.checkedRadioButtonId)?.tag as? String
-        val picked = LinkSource.valueOf(selected(source))
+        val picked = pickedSource()
+        val nocturne = selected(source) == NOCTURNE
+        val site = if (!nocturne) null else try {
+            glucowatch.core.NocturneLink.parse(nocturneLink.text.toString())
+        } catch (e: glucowatch.core.NocturneLink.Refused) {
+            result.text = e.message; return null
+        }
         return old.copy(
+            nocturne = nocturne,
             source = picked,
             // Ticking Demo data in Connect is the person's own choice of made-up numbers (D23).
             demoChosen = old.demoChosen || picked == LinkSource.DEMO && sourceTouched,
@@ -2811,9 +2847,11 @@ open class MainActivity : Activity() {
             username = username.text.toString().trim(),
             password = password.text.toString(),
             region = Region.valueOf(selected(region)),
-            nightscoutUrl = nightscoutUrl.text.toString().trim(),
-            nightscoutToken = nightscoutToken.text.toString().trim(),
-            nightscoutApi = NightscoutApi.valueOf(selected(nightscoutApi)),
+            nightscoutUrl = site?.url ?: nightscoutUrl.text.toString().trim(),
+            nightscoutToken = if (site != null) (nocturneToken.text.toString().trim().ifEmpty { site.token.orEmpty() }).takeUnless { site.share }.orEmpty()
+                else nightscoutToken.text.toString().trim(),
+            // Nocturne serves Nightscout's v1 API, which reads a share host without a token.
+            nightscoutApi = if (site != null) NightscoutApi.V1 else NightscoutApi.valueOf(selected(nightscoutApi)),
             unit = GlucoseUnit.valueOf(selected(unit)),
             latestDevice = deviceName?.let { runCatching { LatestDevice.valueOf(it) }.getOrNull() },
             latestDeviceSince = since,
@@ -3199,6 +3237,8 @@ open class MainActivity : Activity() {
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
     private companion object {
+        /** The Connect choice for a Nocturne site, which the app reads as Nightscout. */
+        const val NOCTURNE = "NOCTURNE"
         /** Where demo numbers are shown: they are made up, never a person's (D23). */
         const val DEMO_LABEL = "DEMO · made-up numbers, not anyone's real glucose. Choose your own source under Connect."
         const val REQUEST_BLUETOOTH = 1

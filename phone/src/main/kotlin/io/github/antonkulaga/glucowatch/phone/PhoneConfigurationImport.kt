@@ -79,8 +79,18 @@ class PhoneConfigurationImport(context: Context) {
     }
 }
 
-/** Omitted settings keep their current value. Account changes use PhoneRepository's cache guard. */
-fun ImportedConfiguration.applyTo(old: PhoneSettings): PhoneSettings = old.copy(
+/**
+ * Omitted settings keep their current value. Account changes use PhoneRepository's cache guard.
+ * NOCTURNE_URL (a share link or a Nocturne address) chooses Nocturne, read as the Nightscout site it is.
+ */
+fun ImportedConfiguration.applyTo(old: PhoneSettings): PhoneSettings = this["NOCTURNE_URL"]?.let { link ->
+    val site = glucowatch.core.NocturneLink.parse(link)
+    plain(old).copy(source = glucowatch.core.link.LinkSource.NIGHTSCOUT, nocturne = true, nightscoutUrl = site.url,
+        nightscoutToken = if (site.share) "" else this["NOCTURNE_TOKEN"] ?: site.token.orEmpty(), nightscoutApi = NightscoutApi.V1)
+} ?: plain(old)
+
+private fun ImportedConfiguration.plain(old: PhoneSettings): PhoneSettings = old.copy(
+    nocturne = if (this["NIGHTSCOUT_URL"] != null) false else old.nocturne,
     source = source ?: old.source,
     demoChosen = old.demoChosen || source == glucowatch.core.link.LinkSource.DEMO,
     username = this["DEXCOM_USERNAME"] ?: old.username,

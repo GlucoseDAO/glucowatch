@@ -39,6 +39,7 @@ see [prediction runtimes](prediction.md#phone-and-watch-runtimes).
 | `DEXCOM_USERNAME`, `DEXCOM_PASSWORD`, `DEXCOM_REGION` | Share credentials; region `eu`/`ous`, `us`, `jp`. |
 | `DEXCOM_NOTIFICATIONS` | `true`/`false`; notification access still requires Android's permission screen. |
 | `NIGHTSCOUT_URL`, `NIGHTSCOUT_TOKEN`, `NIGHTSCOUT_API` | Site, optional readable token/API secret, `v1`/`v3`. |
+| `NOCTURNE_URL`, `NOCTURNE_TOKEN` | A [Nocturne](https://github.com/nightscout/nocturne) share link (public, no token) or your Nocturne address with an optional readable token. Chooses Nocturne, read through Nightscout's API. The `…/start?token=` link that creates an account is refused: it holds no glucose. |
 | `GLUCOWATCH_ALSO_FROM` | Comma-separated `nightscout,carelink`, or empty to clear extra sources. |
 | `GLUCOWATCH_UNIT`, `GLUCOWATCH_HEART_TRACK` | `mgdl`/`mmol`, heart track `true`/`false`. |
 | `GLUCOWATCH_LATEST_DEVICE`, `GLUCOWATCH_DEVICE_SINCE` | Newest device (`dexcom_sensor` or `minimed_pump`) and the day it started (`yyyy-MM-dd`). Export still asks; a filled answer is pre-selected. A blank value clears it. The watch does not read these. |
