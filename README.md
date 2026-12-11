@@ -361,10 +361,14 @@ the shared link instead of pasting it.
 
 ### No sensor? A streamed trial
 
+<img src="docs/images/gifs/streamed-trial.gif" width="300" align="right" alt="Animation, each frame labelled with its phone: the host streams; participant 1 opens the invitation, sees the host's last 3 hours and locks a guess; participants 2 and 3 lock theirs; 20 minutes later each is scored">
+
 For a class or a workshop where most people wear no CGM: the host ticks **Everyone guesses my readings** and
 taps **Stream my readings**. Every participant's phone then shows the host's glucose (and heart rate) for the
 last hours, and they guess where it goes next. A participant sends only their guesses and scores.
 [Details](docs/trials.md#a-trial-for-people-without-a-sensor).
+The animation is a run on the GlucoseDAO trial server with four emulated phones and made-up data.
+<br clear="right">
 
 ### Consent, when an institution needs it
 
