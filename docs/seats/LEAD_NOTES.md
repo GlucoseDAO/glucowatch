@@ -335,3 +335,8 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   `glucowatch/gluco-astra` (the owner, 00:00): ask it in the channel for reviews from now on; the uncommitted
   README row for it is its setter's to commit. Human decisions: desk #168–170 re-posted with `keep`
   (names hd-desk168/169/170); edit them to ✅/↩️ when answered.
+- 00:50 CET: the full build (D17 amended, RM20 urgent, fb38b04): main full, `glucowatch-extra`, a generated `fdroid`
+  branch; gluco-astra OK'd it (649437777, its release-gate list is the builder's checklist). README's "Two builds"
+  (230ad9e) says the full build is not out: when the first release carries both, change that line and add the full
+  APKs to the install steps (mine). Open in human decisions: the builder's updater ❓ (649436258), mooted by RM20.
+  Obtainium filters for all three apps in install-watch.md (a3ba5ff).
