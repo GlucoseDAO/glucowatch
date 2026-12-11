@@ -161,6 +161,43 @@ def dashboard(tid, spec):
     }
 
 
+def all_trials():
+    """One dashboard for every trial on the server: a Trial dropdown, filled live from root.trials, picks the
+    branch. Streamed trials keep the host's readings under phost and the participants' guesses and errors
+    under their own branches; the `*` in each path takes both."""
+    def pick(ref, select, track):
+        query = target(ref, select, '0' * 12, track)
+        query['prefixPath'] = [f'root.trials.$trial.*.{track}']
+        return query
+    panels, y, pid = [], 0, 1
+    for track, name, unit in (('glucose', 'Glucose', 'mg/dL'), ('heart_rate', 'Heart rate', 'bpm')):
+        lines = {'lineWidth': 2, 'spanNulls': 900000, 'showPoints': 'never'}
+        dashes = by_name('.* guess$', {'custom.lineStyle': {'fill': 'dash', 'dash': [8, 6]}, 'custom.showPoints': 'always', 'custom.pointSize': 5})
+        panels.append(panel(pid, f'{name}: real lines and the guesses drawn ahead of them', 'timeseries', (0, y, 24, 10),
+                            [pick('A', ['value', 'guess'], track)], unit,
+                            'Solid: readings (in a streamed trial, the host\'s, as phost). Dashed: drawn guesses.',
+                            overrides=[dashes], custom=lines))
+        panels.append(panel(pid + 1, f'{name}: how far off each guess was', 'timeseries', (0, y + 10, 14, 8),
+                            [pick('A', ['error'], track)], unit, custom={'drawStyle': 'points', 'pointSize': 6, 'showPoints': 'always'}))
+        panels.append(panel(pid + 2, f'{name}: average error per person', 'bargauge', (14, y + 10, 10, 8),
+                            [pick('A', ['avg(error)'], track)], unit, 'Lower is better.',
+                            options={'orientation': 'horizontal', 'displayMode': 'basic', 'reduceOptions': {'calcs': ['lastNotNull'], 'values': False}}))
+        pid += 3; y += 18
+    source = {'type': PLUGIN, 'uid': 'iotdb'}
+    # The answer may be full paths or bare names; the regex keeps the t<12 hex> part either way.
+    trial = {'name': 'trial', 'label': 'Trial', 'type': 'query', 'datasource': source, 'refresh': 2,
+             'query': 'show child nodes root.trials', 'definition': 'show child nodes root.trials',
+             'regex': '/(t[0-9a-f]{12})$/', 'sort': 1, 'includeAll': False, 'multi': False}
+    return {'uid': 'trials', 'title': 'Trials', 'tags': ['trial'], 'timezone': 'browser', 'schemaVersion': 39, 'version': 1,
+            'refresh': '10s', 'time': {'from': 'now-3h', 'to': 'now+1h'}, 'templating': {'list': [trial]},
+            'panels': panels, 'editable': True, 'graphTooltip': 1}
+
+
+def board(args):
+    Path(args.out).write_text(json.dumps(all_trials(), indent=1) + '\n', encoding='utf-8')
+    print(f'wrote {args.out}')
+
+
 def provision(root, url, user, password, tid, spec):
     base = root / 'provisioning'
     for folder in ('datasources', 'dashboards', 'plugins', 'alerting'):
@@ -278,6 +315,9 @@ def main(argv=None):
     sub.add_argument('--time-from', default='now-45m')
     sub.add_argument('--time-to', default='now+20m')
     sub.set_defaults(run=picture)
+    sub = commands.add_parser('board', help='write the one dashboard for every trial, with a Trial dropdown')
+    sub.add_argument('out')
+    sub.set_defaults(run=board)
     args = parser.parse_args(argv)
     try:
         args.run(args)

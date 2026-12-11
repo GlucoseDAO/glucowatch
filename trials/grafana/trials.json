@@ -1,0 +1,483 @@
+{
+ "uid": "trials",
+ "title": "Trials",
+ "tags": [
+  "trial"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "version": 1,
+ "refresh": "10s",
+ "time": {
+  "from": "now-3h",
+  "to": "now+1h"
+ },
+ "templating": {
+  "list": [
+   {
+    "name": "trial",
+    "label": "Trial",
+    "type": "query",
+    "datasource": {
+     "type": "apache-iotdb-datasource",
+     "uid": "iotdb"
+    },
+    "refresh": 2,
+    "query": "show child nodes root.trials",
+    "definition": "show child nodes root.trials",
+    "regex": "/(t[0-9a-f]{12})$/",
+    "sort": 1,
+    "includeAll": false,
+    "multi": false
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "title": "Glucose: real lines and the guesses drawn ahead of them",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 10
+   },
+   "description": "Solid: readings (in a streamed trial, the host's, as phost). Dashed: drawn guesses.",
+   "datasource": {
+    "type": "apache-iotdb-datasource",
+    "uid": "iotdb"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "sqlType": "SQL: Full Customized",
+     "expression": [
+      "value",
+      "guess"
+     ],
+     "prefixPath": [
+      "root.trials.$trial.*.glucose"
+     ],
+     "condition": "",
+     "control": "",
+     "isDropDownList": false,
+     "paths": [],
+     "options": [],
+     "fillClauses": "",
+     "hide": false,
+     "datasource": {
+      "type": "apache-iotdb-datasource",
+      "uid": "iotdb"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "mg/dL",
+     "custom": {
+      "lineWidth": 2,
+      "spanNulls": 900000,
+      "showPoints": "never"
+     },
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": ".* guess$"
+      },
+      "properties": [
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          8,
+          6
+         ]
+        }
+       },
+       {
+        "id": "custom.showPoints",
+        "value": "always"
+       },
+       {
+        "id": "custom.pointSize",
+        "value": 5
+       }
+      ]
+     }
+    ]
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "renameByRegex",
+     "options": {
+      "regex": "^.*\\.(p[0-9a-z]+)\\.[A-Za-z0-9_]+\\.([a-z_]+)\\)?$",
+      "renamePattern": "$1 $2"
+     }
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "title": "Glucose: how far off each guess was",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 0,
+    "y": 10,
+    "w": 14,
+    "h": 8
+   },
+   "description": "",
+   "datasource": {
+    "type": "apache-iotdb-datasource",
+    "uid": "iotdb"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "sqlType": "SQL: Full Customized",
+     "expression": [
+      "error"
+     ],
+     "prefixPath": [
+      "root.trials.$trial.*.glucose"
+     ],
+     "condition": "",
+     "control": "",
+     "isDropDownList": false,
+     "paths": [],
+     "options": [],
+     "fillClauses": "",
+     "hide": false,
+     "datasource": {
+      "type": "apache-iotdb-datasource",
+      "uid": "iotdb"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "mg/dL",
+     "custom": {
+      "drawStyle": "points",
+      "pointSize": 6,
+      "showPoints": "always"
+     },
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": []
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "renameByRegex",
+     "options": {
+      "regex": "^.*\\.(p[0-9a-z]+)\\.[A-Za-z0-9_]+\\.([a-z_]+)\\)?$",
+      "renamePattern": "$1 $2"
+     }
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "title": "Glucose: average error per person",
+   "type": "bargauge",
+   "gridPos": {
+    "x": 14,
+    "y": 10,
+    "w": 10,
+    "h": 8
+   },
+   "description": "Lower is better.",
+   "datasource": {
+    "type": "apache-iotdb-datasource",
+    "uid": "iotdb"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "sqlType": "SQL: Full Customized",
+     "expression": [
+      "avg(error)"
+     ],
+     "prefixPath": [
+      "root.trials.$trial.*.glucose"
+     ],
+     "condition": "",
+     "control": "",
+     "isDropDownList": false,
+     "paths": [],
+     "options": [],
+     "fillClauses": "",
+     "hide": false,
+     "datasource": {
+      "type": "apache-iotdb-datasource",
+      "uid": "iotdb"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "mg/dL",
+     "custom": {},
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "orientation": "horizontal",
+    "displayMode": "basic",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false
+    }
+   },
+   "transformations": [
+    {
+     "id": "renameByRegex",
+     "options": {
+      "regex": "^.*\\.(p[0-9a-z]+)\\.[A-Za-z0-9_]+\\.([a-z_]+)\\)?$",
+      "renamePattern": "$1 $2"
+     }
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "title": "Heart rate: real lines and the guesses drawn ahead of them",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 0,
+    "y": 18,
+    "w": 24,
+    "h": 10
+   },
+   "description": "Solid: readings (in a streamed trial, the host's, as phost). Dashed: drawn guesses.",
+   "datasource": {
+    "type": "apache-iotdb-datasource",
+    "uid": "iotdb"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "sqlType": "SQL: Full Customized",
+     "expression": [
+      "value",
+      "guess"
+     ],
+     "prefixPath": [
+      "root.trials.$trial.*.heart_rate"
+     ],
+     "condition": "",
+     "control": "",
+     "isDropDownList": false,
+     "paths": [],
+     "options": [],
+     "fillClauses": "",
+     "hide": false,
+     "datasource": {
+      "type": "apache-iotdb-datasource",
+      "uid": "iotdb"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bpm",
+     "custom": {
+      "lineWidth": 2,
+      "spanNulls": 900000,
+      "showPoints": "never"
+     },
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": ".* guess$"
+      },
+      "properties": [
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          8,
+          6
+         ]
+        }
+       },
+       {
+        "id": "custom.showPoints",
+        "value": "always"
+       },
+       {
+        "id": "custom.pointSize",
+        "value": 5
+       }
+      ]
+     }
+    ]
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "renameByRegex",
+     "options": {
+      "regex": "^.*\\.(p[0-9a-z]+)\\.[A-Za-z0-9_]+\\.([a-z_]+)\\)?$",
+      "renamePattern": "$1 $2"
+     }
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "title": "Heart rate: how far off each guess was",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 0,
+    "y": 28,
+    "w": 14,
+    "h": 8
+   },
+   "description": "",
+   "datasource": {
+    "type": "apache-iotdb-datasource",
+    "uid": "iotdb"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "sqlType": "SQL: Full Customized",
+     "expression": [
+      "error"
+     ],
+     "prefixPath": [
+      "root.trials.$trial.*.heart_rate"
+     ],
+     "condition": "",
+     "control": "",
+     "isDropDownList": false,
+     "paths": [],
+     "options": [],
+     "fillClauses": "",
+     "hide": false,
+     "datasource": {
+      "type": "apache-iotdb-datasource",
+      "uid": "iotdb"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bpm",
+     "custom": {
+      "drawStyle": "points",
+      "pointSize": 6,
+      "showPoints": "always"
+     },
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": []
+   },
+   "options": {},
+   "transformations": [
+    {
+     "id": "renameByRegex",
+     "options": {
+      "regex": "^.*\\.(p[0-9a-z]+)\\.[A-Za-z0-9_]+\\.([a-z_]+)\\)?$",
+      "renamePattern": "$1 $2"
+     }
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "title": "Heart rate: average error per person",
+   "type": "bargauge",
+   "gridPos": {
+    "x": 14,
+    "y": 28,
+    "w": 10,
+    "h": 8
+   },
+   "description": "Lower is better.",
+   "datasource": {
+    "type": "apache-iotdb-datasource",
+    "uid": "iotdb"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "sqlType": "SQL: Full Customized",
+     "expression": [
+      "avg(error)"
+     ],
+     "prefixPath": [
+      "root.trials.$trial.*.heart_rate"
+     ],
+     "condition": "",
+     "control": "",
+     "isDropDownList": false,
+     "paths": [],
+     "options": [],
+     "fillClauses": "",
+     "hide": false,
+     "datasource": {
+      "type": "apache-iotdb-datasource",
+      "uid": "iotdb"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bpm",
+     "custom": {},
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "orientation": "horizontal",
+    "displayMode": "basic",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "values": false
+    }
+   },
+   "transformations": [
+    {
+     "id": "renameByRegex",
+     "options": {
+      "regex": "^.*\\.(p[0-9a-z]+)\\.[A-Za-z0-9_]+\\.([a-z_]+)\\)?$",
+      "renamePattern": "$1 $2"
+     }
+    }
+   ]
+  }
+ ],
+ "editable": true,
+ "graphTooltip": 1
+}

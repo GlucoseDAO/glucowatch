@@ -1,0 +1,8 @@
+# trials.json is written by `uv run scripts/trial_grafana.py board trials/grafana/trials.json`.
+apiVersion: 1
+providers:
+  - name: trials
+    type: file
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana-boards

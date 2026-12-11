@@ -1,0 +1,90 @@
+# A trial server in containers: Apache IoTDB, its three trial logins, and Grafana with one dashboard
+# for every trial. The optional route; the default is scripts/trial_iotdb.py (docs/trials.md).
+#
+#   cp trials/trials.env.example trials/trials.env    # then put your own passwords in it
+#   podman-compose --env-file trials/trials.env -f trials/compose.yaml up -d
+#
+# Both ports listen on this machine only. To put the server on the internet, put a TLS proxy in front
+# (docs/trials.md has the Caddy lines). Rerunning `up` keeps the data and the passwords in trials.env.
+
+name: glucowatch-trials
+
+services:
+  iotdb:
+    image: docker.io/apache/iotdb:2.0.12-standalone
+    restart: unless-stopped
+    environment:
+      cn_internal_address: iotdb
+      cn_seed_config_node: iotdb:10710
+      dn_rpc_address: iotdb
+      dn_internal_address: iotdb
+      dn_seed_config_node: iotdb:10710
+      enable_rest_service: "true"
+      rest_service_port: "18080"
+      enable_mqtt_service: "true"
+      mqtt_host: 0.0.0.0
+    volumes:
+      - iotdb-data:/iotdb/data
+      - iotdb-logs:/iotdb/logs
+    ports:
+      - "127.0.0.1:${IOTDB_REST_PORT:-18080}:18080"
+      - "127.0.0.1:${IOTDB_MQTT_PORT:-1883}:1883"
+    networks: [trials]
+
+  # Runs once per `up`: databases, the template and the host, phone and student logins. It sets the
+  # passwords from trials.env each time, so a rerun changes nothing unless you changed the file.
+  setup:
+    image: docker.io/library/python:3.12-slim
+    depends_on: [iotdb]
+    restart: "no"
+    working_dir: /repo
+    volumes:
+      - ../scripts:/repo/scripts:ro,Z
+    environment:
+      ROOT: ${IOTDB_ROOT_PASSWORD:?set it in trials.env}
+      HOST: ${IOTDB_HOST_PASSWORD:?set it in trials.env}
+      PHONE: ${IOTDB_PHONE_PASSWORD:?set it in trials.env}
+      STUDENT: ${IOTDB_STUDENT_PASSWORD:?set it in trials.env}
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        u=http://iotdb:18080
+        for i in $$(seq 90); do python -c "import urllib.request as r; r.urlopen('$$u/ping', timeout=2)" 2>/dev/null && break; sleep 2; done
+        run() { python scripts/trial_iotdb.py setup --url $$u --host-password "$$HOST" --phone-password "$$PHONE" --student-password "$$STUDENT" "$$@"; }
+        # First run: root still has IoTDB's default password, and setup replaces it with yours.
+        run --root-password "$$ROOT" >/dev/null 2>&1 || run --root-password root --new-root-password "$$ROOT" >/dev/null
+        echo "trial logins set from trials.env"
+    networks: [trials]
+
+  grafana:
+    image: docker.io/grafana/grafana:12.3.0
+    restart: unless-stopped
+    depends_on: [iotdb]
+    environment:
+      GF_PLUGINS_PREINSTALL_SYNC: apache-iotdb-datasource@1.0.1
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set it in trials.env}
+      IOTDB_STUDENT_PASSWORD: ${IOTDB_STUDENT_PASSWORD}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000/}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/datasource.yaml:/etc/grafana/provisioning/datasources/iotdb.yaml:ro,Z
+      - ./grafana/dashboards.yaml:/etc/grafana/provisioning/dashboards/trials.yaml:ro,Z
+      - ./grafana/trials.json:/var/lib/grafana-boards/trials.json:ro,Z
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    networks: [trials]
+
+volumes:
+  iotdb-data:
+  iotdb-logs:
+  grafana-data:
+
+networks:
+  trials:
