@@ -21,7 +21,7 @@ install them from a browser or another app. Google says installs with adb from a
 5. On the computer, with your version number:
 
    ```bash
-   ./adb -d install -r glucowatch-phone-0.1.22.apk
+   ./adb -d install -r glucowatch-phone-0.1.23.apk
    ```
 
    It prints `Success`. `-d` means the phone on the cable.
