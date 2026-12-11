@@ -95,7 +95,7 @@ open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
         historyStatus?.let {text(it)}
         getSharedPreferences("track-health",MODE_PRIVATE).getString("error",null)?.let {text("Heart-rate storage: $it")}
         button("Open app notification settings"){startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName))}
-        button("Open current-warning channel settings"){AlertNotifications.channel(this);startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName).putExtra(Settings.EXTRA_CHANNEL_ID,AlertNotifications.CHANNEL))}
+        button("Open current-warning channel settings"){startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName).putExtra(Settings.EXTRA_CHANNEL_ID,AlertNotifications.channelId(this)))}
         button("Open predictive alarm sound settings"){startActivity(Intent(this,AlarmCustomizationActivity::class.java))}
         button("Open battery / background settings"){runCatching {startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))}.onFailure {startActivity(Intent(Settings.ACTION_SETTINGS))}}
         title("If an alarm is quiet",21f)

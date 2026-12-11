@@ -49,12 +49,19 @@ abstract class AlertsActivity : Activity() {
         val highAt = field("High above (mg/dL)", s.highMgdl.toString())
         val horizon = field("Forecast look ahead (5–30 min)", s.forecastMinutes.toString())
         val repeat = field("Repeat interval (5–60 min)", s.repeatMinutes.toString())
+        text("How a warning reaches you")
+        val delivery = RadioGroup(this).also(body::addView)
+        AlertDelivery.entries.forEach { choice ->
+            delivery.addView(RadioButton(this).apply { text = choice.label; tag = choice; id = android.view.View.generateViewId(); setTextColor(GlucosePalette.WHITE)
+                buttonTintList = android.content.res.ColorStateList.valueOf(GlucosePalette.GREY); isChecked = choice == store.delivery })
+        }
         status = text("")
         button("Save warnings") {
             try {
                 store.save(GlucoseAlertSettings(enabled.isChecked, low.isChecked, high.isChecked, lowAt.text.toString().toInt(),
                     urgent.text.toString().toInt(), fall.text.toString().toDouble(), highAt.text.toString().toInt(),
                     horizon.text.toString().toInt(), repeat.text.toString().toInt()))
+                (delivery.findViewById<RadioButton>(delivery.checkedRadioButtonId)?.tag as? AlertDelivery)?.let { store.delivery = it }
                 if (enabled.isChecked && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
                 changed(); status.text = "Saved. " + permissionStatus()
@@ -63,7 +70,7 @@ abstract class AlertsActivity : Activity() {
             }
         }
         button("Sound, vibration & notification permission") {
-            try { startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, AlertNotifications.CHANNEL)) }
+            try { startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, AlertNotifications.channelId(this))) }
             catch (_: android.content.ActivityNotFoundException) {
                 try { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
                 catch (_: android.content.ActivityNotFoundException) { status.text = "Open this app's notification permissions in device Settings." }

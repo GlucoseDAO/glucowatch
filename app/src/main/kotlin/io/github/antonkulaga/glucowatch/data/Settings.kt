@@ -19,10 +19,12 @@ enum class DataSource(val label: String) {
     PHONE("Phone app"),
 }
 
-enum class StaleAlert(val label: String) {
-    OFF("Off"),
-    VIBRATE("Vibrate"),
-    SOUND("Sound and vibrate"),
+/** The old-reading warning: off, or how it reaches the person. SOUND is sound and vibration, the name it had before. */
+enum class StaleAlert(val label: String, val delivery: glucowatch.alerts.AlertDelivery?) {
+    OFF("Off", null),
+    SOUND("Sound and vibration", glucowatch.alerts.AlertDelivery.BOTH),
+    SOUND_ONLY("Sound only", glucowatch.alerts.AlertDelivery.SOUND),
+    VIBRATE("Vibration only", glucowatch.alerts.AlertDelivery.VIBRATE),
 }
 
 data class Settings(
@@ -53,7 +55,7 @@ data class Settings(
     val predictionEnabled: Boolean = false,
     val predictorId: String = LinearTrendPredictor.ID,
     val horizonMinutes: Int = 30,
-    val staleAlert: StaleAlert = StaleAlert.VIBRATE,
+    val staleAlert: StaleAlert = StaleAlert.SOUND,
     /** Hex id of the paired phone app (see PhonePairingStore); empty before pairing. */
     val phoneId: String = "",
 ) {
@@ -171,7 +173,9 @@ class SettingsStore(context: Context) {
             predictionEnabled = prefs.getBoolean("prediction", d.predictionEnabled),
             predictorId = prefs.getString("predictor", d.predictorId)!!,
             horizonMinutes = prefs.getInt("horizon", d.horizonMinutes),
-            staleAlert = enumOr(prefs.getString("staleAlert", null), d.staleAlert),
+            // Vibration alone was the default until 0.1.24 and was saved with every other setting, so a saved
+            // VIBRATE cannot tell a choice from the default: only Off carries over, the rest starts at sound and vibration.
+            staleAlert = enumOr(prefs.getString("staleAlertMode", null) ?: prefs.getString("staleAlert", null)?.takeIf { it == StaleAlert.OFF.name }, d.staleAlert),
             phoneId = prefs.getString("phoneId", d.phoneId)!!,
         )
     }
@@ -197,7 +201,7 @@ class SettingsStore(context: Context) {
             .putBoolean("prediction", s.predictionEnabled)
             .putString("predictor", s.predictorId)
             .putInt("horizon", s.horizonMinutes)
-            .putString("staleAlert", s.staleAlert.name)
+            .putString("staleAlertMode", s.staleAlert.name)
             .putString("phoneId", s.phoneId)
             .apply()
     }
