@@ -15,6 +15,15 @@ data class TrialEndpoint(val url: String, val user: String, val password: String
 /** One row of a track for the server: a time in epoch milliseconds and the series written at it. A null value is left out. */
 data class TrialRow(val timeMs: Long, val values: Map<String, Double?>)
 
+/**
+ * One person's line on a trial's leaderboard for one track: how many points of their guesses were scored, the mean
+ * distance of those points from what really happened, and the same for "no change" on the same points.
+ */
+data class TrialStanding(val person: String, val scored: Int, val meanError: Double?, val meanBaseError: Double?) {
+    /** True when this person's guesses were closer than "no change" on average. */
+    val beatNoChange: Boolean get() = meanError != null && meanBaseError != null && meanError < meanBaseError
+}
+
 /** The trial's server refused or could not be reached; the text is for the person. */
 open class TrialFailure(message: String) : IOException(message)
 
@@ -51,6 +60,13 @@ interface TrialBackend {
      * first: what a participant of a streamed trial guesses, read from the host's branch.
      */
     fun readings(trialId: String, person: String, track: String, fromMs: Long): List<TrialReading>
+
+    /**
+     * Everyone's standing on [track] in the trial, best first (smallest mean error); people with nothing scored yet come
+     * last. The host's own stream in a streamed trial ([TrialProtocol.HOST]) is not a player and is left out. Any login
+     * that may read the trial may read this: every invitation can.
+     */
+    fun standings(trialId: String, track: String): List<TrialStanding>
 
     /** The made-up ids of the people who have sent something to the trial so far. */
     fun participants(trialId: String): Set<String>

@@ -201,6 +201,13 @@ def main():
             phone.adb('shell', 'input', 'swipe', '60', '1900', '60', '700', '400', check=False)
             time.sleep(2)
             shot(guest, f'stream-6-guest{number}-scored-lower')
+            if number == 1:
+                # Further down: the leaderboard of everyone in the trial.
+                for _ in range(2):
+                    phone.adb('shell', 'input', 'swipe', '60', '1900', '60', '500', '400', check=False)
+                    time.sleep(1)
+                time.sleep(4)
+                shot(guest, 'stream-6b-guest1-leaderboard')
         use(HOST)
         open_trials(fresh=False)
         time.sleep(25)

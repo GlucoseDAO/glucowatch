@@ -190,6 +190,7 @@ participants need nothing but the app and their invitation. This suits a worksho
 2. Tap **Join**, then **Start playing**.
 3. The chart shows the host's readings. Draw your guess across the right part and tap **Lock in my guess**.
 4. When the guessed time has passed, the result comes: how far off you were, and how far off "no change" was.
+5. Further down, the **Leaderboard** ranks everyone in the trial by how close their guesses came.
 
 What a streamed trial sends:
 
@@ -241,6 +242,15 @@ be changed after people joined: a changed form is a new trial.
 
 The app produces the form and the records. Whether the form is enough for an institution, and keeping its
 promises (the purpose, the retention, deletion), stays with the host. A trial without a form works as before.
+
+## The leaderboard
+
+Every shared trial's page has a **Leaderboard**, for the host and every participant: for each guessed track, everyone
+who has a scored guess, ranked by the average distance of their guesses from what really happened (lower is
+better), beside the same distance for "no change" (✓ when they beat it), and how many points were scored. Your own
+line is marked. People appear under their made-up ids; the host's stream in a streamed trial is not a player.
+**Refresh leaderboard** reads it again. It reads only what every invitation may already read; organisers have the
+same table in the terminal (`scripts/trial_iotdb.py board`) and on the dashboard.
 
 ## How a guess is judged
 

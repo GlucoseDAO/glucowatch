@@ -192,6 +192,23 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
         }.sortedBy { it.timeMs }
     }
 
+    override fun standings(trialId: String, track: String): List<TrialStanding> {
+        require(track.isNotEmpty() && track.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' }) { "A track name is letters, digits and _" }
+        val root = TrialLayout.trialPath(trialId)
+        val answer = query("select count(${TrialLayout.ERROR}), avg(${TrialLayout.ERROR}), avg(${TrialLayout.BASE_ERROR}) from $root.*.$track align by device")
+        val columns = (answer["values"] as? JsonArray)?.map { it as? JsonArray } ?: return emptyList()
+        if (columns.size < 4 || columns.any { it == null }) return emptyList()
+        fun number(column: Int, row: Int) = (columns[column]!!.getOrNull(row) as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()?.takeIf { it.isFinite() }
+        val rows = columns[0]!!.indices.mapNotNull { row ->
+            // A device is root.trials.t<id>.p<person>.<track>: the person is the part after the trial's.
+            val person = (columns[0]!![row] as? JsonPrimitive)?.content?.removePrefix("$root.")?.substringBefore('.')
+                ?.takeIf { it.startsWith("p") && it.length > 1 }?.drop(1) ?: return@mapNotNull null
+            if (person == TrialProtocol.HOST) return@mapNotNull null
+            TrialStanding(person, number(1, row)?.toInt() ?: 0, number(2, row), number(3, row))
+        }
+        return rows.sortedWith(compareBy({ it.meanError == null }, { it.meanError ?: 0.0 }, { -it.scored }))
+    }
+
     override fun participants(trialId: String): Set<String> {
         val root = TrialLayout.trialPath(trialId)
         val devices = (query("show devices $root.**")["values"] as? JsonArray)?.firstOrNull() as? JsonArray ?: return emptySet()

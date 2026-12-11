@@ -542,6 +542,51 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         return null
     }
 
+    /**
+     * Everyone's standing in a shared trial, per guessed track, read from the trial's server with this phone's own login
+     * (an invitation may read the whole trial). Your own line is marked; the host's stream is not a player.
+     */
+    private fun showLeaderboard(entry: TrialEntry) {
+        val endpoint = entry.mine ?: entry.host ?: return
+        val tracks = entry.trial.predicted.ifEmpty { return }
+        body.addView(caption("Leaderboard"))
+        val board = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(board)
+        val me = entry.session?.person
+        val known = TrialRunner.available.toMap()
+        fun load() {
+            board.removeAllViews()
+            board.addView(note("Reading everyone's results…"))
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { TrialBackends.open(endpoint).let { backend -> tracks.map { it to backend.standings(entry.id, it.track) } } }
+                }
+                board.removeAllViews()
+                val tables = result.getOrElse { board.addView(note("⚠ ${it.message ?: "The leaderboard could not be read"}")); return@launch }
+                for ((rules, rows) in tables) {
+                    board.addView(note("${known[rules.track] ?: rules.track}, average distance from what happened, ${rules.unit}").apply { setTextColor(Brand.TEXT) })
+                    val scored = rows.filter { it.meanError != null }
+                    if (scored.isEmpty()) { board.addView(note("No guess has been scored yet.")); continue }
+                    scored.take(20).forEachIndexed { i, row ->
+                        val mine = row.person == me
+                        board.addView(note("${i + 1}. p${row.person}${if (mine) " (you)" else ""}  ·  off by ${one(row.meanError)}  ·  \"no change\" ${one(row.meanBaseError)}" +
+                            (if (row.beatNoChange) "  ✓" else "") + "  ·  ${row.scored} points").apply {
+                            tag = "board:${rules.track}:$i"
+                            if (mine) { setTextColor(Brand.TEXT); typeface = Typeface.DEFAULT_BOLD }
+                        })
+                    }
+                    val myPlace = scored.indexOfFirst { it.person == me }
+                    if (myPlace >= 20) board.addView(note("You are ${myPlace + 1} of ${scored.size}."))
+                    val waiting = rows.size - scored.size
+                    if (waiting > 0) board.addView(note("$waiting more ${if (waiting == 1) "person has" else "people have"} no scored guess yet."))
+                }
+                board.addView(note("✓ beat \"no change\" (a flat line at the last value) on average. Lower is better."))
+            }
+        }
+        body.addView(button("Refresh leaderboard", tag = "board-refresh") { load() })
+        load()
+    }
+
     /** A consent form in plain words, as a participant reads it before joining and on the trial's page. */
     private fun consentText(consent: TrialConsent): String = buildString {
         append("Responsible for the data: ${consent.controller}\n")
@@ -587,6 +632,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         // A host looks for the invitations first; their own chart comes after.
         if (entry.hosted) showHost(entry)
         if (session != null) showSession(entry, session)
+        if (!entry.localOnly) showLeaderboard(entry)
         val consent = entry.trial.consent
         if (consent != null && session != null && session.person != TrialProtocol.HOST) {
             body.addView(caption("Data protection"))

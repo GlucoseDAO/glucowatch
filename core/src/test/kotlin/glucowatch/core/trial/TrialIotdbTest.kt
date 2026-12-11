@@ -41,6 +41,18 @@ class TrialIotdbTest {
             .readings(trial.id, TrialProtocol.HOST, "heart_rate", 0))
     }
 
+    @Test fun `the leaderboard ranks people by mean error, leaves the host's stream out and puts the unscored last`() {
+        val root = "root.trials.t619bf7c9bde5"
+        val fake = Fake { HttpResponse(200, """{"expressions":null,"column_names":["Device","count(error)","avg(error)","avg(base_error)"],"timestamps":[],""" +
+            """"values":[["$root.pa1.heart_rate","$root.pb2.heart_rate","$root.phost.heart_rate","$root.pc3.heart_rate"],[8,4,0,0],[12.5,3.25,null,null],[10.0,4.0,null,null]]}""") }
+        val board = IotdbClient(endpoint, fake).standings(trial.id, "heart_rate")
+        assertEquals(listOf("b2", "a1", "c3"), board.map { it.person })
+        assertEquals(TrialStanding("b2", 4, 3.25, 4.0), board[0])
+        assertTrue(board[0].beatNoChange); assertFalse(board[1].beatNoChange)
+        assertTrue("select count(error), avg(error), avg(base_error) from $root.*.heart_rate align by device" in fake.seen.single().body!!)
+        assertFailsWith<IllegalArgumentException> { IotdbClient(endpoint, fake).standings(trial.id, "x.y") }
+    }
+
     @Test fun `the insert body matches the Python tool's, types stated`() {
         val body = TrialLayout.insertBody("root.trials.t1.pa", listOf(
             TrialRow(1000, mapOf("value" to 72.0)),
