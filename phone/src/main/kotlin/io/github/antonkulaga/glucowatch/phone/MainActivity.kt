@@ -250,7 +250,8 @@ open class MainActivity : Activity() {
             intent.getStringExtra("source")?.let { name ->
                 runCatching { LinkSource.valueOf(name.uppercase()) }.getOrNull()?.let { chosen ->
                     val previous = store.load()
-                    if (previous.source != chosen) {
+                    // DEMO is also a fresh install's placeholder: choosing it is a change when it was not chosen yet (D23).
+                    if (previous.source != chosen || chosen == LinkSource.DEMO && !previous.demoChosen) {
                         repository.clearCache()
                         store.save(previous.copy(source = chosen, demoChosen = chosen == LinkSource.DEMO || previous.demoChosen))
                     }
@@ -1891,7 +1892,9 @@ open class MainActivity : Activity() {
         foodLamp = lampChoice(connectMenu, "Food photos", "The key for meal estimates from a photo (OpenRouter or your own service).") { showConnectPage("food") }
         connectFood = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }.also(connect::addView)
         connectFood.addView(foodCard(s))
-        source = radios(LinkSource.entries.map { it.name to if (it == LinkSource.SHARE) "Dexcom" else PhoneSettings(source = it).sourceLabel }, s.source.name)
+        // A fresh install has no source: nothing is ticked, so tapping "Demo data" is a real choice (D23).
+        source = radios(LinkSource.entries.map { it.name to if (it == LinkSource.SHARE) "Dexcom" else PhoneSettings(source = it).sourceLabel },
+            if (s.connected) s.source.name else "")
         dexcomNotifications = CheckBox(this).apply {
             text = "Use G6 notifications instead of Dexcom Share"
             setTextColor(Brand.TEXT)
@@ -2628,7 +2631,7 @@ open class MainActivity : Activity() {
             statusPill.visibility = View.GONE
             sourceLine.text = when {
                 !state.settings.connected -> "Not connected. Open Connect to choose your glucose source (Dexcom, Nightscout, CareLink), " +
-                    "or tick Demo data there to try the app with made-up numbers."
+                    "or pick Demo data there to try the app with made-up numbers."
                 state.settings.demo -> DEMO_LABEL
                 else -> "${state.settings.sourceLabel} · No glucose readings yet"
             }
