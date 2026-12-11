@@ -117,7 +117,7 @@ abstract class GlucoseTile : TileService() {
         val width = (device.screenWidthDp * device.screenDensity).toInt().coerceAtLeast(200)
         val height = (heightDp * device.screenDensity).toInt()
         val png = ByteArrayOutputStream().use {
-            ChartRenderer.render(state, width, height, edge = true, palette = palette).compress(Bitmap.CompressFormat.PNG, 100, it)
+            ChartRenderer.render(state, width, height, edge = true, palette = palette, amounts = false).compress(Bitmap.CompressFormat.PNG, 100, it)
             it.toByteArray()
         }
         val image = ResourceBuilders.ImageResource.Builder()

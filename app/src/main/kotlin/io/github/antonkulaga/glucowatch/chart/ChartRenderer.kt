@@ -125,6 +125,7 @@ object ChartRenderer {
         palette: Palette = Palette.DARK, now: Long = System.currentTimeMillis(),
         overlay: Boolean = false,
         washOnly: Boolean = false,
+        amounts: Boolean = true,
     ): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -377,13 +378,15 @@ object ChartRenderer {
                 if (it.isBasal) c.drawRect(cx - dot, rowY + dot * 1.4f, cx + dot, rowY + dot * 2.6f, paint)
                 else c.drawCircle(cx, rowY, dot, paint)
                 val tx = cx + dot * 1.6f
-                if (labels && tx >= free && tx >= inset && tx + markLabel.measureText(t) <= width - inset) {
+                if (labels && t.isNotEmpty() && tx >= free && tx >= inset && tx + markLabel.measureText(t) <= width - inset) {
                     outlined(c, t, tx, rowY + textSize * (if (it.isBasal) 0.05f else 0.34f), markLabel, color, palette.background)
                     free = tx + markLabel.measureText(t) + dot * 2
                 }
             }
         }
-        if (carbs.isNotEmpty()) row(carbs, carbRow / 2 + stroke, palette.carbs) { "${formatAmount(it.carbs, 0)}g" }
+        // [amounts] off: the dots stay, their "45g" and "4.5U" go. A tile writes the reading over the chart, and
+        // the amounts landed on it.
+        if (carbs.isNotEmpty()) row(carbs, carbRow / 2 + stroke, palette.carbs) { if (amounts) "${formatAmount(it.carbs, 0)}g" else "" }
 
         // Put each bolus on the glucose measured at about the same time. When glucose is missing,
         // retain a compact row below the plot rather than inventing a glucose level. Circle area
@@ -398,7 +401,7 @@ object ChartRenderer {
                 .coerceIn(dot * 0.8f, dot * 2.1f)
             paint.color = if (bolus.automatic) palette.insulin and 0x00FFFFFF or 0x99000000.toInt() else palette.insulin
             c.drawCircle(cx, cy, radius, paint)
-            if (!labels || bolus.automatic) return@forEach
+            if (!labels || !amounts || bolus.automatic) return@forEach
 
             val text = "${formatAmount(bolus.insulin, 1)}U"
             val textWidth = markLabel.measureText(text)
