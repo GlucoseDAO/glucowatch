@@ -28,12 +28,16 @@ class IotdbFailure(message: String) : TrialFailure(message)
  *     root.trials.t<id>.p<person>.<track>.truth        what really was at that moment, by the track's smoothing rule
  *     root.trials.t<id>.p<person>.<track>.error        |guess - truth| at that moment
  *     root.trials.t<id>.p<person>.<track>.base_error   the same for "no change"
+ *     root.trials.t<id>.p<person>.consent.given        1 when the person agreed to the trial's consent form, 0 when they withdrew
  *     root.trial_info.t<id>.protocol                   the trial file itself, as text
  *     root.trial_claims.t<id>.p<person>.device         which phone took a per-person invitation
  *
  * <id> is the first 12 hex digits of the trial's id; <person> is a pseudonym of letters and digits.
  */
 object TrialLayout {
+    /** The device of a person's consent record, beside their tracks: [GIVEN] is 1 when they agreed, 0 when they withdrew. */
+    const val CONSENT = "consent"
+    const val GIVEN = "given"
     const val VALUE = "value"
     const val GUESS = "guess"
     const val GUESS_MADE = "guess_made"
@@ -169,6 +173,23 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
         val text = trial.canonical().replace("'", "''")
         val sql = "insert into root.trial_info.${TrialLayout.shortId(trial.id)}(timestamp, protocol) values($nowMs, '$text')"
         accepted(call("/rest/v2/nonQuery", buildJsonObject { put("sql", sql) }.toString()), "The trial was not stored")
+    }
+
+    override fun readings(trialId: String, person: String, track: String, fromMs: Long): List<TrialReading> {
+        val device = TrialLayout.trackPath(trialId, person, track)
+        val answer = try {
+            query("select ${TrialLayout.VALUE} from $device where time >= $fromMs")
+        } catch (e: IotdbFailure) {
+            // Nothing streamed yet: IoTDB has no such series and says so; that is no reading, not a failure.
+            if (e.message.orEmpty().contains("does not exist", ignoreCase = true) || e.message.orEmpty().contains("not exist", ignoreCase = true)) return emptyList()
+            throw e
+        }
+        val times = (answer["timestamps"] as? JsonArray)?.map { it.jsonPrimitive.content.toLong() } ?: return emptyList()
+        val values = ((answer["values"] as? JsonArray)?.firstOrNull() as? JsonArray) ?: return emptyList()
+        return times.indices.mapNotNull { i ->
+            val v = (values.getOrNull(i) as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()
+            v?.takeIf { it.isFinite() }?.let { TrialReading(times[i], it) }
+        }.sortedBy { it.timeMs }
     }
 
     override fun participants(trialId: String): Set<String> {

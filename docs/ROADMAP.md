@@ -153,7 +153,7 @@ published models only.
 
 ## RM16 — A trial where participants predict the host's streamed track
 
-**State:** urgent (the workshop is 2026-12-12, RM12)
+**State:** urgent (the workshop is 2026-12-12, RM12): the live stream is done ([4207a2a](https://github.com/GlucoseDAO/glucowatch/commit/4207a2a), passed on iotdb.glucosedao.org with 4 emulated phones); the file upload is next
 **Owner:** builder
 
 The owner, 2026-12-11, in `general chat`, when the builder said a participant can only guess their own

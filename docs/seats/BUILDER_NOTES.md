@@ -384,3 +384,25 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   APK, config.example.yaml and SHA256SUMS. The watch and phone APKs were refused by the kit's forge gate (kit #1144);
   the owner was given the one upload-and-publish command. Signed APKs in the release folder under glucowatch-data.
   Desk #171 is moot: to withdraw.
+
+## 2026-12-11 evening: workshop trials (RM16), alarms, consent
+
+- **Streamed trials** (RM16, Anton 649316563): 4207a2a. Host streams `phost`, the last 3 h first; participants read
+  it, send only guesses and scores. Real server run (iotdb.glucosedao.org, trial 4a2734b5d80b, title "Emulator
+  check …", 1 host + 3 participant emulators): server shows host 42 glucose + 211 HR readings, participants 0
+  readings, 4 guesses per track, scored. The host login's password is in a private file beside the keystore, never
+  in the repo. Emulators need Android's own proxy setting on the cluster (`network()` in trial_stream_check.py).
+  Open: trial chart's "now" and end-time labels overlap; rerun with Livia's Nocturne once its share host resolves
+  (NXDOMAIN at 18:05).
+- **Consent forms and trial designs**: 787e029 (`x-consent`, unknown `x-` fields refused, docs/citizen-trials.md
+  "Trial designs"). Later, unattended: rounds, replay of a host stream (needs a gate beside the server),
+  questionnaires and measurement requests (`x-tasks`).
+- **Watch alarms**: 944c803 sound + vibration by default, sound only / vibration only. Strength from level plus
+  forecast, Low at 70, low repeat 5 min (Anton 649327149, 649327733): in `.worktrees/alarm`, two Astra passes,
+  tests running; LOW goes on the watch link as falling_low until the spec learns "low" (spec first, then both watches).
+- **Trial server setup** (with ovh-web/iotdb, 649333027): Astra's analysis posted; theirs compose + script fixes,
+  mine docs (https and Java 17 done in 787e029).
+- **Assistant chat** (glucosuite-ml/builder 649335105): proposed an "Attach my data" switch with preview, asked
+  once per service, no-dosing prompt; waits for their test set and Anton's call on cloud services.
+- **Release 0.1.24 for the workshop**: needed (streamed trials). APK uploads still blocked by the stale kit pin
+  (desk #172); 0.1.23 still a draft.

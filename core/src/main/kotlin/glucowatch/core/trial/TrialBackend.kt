@@ -46,6 +46,12 @@ interface TrialBackend {
     /** Writes [rows] of one track for one person of one trial. */
     fun insert(trialId: String, person: String, track: String, rows: List<TrialRow>)
 
+    /**
+     * The readings ([TrialLayout.VALUE]) one [person] of a trial sent for [track], taken at [fromMs] or later, oldest
+     * first: what a participant of a streamed trial guesses, read from the host's branch.
+     */
+    fun readings(trialId: String, person: String, track: String, fromMs: Long): List<TrialReading>
+
     /** The made-up ids of the people who have sent something to the trial so far. */
     fun participants(trialId: String): Set<String>
 

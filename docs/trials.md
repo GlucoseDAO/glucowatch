@@ -1,8 +1,10 @@
-# Trials: guess your own data, alone or together
+# Trials: guess your own data or the host's, alone or together
 
 A trial is a game with your own readings. You look at your glucose or heart rate up to now, draw how you
 think it will go on, and later see how close you were, beside a plain "no change" guess. Several people can
 play the same trial and see each other's lines on a dashboard.
+In a [streamed trial](#a-trial-for-people-without-a-sensor) everyone guesses the host's readings instead, so
+people without a sensor can play.
 
 Choose **Play on my own** for a local trial, **Join a trial** for an invitation you received, or
 **Host a trial** to run a shared trial on your server. Only the shared routes need a trial server.
@@ -93,8 +95,8 @@ flowchart LR
 | **Trial server** | An [Apache IoTDB](https://iotdb.apache.org/) that someone runs. It stores what phones send and gives it back to dashboards. It decides nothing. |
 | **Dashboards** | Anything that reads IoTDB with the read-only login: Grafana, a Python script, a notebook. |
 
-There is still no project server. A shared trial runs on a server its host chooses, and the app knows no server by
-name: the address travels inside the invitation.
+The app knows no server by name: a shared trial runs on a server its host chooses, and the address travels inside
+the invitation. GlucoseDAO runs one for workshops ([The GlucoseDAO trial server](#the-glucosedao-trial-server)).
 
 ### What a shared trial sends, and when
 
@@ -122,6 +124,10 @@ You need a trial server and its host login (see [Run a trial server](#run-a-tria
    server.
 
 
+   If your institution asks for consent (GDPR or an ethics board), fill **Data protection** first: who is
+   responsible for the data, a contact for questions, withdrawal and deletion, the purpose, how many days the
+   data is kept, and optionally the legal basis and a link to your information sheet. See
+   [Consent and data protection](#consent-and-data-protection).
 5. On the trial's page, choose how many people to invite and tap **Make invitations**. Each invitation is one
    link. Send each person their own, with **Share** or **Copy**.
 6. To take part in your shared trial, tap **Take part myself**. You join through an invitation
@@ -158,6 +164,84 @@ You need nothing but the invitation link the host sent you.
 Sharing runs while the Trials screen is open. If you leave the screen, the readings taken meanwhile are sent
 when you open it again, and a guess that fell due is scored then.
 
+## A trial for people without a sensor
+
+In a streamed trial everyone guesses the **host's** readings. Only the host needs a sensor (or demo data); the
+participants need nothing but the app and their invitation. This suits a workshop or a class.
+
+<img src="images/gifs/streamed-trial.gif" width="300" alt="Animation, each frame labelled with its phone: the host streams; participant 1 opens the invitation, sees the host's last 3 hours and locks a guess; participants 2 and 3 lock theirs; 20 minutes later each is scored against the host's readings and against no change"> <img src="images/trials/streamed-guest.png" width="300" alt="A participant's phone in a streamed trial: the host's glucose up to now and a locked guess ahead of it">
+
+**The host:**
+
+1. Open **Trials**, tap **Host a trial**, give it a title and tick what everyone guesses (glucose, heart rate or
+   both).
+2. Tick **Everyone guesses my readings**.
+3. Enter the server's address, the host login and its password, and tap **Create**.
+4. On the trial's page, make the invitations (one per participant) and send each person their own.
+5. Tap **Stream my readings**. Your phone sends the last three hours of the ticked data at once, so the
+   participants have a line to guess from, then each new reading as it comes.
+6. Keep the Trials screen open while people play: streaming runs while it is open, like sharing. **Stop
+   streaming** pauses it.
+
+**A participant:**
+
+1. Open the invitation link on the phone (or paste it under **Trials → Join a trial**). The app says that
+   everyone guesses the host's readings.
+2. Tap **Join**, then **Start playing**.
+3. The chart shows the host's readings. Draw your guess across the right part and tap **Lock in my guess**.
+4. When the guessed time has passed, the result comes: how far off you were, and how far off "no change" was.
+
+What a streamed trial sends:
+
+| Who | What | Where |
+|---|---|---|
+| The host | Readings of the ticked data: the three hours before **Stream my readings**, then while streaming | The host's branch of the trial (`phost`) |
+| A participant | The curves they draw and their scores. None of the participant's own readings, whatever their phone holds | Their own branch, under a made-up id |
+
+Everyone with an invitation can read the host's readings in the app: that is what the host agrees to by ticking
+**Everyone guesses my readings**. The host's doses and meals are not shown to participants.
+
+A participant's phone reads the host's readings from the trial server every 20 seconds. A guess can be locked
+only when the host's newest reading is fresh (at most 10 minutes old for glucose), so a guess is always about the
+future.
+
+## The GlucoseDAO trial server
+
+GlucoseDAO runs a trial server for workshops and classes:
+
+| What | Address |
+|---|---|
+| IoTDB (the trial server; the app's server address) | `https://iotdb.glucosedao.org` |
+| Grafana (the trial dashboards; pick a trial from the list) | `https://grafana.glucosedao.org` |
+
+Its logins (`host` to make trials and invitations, `student` to read dashboards) are given personally by the
+organisers, never in this repository, a chat or a screenshot. Participants need no login: their invitation
+carries their own.
+
+Its operators answer server and dashboard questions in the project's chat. Anyone can still run their own server
+([Run a trial server](#run-a-trial-server)); the app knows no server by name.
+
+## Consent and data protection
+
+A host may add a consent form to any shared trial, streamed or not. It is part of the trial file, so it cannot
+be changed after people joined: a changed form is a new trial.
+
+- **Joining.** The participant's join page shows the form (who is responsible, the purpose, how long the data is
+  kept, the legal basis, the contact, the information link) and a box, "I have read this and agree to take
+  part". **Join** works only once it is ticked.
+- **The record.** Before anything else is sent, the phone writes the agreement to the trial server:
+  `consent.given = 1` in the participant's branch, at the time of joining. The trial's id is the hash of its
+  file, form included, so the record says which text was agreed to. If the server cannot take the record, the
+  person has not joined.
+- **Withdrawing.** **Withdraw consent** on the trial's page stops sharing at once, records `consent.given = 0`,
+  shows the contact to ask for deletion (with the participant's made-up id), and removes the trial from the
+  phone.
+- **Deleting.** What was already sent stays until the people running the server delete it: a participant's
+  login may write only its own branch and cannot delete. The host answers deletion requests.
+
+The app produces the form and the records. Whether the form is enough for an institution, and keeping its
+promises (the purpose, the retention, deletion), stays with the host. A trial without a form works as before.
+
 ## How a guess is judged
 
 - **The curve.** Your drawing snaps to a grid of a point every 5 minutes over the trial's length (1 hour unless
@@ -187,11 +271,14 @@ What keeps them apart:
 | Two trials with the same title and rules | They stay two trials: each gets a random part in its id when it is made. |
 | Two hosts on one server | Each trial is its own branch. A participant's login reaches only their own place in one trial. |
 | You host a trial and play in it | You take part through an invitation you make for yourself. |
+| A streamed trial | Only the host's readings are shared; each participant sends only their own guesses and scores. |
 
 ## Run a trial server
 
 The server is an Apache IoTDB. The repository has a tool that fetches the official release, checks it and
-sets it up; nothing of IoTDB is kept in the repository. It needs Java, which anyone who builds the app has.
+sets it up; nothing of IoTDB is kept in the repository. IoTDB 2.0 needs Java 17 or newer; the JDK 21 that builds
+the app will do (Temurin 21 from adoptium.net, `brew install --cask temurin@21`, or
+`winget install EclipseAdoptium.Temurin.21.JDK`).
 
 ```bash
 uv run scripts/trial_iotdb.py start        # download once, turn on REST and MQTT, start
@@ -206,8 +293,19 @@ uv run scripts/trial_iotdb.py setup        # the trial layout and three logins; 
 | `student` | Dashboards and analysis | Read every trial. It is refused when it writes. |
 | `phone` | A group link shared by everyone, when per-person invitations are not wanted | Write into any trial. |
 
-For phones outside your own network the server needs a public address and https. Android refuses plain http
-in a release build of the app.
+Phones need **https** with a certificate they trust: a release build of the app refuses plain http, even on
+your own Wi-Fi (debug builds and the emulator's `http://10.0.2.2:18080` are the exception). To expose a server:
+
+1. Give it a name in DNS and open ports 80 and 443 to it.
+2. Put a reverse proxy in front of IoTDB's REST port; [Caddy](https://caddyserver.com/docs/quick-starts/reverse-proxy)
+   gets the certificate by itself: `caddy reverse-proxy --from trials.example.org --to 127.0.0.1:18080`.
+3. Keep IoTDB's own ports (REST, MQTT, RPC) closed to the outside; only the proxy reaches them.
+4. Change the `root` password before the server is reachable, and keep it out of the app.
+5. Make invitations with the https address; it travels inside each invitation.
+
+For a one-day workshop where the venue's Wi-Fi gets in the way, use a server that already has https (such as
+[the GlucoseDAO one](#the-glucosedao-trial-server)) rather than a laptop in the room, and test one invitation on
+a real phone before the session.
 
 More commands for organisers and developers:
 
@@ -217,6 +315,47 @@ uv run scripts/trial_iotdb.py demo TRIAL --people 6 --phone-password P --student
 uv run scripts/trial_iotdb.py board TRIAL --password S                 # a leaderboard in the terminal
 uv run scripts/trial_iotdb.py stop
 ```
+
+### Simulate a trial
+
+To try a trial, rehearse a workshop or test a change, without real participants. Three levels, each needing
+the one before it only where said:
+
+1. **A server with made-up people** (no phone, no emulator). Start a local server as above, store a trial and let
+   made-up participants play it, with an hour of history and then live readings, guesses and scores:
+
+   ```bash
+   uv run scripts/trial_iotdb.py start && uv run scripts/trial_iotdb.py setup --phone-password P --student-password S --host-password H
+   echo '{"title": "Rehearsal", "x-tracks": [{"track": "glucose", "horizon_s": 900}, {"track": "heart_rate"}]}' > trial.json
+   uv run scripts/trial_iotdb.py trial trial.json --user phone --password P
+   uv run scripts/trial_iotdb.py demo TRIAL --people 6 --phone-password P --student-password S
+   uv run scripts/trial_iotdb.py board TRIAL --password S  # the leaderboard
+   ```
+
+   `--replay recorded.csv` adds a recorded person (a CSV with a time column and one column per track) beside the
+   made-up ones. The trial file's format is in the docstring of `scripts/trial_rules.py`. Point Grafana at the server ([Dashboards](#dashboards)) to watch it.
+
+2. **One phone in the trial** (the Android emulator; create the AVD first, see
+   [development.md](development.md#4-create-the-virtual-devices)). `scripts/trial_screenshots.py` stores a trial
+   on the local server, opens it in GlucoPhone with demo data, joins, starts sharing, locks a guess and captures
+   each screen; `--results-after 20` waits until the guess is scored.
+
+3. **A streamed trial with several phones**: one host phone streaming made-up glucose and heart rate, up to three
+   participant phones with no glucose source guessing it, checked on the server at the end:
+
+   ```bash
+   uv run scripts/trial_stream_check.py --host-password-file FILE --guests 3          # the local server
+   uv run scripts/trial_stream_check.py --host-password-file FILE --guests 3 \
+       --url https://iotdb.example.org --app-url https://iotdb.example.org            # a real one
+   ```
+
+   The host login's password is read from FILE, never typed on the command line, and no screenshot shows it or an
+   invitation link. `--consent` adds a test consent form and checks that every participant's agreement reached the
+   server. Each emulator wants about 2 CPU cores and 2 GB of memory. On a machine that reaches the internet through
+   a proxy, the phones get it as their own setting (the script reads `https_proxy`).
+
+A simulated trial on a shared server stays there: give it a title that says so ("Emulator check …"), so the
+server's operators can tell it from a real one.
 
 ### Dashboards
 
@@ -238,7 +377,8 @@ or by MQTT. How a trial is laid out on the server is in the docstring of `script
 - **Not yet seen on a real phone or watch.** Everything above was run on the Android emulator.
 - **Heart rate reaches the phone by the minute,** through Health Connect. A live feed from the watch is not
   built.
-- **Sharing runs while the Trials screen is open.** It does not run in the background.
+- **Sharing runs while the Trials screen is open.** It does not run in the background. In a streamed trial the
+  host's phone must keep its Trials screen open while people play, or their charts stop moving.
 - **A host can administer the server.** IoTDB's right to create logins is broad. That suits a host who runs
   the server, or hosts who trust each other. A public server for strangers' trials would need a small helper
   that hands out the logins.

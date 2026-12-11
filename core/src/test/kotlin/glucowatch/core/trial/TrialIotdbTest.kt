@@ -31,6 +31,16 @@ class TrialIotdbTest {
         }
     }
 
+    @Test fun `a streamed trial's readings are read back from the host's branch, oldest first, empty before any came`() {
+        val fake = Fake { HttpResponse(200, """{"expressions":["root.trials.t619bf7c9bde5.phost.heart_rate.value"],"column_names":null,""" +
+            """"timestamps":[3000,1000,2000],"values":[[72.5,70.0,null]]}""") }
+        val read = IotdbClient(endpoint, fake).readings(trial.id, TrialProtocol.HOST, "heart_rate", 500)
+        assertEquals(listOf(TrialReading(1000, 70.0), TrialReading(3000, 72.5)), read)
+        assertTrue("select value from root.trials.t619bf7c9bde5.phost.heart_rate where time >= 500" in fake.seen.single().body!!)
+        assertEquals(emptyList(), IotdbClient(endpoint, Fake { HttpResponse(200, """{"expressions":[],"column_names":null,"timestamps":[],"values":[]}""") })
+            .readings(trial.id, TrialProtocol.HOST, "heart_rate", 0))
+    }
+
     @Test fun `the insert body matches the Python tool's, types stated`() {
         val body = TrialLayout.insertBody("root.trials.t1.pa", listOf(
             TrialRow(1000, mapOf("value" to 72.0)),

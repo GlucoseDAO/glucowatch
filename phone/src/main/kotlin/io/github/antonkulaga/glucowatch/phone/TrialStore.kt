@@ -30,6 +30,8 @@ internal class TrialEntry(
     val invitations: MutableList<TrialInvitation> = mutableListOf(),
     /** The source a solo trial was created for; switching accounts cannot add another person's glucose. */
     val sourceKey: String? = null,
+    /** When the person agreed to the trial's consent form on this phone; null when the trial has none or they have not. */
+    var consentMs: Long? = null,
 ) {
     val id: String get() = trial.id
     val localOnly: Boolean get() = session?.localOnly == true
@@ -76,7 +78,8 @@ internal class TrialStore(private val context: Context) {
                 o.optString("session").takeIf { it.isNotEmpty() }?.let { TrialSession.fromJson(it) },
                 o.optJSONArray("invitations")?.let { list ->
                     (0 until list.length()).map { i -> list.getJSONObject(i).let { TrialInvitation(it.getString("person"), it.getString("label"), it.getString("link")) } }.toMutableList()
-                } ?: mutableListOf(), o.optString("sourceKey").takeIf { it.isNotEmpty() })
+                } ?: mutableListOf(), o.optString("sourceKey").takeIf { it.isNotEmpty() },
+                o.optLong("consentMs", 0L).takeIf { it > 0 })
         }.getOrNull()
     }
 
@@ -98,6 +101,7 @@ internal class TrialStore(private val context: Context) {
         } }
         val o = JSONObject().put("trial", entry.trial.canonical())
         entry.sourceKey?.let { o.put("sourceKey", it) }
+        entry.consentMs?.let { o.put("consentMs", it) }
         entry.host?.let { o.put("host", json(it)) }
         entry.mine?.let { o.put("mine", json(it)) }
         entry.session?.let { o.put("session", it.toJson()) }
