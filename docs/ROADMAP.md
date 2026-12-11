@@ -239,8 +239,9 @@ been the F-Droid build alone. The owner's updater question of the same night ("c
 for the phone to also update watch?") belongs here too: an updater that downloads APKs fails F-Droid inclusion
 (`AGENTS.md`), the full build may have one. The F-Droid scanner reads every Gradle line of a tagged commit and
 flags a dependency even inside an `if` that never runs, and a product flavor breaks its one-APK build, so the
-full build cannot be a flavor or a flag on `main`. The lead's first proposal: a branch `full`, rebased onto each
-release tag and never tagged itself, adding the closed SDKs and the updater; its APKs go into the same GitHub
-release under their own names (`glucowatch-phone-full-<v>.apk`), signed with the same key, so one install can
-move between the two. Done when a release carries both builds, the full phone app shows Garmin and updates the
-watch app on an emulator pair, and F-Droid's build of the tag is unchanged.
+full build cannot be a flavor or a flag on `main`. The design is D17 as amended on 2026-12-12: `main` is the full build and depends on
+`glucowatch-extra`; the `fdroid` branch is generated from each release with the `// full-only` lines removed.
+Order: the extra repository, the interfaces in `main` and the generator script with its scanner check; the updater
+(phone); the watch update over our own link (`docs/watch-link.md` first); Garmin's phone side. The correspondence
+seat moves both F-Droid recipes to the `fdroid` tags. Done when a release carries both sets of APKs, the full phone
+app updates itself and the watch app on an emulator pair, and F-Droid's build of the `fdroid` tag passes.
