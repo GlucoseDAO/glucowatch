@@ -206,3 +206,22 @@ apps to work with no account and no network, `AGENTS.md`), but only as an explic
 data"), and every screen, tile, face and trial fed by it says "demo" where the numbers are. A trial never
 streams demo data as if it were a person's. Store images still come from demo captures (`AGENTS.md`).
 Rejected: demo data as the default source, which showed invented glucose and heart rate as if real.
+
+## D24. A feature is done after a real test on a database, a code review by Astra, and reviews as its users (2026-12-11)
+
+The owner, in `#glucowatch > ui`, of streaming and following: "I need you develop the features, make a real test
+with database and use astra as revier. You have to have separate reviwers about the code and reviwers simulating
+varios user profiles: like scientist, student, doctor, deabetic to decide on user experience using user
+scenarios adn screenshots". So a feature that a person uses is not done until three things happened:
+1. **A real test**: the feature run end to end on emulators against a real server where it uses one (a trial
+   server's IoTDB, not a mock), the result said with what was run.
+2. **A code review** by Astra (Codex) of the change, separate from the reviews below; what it found fixed or
+   answered.
+3. **User reviews**: reviewers each playing one profile (a scientist running a study, a student at a workshop,
+   a doctor following patients, a person with diabetes using it daily), each given a scenario in that
+   person's words and the screenshots of the run, saying where they got stuck and what they would expect.
+   What the user experience becomes is decided from their findings.
+The findings and what was done about them go in the feature's commit or its roadmap item. A fix to a reported
+fault, a document or a release is exempt.
+Rejected: a feature called done on unit tests and emulator screenshots alone; one reviewer doing code and
+experience together.
