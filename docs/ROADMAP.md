@@ -162,3 +162,14 @@ or to upload the file. First do direct from you". The host's live glucose (or an
 participant of the trial predicts; the host's data reaches them through the trial's server, as the shared
 trials already send scores. First the live stream from the host's phone; then a file the host uploads.
 Done when a participant on a second emulator guesses the host's readings and is scored against them.
+
+## RM17 — "My view": a phone tab that shows the tracks the person picks, on one time axis
+
+**State:** waits until after the workshop (RM12, 2026-12-12)
+**Owner:** builder (the tab), with lead (its place in the bar)
+
+The owner, 2026-12-11, in `general chat`: "should we have an option on the phone app to create a custom tab
+and select all time series to be shown together in setting?" In Settings the person ticks the tracks
+(glucose, heart rate, steps, meals, doses, a model's forecast); the tab draws them stacked on one shared time
+axis. One custom tab first. It goes first in the bar, which also answers whether the bar becomes five tabs
+plus "More". Done when a phone with glucose and heart rate connected shows both, aligned, on the emulator.
