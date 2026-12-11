@@ -693,6 +693,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(note(TrialRounds.label(entry.backgroundSeconds) + when {
             entry.backgroundSeconds == 0 -> ": nothing happens until you open this screen again."
             entry.backgroundSeconds < TrialRounds.FAST_BELOW_SECONDS -> ". A notification stays, and it uses more battery."
+            entry.localOnly -> ". Your guesses are scored with the phone locked; nothing leaves this phone."
             else -> ". Your data is sent and your guesses scored with the phone locked. Your own glucose refreshes as before."
         }))
         // Folded: most people keep the recommended five minutes, and six choices read like a server's settings.
