@@ -64,6 +64,13 @@ class TrialSession(
         private set
     val running: Boolean get() = startedMs != null && stoppedMs == null
 
+    /**
+     * True for a participant of a streamed trial ([TrialProtocol.streamed]): the readings handed to this session
+     * are the host's, read back from the trial's server, so none of them is sent again; only this person's
+     * guesses and scores are. The host's own session in such a trial is the one that sends the readings.
+     */
+    val follows: Boolean get() = trial.streamed && person != trial.subject
+
     /** When sharing was last turned on. A reading from before it is never sent, whatever happened earlier. */
     var sharingSince: Long? = null
         private set
@@ -128,8 +135,11 @@ class TrialSession(
         // time, not by a high-water mark, and an older reading that turns up still goes out once.
         val done = sent.getOrPut(track) { mutableSetOf() }
         done.removeAll { it < oldest }
-        val fresh = kept.filter { it.timeMs >= since && it.timeMs !in done && it.value >= rules.low && it.value <= rules.high }
-        val rows = fresh.map { TrialRow(it.timeMs, mapOf(TrialLayout.VALUE to it.value)) }.toMutableList()
+        // The host of a streamed trial agreed to show the readings it is guessed on: the last hours go too, so the
+        // participants have a line to guess from at once, not an empty chart.
+        val from = if (trial.streamed && !follows) since - STREAM_HISTORY_MS else since
+        val fresh = kept.filter { it.timeMs >= from && it.timeMs !in done && it.value >= rules.low && it.value <= rules.high }
+        val rows = if (follows) mutableListOf() else fresh.map { TrialRow(it.timeMs, mapOf(TrialLayout.VALUE to it.value)) }.toMutableList()
         fresh.forEach { done += it.timeMs }
 
         val curve = open[track]
@@ -201,6 +211,9 @@ class TrialSession(
         /** Readings older than this are dropped from the session: more than any curve's truth or chart needs. */
         const val KEEP_MS = 26 * 3_600_000L
         const val KEPT_RESULTS = 200
+
+        /** How far back the host of a streamed trial sends readings when streaming starts: the three hours a chart shows. */
+        const val STREAM_HISTORY_MS = 3 * 3_600_000L
 
         /** A pseudonym for a new participant: eight hex digits, new for every trial, so trials cannot be linked. */
         fun newPerson(random: java.util.Random = java.security.SecureRandom()): String = "%08x".format(random.nextInt())

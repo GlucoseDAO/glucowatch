@@ -1,8 +1,10 @@
-# Trials: guess your own data, alone or together
+# Trials: guess your own data or the host's, alone or together
 
 A trial is a game with your own readings. You look at your glucose or heart rate up to now, draw how you
 think it will go on, and later see how close you were, beside a plain "no change" guess. Several people can
 play the same trial and see each other's lines on a dashboard.
+In a [streamed trial](#a-trial-for-people-without-a-sensor) everyone guesses the host's readings instead, so
+people without a sensor can play.
 
 Choose **Play on my own** for a local trial, **Join a trial** for an invitation you received, or
 **Host a trial** to run a shared trial on your server. Only the shared routes need a trial server.
@@ -93,8 +95,8 @@ flowchart LR
 | **Trial server** | An [Apache IoTDB](https://iotdb.apache.org/) that someone runs. It stores what phones send and gives it back to dashboards. It decides nothing. |
 | **Dashboards** | Anything that reads IoTDB with the read-only login: Grafana, a Python script, a notebook. |
 
-There is still no project server. A shared trial runs on a server its host chooses, and the app knows no server by
-name: the address travels inside the invitation.
+The app knows no server by name: a shared trial runs on a server its host chooses, and the address travels inside
+the invitation. GlucoseDAO runs one for workshops ([The GlucoseDAO trial server](#the-glucosedao-trial-server)).
 
 ### What a shared trial sends, and when
 
@@ -158,6 +160,63 @@ You need nothing but the invitation link the host sent you.
 Sharing runs while the Trials screen is open. If you leave the screen, the readings taken meanwhile are sent
 when you open it again, and a guess that fell due is scored then.
 
+## A trial for people without a sensor
+
+In a streamed trial everyone guesses the **host's** readings. Only the host needs a sensor (or demo data); the
+participants need nothing but the app and their invitation. This suits a workshop or a class.
+
+<img src="images/trials/streamed-guest.png" width="300" alt="A participant's phone in a streamed trial: the host's glucose up to now and a locked guess ahead of it">
+
+**The host:**
+
+1. Open **Trials**, tap **Host a trial**, give it a title and tick what everyone guesses (glucose, heart rate or
+   both).
+2. Tick **Everyone guesses my readings**.
+3. Enter the server's address, the host login and its password, and tap **Create**.
+4. On the trial's page, make the invitations (one per participant) and send each person their own.
+5. Tap **Stream my readings**. Your phone sends the last three hours of the ticked data at once, so the
+   participants have a line to guess from, then each new reading as it comes.
+6. Keep the Trials screen open while people play: streaming runs while it is open, like sharing. **Stop
+   streaming** pauses it.
+
+**A participant:**
+
+1. Open the invitation link on the phone (or paste it under **Trials → Join a trial**). The app says that
+   everyone guesses the host's readings.
+2. Tap **Join**, then **Start playing**.
+3. The chart shows the host's readings. Draw your guess across the right part and tap **Lock in my guess**.
+4. When the guessed time has passed, the result comes: how far off you were, and how far off "no change" was.
+
+What a streamed trial sends:
+
+| Who | What | Where |
+|---|---|---|
+| The host | Readings of the ticked data: the three hours before **Stream my readings**, then while streaming | The host's branch of the trial (`phost`) |
+| A participant | The curves they draw and their scores. None of the participant's own readings, whatever their phone holds | Their own branch, under a made-up id |
+
+Everyone with an invitation can read the host's readings in the app: that is what the host agrees to by ticking
+**Everyone guesses my readings**. The host's doses and meals are not shown to participants.
+
+A participant's phone reads the host's readings from the trial server every 20 seconds. A guess can be locked
+only when the host's newest reading is fresh (at most 10 minutes old for glucose), so a guess is always about the
+future.
+
+## The GlucoseDAO trial server
+
+GlucoseDAO runs a trial server for workshops and classes:
+
+| What | Address |
+|---|---|
+| IoTDB (the trial server; the app's server address) | `https://iotdb.glucosedao.org` |
+| Grafana (the trial dashboards; pick a trial from the list) | `https://grafana.glucosedao.org` |
+
+Its logins (`host` to make trials and invitations, `student` to read dashboards) are given personally by the
+organisers, never in this repository, a chat or a screenshot. Participants need no login: their invitation
+carries their own.
+
+Its operators answer server and dashboard questions in the project's chat. Anyone can still run their own server
+([Run a trial server](#run-a-trial-server)); the app knows no server by name.
+
 ## How a guess is judged
 
 - **The curve.** Your drawing snaps to a grid of a point every 5 minutes over the trial's length (1 hour unless
@@ -187,6 +246,7 @@ What keeps them apart:
 | Two trials with the same title and rules | They stay two trials: each gets a random part in its id when it is made. |
 | Two hosts on one server | Each trial is its own branch. A participant's login reaches only their own place in one trial. |
 | You host a trial and play in it | You take part through an invitation you make for yourself. |
+| A streamed trial | Only the host's readings are shared; each participant sends only their own guesses and scores. |
 
 ## Run a trial server
 
@@ -238,7 +298,8 @@ or by MQTT. How a trial is laid out on the server is in the docstring of `script
 - **Not yet seen on a real phone or watch.** Everything above was run on the Android emulator.
 - **Heart rate reaches the phone by the minute,** through Health Connect. A live feed from the watch is not
   built.
-- **Sharing runs while the Trials screen is open.** It does not run in the background.
+- **Sharing runs while the Trials screen is open.** It does not run in the background. In a streamed trial the
+  host's phone must keep its Trials screen open while people play, or their charts stop moving.
 - **A host can administer the server.** IoTDB's right to create logins is broad. That suits a host who runs
   the server, or hosts who trust each other. A public server for strangers' trials would need a small helper
   that hands out the logins.

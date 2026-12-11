@@ -23,6 +23,18 @@ class TrialProtocolTest {
             TrialProtocol.parse("""{"title":"Lunch","x-prediction":{"track":"glucose"}}""").id)
     }
 
+    @Test fun `a streamed trial names its subject, matches the Python reference and keeps it across a reparse`() {
+        val trial = TrialProtocol.parse("""{"title":"Workshop","x-subject":"host","x-prediction":{"track":"glucose"}}""")
+        assertTrue(trial.streamed)
+        assertTrue(""""x-nonce":"","x-subject":"host","x-tracks"""" in trial.canonical())
+        assertEquals("e41a89be311d800d9097bf231593f826b4c23e3b4b80f9036fe41b74c885c756", trial.id)
+        assertEquals(trial, TrialProtocol.parse(trial.canonical()))
+        // Left out or empty, the file is what it was before streamed trials: the same id.
+        assertEquals("9a18a36eeeee9c58d381b9cebbef1cd31759ca937370e35c581319472e98845d",
+            TrialProtocol.parse("""{"title":"Lunch","x-subject":"","x-prediction":{"track":"glucose"}}""").id)
+        assertFailsWith<BadTrial> { TrialProtocol.parse("""{"title":"x","x-subject":"p1234","x-prediction":{"track":"glucose"}}""") }
+    }
+
     @Test fun `a file with every field, other alphabets, quotes and a control character matches too`() {
         val trial = TrialProtocol.parse("""{"title":"Пульс «после» приседаний \"x\" \\ y","summary":"line\u0001bell","organizer":"Lab",
             "x-prediction":{"track":"steps","unit":"count","horizon_s":600,"step_s":60,"smooth_s":120,"start_in_s":30,"low":0,"high":5000}}""")

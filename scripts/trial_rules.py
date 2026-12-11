@@ -10,6 +10,8 @@ The file, as JSON:
     {"dot": "0.1", "type": "Protocol", "title": ..., "summary": ..., "organizer": ...,
      "x-nonce": "k3j9x0q2ab",    random letters and digits a host's app adds, so two trials with the same
                                  title and rules are still two trials; empty when a file is written by hand
+     "x-subject": "host",        only in a streamed trial: the host streams the tracks from their phone and
+                                 every participant guesses the host's readings, not their own
      "x-tracks": [
        {"track": "glucose" | "heart_rate" | another name,   "unit": "mg/dL",
         "predict": true,      people draw guesses for this track; false means it is only shared
@@ -115,11 +117,14 @@ def normal_trial(body):
     nonce = body.get('x-nonce', '')
     if not isinstance(nonce, str) or not NONCE_RE.match(nonce):
         raise BadTrial('x-nonce is at most 32 letters and digits')
+    subject = body.get('x-subject', '')
+    if subject not in ('', 'host'):
+        raise BadTrial('x-subject is "host" or left out')
     tracks = sorted((normal_track(item) for item in listed), key=lambda t: t['track'])
     names = [t['track'] for t in tracks]
     if len(set(names)) != len(names):
         raise BadTrial('A track is named once in a trial')
-    return {
+    spec = {
         'dot': '0.1',
         'type': 'Protocol',
         'title': title,
@@ -128,6 +133,10 @@ def normal_trial(body):
         'x-nonce': nonce,
         'x-tracks': tracks,
     }
+    # Whose readings everyone guesses: only written when the host streams them, so older trials keep their ids.
+    if subject:
+        spec['x-subject'] = subject
+    return spec
 
 
 def track_rules(spec, track):

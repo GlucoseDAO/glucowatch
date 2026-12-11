@@ -53,7 +53,22 @@ data class TrialRules(
  * rules, and a changed rule is another trial. `scripts/trial_rules.py` is the same thing in Python; both are
  * tested on the same files and must give the same canonical text and id.
  */
-data class TrialProtocol(val title: String, val summary: String, val organizer: String, val tracks: List<TrialRules>, val nonce: String = "") {
+data class TrialProtocol(
+    val title: String,
+    val summary: String,
+    val organizer: String,
+    val tracks: List<TrialRules>,
+    val nonce: String = "",
+    /**
+     * Whose readings everyone guesses: empty for a trial where each person guesses their own, or [HOST] for one
+     * where the host streams a track from their phone and every participant guesses that stream (for people
+     * without a sensor). Written into the file only when set, so trials made before it keep their ids.
+     */
+    val subject: String = "",
+) {
+
+    /** True when every participant guesses the [subject]'s readings rather than their own. */
+    val streamed: Boolean get() = subject.isNotEmpty()
 
     /** The tracks people draw guesses for; the others are only shared. */
     val predicted: List<TrialRules> get() = tracks.filter { it.predict }
@@ -67,6 +82,7 @@ data class TrialProtocol(val title: String, val summary: String, val organizer: 
         append(",\"summary\":").append(quote(summary))
         append(",\"title\":").append(quote(title))
         append(",\"type\":\"Protocol\",\"x-nonce\":").append(quote(nonce))
+        if (subject.isNotEmpty()) append(",\"x-subject\":").append(quote(subject))
         append(",\"x-tracks\":[")
         tracks.forEachIndexed { index, rules ->
             if (index > 0) append(',')
@@ -89,6 +105,8 @@ data class TrialProtocol(val title: String, val summary: String, val organizer: 
     }
 
     companion object {
+        /** The [subject] of a trial whose host streams the readings everyone guesses; also the host's branch on the server. */
+        const val HOST = "host"
         private val TRACK = Regex("^[A-Za-z0-9_]{1,32}$")
         private val BLANKS = Regex("[ \t\n\r]+")
         private val WHOLE = Regex("^-?[0-9]{1,9}$")
@@ -118,15 +136,20 @@ data class TrialProtocol(val title: String, val summary: String, val organizer: 
                 null -> ""
                 else -> (raw as? JsonPrimitive)?.takeIf { it.isString && NONCE.matches(it.content) }?.content ?: throw BadTrial("x-nonce is at most 32 letters and digits")
             }
-            return of(title, text(body["summary"], 400), text(body["organizer"], 80), listed.map(::track), nonce)
+            val subject = when (val raw = body["x-subject"]) {
+                null -> ""
+                else -> (raw as? JsonPrimitive)?.takeIf { it.isString && it.content in setOf("", HOST) }?.content ?: throw BadTrial("x-subject is \"$HOST\" or left out")
+            }
+            return of(title, text(body["summary"], 400), text(body["organizer"], 80), listed.map(::track), nonce, subject)
         }
 
         /** A trial from its parts, as the app's own screens make one: the tracks sorted by name, each named once. */
-        fun of(title: String, summary: String, organizer: String, tracks: List<TrialRules>, nonce: String = ""): TrialProtocol {
+        fun of(title: String, summary: String, organizer: String, tracks: List<TrialRules>, nonce: String = "", subject: String = ""): TrialProtocol {
             val sorted = tracks.sortedBy { it.track }
             if (sorted.map { it.track }.toSet().size != sorted.size) throw BadTrial("A track is named once in a trial")
             if (!NONCE.matches(nonce)) throw BadTrial("x-nonce is at most 32 letters and digits")
-            return TrialProtocol(title, summary, organizer, sorted, nonce)
+            if (subject !in setOf("", HOST)) throw BadTrial("x-subject is \"$HOST\" or left out")
+            return TrialProtocol(title, summary, organizer, sorted, nonce, subject)
         }
 
         /**

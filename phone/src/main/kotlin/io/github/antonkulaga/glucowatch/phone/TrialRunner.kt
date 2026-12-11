@@ -69,9 +69,17 @@ internal class TrialRunner(
             withContext(Dispatchers.IO) { TrialArchive.keepSession(tracks.store, session, nowMs) { store.active(entry) } }
             val fresh = mutableListOf<Outgoing>()
             var sourceChanged = false
+            var problem: String? = null
             for (rules in session.trial.tracks) {
                 if (session.choices[rules.track]?.share != true) continue
-                val latest = read.getOrPut(rules.track) { readings(rules.track, nowMs - HISTORY_MS) }
+                // A follower of a streamed trial guesses the host's readings, read back from the trial's server.
+                val latest = if (session.follows) {
+                    val endpoint = entry.mine
+                    if (endpoint == null) { problem = "This trial has no login on this phone"; break }
+                    try {
+                        withContext(Dispatchers.IO) { backend(endpoint).readings(session.trial.id, session.trial.subject, rules.track, nowMs - HISTORY_MS) }
+                    } catch (e: TrialFailure) { problem = "The host's readings could not be read: ${e.message}"; emptyList() }
+                } else read.getOrPut(rules.track) { readings(rules.track, nowMs - HISTORY_MS) }
                 if (!entry.acceptsSource(PhoneSettingsStore(context).load().accountKey)) { sourceChanged = true; break }
                 // Stop or Leave may have come while the readings were fetched: nothing more is taken then.
                 if (!session.running) break
@@ -79,7 +87,8 @@ internal class TrialRunner(
                 if (out.rows.isNotEmpty()) fresh += out
             }
             keep(entry, fresh, nowMs)
-            result[entry.id] = if (sourceChanged) Round(0, 0, "Data source changed while reading. This solo trial was not updated.") else deliver(entry)
+            result[entry.id] = if (sourceChanged) Round(0, 0, "Data source changed while reading. This solo trial was not updated.")
+                else deliver(entry).let { if (problem != null && it.problem == null) it.copy(problem = problem) else it }
         }
         result
     }
