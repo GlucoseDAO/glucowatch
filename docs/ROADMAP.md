@@ -11,16 +11,6 @@ item below names `scripts/food_*.py`, `scripts/workshop_*.py`, the benchmark bui
 Written on 2026-12-07 from the open issues and the documents, and shown to the owner that day. A
 maintainer may reorder, change or strike any item.
 
-## RM2 — Check the latest release on the watch as the seat checks every change
-
-**State:** unattended
-**Owner:** lead
-
-Releases moved from 0.1.20.02 to 0.1.22 (tag `v0.1.22`, `0dfbcec`) while this waited. Done on 2026-12-10 for the
-trunk after it: `:core:check` and the three release builds (several runs; the watch app's intermittent lint crash
-is fixed by `2e8be9b`), the phone's store check on Android 16 and 10. Still to do: the watch's `demo` captures
-(face, three tiles, app) on the watch emulator, looked at, findings posted in the channel.
-
 ## RM3 — The phone link tried on a real watch and phone
 
 **State:** waits until 2026-12-21: look whether a maintainer has tried the link on hardware, and ask if not
