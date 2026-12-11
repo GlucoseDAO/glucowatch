@@ -226,3 +226,22 @@ hosting; a research consent preset with a retention period; CSV export of the tr
 participant has done how much; rankings that can be switched off. Done when a host on an emulator makes a study
 trial from the preset, three participants complete it on the real server, and the host exports one CSV with
 everyone's guesses and scores and no leaderboard shown to them.
+
+## RM20 — The full build: closed SDKs and a phone that updates the watch, beside the F-Droid build
+
+**State:** urgent (the owner, 2026-12-12: "I fuckign asked about it long ago and I am pissed that no progress"): the lead posts the design tonight; the builder starts once `trials-background` and `camera-input` have landed
+**Owner:** lead (the design), builder (the build and the release)
+
+D17 (2026-12-10) decided on two builds, the F-Droid one and a full one that may carry closed SDKs (Garmin's Connect
+IQ Mobile SDK first), and left its placing to the lead, who did not place it until the owner asked on 2026-12-12:
+"do not we always release two builds: one f-droid only and one with all features?" Until now every release has
+been the F-Droid build alone. The owner's updater question of the same night ("can I add some autoupdate feature
+for the phone to also update watch?") belongs here too: an updater that downloads APKs fails F-Droid inclusion
+(`AGENTS.md`), the full build may have one. The F-Droid scanner reads every Gradle line of a tagged commit and
+flags a dependency even inside an `if` that never runs, and a product flavor breaks its one-APK build, so the
+full build cannot be a flavor or a flag on `main`. The design is D17 as amended on 2026-12-12: `main` is the full build and depends on
+`glucowatch-extra`; the `fdroid` branch is generated from each release with the `// full-only` lines removed.
+Order: the extra repository, the interfaces in `main` and the generator script with its scanner check; the updater
+(phone); the watch update over our own link (`docs/watch-link.md` first); Garmin's phone side. The correspondence
+seat moves both F-Droid recipes to the `fdroid` tags. Done when a release carries both sets of APKs, the full phone
+app updates itself and the watch app on an emulator pair, and F-Droid's build of the `fdroid` tag passes.

@@ -129,6 +129,17 @@ libraries; the full build may carry them, and the app and its documents say whic
 How the two are built from one repository without breaking F-Droid's build (a product flavor makes
 `assembleRelease` emit one APK per flavor, see `AGENTS.md`) is not designed yet; the lead places it.
 Rejected: a closed SDK in the one build F-Droid takes; no Garmin support.
+Amended 2026-12-12 with how. The owner, in `general chat`: "so we can keep current repository just we have f-droid
+branch and main that has everything and depends on extra?", and "I am a bit afraid to mvoe the whole app away from
+current repo". So the app stays in this repository and `main` is the full build. F-Droid-unfriendly code (the
+updater that downloads from GitHub, Garmin's SDK bridge) lives in its own repository, `glucowatch-extra`, as
+libraries; `main` depends on it, every line that pulls it in marked `// full-only`, and the app finds what extra
+provides through small interfaces looked up at start-up. At each release a script makes the `fdroid` branch's
+commit from the release commit on `main` by deleting the marked lines, checks it with the release check and F-Droid's
+scanner, and tags it for F-Droid; the branch is generated, never merged. Both builds share package name,
+versionCode and key. `AGENTS.md`'s rules for a release tag then apply to the `fdroid` tags.
+Rejected: a `full` branch rebased onto every release (conflicts each time); the extra modules kept in this
+repository (the script would have to delete them from F-Droid's tree); a product flavor (F-Droid's one-APK build).
 
 ## D18. Seats push finished work to `main` themselves (2026-12-10)
 
