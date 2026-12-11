@@ -380,3 +380,7 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
 - Phone CPU (Livia's Device care flag): 2810aeb, history merge and forecast no longer repeated per watch sync.
 - Release 0.1.23 for Livia: blocked: desk #171 (owner's go; default no release). On yes: version bump in the
   three modules, changelogs, tag, sign from inside each module, GitHub release.
+- Release 0.1.23 (owner: Livia's request is enough, D22): tag v0.1.23 on 969741e pushed; draft with notes, the face
+  APK, config.example.yaml and SHA256SUMS. The watch and phone APKs were refused by the kit's forge gate (kit #1144);
+  the owner was given the one upload-and-publish command. Signed APKs in the release folder under glucowatch-data.
+  Desk #171 is moot: to withdraw.
