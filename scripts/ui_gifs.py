@@ -566,9 +566,11 @@ def foodkey(rec):
             phone.adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
             break
     time.sleep(0.5)
+    # Select all (Ctrl+A) and delete; then a run of deletes in case the field ignored the selection.
+    rec._adb('shell', 'input', 'keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_A', check=False)
+    rec._adb('shell', 'input', 'keyevent', 'KEYCODE_DEL')
     rec._adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
-    for _ in range(4):
-        rec._adb('shell', 'input', 'keyevent', '--longpress', 'KEYCODE_DEL')
+    rec._adb('shell', 'input', 'keyevent', *(['KEYCODE_DEL'] * 120))
     rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     time.sleep(3)  # saved on its own after the typing stops
     rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
