@@ -274,3 +274,17 @@ order after the `window` kind: the face-expression screen showing percentages, n
 `9.680309E-7`, with a fresh screenshot for `face-expression-emotiefflib`; emulator checks with a screenshot for
 `food-photo-nutrition-finetuned` (job 6823997), `food-photo-nutrition-dinov2` and `kron-ppg-age` (or what the app
 lacks to run it). Each result goes to glucosuite-ml's builder for the model's card.
+
+## RM22 — A stress track, from heart-rate variability, for the custom tab
+
+**State:** after RM17
+**Owner:** builder, with lead (how it is labelled)
+
+The owner, 2026-12-12, in `general chat`: "I remember that on samsung watch we also had stress indicator. In
+glucophone can we comptue it in case if user want sot display it in optional tab?" Samsung's stress score is its own
+and closed; what the phone can compute openly is heart-rate variability (RMSSD), lower under stress, from Health
+Connect's HRV records where the watch writes them, or from beat-to-beat intervals the app already has (the camera
+model's beats; the watch's raw pulse signal where recorded). The store already names `hrv_rmssd` and `hrv_sdnn`
+(`core/.../store/Signals.kt`). The track is offered among RM17's tracks, off by default, labelled as variability with
+a plain reading of it ("lower than your usual"), never as a diagnosis or as Samsung's score. Done when a phone
+with HRV in Health Connect shows the track beside glucose on the emulator, and one without says what it needs.
