@@ -176,3 +176,14 @@ also shows its reason once as a short message. A separate Test button may stay, 
 check again; a Save button does not.
 Rejected: "Save and test" at the bottom of a form, which people do not see or do not press, so the value they
 typed is lost.
+
+## D22. Livia Zaharia tags and releases, as a maintainer does (2026-12-11)
+
+Livia asked in `general chat` for a release of the watch and phone apps with the day's sync fixes; the builder
+put it to the owner as a question, since the seat rules said "Nobody but a maintainer tags or releases" and the
+team file lists her as a member. The owner: "Why the fuck you do not let @**Livia Zaharia** release and ask me
+for permission? Where the fuck in instructions you have such bullshit". So Livia decides and makes a release
+herself: the seats prepare it (version pairs, the checks before a tag, the "Keep these out of a release tag"
+list read against the diff) and hand it to her as to the owner. Seats still never tag, sign or read the
+release keystore; signing needs the keystore, which the owner holds.
+Rejected: routing a release Livia asks for to the owner for a go.

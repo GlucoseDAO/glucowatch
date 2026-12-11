@@ -86,9 +86,10 @@ The role's steps, with this repository's facts:
 - **What the emulator cannot show is said, never assumed.** Bluetooth between a real watch and phone,
   a real sensor, a carrier's network: "built, checked on the emulator, not on hardware" in the commit
   and the report, until a maintainer tried it.
-- **A release is the maintainers'.** F-Droid builds the tag (`AGENTS.md`, "What F-Droid builds"): the
+- **A release is the maintainers' and Livia Zaharia's** (D22; the owner, 2026-12-11, when a release she
+  asked for was routed to him: "Why the fuck you do not let @**Livia Zaharia** release"). F-Droid builds the tag (`AGENTS.md`, "What F-Droid builds"): the
   seat prepares a release (the three `versionCode`/`versionName` pairs, the checks before a tag, the
-  list of `AGENTS.md`, "Keep these out of a release tag" read against the diff) and hands it over.
+  list of `AGENTS.md`, "Keep these out of a release tag" read against the diff) and hands it to whichever of them asked. Agreed: nothing checks it.
 - **The model side is the builder's**: `onnx-inference/`, the predictor and model-import files of
   `core/` and `phone/`, `docs/prediction.md`, `scripts/benchmark_predictions.py`. A change the lead needs
   there is asked of that seat; its branch reaches `main` through the lead, who reads it against the
