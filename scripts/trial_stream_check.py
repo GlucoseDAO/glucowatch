@@ -114,6 +114,8 @@ def main():
     parser.add_argument('--guests', type=int, default=2, choices=(1, 2, 3), help='how many participant phones')
     parser.add_argument('--minutes', type=int, default=30, help='how long to wait for the guesses to be scored')
     parser.add_argument('--consent', action='store_true', help='the host adds a test consent form; participants agree, and the server must hold each agreement')
+    parser.add_argument('--background', action='store_true',
+                        help='every phone goes to its home screen once set up: streaming, reading and scoring must go on with the Trials screen closed')
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true')
     args = parser.parse_args()
@@ -183,12 +185,22 @@ def main():
             time.sleep(25)
             shot(guest, f'stream-4-guest{number}-guess-locked')
 
+        if args.background:
+            # From here on no phone shows the Trials screen: what happens, happens in the background rounds.
+            for device in [HOST] + guests:
+                use(device)
+                phone.adb('shell', 'input', 'keyevent', 'KEYCODE_HOME', check=False)
+            print('[stream check] every phone is on its home screen now', flush=True)
         print(f'[stream check] waiting up to {args.minutes} min for the guess to be scored', flush=True)
         deadline = time.time() + args.minutes * 60
         while time.time() < deadline:
             for device in [HOST] + guests:
                 use(device)
                 phone.adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP', check=False)
+                if args.background:
+                    top = phone.adb('shell', 'dumpsys', 'activity', 'activities', check=False)
+                    if 'TrialsActivity' in next((l for l in top.splitlines() if 'topResumedActivity' in l or 'mResumedActivity' in l), ''):
+                        failures.append('a phone showed the Trials screen during the background part')
             found = counts(host_db, tid)
             if len(guests_found := {b: c for b, c in found.items() if b != 'phost'}) >= len(guests) and all(c['error'] > 0 for c in guests_found.values()):
                 break

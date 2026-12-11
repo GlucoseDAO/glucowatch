@@ -383,9 +383,9 @@ can join; the agreement and any withdrawal are recorded on the server. Without a
 with made-up participants, and `scripts/trial_stream_check.py` plays a streamed trial with several emulated
 phones. [Run a trial server](docs/trials.md#run-a-trial-server), [simulate a trial](docs/trials.md#simulate-a-trial).
 
-**Limits today:** trials have run on the Android emulator, not yet on a real phone or watch. Sharing runs
-while the Trials screen is open, not in the background; readings from the last six hours are sent when it is
-opened again. Heart rate reaches the phone in one-minute steps, through Health Connect. The host can administer the
+**Limits today:** trials have run on the Android emulator, not yet on a real phone or watch. A trial goes
+on with the screen closed, every 5 minutes by default (30 s to 1 h, or only while open, to choose); Android may
+stretch the intervals in deep sleep. Heart rate reaches the phone in one-minute steps, through Health Connect. The host can administer the
 server, so join trials of hosts you trust.
 
 The [trials guide](docs/trials.md) has the steps for each role, the scoring in detail, what is stored on

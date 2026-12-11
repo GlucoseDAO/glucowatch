@@ -161,8 +161,12 @@ You need nothing but the invitation link the host sent you.
    change" was.
 6. **Stop sharing** ends the sharing. **Leave this trial** forgets it on your phone.
 
-Sharing runs while the Trials screen is open. If you leave the screen, the readings taken meanwhile are sent
-when you open it again, and a guess that fell due is scored then.
+A trial goes on with the screen closed. Under **With the screen closed** on its page, choose how often: every 30 s or
+1 min (a notification stays and it uses more battery; Android 15 allows this about 6 hours a day, then the 5-minute
+rounds carry on), every **5 min** (recommended: a CGM reads every 5 minutes), 15 min or 1 h, or only while the
+Trials screen is open. Nothing is lost between sends: each one carries everything new since the last, and a guess
+whose time has passed is scored in the background. Android may stretch the intervals in deep sleep. Heart rate read
+with the screen closed needs Health Connect's background permission, which the app asks for when you choose an interval.
 
 ## A trial for people without a sensor
 
@@ -180,8 +184,8 @@ participants need nothing but the app and their invitation. This suits a worksho
 4. On the trial's page, make the invitations (one per participant) and send each person their own.
 5. Tap **Stream my readings**. Your phone sends the last three hours of the ticked data at once, so the
    participants have a line to guess from, then each new reading as it comes.
-6. Keep the Trials screen open while people play: streaming runs while it is open, like sharing. **Stop
-   streaming** pauses it.
+6. Choose how often to stream with the screen closed (every 5 minutes is the default; see
+   [Take part in a trial](#take-part-in-a-trial)). **Stop streaming** pauses it.
 
 **A participant:**
 
@@ -394,8 +398,8 @@ or by MQTT. How a trial is laid out on the server is in the docstring of `script
 - **Not yet seen on a real phone or watch.** Everything above was run on the Android emulator.
 - **Heart rate reaches the phone by the minute,** through Health Connect. A live feed from the watch is not
   built.
-- **Sharing runs while the Trials screen is open.** It does not run in the background. In a streamed trial the
-  host's phone must keep its Trials screen open while people play, or their charts stop moving.
+- **Background rounds are only as regular as Android allows.** In deep sleep or battery saving, Android may stretch
+  the intervals; a short interval needs a notification and Android 15 limits it to about 6 hours a day.
 - **A host can administer the server.** IoTDB's right to create logins is broad. That suits a host who runs
   the server, or hosts who trust each other. A public server for strangers' trials would need a small helper
   that hands out the logins.

@@ -32,6 +32,12 @@ internal class TrialEntry(
     val sourceKey: String? = null,
     /** When the person agreed to the trial's consent form on this phone; null when the trial has none or they have not. */
     var consentMs: Long? = null,
+    /**
+     * How often a running trial goes on with the screen closed, in seconds: readings shared (or streamed), the host's
+     * stream read, guesses scored. 0 is only while the Trials screen is open; 300 by default, as a CGM reads every 5 min.
+     * Each send carries everything new since the last, so the interval sets freshness and battery, never what is lost.
+     */
+    var backgroundSeconds: Int = TrialRounds.DEFAULT_SECONDS,
 ) {
     val id: String get() = trial.id
     val localOnly: Boolean get() = session?.localOnly == true
@@ -79,7 +85,8 @@ internal class TrialStore(private val context: Context) {
                 o.optJSONArray("invitations")?.let { list ->
                     (0 until list.length()).map { i -> list.getJSONObject(i).let { TrialInvitation(it.getString("person"), it.getString("label"), it.getString("link")) } }.toMutableList()
                 } ?: mutableListOf(), o.optString("sourceKey").takeIf { it.isNotEmpty() },
-                o.optLong("consentMs", 0L).takeIf { it > 0 })
+                o.optLong("consentMs", 0L).takeIf { it > 0 },
+                o.optInt("backgroundSeconds", TrialRounds.DEFAULT_SECONDS).takeIf { it in TrialRounds.CHOICES } ?: TrialRounds.DEFAULT_SECONDS)
         }.getOrNull()
     }
 
@@ -102,6 +109,7 @@ internal class TrialStore(private val context: Context) {
         val o = JSONObject().put("trial", entry.trial.canonical())
         entry.sourceKey?.let { o.put("sourceKey", it) }
         entry.consentMs?.let { o.put("consentMs", it) }
+        o.put("backgroundSeconds", entry.backgroundSeconds)
         entry.host?.let { o.put("host", json(it)) }
         entry.mine?.let { o.put("mine", json(it)) }
         entry.session?.let { o.put("session", it.toJson()) }

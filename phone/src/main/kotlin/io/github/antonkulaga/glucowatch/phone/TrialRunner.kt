@@ -78,7 +78,10 @@ internal class TrialRunner(
                     val endpoint = entry.mine
                     if (endpoint == null) { problem = "This trial has no login on this phone"; break }
                     try {
-                        withContext(Dispatchers.IO) { backend(endpoint).readings(session.trial.id, session.trial.subject, rules.track, nowMs - HISTORY_MS) }
+                        // The first read loads the day; later ones only what is new, with a quarter hour of overlap for late
+                        // readings. The session keeps what it has, so nothing already shown is dropped.
+                        val since = session.readings(rules.track).lastOrNull()?.timeMs?.let { maxOf(it - FOLLOW_OVERLAP_MS, nowMs - HISTORY_MS) } ?: (nowMs - HISTORY_MS)
+                        withContext(Dispatchers.IO) { backend(endpoint).readings(session.trial.id, session.trial.subject, rules.track, since) }
                     } catch (e: TrialFailure) { problem = "The host's readings could not be read: ${e.message}"; emptyList() }
                 } else read.getOrPut(rules.track) { readings(rules.track, nowMs - HISTORY_MS) }
                 if (!entry.acceptsSource(PhoneSettingsStore(context).load().accountKey)) { sourceChanged = true; break }
@@ -180,6 +183,8 @@ internal class TrialRunner(
         const val HEART = "heart_rate"
         // A day: the chart shows the last three hours and scrolls back through the rest.
         const val HISTORY_MS = 24 * 3_600_000L
+        /** How far back a participant re-reads the host's stream after the first load, for readings that arrive late. */
+        const val FOLLOW_OVERLAP_MS = 15 * 60_000L
 
         /** The kinds of data this phone can give a trial, with the name the person sees. */
         val available: List<Pair<String, String>> = listOf(GLUCOSE to "Glucose", HEART to "Heart rate")
