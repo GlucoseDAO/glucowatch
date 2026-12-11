@@ -165,8 +165,14 @@ internal class TrialCurveView(context: Context) : View(context) {
         grid.forEach { canvas.drawLine(x(it), bottom, x(it), bottom + dp(4f), thin) }
         val nowX = x(nowMs)
         canvas.drawLine(nowX, top, nowX, bottom, dashed)
-        canvas.drawText("now", nowX - dp(10f), height - dp(6f), label)
-        grid.lastOrNull()?.let { canvas.drawText(clock.format(Instant.ofEpochMilli(it)), x(it) - dp(28f), height - dp(6f), label) }
+        // "now" sits left of its line and the guess's end time right of it, so a short guess never prints one over the other.
+        val nowText = "now"
+        canvas.drawText(nowText, nowX - label.measureText(nowText) - dp(3f), height - dp(6f), label)
+        grid.lastOrNull()?.let {
+            val end = clock.format(Instant.ofEpochMilli(it))
+            val at = (x(it) - label.measureText(end) / 2).coerceAtLeast(nowX + dp(3f)).coerceAtMost(width - label.measureText(end) - dp(1f))
+            canvas.drawText(end, at, height - dp(6f), label)
+        }
         canvas.drawText(clock.format(Instant.ofEpochMilli(fromMs)), left, height - dp(6f), label)
 
         if (rules.smoothS > 0) readings.filter { it.timeMs >= fromMs }.forEach { canvas.drawCircle(x(it.timeMs), y(it.value), dp(1.6f), raw) }
@@ -207,7 +213,9 @@ internal class TrialCurveView(context: Context) : View(context) {
         canvas.drawPath(curve, guess)
         if (panMs > 0) canvas.drawText("Earlier readings · drag to the left to come back to now", left + dp(6f), top + dp(16f), label)
         else if (open == null && values.all { it == null } && grid.isNotEmpty()) {
-            canvas.drawText("Draw your guess here", x(grid.first()) + dp(6f), top + dp(16f), label)
+            // A short guess leaves a narrow strip: the hint moves left so it is never cut at the edge.
+            val hint = "Draw your guess here"
+            canvas.drawText(hint, (x(grid.first()) + dp(6f)).coerceAtMost(width - label.measureText(hint) - dp(2f)), top + dp(16f), label)
         }
     }
 
