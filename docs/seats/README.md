@@ -17,7 +17,7 @@ sessions work as `AGENTS.md` says.
 
 The lead pushes `main` (a fast-forward, never a force); the builder pushes its branch `builder`, which
 reaches `main` through the lead; the correspondence seat commits and hands its branches to the lead.
-Nobody but a maintainer or Livia Zaharia (D22) tags or releases.
+When a maintainer (the owner or Livia Zaharia) asks for a release, a seat tags, signs and publishes it (D22).
 
 ## The channel
 

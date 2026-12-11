@@ -137,7 +137,7 @@ their branches waiting for the lead: "so why the fuck nothing is pushed to main?
 non-pushign to main is disgraceful". A seat fast-forwards its work to `main` once it builds and its tests
 pass: fetch first, merge `main` in when it has moved, never force. The message that reports it says what was
 run and what was not, so an unchecked screen is known as unchecked. Tags, releases and signed APKs stay the
-maintainers'.
+maintainers' (amended by D22: a seat makes them when a maintainer asks).
 Rejected: a seat pushing only its own branch and handing over to the lead for landing, which kept finished
 work out of the owner's sight. The seats' primings still describe that arrangement and are to be brought in
 line through the seat-builder.
@@ -177,13 +177,16 @@ check again; a Save button does not.
 Rejected: "Save and test" at the bottom of a form, which people do not see or do not press, so the value they
 typed is lost.
 
-## D22. Livia Zaharia tags and releases, as a maintainer does (2026-12-11)
+## D22. A release is made when a maintainer asks; the seats tag, sign and publish it (2026-12-11)
 
 Livia asked in `general chat` for a release of the watch and phone apps with the day's sync fixes; the builder
 put it to the owner as a question, since the seat rules said "Nobody but a maintainer tags or releases" and the
-team file lists her as a member. The owner: "Why the fuck you do not let @**Livia Zaharia** release and ask me
-for permission? Where the fuck in instructions you have such bullshit". So Livia decides and makes a release
-herself: the seats prepare it (version pairs, the checks before a tag, the "Keep these out of a release tag"
-list read against the diff) and hand it to her as to the owner. The release keystore is on the seats' machine
-(`AGENTS.md`), so a release she asks for waits on no one; the lead, by its own rules, does not sign.
-Rejected: routing a release Livia asks for to the owner for a go.
+team file listed her as a member. The owner: "Why the fuck you do not let @**Livia Zaharia** release and ask me
+for permission? Where the fuck in instructions you have such bullshit", then "Livia is maintener as well as me"
+(the team file now says so), and of the rule that seats never tag or sign: "But where the fuck this rule came
+from?" It came from no one: the session that drafted the seats' job descriptions on 2026-12-07 wrote it with no
+word of the owner's behind it. So: a release the owner or Livia asks for is prepared, tagged, signed with the
+release keystore on this machine (`AGENTS.md`) and published by a seat, without a further go. Force-pushes and
+rewritten history stay out; the keystore and its password are never printed, quoted or copied.
+Rejected: routing a maintainer's release request to the owner for a go; a rule no one decided kept because it
+was written down.
