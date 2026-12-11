@@ -247,12 +247,17 @@ promises (the purpose, the retention, deletion), stays with the host. A trial wi
 
 <img src="images/trials/leaderboard.png" width="300" alt="The leaderboard of a streamed trial on the GlucoseDAO server: three made-up participants ranked for glucose and for heart rate, each with their average distance, no change's, a check when they beat it, and the points scored">
 
-Every shared trial's page has a **Leaderboard**, for the host and every participant: for each guessed track, everyone
-who has a scored guess, ranked by the average distance of their guesses from what really happened (lower is
-better), beside the same distance for "no change" (✓ when they beat it), and how many points were scored. Your own
-line is marked. People appear under their made-up ids; the host's stream in a streamed trial is not a player.
-**Refresh leaderboard** reads it again. It reads only what every invitation may already read; organisers have the
-same table in the terminal (`scripts/trial_iotdb.py board`) and on the dashboard.
+Every shared trial's page has a **Leaderboard**, for the host and every participant, laid out as on sugar-sugar:
+
+- **Your place:** your rank of everyone ranked ("#2 of 14"), the top percentage, your average error, and whether you
+  beat "no change". Before your first guess is scored it says how to get ranked.
+- **One table per guessed track** (Glucose / Heart rate tabs): rank, with 🥇🥈🥉 for the top three; the player ("You",
+  or "Player N" by rank: nobody's made-up id is shown); how many points were scored; the average distance of their
+  guesses from what really happened (lower is better), with ✓ when they beat "no change".
+
+The host's stream in a streamed trial is not a player. The board reads itself again while the page is open, at most once
+a minute, and **Refresh leaderboard** reads it at once. It reads only what every invitation may already read;
+organisers have the same table in the terminal (`scripts/trial_iotdb.py board`) and on the dashboard.
 
 ## How a guess is judged
 

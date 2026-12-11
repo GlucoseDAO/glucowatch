@@ -543,51 +543,113 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     }
 
     /**
-     * Everyone's standing in a shared trial, per guessed track, read from the trial's server with this phone's own login
-     * (an invitation may read the whole trial). Your own line is marked; the host's stream is not a player.
+     * Everyone's standing in a shared trial, read from the trial's server with this phone's own login (an invitation may
+     * read the whole trial), laid out as sugar-sugar's board: a "Your place" card, then one table per guessed track
+     * (tabs when there are several) with rank, player, scored points and average error. Medals for the top three, your
+     * row marked, other people as "Player N" by rank; the host's stream is not a player.
      */
     private fun showLeaderboard(entry: TrialEntry) {
         val endpoint = entry.mine ?: entry.host ?: return
         val tracks = entry.trial.predicted.ifEmpty { return }
         body.addView(caption("Leaderboard"))
+        val known = TrialRunner.available.toMap()
+        val me = entry.session?.person
+        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        if (tracks.size > 1) body.addView(tabs)
         val board = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(board)
-        val me = entry.session?.person
-        val known = TrialRunner.available.toMap()
+        var tables: List<Pair<TrialRules, List<glucowatch.core.trial.TrialStanding>>> = emptyList()
+        if (boardTrack !in tracks.map { it.track }) boardTrack = tracks.first().track
+
+        fun cell(text: String, weight: Float, bold: Boolean = false, color: Int = Brand.TEXT, end: Boolean = false) = TextView(this).apply {
+            this.text = text; textSize = 15f; setTextColor(color); if (bold) typeface = Typeface.DEFAULT_BOLD
+            gravity = if (end) android.view.Gravity.END else android.view.Gravity.START
+            layoutParams = LinearLayout.LayoutParams(0, -2, weight)
+        }
+        fun row(vararg cells: TextView, you: Boolean = false, head: Boolean = false) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(if (head) 6 else 11), dp(12), dp(if (head) 6 else 11))
+            cells.forEach(::addView)
+            if (you) background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Brand.ROW); cornerRadius = dp(10).toFloat(); setStroke(dp(1), Brand.TEXT)
+            }
+        }
+        fun card() = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(Brand.SURFACE); cornerRadius = dp(16).toFloat() }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(6), 0, dp(6)) }
+        }
+
+        fun draw() {
+            board.removeAllViews(); tabs.removeAllViews()
+            tracks.forEach { rules ->
+                tabs.addView(button(known[rules.track] ?: rules.track, primary = rules.track == boardTrack, tag = "board-tab:${rules.track}") {
+                    boardTrack = rules.track; draw()
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+            val (rules, rows) = tables.firstOrNull { it.first.track == boardTrack } ?: return
+            val ranked = rows.filter { it.meanError != null }
+            val mine = ranked.indexOfFirst { it.person == me }
+            // Your place, the hero of sugar-sugar's board.
+            board.addView(card().apply {
+                addView(TextView(this@TrialsActivity).apply { text = "YOUR PLACE"; textSize = 12f; setTextColor(Brand.MUTED); letterSpacing = 0.12f })
+                if (mine >= 0) {
+                    val place = mine + 1
+                    addView(TextView(this@TrialsActivity).apply { text = "#$place of ${ranked.size}"; textSize = 34f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT) })
+                    val top = kotlin.math.ceil(100.0 * place / ranked.size).toInt()
+                    addView(TextView(this@TrialsActivity).apply {
+                        text = "Top $top %  ·  your error ${one(ranked[mine].meanError)} ${rules.unit}" +
+                            if (ranked[mine].beatNoChange) "  ·  you beat \"no change\"" else ""
+                        textSize = 15f; setTextColor(Brand.TEXT)
+                    })
+                } else addView(TextView(this@TrialsActivity).apply {
+                    text = if (me == null || me == TrialProtocol.HOST) "You host this trial; the players are below."
+                        else "Not ranked yet: lock a guess, and it counts once its time has passed."
+                    textSize = 15f; setTextColor(Brand.TEXT); setPadding(0, dp(4), 0, 0)
+                })
+            })
+            board.addView(card().apply {
+                addView(TextView(this@TrialsActivity).apply {
+                    text = "${known[rules.track] ?: rules.track}: average distance from what happened"; textSize = 15f
+                    typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT); setPadding(0, 0, 0, dp(6))
+                })
+                if (ranked.isEmpty()) { addView(note("No guess has been scored yet. The board fills as guesses are scored.")); return@apply }
+                addView(row(cell("#", 0.7f, color = Brand.MUTED), cell("Player", 2.6f, color = Brand.MUTED),
+                    cell("Points", 1.2f, color = Brand.MUTED, end = true), cell("Error, ${rules.unit}", 2f, color = Brand.MUTED, end = true), head = true))
+                ranked.take(20).forEachIndexed { i, standing ->
+                    val you = standing.person == me
+                    val medal = when (i) { 0 -> "🥇"; 1 -> "🥈"; 2 -> "🥉"; else -> "${i + 1}" }
+                    addView(row(cell(medal, 0.7f, bold = true), cell(if (you) "You" else "Player ${i + 1}", 2.6f, bold = you),
+                        cell("${standing.scored}", 1.2f, color = Brand.MUTED, end = true),
+                        cell(one(standing.meanError) + if (standing.beatNoChange) " ✓" else "", 2f, bold = true, end = true), you = you).apply {
+                        tag = "board:${rules.track}:$i"
+                    })
+                }
+                if (mine >= 20) addView(row(cell("${mine + 1}", 0.7f, bold = true), cell("You", 2.6f, bold = true),
+                    cell("${ranked[mine].scored}", 1.2f, color = Brand.MUTED, end = true), cell(one(ranked[mine].meanError), 2f, bold = true, end = true), you = true))
+                val waiting = rows.size - ranked.size
+                addView(note((if (waiting > 0) "$waiting more ${if (waiting == 1) "player has" else "players have"} no scored guess yet. " else "") +
+                    "Lower is better. ✓ beat \"no change\", a flat line at the last value.").apply { setPadding(0, dp(8), 0, 0) })
+            })
+        }
         fun load() {
             boardReadMs = System.currentTimeMillis()
-            board.removeAllViews()
-            board.addView(note("Reading everyone's results…"))
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
                     runCatching { TrialBackends.open(endpoint).let { backend -> tracks.map { it to backend.standings(entry.id, it.track) } } }
                 }
-                board.removeAllViews()
-                val tables = result.getOrElse { board.addView(note("⚠ ${it.message ?: "The leaderboard could not be read"}")); return@launch }
-                for ((rules, rows) in tables) {
-                    board.addView(note("${known[rules.track] ?: rules.track}, average distance from what happened, ${rules.unit}").apply { setTextColor(Brand.TEXT) })
-                    val scored = rows.filter { it.meanError != null }
-                    if (scored.isEmpty()) { board.addView(note("No guess has been scored yet.")); continue }
-                    scored.take(20).forEachIndexed { i, row ->
-                        val mine = row.person == me
-                        board.addView(note("${i + 1}. p${row.person}${if (mine) " (you)" else ""}  ·  off by ${one(row.meanError)}  ·  \"no change\" ${one(row.meanBaseError)}" +
-                            (if (row.beatNoChange) "  ✓" else "") + "  ·  ${row.scored} points").apply {
-                            tag = "board:${rules.track}:$i"
-                            if (mine) { setTextColor(Brand.TEXT); typeface = Typeface.DEFAULT_BOLD }
-                        })
-                    }
-                    val myPlace = scored.indexOfFirst { it.person == me }
-                    if (myPlace >= 20) board.addView(note("You are ${myPlace + 1} of ${scored.size}."))
-                    val waiting = rows.size - scored.size
-                    if (waiting > 0) board.addView(note("$waiting more ${if (waiting == 1) "person has" else "people have"} no scored guess yet."))
-                }
-                board.addView(note("✓ beat \"no change\" (a flat line at the last value) on average. Lower is better."))
+                result.onSuccess { tables = it; draw() }
+                    .onFailure { board.removeAllViews(); board.addView(note("⚠ ${it.message ?: "The leaderboard could not be read"}")) }
             }
         }
+        board.addView(note("Reading everyone's results…"))
         body.addView(button("Refresh leaderboard", tag = "board-refresh") { load() })
         boardReload = ::load
         load()
     }
+
+    /** The track the leaderboard shows, kept while the page is rebuilt. */
+    private var boardTrack = ""
 
     /** Reads the leaderboard shown on this page again; the round calls it, at most once a minute. */
     private var boardReload: (() -> Unit)? = null
