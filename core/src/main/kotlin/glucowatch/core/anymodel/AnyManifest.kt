@@ -13,7 +13,21 @@ data class AnyManifest(
     val input: Input,
     val output: Output,
     val maxBytes: Long,
+    /**
+     * A second output some recording models give: one number for the whole recording saying whether it can be trusted.
+     * Below [Quality.min] the app asks for another recording and shows no result.
+     */
+    val quality: Quality? = null,
 ) {
+    data class Quality(val tensor: String, val min: Float)
+
+    /** The recording a sensor or camera model is fed: the sensors themselves, or the camera as a three-channel sensor. */
+    val recorded: SensorsInput? get() = when (val i = input) {
+        is SensorsInput -> i
+        is CameraInput -> i.asSensors()
+        else -> null
+    }
+
     sealed interface Input { val tensor: String }
     sealed interface Output { val tensor: String }
 
@@ -28,6 +42,17 @@ data class AnyManifest(
                             val minSeconds: Int, val maxSeconds: Int) : Input {
         /** The sensors to record, each once, in the order they first appear. */
         val sensors get() = channels.map { it.substringBefore('.') }.distinct()
+    }
+
+    /**
+     * The camera filming a fingertip over the lens, the torch on: per frame the mean of each colour over the whole picture
+     * ([channels] from `red_mean`, `green_mean`, `blue_mean`), put on one clock of [rateHz] by the frames' own times, as
+     * the sensors are. float32 `[1, C, T]`.
+     */
+    data class CameraInput(override val tensor: String, val camera: String, val torch: Boolean, val channels: List<String>,
+                           val rateHz: Int, val minSeconds: Int, val maxSeconds: Int) : Input {
+        /** The same recording as a sensor named "camera" whose x, y and z are red, green and blue. */
+        fun asSensors() = SensorsInput(tensor, channels.map { "camera." + COLOURS.getValue(it) }, rateHz, minSeconds, maxSeconds)
     }
 
     /** The field order is the vector order, so a dropped number cannot shift its neighbours. */
@@ -45,6 +70,9 @@ data class AnyManifest(
         /** Android's three-axis sensors a recording may use, by the names the manifest gives them. */
         val SENSORS = setOf("accelerometer", "gyroscope", "linear_acceleration", "gravity", "magnetic_field")
         private val AXES = setOf("x", "y", "z")
+        /** The colour channels of a camera recording, and the axis each is kept on. */
+        val COLOURS = mapOf("red_mean" to "x", "green_mean" to "y", "blue_mean" to "z")
+        private const val MAX_CAMERA_HZ = 60
 
         fun parse(text: String): AnyManifest {
             val root = runCatching { Json.parseToJsonElement(text) }.getOrNull() as? JsonObject
@@ -92,7 +120,27 @@ data class AnyManifest(
                         }
                         SensorsInput(input.text("tensor"), channels, rate, shortest, longest)
                     }
-                    else -> throw IllegalArgumentException("The input kind must be image or sensors")
+                    "camera" -> {
+                        val camera = input.text("camera")
+                        require(camera == "rear" || camera == "front") { "camera must be rear or front" }
+                        val torch = (input["torch"] as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toBooleanStrictOrNull()
+                            ?: throw IllegalArgumentException("Give torch as true or false")
+                        val channels = (input["channels"] as? JsonArray)?.map {
+                            (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: throw IllegalArgumentException("List the camera channels as text")
+                        }
+                        require(!channels.isNullOrEmpty() && channels.all { it in COLOURS } && channels.distinct().size == channels.size) {
+                            "List the camera channels once each, from ${COLOURS.keys.joinToString()}"
+                        }
+                        val rate = input.number("rate_hz").toIntOrNull()
+                        require(rate != null && rate in 1..MAX_CAMERA_HZ) { "A camera's rate_hz is a whole number from 1 to $MAX_CAMERA_HZ" }
+                        val shortest = input.number("min_seconds").toIntOrNull()
+                        val longest = input.number("max_seconds").toIntOrNull()
+                        require(shortest != null && longest != null && shortest in 1..longest && longest <= MAX_SECONDS) {
+                            "min_seconds and max_seconds must be whole seconds, shortest first, at most $MAX_SECONDS"
+                        }
+                        CameraInput(input.text("tensor"), camera, torch, channels, rate, shortest, longest)
+                    }
+                    else -> throw IllegalArgumentException("The input kind must be image, sensors or camera")
                 }
             }
 
@@ -124,10 +172,18 @@ data class AnyManifest(
                     else -> throw IllegalArgumentException("The output kind must be values or events")
                 }
             }
-            require((input is SensorsInput) == (output is EventsOutput)) {
-                "A photo model answers with values, a sensor model with events"
+            require((input !is ImageInput) == (output is EventsOutput)) {
+                "A photo model answers with values, a sensor model with events (and so does a camera model)"
             }
-            return AnyManifest(file, task, licence, input, output, maxBytes)
+            val quality = (root["quality"] as? JsonObject)?.let { q ->
+                require(output is EventsOutput) { "Only a sensor or camera model can give a quality score" }
+                val min = q.number("min").toFloatOrNull()
+                require(min != null && min.isFinite()) { "Give quality.min as a finite number" }
+                val tensor = q.text("tensor")
+                require(tensor != output.tensor && tensor != input.tensor) { "The quality tensor needs its own name" }
+                Quality(tensor, min)
+            }
+            return AnyManifest(file, task, licence, input, output, maxBytes, quality)
         }
 
         private fun JsonObject.obj(key: String) = this[key] as? JsonObject

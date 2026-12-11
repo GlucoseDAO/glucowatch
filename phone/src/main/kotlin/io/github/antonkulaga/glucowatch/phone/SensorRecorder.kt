@@ -12,7 +12,16 @@ import java.io.File
  * Records the phone's three-axis sensors a model asks for, at about its rate, while the person walks or moves.
  * Readings keep the sensor's own timestamps; [SensorPrep.resample] puts them on one clock afterwards.
  */
-internal class SensorRecorder(context: Context, private val sensors: List<String>, private val rateHz: Int) : SensorEventListener {
+/** What records a model's input on this phone: its sensors, or its camera. */
+internal interface Recorder {
+    /** What this phone lacks for the model; empty when it has it all. */
+    fun missing(): List<String>
+    fun start()
+    /** Stops and hands over the recording, by sensor name. */
+    fun stop(): Map<String, List<SensorPrep.Sample>>
+}
+
+internal class SensorRecorder(context: Context, private val sensors: List<String>, private val rateHz: Int) : SensorEventListener, Recorder {
     private val manager = context.getSystemService(SensorManager::class.java)
     private val samples = sensors.associateWith { ArrayList<SensorPrep.Sample>() }
     private val names = HashMap<Int, String>()
@@ -20,9 +29,9 @@ internal class SensorRecorder(context: Context, private val sensors: List<String
         private set
 
     /** The sensors this phone lacks, by the manifest's names; empty when it has them all. */
-    fun missing(): List<String> = sensors.filter { manager?.getDefaultSensor(TYPES.getValue(it)) == null }
+    override fun missing(): List<String> = sensors.filter { manager?.getDefaultSensor(TYPES.getValue(it)) == null }
 
-    fun start() {
+    override fun start() {
         samples.values.forEach { it.clear() }
         startedAt = System.currentTimeMillis()
         // Ask a little faster than the model's clock, so interpolation never spans a long gap; Android may deliver faster.
@@ -35,7 +44,7 @@ internal class SensorRecorder(context: Context, private val sensors: List<String
     }
 
     /** Stops listening and hands over what was recorded. */
-    fun stop(): Map<String, List<SensorPrep.Sample>> {
+    override fun stop(): Map<String, List<SensorPrep.Sample>> {
         manager.unregisterListener(this)
         return synchronized(samples) { samples.mapValues { it.value.toList() } }
     }
