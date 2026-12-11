@@ -1,0 +1,1 @@
+No made-up numbers unless you choose them: a fresh install shows no glucose or heart rate, only "Not connected" and where to choose your source. Demo data stays for trying the app, but only when you pick it under Connect, and then every number says DEMO. A streamed trial will not stream demo data.

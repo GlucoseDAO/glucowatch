@@ -1,0 +1,1 @@
+Same version as the watch app. The face shows DEMO when the watch shows demo data.

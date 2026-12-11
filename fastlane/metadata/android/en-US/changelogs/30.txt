@@ -1,0 +1,1 @@
+No made-up numbers unless you choose them: a fresh install shows no glucose, only "Not connected" and where to choose your source. Demo data is still there to try the app, but only when you pick it, and its numbers then say DEMO on the app, the face and the tiles.
