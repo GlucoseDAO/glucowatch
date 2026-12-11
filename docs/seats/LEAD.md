@@ -90,7 +90,9 @@ The role's steps, with this repository's facts:
   F-Droid builds the tag (`AGENTS.md`, "What F-Droid builds"): the seat prepares it (the three
   `versionCode`/`versionName` pairs, the checks before a tag, the list of `AGENTS.md`, "Keep these out of a
   release tag" read against the diff), then tags, signs with the release keystore as `AGENTS.md` says, and
-  publishes it. Agreed: nothing checks it.
+  publishes it. Never a draft unless the person asks for one; a step that cannot be taken is said at once as
+  "not released", with what is missing and the command that finishes it (D22; the owner, 2026-12-11: "NEVER
+  mark a release draft release and pretend that it is normal release"). Agreed: nothing checks it.
 - **The model side is the builder's**: `onnx-inference/`, the predictor and model-import files of
   `core/` and `phone/`, `docs/prediction.md`, `scripts/benchmark_predictions.py`. A change the lead needs
   there is asked of that seat; its branch reaches `main` through the lead, who reads it against the

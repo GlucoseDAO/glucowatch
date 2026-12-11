@@ -188,5 +188,10 @@ from?" It came from no one: the session that drafted the seats' job descriptions
 word of the owner's behind it. So: a release the owner or Livia asks for is prepared, tagged, signed with the
 release keystore on this machine (`AGENTS.md`) and published by a seat, without a further go. Force-pushes and
 rewritten history stay out; the keystore and its password are never printed, quoted or copied.
+A release is published, never left a draft, unless the person asks for a draft (the owner, the same day, after
+0.1.23 sat as a draft missing its two main APKs while Livia was told it was under way: "NEVER mark a release
+draft release and pretend that it is normal release unless user expcititly asks you to make it a draft
+release"). When a step cannot be taken, the first message says "not released", what is missing, why, and the
+command that finishes it.
 Rejected: routing a maintainer's release request to the owner for a go; a rule no one decided kept because it
 was written down.
