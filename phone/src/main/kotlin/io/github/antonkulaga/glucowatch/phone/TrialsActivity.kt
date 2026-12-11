@@ -131,7 +131,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     // ---- pages ----
 
     private fun show() {
-        body.removeAllViews(); charts.clear(); hints.clear(); statusView = null
+        body.removeAllViews(); charts.clear(); hints.clear(); statusView = null; boardReload = null
         val entry = current
         when {
             page == "solo" -> showSolo()
@@ -555,6 +555,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val me = entry.session?.person
         val known = TrialRunner.available.toMap()
         fun load() {
+            boardReadMs = System.currentTimeMillis()
             board.removeAllViews()
             board.addView(note("Reading everyone's results…"))
             scope.launch {
@@ -584,8 +585,13 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             }
         }
         body.addView(button("Refresh leaderboard", tag = "board-refresh") { load() })
+        boardReload = ::load
         load()
     }
+
+    /** Reads the leaderboard shown on this page again; the round calls it, at most once a minute. */
+    private var boardReload: (() -> Unit)? = null
+    private var boardReadMs = 0L
 
     /** A consent form in plain words, as a participant reads it before joining and on the trial's page. */
     private fun consentText(consent: TrialConsent): String = buildString {
@@ -800,6 +806,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
 
     private fun refresh(entry: TrialEntry) {
         statusView?.text = status[entry.id].orEmpty()
+        // Scores arrive while the page is open: the leaderboard follows them, without a query every round.
+        if (System.currentTimeMillis() - boardReadMs >= 60_000L) boardReload?.invoke()
         val session = entry.session ?: return
         val now = System.currentTimeMillis()
         charts.forEach { (track, chart) -> entry.trial.track(track)?.let { chart.show(it, session.readings(track), now, session.openCurve(track)) } }
