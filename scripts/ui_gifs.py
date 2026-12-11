@@ -297,7 +297,7 @@ def trial(rec):
     rec._adb('shell', 'input', 'keyevent', '279')   # paste
     time.sleep(1)
     rec.frame()
-    tap_text('Read the trial', wait=2)
+    tap_text('Open the invitation', wait=2)
     wait_for(lambda found: 'Join' in found or any(t.startswith('⚠') for t in found), 60)
     rec.frame(2500)
     # The button reads exactly "Join"; the page's title "Join a trial" must not be the one tapped.

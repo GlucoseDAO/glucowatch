@@ -143,7 +143,11 @@ class TrialSession(
         fresh.forEach { done += it.timeMs }
 
         val curve = open[track]
-        if (curve != null && nowMs >= settlesAt(rules, curve.lockedMs)) {
+        // A follower scores on the host's stream, which may come in late (a host sending hourly, a phone offline): its
+        // guess waits until the stream reaches the guess's last moment, or until FOLLOW_WAIT_MS after it is due.
+        val streamCaughtUp = !follows || curve == null || (kept.lastOrNull()?.timeMs ?: Long.MIN_VALUE) >= rules.grid(curve.lockedMs).last() ||
+            nowMs >= settlesAt(rules, curve.lockedMs) + FOLLOW_WAIT_MS
+        if (curve != null && nowMs >= settlesAt(rules, curve.lockedMs) && streamCaughtUp) {
             val score = TrialScoring.score(rules, curve.lockedMs, curve.guesses, kept, curve.base)
             // A curve that is not scored sends no errors: a dashboard must not average what the phone refused to count.
             if (score.scored) score.points.filter { it.truth != null }.forEach {
@@ -214,6 +218,8 @@ class TrialSession(
 
         /** How far back the host of a streamed trial sends readings when streaming starts: the three hours a chart shows. */
         const val STREAM_HISTORY_MS = 3 * 3_600_000L
+        /** How long past its due time a follower's guess waits for the host's readings before it is scored on what came. */
+        const val FOLLOW_WAIT_MS = 2 * 3_600_000L
 
         /** A pseudonym for a new participant: eight hex digits, new for every trial, so trials cannot be linked. */
         fun newPerson(random: java.util.Random = java.security.SecureRandom()): String = "%08x".format(random.nextInt())

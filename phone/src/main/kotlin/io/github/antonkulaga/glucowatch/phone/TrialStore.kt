@@ -28,17 +28,31 @@ internal class TrialEntry(
     var mine: TrialEndpoint? = null,
     var session: TrialSession? = null,
     val invitations: MutableList<TrialInvitation> = mutableListOf(),
-    /** The source a solo trial was created for; switching accounts cannot add another person's glucose. */
-    val sourceKey: String? = null,
+    /**
+     * The data source this phone's readings for the trial come from: fixed for a solo trial when it is created; for a
+     * shared trial set each time sharing starts. Switching accounts then pauses the trial instead of sending another
+     * person's glucose, or demo data, under this one's name.
+     */
+    var sourceKey: String? = null,
     /** When the person agreed to the trial's consent form on this phone; null when the trial has none or they have not. */
     var consentMs: Long? = null,
+    /**
+     * How often a running trial goes on with the screen closed, in seconds: readings shared (or streamed), the host's
+     * stream read, guesses scored. 0 is only while the Trials screen is open; 300 by default, as a CGM reads every 5 min.
+     * Each send carries everything new since the last, so the interval sets freshness and battery, never what is lost.
+     */
+    var backgroundSeconds: Int = TrialRounds.DEFAULT_SECONDS,
 ) {
     val id: String get() = trial.id
     val localOnly: Boolean get() = session?.localOnly == true
     val hosted: Boolean get() = host != null
     val running: Boolean get() = session?.running == true
 
-    fun acceptsSource(key: String): Boolean = !localOnly || sourceKey == key
+    /** The store's revision this copy was read at or last saved as; a copy behind the store is never saved over it. */
+    var rev: Long = 0L
+
+    /** Whether readings from the source [key] may go into this trial. A follower sends none of its own, so any source. */
+    fun acceptsSource(key: String): Boolean = session?.follows == true || sourceKey == null && !localOnly || sourceKey == key
 
     companion object {
         fun solo(title: String, tracks: List<TrialRules>, sourceKey: String): TrialEntry {
@@ -71,7 +85,12 @@ internal class TrialStore(private val context: Context) {
     /** Every trial of this phone, in the order they were added. One whose saved text is unreadable is skipped. */
     fun all(): List<TrialEntry> = ids().mapNotNull(::get)
 
-    fun get(id: String): TrialEntry? = prefs.getString("trial:$id", null)?.let { text ->
+    // The text and its revision are read together, under the lock saves take: a save between the two would give an old
+    // session the new revision, and saveIfCurrent would then write the old state back.
+    fun get(id: String): TrialEntry? = synchronized(mutations) { read(id) }
+
+    private fun read(id: String): TrialEntry? = prefs.getString("trial:$id", null)?.let { text ->
+        val revision = rev(id)
         runCatching {
             val o = JSONObject(text)
             TrialEntry(TrialProtocol.parse(o.getString("trial")), o.optJSONObject("host")?.let(::endpoint), o.optJSONObject("mine")?.let(::endpoint),
@@ -79,9 +98,14 @@ internal class TrialStore(private val context: Context) {
                 o.optJSONArray("invitations")?.let { list ->
                     (0 until list.length()).map { i -> list.getJSONObject(i).let { TrialInvitation(it.getString("person"), it.getString("label"), it.getString("link")) } }.toMutableList()
                 } ?: mutableListOf(), o.optString("sourceKey").takeIf { it.isNotEmpty() },
-                o.optLong("consentMs", 0L).takeIf { it > 0 })
+                o.optLong("consentMs", 0L).takeIf { it > 0 },
+                o.optInt("backgroundSeconds", TrialRounds.DEFAULT_SECONDS).takeIf { it in TrialRounds.CHOICES } ?: TrialRounds.DEFAULT_SECONDS)
+                .also { it.rev = revision }
         }.getOrNull()
     }
+
+    /** How many times the trial was saved: a copy read at an older revision is out of date. */
+    fun rev(id: String): Long = prefs.getLong("rev:$id", 0L)
 
     fun save(entry: TrialEntry) = synchronized(mutations) {
         check(!prefs.getBoolean("removed:${entry.id}", false)) { "This trial was deleted" }
@@ -102,6 +126,7 @@ internal class TrialStore(private val context: Context) {
         val o = JSONObject().put("trial", entry.trial.canonical())
         entry.sourceKey?.let { o.put("sourceKey", it) }
         entry.consentMs?.let { o.put("consentMs", it) }
+        o.put("backgroundSeconds", entry.backgroundSeconds)
         entry.host?.let { o.put("host", json(it)) }
         entry.mine?.let { o.put("mine", json(it)) }
         entry.session?.let { o.put("session", it.toJson()) }
@@ -109,24 +134,42 @@ internal class TrialStore(private val context: Context) {
             entry.invitations.forEach { list.put(JSONObject().put("person", it.person).put("label", it.label).put("link", it.link)) }
         })
         val known = ids()
-        val editor = prefs.edit().putString("trial:${entry.id}", o.toString()).putString("ids", (if (entry.id in known) known else known + entry.id).joinToString(","))
+        val next = rev(entry.id) + 1
+        val editor = prefs.edit().putString("trial:${entry.id}", o.toString()).putLong("rev:${entry.id}", next)
+            .putString("ids", (if (entry.id in known) known else known + entry.id).joinToString(","))
         // A new invitation must never send an earlier person's unsent history under its new login.
         if (changedPerson) editor.remove("pending:${entry.id}").remove("ack:${entry.id}").remove("outbox:${entry.id}")
         check(editor.commit()) { "Could not save trial" }
+        entry.rev = next
     }
 
     /** Forgets a trial on this phone: its logins, session, invitations, its copy in the track store, and what waited. */
     fun remove(id: String) = synchronized(mutations) {
         check(prefs.edit().putBoolean("removed:$id", true).commit()) { "Could not record trial deletion" }
         TrialArchive.deleteTrial(PhoneTracks(context).store, id)
-        check(prefs.edit().remove("trial:$id").remove("outbox:$id").remove("pending:$id").remove("ack:$id")
+        check(prefs.edit().remove("trial:$id").remove("outbox:$id").remove("pending:$id").remove("ack:$id").remove("withdrawn:$id")
             .putString("ids", ids().filter { it != id }.joinToString(",")).commit()) { "Could not finish trial deletion" }
     }
 
-    fun active(id: String): Boolean = prefs.contains("trial:$id") && !prefs.getBoolean("removed:$id", false)
+    fun active(id: String): Boolean = prefs.contains("trial:$id") && !prefs.getBoolean("removed:$id", false) && !prefs.getBoolean("withdrawn:$id", false)
+
+    /**
+     * Consent withdrawn: from this moment nothing more of the trial is sent, not even rows that waited (a plain Stop
+     * still lets those go). The trial stays on the phone until the person confirms its removal.
+     */
+    fun withdraw(id: String) = synchronized(mutations) {
+        check(prefs.edit().putBoolean("withdrawn:$id", true).remove("pending:$id").commit()) { "Could not record the withdrawal" }
+    }
     fun active(entry: TrialEntry): Boolean = active(entry.id) && get(entry.id)?.session?.person == entry.session?.person
 
-    fun saveIfCurrent(entry: TrialEntry) = synchronized(mutations) { if (active(entry)) save(entry) }
+    /**
+     * Saves [entry] only when no one saved the trial since this copy was read: a background round that read the trial
+     * before the person pressed Stop, locked a guess or changed the interval must not write the old state back.
+     * Returns whether it saved.
+     */
+    fun saveIfCurrent(entry: TrialEntry): Boolean = synchronized(mutations) {
+        if (active(entry) && rev(entry.id) == entry.rev) { save(entry); true } else false
+    }
 
     /** The batches of one trial kept in the track store and not yet acknowledged by its server, oldest first. */
     fun pending(id: String): List<String> = if (get(id)?.localOnly == true) emptyList()
