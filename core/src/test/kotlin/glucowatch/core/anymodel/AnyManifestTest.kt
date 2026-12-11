@@ -92,4 +92,20 @@ class AnyManifestTest {
         refused(sensors.replace(""""kind": "events", "tensor": "strike", "threshold": 0.3, "min_gap_samples": 25, "event": "step"""",
             """"kind": "values", "tensor": "n", "values": [{"name": "a", "unit": "", "low": 0, "high": 1}]"""), "sensor model with events")
     }
+
+    @Test fun `a camera model is a recording of colour means with an optional quality score`() {
+        val text = """{"file":"finger_hr.onnx","task":"heart-rate-finger","licence":"CC-BY-4.0",
+            "input":{"kind":"camera","camera":"rear","torch":true,"tensor":"ppg","channels":["red_mean"],"rate_hz":30,"min_seconds":10,"max_seconds":60},
+            "output":{"kind":"events","tensor":"beat","threshold":0.5,"min_gap_samples":10,"event":"beat"},
+            "quality":{"tensor":"quality","min":0.7}}"""
+        val manifest = AnyManifest.parse(text)
+        val camera = manifest.input as AnyManifest.CameraInput
+        assertEquals("rear", camera.camera); assertTrue(camera.torch)
+        assertEquals(listOf("camera.x"), manifest.recorded!!.channels)
+        assertEquals(AnyManifest.Quality("quality", 0.7f), manifest.quality)
+        for (bad in listOf(text.replace("\"red_mean\"", "\"lux\""), text.replace("\"rate_hz\":30", "\"rate_hz\":120"),
+                text.replace("\"rear\"", "\"side\""), text.replace("\"tensor\":\"quality\"", "\"tensor\":\"beat\""))) {
+            assertFailsWith<IllegalArgumentException>(bad) { AnyManifest.parse(bad) }
+        }
+    }
 }

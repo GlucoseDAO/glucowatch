@@ -86,4 +86,18 @@ class SensorPrepTest {
             .groupValues[1].split(',').map { it.trim().toInt() }
         assertContentEquals(expected, SensorPrep.events(score, output))
     }
+
+    @Test fun `beats give a heart rate line first, from the mean interval`() {
+        val lines = SensorPrep.Summary(14, 60.0 / 85.1, 0.05).lines("beat")
+        assertEquals("Heart rate: 85 bpm", lines.first())
+        assertEquals("14 beats", lines[1])
+        assertTrue(SensorPrep.Summary(51, 0.58, 0.115).lines("step").none { "Heart rate" in it })
+    }
+
+    @Test fun `frames stamped in whole nanoseconds keep their full count`() {
+        val input = AnyManifest.CameraInput("ppg", "rear", true, listOf("red_mean"), 30, 10, 60).asSensors()
+        val frames = (0 until 300).map { SensorPrep.Sample(it * 33_333_333L, 200f + it % 7, 60f, 40f) }
+        val (_, length) = SensorPrep.resample(mapOf("camera" to frames), input)
+        assertEquals(300, length)
+    }
 }
