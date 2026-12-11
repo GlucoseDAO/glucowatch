@@ -55,4 +55,41 @@ class AnyManifestTest {
         refused(json.replace(""""second"""", """"first""""), "different name")
         refused(json.replaceFirst("{", """{"max_bytes":209715201,"""), "200 MiB")
     }
+
+    private val sensors = """
+        {
+          "file": "gait.onnx", "task": "gait-steps", "licence": "CC-BY-NC-4.0",
+          "input": {
+            "kind": "sensors", "tensor": "sensors",
+            "channels": ["accelerometer.x", "accelerometer.y", "accelerometer.z", "gyroscope.x", "gyroscope.y", "gyroscope.z"],
+            "rate_hz": 100, "min_seconds": 10, "max_seconds": 120
+          },
+          "output": {"kind": "events", "tensor": "strike", "threshold": 0.3, "min_gap_samples": 25, "event": "step"}
+        }
+    """.trimIndent()
+
+    @Test fun `a sensor manifest lists its channels, clock and events`() {
+        val manifest = AnyManifest.parse(sensors)
+        val input = manifest.input as AnyManifest.SensorsInput
+        assertEquals(6, input.channels.size)
+        assertEquals(listOf("accelerometer", "gyroscope"), input.sensors)
+        assertEquals(100, input.rateHz)
+        assertEquals(10 to 120, input.minSeconds to input.maxSeconds)
+        assertEquals(AnyManifest.EventsOutput("strike", 0.3f, 25, "step"), manifest.output)
+    }
+
+    @Test fun `bad sensor contracts say what needs changing`() {
+        fun refused(text: String, words: String) {
+            val failure = assertFailsWith<IllegalArgumentException> { AnyManifest.parse(text) }
+            assertTrue(words in failure.message.orEmpty(), failure.message)
+        }
+        refused(sensors.replace("gyroscope.z", "barometer.z"), "Unknown sensor channel")
+        refused(sensors.replace("gyroscope.z", "gyroscope.w"), "Unknown sensor channel")
+        refused(sensors.replace("gyroscope.z", "gyroscope.y"), "once")
+        refused(sensors.replace(""""rate_hz": 100""", """"rate_hz": 1000"""), "rate_hz")
+        refused(sensors.replace(""""min_seconds": 10""", """"min_seconds": 200"""), "shortest first")
+        refused(sensors.replace(""""min_gap_samples": 25""", """"min_gap_samples": 0"""), "min_gap_samples")
+        refused(sensors.replace(""""kind": "events", "tensor": "strike", "threshold": 0.3, "min_gap_samples": 25, "event": "step"""",
+            """"kind": "values", "tensor": "n", "values": [{"name": "a", "unit": "", "low": 0, "high": 1}]"""), "sensor model with events")
+    }
 }

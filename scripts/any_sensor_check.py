@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Check an on-phone ONNX sensor model end to end on the emulator, against the model's own reference walk.
+
+The app downloads the model from its Hugging Face repository as a person would (Any model, On this phone). It is
+handed the author's reference recording (raw sensor events, as the phone records them) through the debug hook,
+resamples it, runs the graph and finds the events. The count and mean interval on the screen are compared with
+the author's. The emulator's own sensors are not moved, so this checks everything but the recording itself.
+
+    uv run scripts/any_sensor_check.py OWNER/NAME EVENTS.csv REFERENCE.json [--no-build] [--keep]
+
+EVENTS.csv has `timestamp_ns,sensor,x,y,z`; REFERENCE.json has `steps` and `mean_interval_s` (or `step_samples` and
+`rate_hz`). Output: any-sensor-*.png in the gitignored data/output/screenshots/phone-galaxy-s22/, exit 0 when both
+match (the count exactly, the mean interval within 5 ms).
+"""
+import argparse
+import json
+import re
+import shlex
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import phone_screenshots as phone
+from any_phone_check import wait_for
+from food_screenshots import tap_text, texts
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    parser.add_argument('repo')
+    parser.add_argument('events', type=Path)
+    parser.add_argument('reference', type=Path)
+    parser.add_argument('--no-build', action='store_true')
+    parser.add_argument('--keep', action='store_true')
+    args = parser.parse_args()
+    reference = json.loads(args.reference.read_text())
+    steps = int(reference['steps'])
+    mean = reference.get('mean_interval_s')
+    if mean is None:
+        samples = reference['step_samples']
+        mean = (samples[-1] - samples[0]) / (len(samples) - 1) / reference['rate_hz']
+    phone.OUT.mkdir(parents=True, exist_ok=True)
+    phone.boot()
+    ok = False
+    try:
+        phone.install(not args.no_build)
+        phone.start_source('demo')
+        command = f'run-as {phone.PKG} sh -c ' + shlex.quote('umask 077; cat > files/debug-walk.csv')
+        subprocess.run([phone.ADB, '-s', phone.SERIAL, 'shell', command], input=args.events.read_bytes(), capture_output=True, check=True)
+
+        def start(*extras):
+            phone.adb('shell', 'am', 'start', '-S', '-W', '-n', f'{phone.PKG}/.MainActivity', '--es', 'source', 'DEMO',
+                      '--es', 'phoneDestination', 'ANY_MODEL', '--es', 'anyAuto', 'phone', '--es', 'anyHub', args.repo, *extras)
+            time.sleep(3)
+
+        start()
+        if not tap_text('Download', wait=2):
+            raise RuntimeError('No Download button: ' + ' | '.join(texts())[:300])
+        seen = wait_for(lambda found: 'Start recording' in found or any(t.startswith('⚠') for t in found), 600)
+        phone.shot('any-sensor-1-downloaded')
+        print('[any sensor] after download: ' + ' | '.join(seen)[:300], flush=True)
+        if 'Start recording' not in seen:
+            raise RuntimeError('The model was not installed as a sensor model')
+
+        start('--es', 'anySensors', 'debug-walk.csv')
+        if not tap_text('Run model', wait=1):
+            raise RuntimeError('No Run model button: ' + ' | '.join(texts())[:300])
+        seen = wait_for(lambda found: any(re.match(r'\d+ \w+s?\b', t) for t in found) or any(t.startswith('⚠') for t in found), 180)
+        phone.shot('any-sensor-2-result')
+        page = '\n'.join(seen)
+        print('[any sensor] result: ' + page[:400].replace('\n', ' / '), flush=True)
+        count = re.search(r'^(\d+) \w+', page, re.M)
+        shown_mean = re.search(r'Mean \w+ time: ([\d.]+) s', page)
+        count_ok = count is not None and int(count.group(1)) == steps
+        mean_ok = shown_mean is not None and abs(float(shown_mean.group(1)) - mean) <= 0.005
+        print(f'[any sensor] count: shown {count and count.group(1)}, expected {steps}: {"ok" if count_ok else "OFF"}', flush=True)
+        print(f'[any sensor] mean interval: shown {shown_mean and shown_mean.group(1)} s, expected {mean:.3f} s ± 0.005: '
+              f'{"ok" if mean_ok else "OFF"}', flush=True)
+        ok = count_ok and mean_ok
+    finally:
+        if not args.keep:
+            phone.adb('shell', 'run-as', phone.PKG, 'rm', '-f', 'files/debug-walk.csv', check=False)
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == '__main__':
+    main()

@@ -65,6 +65,11 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     private var phoneCapture: File? = null
     private var phoneAnswer: List<AnyValues.NamedValue>? = null
     private var phoneProblem = ""
+    /** A sensor model's recording in progress, the finished one waiting to run, and its last result. */
+    private var recorder: SensorRecorder? = null
+    private var phoneRecording: Map<String, List<glucowatch.core.anymodel.SensorPrep.Sample>>? = null
+    private var phoneWalk: AnyPhoneModel.Recording? = null
+    private var recordingTicker: Job? = null
     /** An example the form starts from, when the person chose one to change. */
     private var template: AnyModel? = null
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
@@ -124,7 +129,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         body.addView(note("Try a model on anything: a recipe from a photo, a label read out, a question. It need not be about health."))
         if (mine.isNotEmpty()) {
             body.addView(caption("My models"))
-            mine.forEach { model -> body.addView(entry(model.name, model.line, "open:${model.id}") { open(model) }) }
+            mine.forEach { model -> body.addView(entry(model.name, lineOf(model), "open:${model.id}") { open(model) }) }
         }
         val fresh = AnyModel.examples.filter { example -> mine.none { it.id == example.id } }
         if (fresh.isNotEmpty()) {
@@ -344,7 +349,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
 
     private fun showModel(model: AnyModel) {
         body.addView(title(model.name))
-        body.addView(note(model.line))
+        body.addView(note(lineOf(model)))
         if (model.place == AnyPlace.PHONE) {
             showPhoneModel(model)
             return
@@ -426,6 +431,12 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             }
         }
         val installed = store.installed(model)
+        val sensorInput = installed?.sensors
+        if (installed != null && sensorInput != null) {
+            showSensorModel(model, installed, sensorInput, status, results, actions, ::run)
+            actions.addView(button("Change this model") { clearPhone(); page = "form"; show() })
+            return
+        }
         if (installed == null) {
             actions.addView(button("Download", primary = true) {
                 run("Reading the repository…") {
@@ -456,7 +467,99 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         actions.addView(button("Change this model") { clearPhone(); page = "form"; show() })
     }
 
+    /** A model fed the phone's sensors: record a walk, run it, and see it beside the earlier ones. */
+    private fun showSensorModel(model: AnyModel, installed: AnyPhoneModel, input: glucowatch.core.anymodel.AnyManifest.SensorsInput,
+                                status: TextView, results: TextView, actions: LinearLayout,
+                                run: (String, suspend () -> Unit) -> Unit) {
+        val event = (installed.manifest.output as glucowatch.core.anymodel.AnyManifest.EventsOutput).event
+        val walks = getSharedPreferences("any-recordings", MODE_PRIVATE)
+        val earlier = walks.getString(model.id, "").orEmpty().lines().filter { it.isNotBlank() }
+        results.text = buildString {
+            phoneWalk?.let { append(it.summary.lines(event).joinToString("\n")) }
+            val past = earlier.dropLast(if (phoneWalk != null) 1 else 0).takeLast(3).reversed()
+            if (past.isNotEmpty()) {
+                if (isNotEmpty()) append("\n\n")
+                append("Earlier:")
+                past.forEach { line ->
+                    val (at, count, mean, spread) = (line.split(',') + listOf("", "", "", "")).take(4)
+                    val day = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+                        .format(java.util.Date(at.toLongOrNull() ?: 0L))
+                    append("\n$day: $count ${event}s")
+                    mean.toDoubleOrNull()?.let { append(", %.2f s".format(java.util.Locale.ROOT, it)) }
+                    spread.toDoubleOrNull()?.let { append(", spread %.1f %%".format(java.util.Locale.ROOT, it * 100)) }
+                }
+            }
+        }
+        val active = recorder
+        if (active != null) {
+            status.text = "Recording… put the phone in your trouser pocket and walk. Then take it out and tap Stop."
+            actions.addView(button("Stop and run", primary = true) {
+                recordingTicker?.cancel(); recordingTicker = null
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                phoneRecording = active.stop(); recorder = null
+                show()
+            })
+            actions.addView(button("Cancel") {
+                recordingTicker?.cancel(); recordingTicker = null
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                active.stop(); recorder = null; show()
+            })
+            return
+        }
+        val recording = phoneRecording
+        if (recording != null) {
+            actions.addView(note("Recording ready"))
+            actions.addView(button("Run model", primary = true) {
+                run("Running…") {
+                    val result = installed.run(recording)
+                    phoneRecording = null
+                    phoneWalk = result
+                    val at = System.currentTimeMillis()
+                    val line = listOf(at, result.summary.count, result.summary.meanIntervalS ?: "", result.summary.spread ?: "").joinToString(",")
+                    walks.edit().putString(model.id, (earlier + line).takeLast(50).joinToString("\n")).apply()
+                    withContext(Dispatchers.IO) {
+                        PhoneTracks(this@AnyModelActivity).keepModelResult(model.id, at, values = listOfNotNull(
+                            "${event}s" to result.summary.count.toDouble(),
+                            result.summary.meanIntervalS?.let { "${event}_time_s" to it },
+                            result.summary.spread?.let { "${event}_time_spread" to it }),
+                            details = org.json.JSONObject().put("samples", result.samples)
+                                .put("events", org.json.JSONArray(result.events)).toString())
+                    }
+                }
+            })
+        }
+        actions.addView(button("Start recording", primary = recording == null) {
+            val fresh = SensorRecorder(this, input.sensors, input.rateHz)
+            val missing = fresh.missing()
+            if (missing.isNotEmpty()) { phoneProblem = "⚠ This phone has no ${missing.joinToString(" or ")}"; show(); return@button }
+            phoneProblem = ""; phoneWalk = null; phoneRecording = null
+            fresh.start(); recorder = fresh
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            // Stop by itself at the model's longest recording.
+            recordingTicker = scope.launch {
+                kotlinx.coroutines.delay(input.maxSeconds * 1000L)
+                if (recorder === fresh) { phoneRecording = fresh.stop(); recorder = null
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); show() }
+            }
+            show()
+        })
+        if (phoneWalk == null && recording == null && phoneProblem.isEmpty())
+            status.text = "Record at least ${input.minSeconds} s, at most ${input.maxSeconds} s."
+    }
+
+    /** What goes in and out: an installed sensor model says so, since a model's entry is made before its manifest is read. */
+    private fun lineOf(model: AnyModel): String {
+        val installed = if (model.place == AnyPlace.PHONE) store.installed(model) else null
+        val output = installed?.manifest?.output as? glucowatch.core.anymodel.AnyManifest.EventsOutput
+        return if (installed?.sensors != null && output != null) "Phone sensors in, ${output.event}s out · on this phone" else model.line
+    }
+
     private fun clearPhone() {
+        recordingTicker?.cancel(); recordingTicker = null
+        recorder?.stop(); recorder = null
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        phoneRecording = null
+        phoneWalk = null
         phoneJob?.cancel()
         phoneJob = null
         phoneCapture?.delete()
@@ -606,6 +709,10 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             open(phone)
             intent.getStringExtra("anyPhoto")?.let { name ->
                 filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { phonePhoto = ImageDecoder.createSource(it); show() }
+            }
+            // A saved recording (CSV: timestamp_ns,sensor,x,y,z) for a sensor model, as a model author's reference walk is.
+            intent.getStringExtra("anySensors")?.let { name ->
+                filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { phoneRecording = SensorRecorder.read(it); show() }
             }
             return
         }
