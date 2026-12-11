@@ -229,8 +229,8 @@ Each model's card says what it does, how well it did, and whether it has passed 
 
 | Area | Models |
 |---|---|
-| Food | carbs, fat, protein, kcal and weight from a meal photo (`food-photo-nutrition-dinov2-small`, `-finetuned`) |
-| Heart | heart rate from a fingertip on the camera (`finger-heart-rate-camera`); vascular age from a pulse wave (`kron-ppg-age`) |
+| Food | carbs, fat, protein, kcal and weight from a meal photo (`food-photo-nutrition-dinov2-small`, `-finetuned`; the full-size `-dinov2` is over the app's 128 MB model limit) |
+| Heart | heart rate from a fingertip on the camera, or a video of one (`finger-heart-rate-camera`, from 0.1.27); vascular age from a pulse wave (`kron-ppg-age`, not yet runnable in the app) |
 | Movement | steps with the phone in a pocket (`gait-steps-phone-pocket`); activity and gym exercises from the watch's motion sensors (`watch-activity-wisdm`, `watch-exercise-mmfit`, not yet runnable in the app: RM21) |
 | Face | facial expression from a selfie (`face-expression-emotiefflib`; it reads expressions, not feelings) |
 
