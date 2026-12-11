@@ -45,37 +45,48 @@ abstract class AlertsActivity : Activity() {
         }
         val lowAt = field("Rapid fall: glucose at or below (mg/dL)", s.lowMgdl.toString())
         val urgent = field("Urgent low at or below (mg/dL)", s.urgentLowMgdl.toString())
+        val hypo = field("Low at or below, whatever the trend (mg/dL)", s.hypoMgdl.toString())
         val fall = field("Rapid fall (mg/dL/min)", s.fallMgdlPerMinute.toString(), true)
         val highAt = field("High above (mg/dL)", s.highMgdl.toString())
         val horizon = field("Forecast look ahead (5–30 min)", s.forecastMinutes.toString())
-        val repeat = field("Repeat interval (5–60 min)", s.repeatMinutes.toString())
-        text("How a warning reaches you")
-        val delivery = RadioGroup(this).also(body::addView)
-        AlertDelivery.entries.forEach { choice ->
-            delivery.addView(RadioButton(this).apply { text = choice.label; tag = choice; id = android.view.View.generateViewId(); setTextColor(GlucosePalette.WHITE)
-                buttonTintList = android.content.res.ColorStateList.valueOf(GlucosePalette.GREY); isChecked = choice == store.delivery })
+        val lowRepeat = field("Low: warn again every (5–60 min)", s.lowRepeatMinutes.toString())
+        val repeat = field("High: warn again every (5–60 min)", s.repeatMinutes.toString())
+        text("A warning comes again only while newer readings stay out of range; a gentle high waits twice as long.")
+        fun deliveryChoice(label: String, current: AlertDelivery): RadioGroup {
+            text(label)
+            return RadioGroup(this).also(body::addView).also { group ->
+                AlertDelivery.entries.forEach { choice ->
+                    group.addView(RadioButton(this).apply { text = choice.label; tag = choice; id = android.view.View.generateViewId(); setTextColor(GlucosePalette.WHITE)
+                        buttonTintList = android.content.res.ColorStateList.valueOf(GlucosePalette.GREY); isChecked = choice == current })
+                }
+            }
         }
+        val delivery = deliveryChoice("Strong warning: out of range and the forecast does not bring it back, or urgent low", store.delivery)
+        val gentle = deliveryChoice("Gentle warning: out of range but the forecast is recovering, or in range but the forecast crosses the line", store.gentleDelivery)
         status = text("")
         button("Save warnings") {
             try {
                 store.save(GlucoseAlertSettings(enabled.isChecked, low.isChecked, high.isChecked, lowAt.text.toString().toInt(),
                     urgent.text.toString().toInt(), fall.text.toString().toDouble(), highAt.text.toString().toInt(),
-                    horizon.text.toString().toInt(), repeat.text.toString().toInt()))
+                    horizon.text.toString().toInt(), repeat.text.toString().toInt(), lowRepeat.text.toString().toInt(), hypo.text.toString().toInt()))
                 (delivery.findViewById<RadioButton>(delivery.checkedRadioButtonId)?.tag as? AlertDelivery)?.let { store.delivery = it }
+                (gentle.findViewById<RadioButton>(gentle.checkedRadioButtonId)?.tag as? AlertDelivery)?.let { store.gentleDelivery = it }
                 if (enabled.isChecked && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
                 changed(); status.text = "Saved. " + permissionStatus()
             } catch (_: IllegalArgumentException) {
-                status.text = "Use urgent low 40–70; rapid-fall glucose from urgent low to 120; fall 0.5–5; high 180–350; forecast 5–30; repeat 5–60."
+                status.text = "Use urgent low 40–70; low from urgent low to 80; rapid-fall glucose from urgent low to 120; fall 0.5–5; high 180–350; forecast 5–30; repeats 5–60."
             }
         }
-        button("Sound, vibration & notification permission") {
-            try { startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, AlertNotifications.channelId(this))) }
+        fun channelSettings(label: String, channel: () -> String) = button(label) {
+            try { startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, channel())) }
             catch (_: android.content.ActivityNotFoundException) {
                 try { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
                 catch (_: android.content.ActivityNotFoundException) { status.text = "Open this app's notification permissions in device Settings." }
             }
         }
+        channelSettings("Strong warnings: sound, vibration & permission") { AlertNotifications.channelId(this) }
+        channelSettings("Gentle warnings: sound, vibration & permission") { AlertNotifications.gentleChannelId(this) }
         text("Uses fresh readings (up to 10 minutes old). Forecasts can warn earlier. No alerts from demo data or historical imports. Configure this device and your other device separately.")
         text("Keep your CGM's official alerts enabled. Warnings depend on incoming data, Android background scheduling, notification permissions and Do Not Disturb. This app does not control the pump.")
         val history = JSONArray(store.prefs.getString("history", "[]")); text("Recent warnings", 18f)
@@ -98,7 +109,16 @@ abstract class AlertsActivity : Activity() {
         setContentView(scroll)
         if (round) scroll.requestFocus()
     }
-    private fun permissionStatus() = if (AlertNotifications.available(this)) "Android notifications allowed." else "Android notifications are blocked; allow them in system settings."
+    private fun permissionStatus(): String {
+        val strong = AlertNotifications.available(this, glucowatch.core.GlucoseAlertStrength.STRONG)
+        val gentle = AlertNotifications.available(this, glucowatch.core.GlucoseAlertStrength.GENTLE)
+        return when {
+            strong && gentle -> "Android notifications allowed for strong and gentle warnings."
+            !strong && !gentle -> "Android notifications are blocked; allow them in system settings."
+            !strong -> "Strong warnings are blocked in system settings; gentle ones are allowed."
+            else -> "Gentle warnings are blocked in system settings; strong ones are allowed."
+        }
+    }
     override fun onResume() { super.onResume(); status.text = permissionStatus() }
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)

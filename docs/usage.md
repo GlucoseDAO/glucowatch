@@ -62,8 +62,16 @@ On either device, **Alarms & notifications** enables optional low, rapid-fall an
 with editable thresholds and recent warning history. Enable these separately on the phone and watch,
 and allow notifications. Demo data and stale readings do not trigger warnings; Android can delay
 background checks. Warnings never control the pump. [Warning settings](prediction.md#alarms-and-notifications).
-A warning comes with the device's alarm tone and three long vibrations unless you pick **Sound only** or
-**Vibration only** under **How a warning reaches you**. The watch's **Old reading alert** in Settings offers
+A warning weighs the reading and the forecast together. A reading at or below **70 mg/dL** (editable, up
+to 80) warns whatever its trend, until it is back above. **Strong** warnings ring with the alarm tone and three long
+vibrations: every urgent low, a low that is not yet rising, a fall toward low, and a high that is not coming down.
+**Gentle** warnings give a short tone and a double pulse: a low already rising whose forecast (covering at least half
+the look-ahead) ends above the low line without touching urgent low, a high already falling whose forecast ends
+under the high line without dipping to a low, and a forecast high while still in range. Lows come again every
+**5 minutes** while newer readings stay low, gentle or not; highs every **15**, gentle highs every 30. A new
+warning, or one that turns stronger, comes at once. Each kind has its own **Sound and vibration**, **Sound only**
+or **Vibration only**, and its own system channel. The rule was reviewed by a second model (Codex); it is not
+a medical device, and your CGM's own alerts stay first. The watch's **Old reading alert** in Settings offers
 the same three choices and **Off**; it starts at sound and vibration (from 0.1.24; before, it only vibrated).
 The tone plays on the alarm volume, so check that volume on the watch.
 Fill the newest device and its first day in `.env` (`GLUCOWATCH_LATEST_DEVICE`, `GLUCOWATCH_DEVICE_SINCE`)

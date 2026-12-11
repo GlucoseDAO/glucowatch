@@ -18,6 +18,8 @@ enum class AlertDelivery(val label: String, val sound: Boolean, val vibrate: Boo
 
     companion object {
         val PATTERN = longArrayOf(0, 600, 300, 600, 300, 600)
+        /** A gentle warning: one short double pulse, and the notification tone rather than the alarm tone. */
+        val GENTLE_PATTERN = longArrayOf(0, 250, 200, 250)
 
         fun of(name: String?): AlertDelivery = entries.firstOrNull { it.name == name } ?: BOTH
 
@@ -26,7 +28,7 @@ enum class AlertDelivery(val label: String, val sound: Boolean, val vibrate: Boo
          * fixes a channel's sound and vibration once it exists, so each choice has its own channel; the others of
          * the same kind, and [legacy] ones an earlier version made, are deleted so the system settings list only one.
          */
-        fun channel(context: Context, prefix: String, name: String, description: String, delivery: AlertDelivery, legacy: List<String> = emptyList()): String {
+        fun channel(context: Context, prefix: String, name: String, description: String, delivery: AlertDelivery, legacy: List<String> = emptyList(), gentle: Boolean = false): String {
             val manager = context.getSystemService(NotificationManager::class.java)
             val id = "${prefix}_${delivery.name.lowercase()}"
             if (manager.getNotificationChannel(id) == null) {
@@ -34,11 +36,13 @@ enum class AlertDelivery(val label: String, val sound: Boolean, val vibrate: Boo
                     this.description = description
                     lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
                     if (delivery.sound) {
-                        val tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                        val tone = if (gentle) RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                            else RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                        // Both on the alarm stream, so a watch with its notification sound off still plays them.
                         setSound(tone, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                     } else setSound(null, null)
                     enableVibration(delivery.vibrate)
-                    if (delivery.vibrate) vibrationPattern = PATTERN
+                    if (delivery.vibrate) vibrationPattern = if (gentle) GENTLE_PATTERN else PATTERN
                 })
             }
             (entries.filter { it != delivery }.map { "${prefix}_${it.name.lowercase()}" } + legacy)
