@@ -3,6 +3,11 @@ package io.github.antonkulaga.glucowatch.phone
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
 import android.view.Gravity
@@ -70,6 +75,61 @@ internal class PhoneNavigationBar(context: Context, selected: PhoneDestination, 
         items[destination]?.let { item -> post { smoothScrollTo((item.left - (width - item.width) / 2).coerceAtLeast(0), 0) } }
     }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    // A phone shows about five of the ten entries. Without a hint nobody guesses the bar scrolls (a tester, 2026-12-11),
+    // so each edge that hides entries fades out and carries a chevron pointing to them.
+    private val fade = Paint()
+    private val chevron = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Brand.TEXT; style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat()
+        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val path = Path()
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        val left = scrollX.toFloat()
+        val right = left + width
+        val band = dp(36).toFloat()
+        val clear = Brand.BACKGROUND and 0x00FFFFFF
+        if (canScrollHorizontally(-1)) edge(canvas, left, left + band, Brand.BACKGROUND, clear, left + dp(12), -1)
+        if (canScrollHorizontally(1)) edge(canvas, right - band, right, clear, Brand.BACKGROUND, right - dp(12), 1)
+    }
+
+    private fun edge(canvas: Canvas, from: Float, to: Float, start: Int, end: Int, tipX: Float, direction: Int) {
+        fade.shader = LinearGradient(from, 0f, to, 0f, start, end, Shader.TileMode.CLAMP)
+        canvas.drawRect(from, 0f, to, height.toFloat(), fade)
+        val half = dp(6).toFloat()
+        val mid = height / 2f
+        path.reset()
+        path.moveTo(tipX - direction * half, mid - half)
+        path.lineTo(tipX, mid)
+        path.lineTo(tipX - direction * half, mid + half)
+        canvas.drawPath(path, chevron)
+    }
+
+    // While the keyboard is open the bar would sit on top of it and take a fifth of the screen (a tester, 2026-12-11).
+    private val keyboardWatch = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val open = rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
+            val wanted = if (open) View.GONE else View.VISIBLE
+            if (visibility != wanted) visibility = wanted
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        rootView.viewTreeObserver.addOnGlobalLayoutListener(keyboardWatch)
+    }
+
+    override fun onDetachedFromWindow() {
+        rootView.viewTreeObserver.removeOnGlobalLayoutListener(keyboardWatch)
+        super.onDetachedFromWindow()
+    }
+
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+        super.onScrollChanged(l, t, oldl, oldt)
+        invalidate()
+    }
 }
 
 internal object PhoneChrome {

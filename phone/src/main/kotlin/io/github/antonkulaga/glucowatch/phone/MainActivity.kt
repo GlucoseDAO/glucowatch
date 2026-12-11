@@ -515,7 +515,7 @@ open class MainActivity : Activity() {
     }
     private fun buildAnalysis(parent: LinearLayout, predictions: Boolean = false) {
         parent.removeAllViews(); analysisPage = if (predictions) "predictions" else "menu"
-        parent.addView(sectionTitle(if (predictions) "Predictions" else "Analysis"))
+        parent.addView(sectionTitle(if (predictions) "Analysis › Predictions" else "Analysis"))
         if (predictions) {
             menuChoice(parent, "Check prediction", "Compare the selected model's forecast with observed glucose.") { checkPrediction() }
             menuChoice(parent, "Prediction history", "Saved forecasts and their results.") { startActivity(Intent(this, PredictionHistoryActivity::class.java)) }
@@ -1246,9 +1246,20 @@ open class MainActivity : Activity() {
         when (destination) {
             PhoneDestination.CONNECT -> showConnectPage("menu")
             PhoneDestination.TRIALS, PhoneDestination.ANY_MODEL -> PhoneDestination.open(this, destination)
-            else -> showSection(destination.section)
+            else -> { openAtTop(destination.section); showSection(destination.section) }
         }
     }.also { navigationBar = it }
+
+    /**
+     * A tab in the bottom bar always opens at its first page. It used to reopen the page last seen inside it, so a
+     * tester could not find Analysis → Insulin analysis behind the Predictions page she had left open (2026-12-11).
+     */
+    private fun openAtTop(section: Int) {
+        when (section) {
+            2 -> if (modelPage != "menu" && !modelInstalling) showModelMenu()
+            6 -> if (analysisPage != "menu") buildAnalysis(sections[6])
+        }
+    }
 
     private fun showSection(index: Int) {
         val target = index.takeIf { it in sections.indices } ?: 0
