@@ -495,7 +495,7 @@ object ChartRenderer {
             if (bolus.automatic) return@forEach
             val text = "${formatAmount(bolus.insulin, 1)}U"
             val bounds = RectF(cx + 10f, cy - 16f, cx + 10f + markLabel.measureText(text), cy + 4f)
-            if (bounds.right <= width - 8f && taken.none { RectF.intersects(it, bounds) }) {
+            if (bounds.right <= width - 8f && taken.none { RectF.intersects(it, bounds) } && FACE_TEXT_ROWS.none { RectF.intersects(it, bounds) }) {
                 outlined(c, text, bounds.left, cy + 6f, markLabel, palette.insulin, 0xFF000000.toInt())
                 taken += bounds
             }
@@ -587,6 +587,12 @@ object ChartRenderer {
     }
 
     private const val TREATMENT_READING_WINDOW_MS = 10 * 60_000L
+
+    /**
+     * Where watchface.xml writes text over the face chart (slots 2 and 3: the forecast and the insulin and carbs, at
+     * y 372 to 400 on the 450-pixel face), with a margin. A dose label there would run into it; the dot stays.
+     */
+    private val FACE_TEXT_ROWS = listOf(RectF(12f, 362f, 296f, 408f))
 
     /**
      * The stored day as one strip. [width] is the whole day, wider than the watch, so the screen
