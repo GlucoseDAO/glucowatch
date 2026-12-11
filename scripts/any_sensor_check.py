@@ -37,6 +37,9 @@ def main():
     parser.add_argument('reference', type=Path)
     parser.add_argument('--camera', action='store_true', help='a camera model fed a fingertip recording')
     parser.add_argument('--video', action='store_true', help='with --camera: EVENTS is a video file, read as the Use a video button reads it')
+    parser.add_argument('--lifecycle', action='store_true',
+                        help='with --camera: after the result, record and go Home mid-recording, then start and cancel at once; '
+                             'the app must come back with no Stop button left and keep running')
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true')
     args = parser.parse_args()
@@ -64,10 +67,11 @@ def main():
         start()
         if not tap_text('Download', wait=2):
             raise RuntimeError('No Download button: ' + ' | '.join(texts())[:300])
-        seen = wait_for(lambda found: 'Start recording' in found or any(t.startswith('⚠') for t in found), 600)
+        ready = ('Start recording', 'Record with the camera')
+        seen = wait_for(lambda found: any(r in found for r in ready) or any(t.startswith('⚠') for t in found), 600)
         phone.shot('any-sensor-1-downloaded')
         print('[any sensor] after download: ' + ' | '.join(seen)[:300], flush=True)
-        if 'Start recording' not in seen:
+        if not any(r in seen for r in ready):
             raise RuntimeError('The model was not installed as a sensor model')
 
         if args.video:
@@ -100,6 +104,30 @@ def main():
         print(f'[any sensor] mean interval: shown {shown_mean and shown_mean.group(1)} s, expected {mean:.3f} s ± 0.005: '
               f'{"ok" if mean_ok else "OFF"}', flush=True)
         ok = count_ok and mean_ok
+        if args.lifecycle and args.camera:
+            phone.adb('shell', 'pm', 'grant', phone.PKG, 'android.permission.CAMERA', check=False)
+            start()
+            # Recording, then Home while it records, then back: the page must offer a new recording, not a stale Stop.
+            tap_text('Record with the camera', wait=1)
+            time.sleep(3)
+            phone.shot('any-sensor-3-recording')
+            phone.adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+            time.sleep(3)
+            phone.adb('shell', 'am', 'start', '-W', '-n', f'{phone.PKG}/.MainActivity')
+            time.sleep(4)
+            back = texts()
+            phone.shot('any-sensor-4-after-home')
+            # Start and cancel at once, three times: the camera must be released each time and the app keep running.
+            for _ in range(3):
+                tap_text('Record with the camera', wait=0)
+                tap_text('Cancel', wait=0)
+            time.sleep(3)
+            alive = bool(phone.adb('shell', 'pidof', phone.PKG, check=False).strip())
+            phone.shot('any-sensor-5-after-cancels')
+            stale = 'Stop and run' in back
+            print(f'[any sensor] after Home: {"stale Stop button" if stale else "no stale Stop"}; '
+                  f'after rapid cancels: {"running" if alive else "THE APP STOPPED"}', flush=True)
+            ok = ok and not stale and alive
     finally:
         if not args.keep:
             phone.adb('shell', 'run-as', phone.PKG, 'rm', '-f', 'files/debug-walk.csv', 'files/debug-video.mp4', check=False)

@@ -31,6 +31,9 @@ internal class CameraRecorder(context: Context, private val input: AnyManifest.C
     private var session: CameraCaptureSession? = null
     @Volatile var problem: String? = null
         private set
+    /** Set by [stop]: a camera that opens or a session that configures afterwards is closed at once. */
+    @Volatile private var stopped = false
+    private val lock = Any()
 
     /** The camera this model asks for, or null when the phone has none facing that way. */
     private fun cameraId(): String? = manager?.cameraIdList?.firstOrNull { id ->
@@ -48,6 +51,12 @@ internal class CameraRecorder(context: Context, private val input: AnyManifest.C
     @SuppressLint("MissingPermission") // The screen asks for CAMERA before it starts a recording.
     override fun start() {
         synchronized(frames) { frames.clear() }
+        stopped = false; problem = null
+        try { open() } catch (e: Exception) { stop(); throw e }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun open() {
         val id = cameraId() ?: throw IllegalStateException("This phone has no ${input.camera} camera")
         val characteristics = manager.getCameraCharacteristics(id)
         val sizes = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)?.getOutputSizes(ImageFormat.YUV_420_888).orEmpty()
@@ -71,34 +80,47 @@ internal class CameraRecorder(context: Context, private val input: AnyManifest.C
         }, handler)
         manager.openCamera(id, object : CameraDevice.StateCallback() {
             override fun onOpened(camera: CameraDevice) {
-                device = camera
-                @Suppress("DEPRECATION")
-                camera.createCaptureSession(listOf(images.surface), object : CameraCaptureSession.StateCallback() {
-                    override fun onConfigured(s: CameraCaptureSession) {
-                        session = s
-                        val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
-                            addTarget(images.surface)
-                            if (input.torch) set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
-                            // As steady a frame rate as the camera allows near the model's clock.
-                            characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
-                                ?.filter { it.upper >= input.rateHz }?.minByOrNull { it.upper - it.lower }
-                                ?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(it.lower, it.upper)) }
-                        }.build()
-                        runCatching { s.setRepeatingRequest(request, null, handler) }.onFailure { problem = it.message }
-                    }
-                    override fun onConfigureFailed(s: CameraCaptureSession) { problem = "The camera could not start recording" }
-                }, handler)
+                synchronized(lock) { if (stopped) { camera.close(); return }; device = camera }
+                // Stop may close the camera at any moment from here on: a call on a closed camera throws, and that is
+                // Stop's doing, not a failure, unless the recording is still meant to run.
+                try {
+                    @Suppress("DEPRECATION")
+                    camera.createCaptureSession(listOf(images.surface), object : CameraCaptureSession.StateCallback() {
+                        override fun onConfigured(s: CameraCaptureSession) {
+                            synchronized(lock) { if (stopped) { s.close(); return }; session = s }
+                            try {
+                                val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+                                    addTarget(images.surface)
+                                    if (input.torch) set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
+                                    // As steady a frame rate as the camera allows near the model's clock.
+                                    characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+                                        ?.filter { it.upper >= input.rateHz }?.minByOrNull { it.upper - it.lower }
+                                        ?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(it.lower, it.upper)) }
+                                }.build()
+                                s.setRepeatingRequest(request, null, handler)
+                            } catch (e: Exception) {
+                                if (!stopped) problem = "The camera could not start recording (${e.message ?: e.javaClass.simpleName})"
+                            }
+                        }
+                        override fun onConfigureFailed(s: CameraCaptureSession) { if (!stopped) problem = "The camera could not start recording" }
+                    }, handler)
+                } catch (e: Exception) {
+                    if (!stopped) problem = "The camera could not start recording (${e.message ?: e.javaClass.simpleName})"
+                }
             }
-            override fun onDisconnected(camera: CameraDevice) { camera.close(); device = null }
-            override fun onError(camera: CameraDevice, error: Int) { problem = "The camera stopped (error $error)"; camera.close(); device = null }
+            override fun onDisconnected(camera: CameraDevice) { if (!stopped) problem = "The camera was taken by another app"; camera.close(); device = null }
+            override fun onError(camera: CameraDevice, error: Int) { if (!stopped) problem = "The camera stopped (error $error)"; camera.close(); device = null }
         }, handler)
     }
 
     /** Stops filming, turns the torch off, and hands over the recording as the "camera" sensor. */
     override fun stop(): Map<String, List<SensorPrep.Sample>> {
-        runCatching { session?.close() }; runCatching { device?.close() }; runCatching { reader?.close() }
-        thread?.quitSafely()
-        session = null; device = null; reader = null; thread = null
+        synchronized(lock) {
+            stopped = true
+            runCatching { session?.close() }; runCatching { device?.close() }; runCatching { reader?.close() }
+            thread?.quitSafely()
+            session = null; device = null; reader = null; thread = null
+        }
         return mapOf(SENSOR to synchronized(frames) { frames.toList() })
     }
 

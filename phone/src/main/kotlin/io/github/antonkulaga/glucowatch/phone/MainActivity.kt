@@ -1551,6 +1551,10 @@ open class MainActivity : Activity() {
     }
 
     private fun takeMealPhoto() {
+        // The app declares CAMERA for camera models, and Android then requires it for the camera app's photo too.
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.CAMERA), REQUEST_CAMERA_PHOTO); return
+        }
         val photo = foodLog.newPhotoFile()
         val capture = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
         val uri = runCatching { FileProvider.getUriForFile(this, "$packageName.photos", photo) }.getOrNull()
@@ -2452,6 +2456,11 @@ open class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_HEART) { refreshHeartRate(); return }
+        if (requestCode == REQUEST_CAMERA_PHOTO) {
+            // Allowed: take the photo now. Refused: carbs alone are still useful.
+            if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) takeMealPhoto() else askCarbs(null)
+            return
+        }
         if (requestCode != REQUEST_BLUETOOTH) return
         val action = afterBluetooth
         afterBluetooth = null
@@ -3202,6 +3211,7 @@ open class MainActivity : Activity() {
         const val REQUEST_HISTORY_PORTAL = 8
         const val REQUEST_WORKOUT = 9
         const val REQUEST_MEAL_IMAGE = 41
+        const val REQUEST_CAMERA_PHOTO = 42
 
         /** The period presets under the chart; pinching moves freely between them. */
         val PERIODS = listOf(3, 6, 12, 24)
