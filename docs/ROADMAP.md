@@ -241,6 +241,12 @@ for the phone to also update watch?") belongs here too: an updater that download
 flags a dependency even inside an `if` that never runs, and a product flavor breaks its one-APK build, so the
 full build cannot be a flavor or a flag on `main`. The design is D17 as amended on 2026-12-12: `main` is the full build and depends on
 `glucowatch-extra`; the `fdroid` branch is generated from each release with the `// full-only` lines removed.
+The owner, the same night: "What is also super important that we have to keep sync between watch and phone
+versions. @**Livia Zaharia** had cases where watch lost connection to phone after phone app updates and did not get
+lates dexcom values", asking gluco-astra how to keep the watch updated without draining its battery. So the watch
+update is not a nicety: the phone notices a watch on another version over the link and updates it, and the link
+survives a phone update (it reconnects by itself, and a version mismatch is said on both screens, never a silent
+loss of readings). gluco-astra designs it; the builder builds it, the watch-link spec first.
 Order: the extra repository, the interfaces in `main` and the generator script with its scanner check; the updater
 (phone); the watch update over our own link (`docs/watch-link.md` first); Garmin's phone side. The correspondence
 seat moves both F-Droid recipes to the `fdroid` tags. Done when a release carries both sets of APKs, the full phone
