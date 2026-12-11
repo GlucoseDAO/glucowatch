@@ -234,4 +234,26 @@ class TrialSessionTest {
         assertEquals((1.0 + 1.0 + 0.0 + 1.0 + 1.0 + 1.0) / 6, follower.results.single().error!!, 1e-9)
         assertTrue(TrialSession.fromJson(follower.toJson()).follows)
     }
+
+    @Test fun `a participant's guess waits for a host whose readings come late, and is scored on what came after two hours`() {
+        val streamed = TrialProtocol.parse("""{"title":"Workshop","x-subject":"host","x-tracks":[{"track":"glucose","horizon_s":1800}]}""")
+        fun follower() = TrialSession(streamed, "a1b2c3d4", mapOf("glucose" to TrackChoice(share = true, predict = true))).apply {
+            start(t0)
+            onReadings("glucose", every5(-30, 0), t0)
+            lock("glucose", listOf(100.0, 106.0, 111.0, 115.0, 119.0, 126.0, 131.0), t0 + min)
+        }
+        // The host's phone sent up to minute 20 and then nothing: due at minute 39, the guess is not scored yet.
+        val waiting = follower()
+        assertTrue(waiting.onReadings("glucose", every5(-30, 20), t0 + 39 * min).rows.none { "error" in it.values })
+        assertTrue(waiting.results.isEmpty())
+        // The rest arrives an hour late: scored then, on all six points.
+        assertEquals(6, waiting.onReadings("glucose", every5(-30, 35), t0 + 100 * min).rows.count { "error" in it.values })
+        // A host that never sends the rest: two hours after it was due, the guess is scored on what came.
+        val gone = follower()
+        assertTrue(gone.onReadings("glucose", every5(-30, 20), t0 + 150 * min).results().isEmpty())
+        gone.onReadings("glucose", every5(-30, 20), t0 + 160 * min)
+        assertEquals(1, gone.results.size)
+    }
+
+    private fun Outgoing.results() = rows.filter { "error" in it.values }
 }

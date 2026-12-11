@@ -37,6 +37,9 @@ object TrialRounds {
     private const val JOB = 32
     private const val LAST = "trial-rounds"
 
+    /** Set while the Trials screen shows: its own loop plays the trials then, and background rounds stand aside. */
+    @Volatile var visible = false
+
     fun label(seconds: Int) = when {
         seconds == 0 -> "Only while this screen is open"
         seconds < 60 -> "Every $seconds s"
@@ -75,6 +78,7 @@ object TrialRounds {
 
     /** One background round for every running trial whose own interval has passed. */
     internal suspend fun run(context: Context) {
+        if (visible) return
         val prefs = context.getSharedPreferences(LAST, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         // A little slack (a fifth of the interval, at most a minute), so a wake-up a moment early still counts.

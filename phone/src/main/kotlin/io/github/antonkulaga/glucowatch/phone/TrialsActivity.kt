@@ -114,10 +114,32 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     override fun onSaveInstanceState(out: Bundle) { out.putString("page", page); out.putString("trial", current?.id); super.onSaveInstanceState(out) }
     override fun onResume() {
         super.onResume()
+        // While this screen shows, its own loop plays every trial and the background rounds stand aside.
+        TrialRounds.visible = true
+        // A short interval's service may only start from a visible screen: after a reboot or Android's daily limit, here.
+        TrialRounds.schedule(this)
         if (page == "trial" && current?.localOnly == true) show()
-        startLoop()
+        scope.launch {
+            // A background round may have played the trials since this screen read them: wait for it, then read them again.
+            runner.idle()
+            reloadIfBehind()
+            startLoop()
+        }
     }
-    override fun onPause() { loop?.cancel(); loop = null; super.onPause() }
+    override fun onPause() { TrialRounds.visible = false; loop?.cancel(); loop = null; super.onPause() }
+
+    /**
+     * Reads the trials again when the store holds a newer copy of any (a background round played it): the screen then
+     * never saves an old copy over what was scored or sent meanwhile. Forms being filled are left alone.
+     */
+    private fun reloadIfBehind() {
+        val ids = entries.map { it.id }
+        if (ids == store.all().map { it.id } && entries.all { store.rev(it.id) == it.rev }) return
+        entries = store.all().toMutableList()
+        current = current?.id?.let { id -> entries.firstOrNull { it.id == id } }
+        if (page == "trial" && current == null) page = "list"
+        if (page == "list" || page == "trial") show()
+    }
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
 
     @Deprecated("Deprecated in Java")
@@ -449,20 +471,23 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         } else {
             body.addView(note("You opened an invitation. There is nothing else to set up."))
         }
-        val read = button("Read the trial", primary = true) {}
+        val read = button("Open the invitation", primary = true) {}
         read.setOnClickListener {
             val invite = TrialInvite.parse(link.ifBlank { pasted.text.toString() })
             when {
                 invite == null -> result.text = "This is not an invitation link. One starts with glucowatch://trial"
                 entries.any { it.id.startsWith(invite.trialId) && it.session != null } -> result.text = "You already take part in this trial."
                 else -> {
-                    result.text = "Reading the trial from its server…"
+                    result.text = "Opening the invitation on the trial's server, ${invite.endpoint.url.substringAfter("://").substringBefore('/').substringBefore(':')}…"
                     found.removeAllViews()
                     scope.launch {
                         val trial = withContext(Dispatchers.IO) { runCatching { TrialBackends.open(invite.endpoint).protocol(invite.trialId) } }
                         val protocol = trial.getOrNull()
                         when {
-                            trial.isFailure -> result.text = "⚠ ${trial.exceptionOrNull()?.message}"
+                            trial.isFailure -> {
+                                result.text = "⚠ The trial's server could not be reached. Check that this phone is online, then tap Open the invitation again. " +
+                                    "Nothing was shared. If it keeps failing, tell the person who invited you.\n(${trial.exceptionOrNull()?.message})"
+                            }
                             protocol == null -> result.text = "The server has no such trial."
                             else -> { result.text = ""; offer(found, protocol, invite, result) }
                         }
@@ -618,7 +643,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 })
                 if (ranked.isEmpty()) { addView(note("No guess has been scored yet. The board fills as guesses are scored.")); return@apply }
                 addView(row(cell("#", 0.7f, color = Brand.MUTED), cell("Player", 2.6f, color = Brand.MUTED),
-                    cell("Points", 1.2f, color = Brand.MUTED, end = true), cell("Error, ${rules.unit}", 2f, color = Brand.MUTED, end = true), head = true))
+                    cell("Scored", 1.2f, color = Brand.MUTED, end = true), cell("Error, ${rules.unit}", 2f, color = Brand.MUTED, end = true), head = true))
                 ranked.take(20).forEachIndexed { i, standing ->
                     val you = standing.person == me
                     val medal = when (i) { 0 -> "🥇"; 1 -> "🥈"; 2 -> "🥉"; else -> "${i + 1}" }
@@ -632,7 +657,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                     cell("${ranked[mine].scored}", 1.2f, color = Brand.MUTED, end = true), cell(one(ranked[mine].meanError), 2f, bold = true, end = true), you = true))
                 val waiting = rows.size - ranked.size
                 addView(note((if (waiting > 0) "$waiting more ${if (waiting == 1) "player has" else "players have"} no scored guess yet. " else "") +
-                    "Lower is better. ✓ beat \"no change\", a flat line at the last value.").apply { setPadding(0, dp(8), 0, 0) })
+                    "Ranked by average error: lower is better. Scored: how many guessed points have been checked so far. " +
+                    "✓ beat \"no change\", a flat line at the last value.").apply { setPadding(0, dp(8), 0, 0) })
             })
         }
         fun load() {
@@ -664,7 +690,18 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
      */
     private fun showBackgroundChoice(entry: TrialEntry) {
         body.addView(caption("With the screen closed"))
-        val group = android.widget.RadioGroup(this)
+        body.addView(note(TrialRounds.label(entry.backgroundSeconds) + when {
+            entry.backgroundSeconds == 0 -> ": nothing happens until you open this screen again."
+            entry.backgroundSeconds < TrialRounds.FAST_BELOW_SECONDS -> ". A notification stays, and it uses more battery."
+            else -> ". Your data is sent and your guesses scored with the phone locked. Your own glucose refreshes as before."
+        }))
+        // Folded: most people keep the recommended five minutes, and six choices read like a server's settings.
+        val group = android.widget.RadioGroup(this).apply { visibility = View.GONE }
+        val explain = note("Nothing is lost between sends: each one carries everything new since the last. Every 5 minutes suits a CGM, " +
+            "which reads every 5 minutes; Android may stretch it in deep sleep. Shorter intervals keep a notification and use more battery, " +
+            "and Android 15 allows them about 6 hours a day, after which the 5-minute rounds carry on.").apply { visibility = View.GONE }
+        val change = button("Change how often", tag = "background-change") {}
+        change.setOnClickListener { group.visibility = View.VISIBLE; explain.visibility = View.VISIBLE; change.visibility = View.GONE }
         TrialRounds.CHOICES.forEach { seconds ->
             group.addView(android.widget.RadioButton(this).apply {
                 id = View.generateViewId(); tag = "background:$seconds"; textSize = 15f; setTextColor(Brand.TEXT)
@@ -680,16 +717,22 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             val seconds = (g.findViewById<android.widget.RadioButton>(checked)?.tag as? String)?.removePrefix("background:")?.toIntOrNull() ?: return@setOnCheckedChangeListener
             entry.backgroundSeconds = seconds
             store.save(entry)
-            // Heart rate read with the screen closed needs Health Connect's background permission (Android 14+).
-            if (seconds > 0 && android.os.Build.VERSION.SDK_INT >= 34 && entry.session?.choices?.get(TrialRunner.HEART)?.share == true &&
-                checkSelfPermission(BACKGROUND_HEALTH) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-                requestPermissions(arrayOf(BACKGROUND_HEALTH), 74)
+            askBackgroundHealth(entry)
             TrialRounds.schedule(this)
         }
-        body.addView(group)
-        body.addView(note("Nothing is lost between sends: each one carries everything new since the last. Every 5 minutes suits a CGM, " +
-            "which reads every 5 minutes; Android may stretch it in deep sleep. Shorter intervals keep a notification and use more battery, " +
-            "and Android 15 allows them about 6 hours a day, after which the 5-minute rounds carry on."))
+        body.addView(change); body.addView(group); body.addView(explain)
+    }
+
+    /**
+     * Heart rate read with the screen closed needs Health Connect's background permission (Android 14+): asked when a
+     * trial that sends this phone's heart rate starts or gets an interval. A follower sends none, so it is not asked.
+     */
+    private fun askBackgroundHealth(entry: TrialEntry) {
+        val session = entry.session ?: return
+        if (entry.backgroundSeconds > 0 && !session.follows && android.os.Build.VERSION.SDK_INT >= 34 &&
+            session.choices[TrialRunner.HEART]?.share == true &&
+            checkSelfPermission(BACKGROUND_HEALTH) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(BACKGROUND_HEALTH), 74)
     }
 
     /** A consent form in plain words, as a participant reads it before joining and on the trial's page. */
@@ -771,7 +814,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             else "Not sharing: nothing leaves this phone · others see you as p${session.person}"))
         val sameSource = entry.acceptsSource(PhoneSettingsStore(this).load().accountKey)
         if (!sameSource) body.addView(note("This solo trial belongs to your previous data source. Switch back to continue, or create a new solo trial. Its saved results remain here."))
-        body.addView(note("This changes nothing else in the app: your glucose, alarms and forecasts work as before."))
+        body.addView(note(if (session.follows) "Only your guesses and scores go to this trial's server. Your own glucose and heart rate stay on this phone, " +
+            "and your alarms and forecasts work as before." else "This changes nothing else in the app: your glucose, alarms and forecasts work as before."))
         val action = when {
             entry.localOnly -> if (session.running) "Stop trial" else "Start trial"
             session.follows -> if (session.running) "Stop playing" else "Start playing"
@@ -780,21 +824,23 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         }
         body.addView(button(action, primary = true, tag = if (session.running) "Stop" else "Start") {
             val now = System.currentTimeMillis()
-            if (session.running) session.stop(now) else if (entry.acceptsSource(PhoneSettingsStore(this).load().accountKey)) session.start(now) else return@button
+            val settings = PhoneSettingsStore(this).load()
+            if (session.running) session.stop(now) else {
+                if (!entry.localOnly && !session.follows) {
+                    // Only the person's own, connected source is shared (D23), and the trial keeps to it from here on.
+                    if (!settings.connected || settings.demo && !BuildConfig.DEBUG) {
+                        statusView?.text = "⚠ Connect your own glucose source first: demo data is never shared."; return@button
+                    }
+                    entry.sourceKey = settings.accountKey
+                } else if (!entry.acceptsSource(settings.accountKey)) return@button
+                session.start(now)
+                askBackgroundHealth(entry)
+            }
             store.save(entry)
             status.remove(entry.id)
             TrialRounds.schedule(this)
             show(); startLoop()
         }.apply { isEnabled = session.running || sameSource })
-        showBackgroundChoice(entry)
-        if (!entry.localOnly) body.addView(button("Send everything again", tag = "resend") {
-            // Every batch this phone kept for the trial, after the server lost some: the server takes repeats as the same rows.
-            status[entry.id] = "Sending everything this phone kept for the trial…"; show()
-            scope.launch {
-                status[entry.id] = try { words(runner.resendAll(entry), false) } catch (e: CancellationException) { throw e } catch (e: Exception) { "⚠ ${e.message}" }
-                if (current === entry) show()
-            }
-        })
         val known = TrialRunner.available.toMap()
         for (rules in trial.tracks) {
             val choice = session.choices[rules.track] ?: continue
@@ -837,6 +883,17 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                         if (r.baseError != null && r.error!! < r.baseError!!) "  ✓" else ""))
             }
         }
+        // The settings come after the game: most people choose nothing here.
+        showBackgroundChoice(entry)
+        if (!entry.localOnly) body.addView(button("Send everything again", tag = "resend") {
+            // Every batch this phone kept for the trial, after the server lost some: the server takes repeats as the same rows.
+            status[entry.id] = "Sending everything this phone kept for the trial…"; show()
+            scope.launch {
+                status[entry.id] = try { words(runner.resendAll(entry), false) } catch (e: CancellationException) { throw e } catch (e: Exception) { "⚠ ${e.message}" }
+                if (current === entry) show()
+            }
+        })
+        if (!entry.localOnly) body.addView(note("Only needed if the trial's host says data went missing on the server."))
     }
 
     /** The clock times a curve locked at [lockedMs] covers, as "02:41 to 02:56". */
@@ -848,7 +905,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val open = session.openCurve(rules.track)
         val minutes = { seconds: Int -> if (seconds % 60 == 0) "${seconds / 60} min" else "$seconds s" }
         return when {
-            open != null -> "Your guess is locked. It covers ${span(rules, open.lockedMs)}, and the result comes at ${clock.format(Instant.ofEpochMilli(session.settlesAt(rules, open.lockedMs)))}."
+            open != null -> "Your guess is locked. It covers ${span(rules, open.lockedMs)}, and the result comes at about ${clock.format(Instant.ofEpochMilli(session.settlesAt(rules, open.lockedMs)))}. " +
+                "You can lock your phone: it is scored with the screen closed."
             !session.running -> when {
                 session.localOnly -> "Start the trial to draw a guess."
                 session.follows -> "Start playing to draw a guess."
@@ -874,6 +932,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private fun lockGuess(entry: TrialEntry, session: TrialSession, rules: TrialRules, chart: TrialCurveView, hint: TextView) {
         if (!entry.acceptsSource(PhoneSettingsStore(this).load().accountKey)) { hint.text = "Data source changed. Switch back to continue this solo trial."; return }
         val guesses = chart.guesses ?: return
+        // This copy must be the saved one, or the locked guess would be sent but never kept with the trial.
+        if (store.rev(entry.id) != entry.rev) { reloadIfBehind(); return }
         val out = try { session.lock(rules.track, guesses, System.currentTimeMillis()) } catch (e: GuessRefused) { hint.text = e.message; return }
         drafts.remove("${entry.id}/${rules.track}")
         scope.launch {
@@ -895,6 +955,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                     val shown = current
                     val before = shown?.session?.results?.size
                     runner.round(entries.toList()).forEach { (id, round) -> status[id] = words(round, entries.firstOrNull { it.id == id }?.localOnly == true) }
+                    reloadIfBehind()
                     // A finished guess changes the page; otherwise only the charts and the status line move.
                     if (page == "trial" && shown != null && current === shown) {
                         if (shown.session?.results?.size != before) show() else refresh(shown)

@@ -168,6 +168,11 @@ Trials screen is open. Nothing is lost between sends: each one carries everythin
 whose time has passed is scored in the background. Android may stretch the intervals in deep sleep. Heart rate read
 with the screen closed needs Health Connect's background permission, which the app asks for when you choose an interval.
 
+A shared trial keeps to the data source it started sharing from. Switch to another account (or to demo data, which is
+never shared) and the trial pauses until you switch back, or stop and start it again to share the new source. In a
+trial where everyone guesses the host's readings, a guess is scored once the host's readings reach its end; if the
+host's phone is offline, the guess waits up to two hours past its time and is then scored on what came.
+
 ## A trial for people without a sensor
 
 In a streamed trial everyone guesses the **host's** readings. Only the host needs a sensor (or demo data); the

@@ -73,6 +73,25 @@ def network(through):
     phone.adb('shell', 'wm', 'density', '425')
 
 
+def screen_text():
+    """The text on the phone's screen, for checks that read what a person would."""
+    phone.adb('shell', 'uiautomator', 'dump', '/sdcard/window.xml', check=False)
+    return phone.adb('shell', 'cat', '/sdcard/window.xml', check=False)
+
+
+def online():
+    """Restarts Wi-Fi, which an emulator sometimes leaves unconnected after the restart that applies the proxy
+    (one of three phones on 2026-12-11), and waits until Android says it is connected."""
+    phone.adb('shell', 'svc', 'wifi', 'disable', check=False)
+    time.sleep(2)
+    phone.adb('shell', 'svc', 'wifi', 'enable', check=False)
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        if 'CONNECTED' in phone.adb('shell', 'dumpsys', 'connectivity', check=False).split('Active default network')[-1][:400].upper():
+            return
+        time.sleep(3)
+
+
 def awake():
     """Keeps the screen on, and with it the Trials screen's sharing loop, while other phones are set up."""
     phone.adb('shell', 'svc', 'power', 'stayon', 'true', check=False)
@@ -171,10 +190,16 @@ def main():
             use(guest)
             phone.boot()
             network(through)
+            online()
             awake()
             phone.install(not args.no_build and number == 1)   # cleared: this phone has no glucose source at all
             open_trials(data=link)
             time.sleep(10)
+            if 'could not be reached' in screen_text():
+                print(f'[stream check] participant {number} could not reach the server: Wi-Fi restarted, invitation opened again', flush=True)
+                online()
+                open_trials(data=link)
+                time.sleep(15)
             if number == 1:
                 shot(guest, 'stream-2-guest-join')
             open_trials(auto='leave,start' + (',agree' if args.consent else ''), data=link)

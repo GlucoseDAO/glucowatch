@@ -61,11 +61,23 @@ internal class TrialRunner(
         val result = mutableMapOf<String, Round>()
         for (entry in running) {
             val session = entry.session ?: continue
-            if (!entry.acceptsSource(PhoneSettingsStore(context).load().accountKey)) {
-                result[entry.id] = Round(0, 0, "This solo trial belongs to your previous data source. Switch back to continue, or create a new solo trial.")
+            // A copy behind the store (the screen's, after a background round; a background round's, after Stop on the
+            // screen) is not played on: the caller reloads it. The screen reloads on its next round.
+            if (!store.active(entry) || store.rev(entry.id) != entry.rev) { result[entry.id] = Round(0, 0, null); continue }
+            val settings = PhoneSettingsStore(context).load()
+            val publishes = !entry.localOnly && !session.follows
+            // Made-up numbers never leave the phone in a release build (D23); nor does anything with no source connected.
+            if (publishes && (!settings.connected || settings.demo && !BuildConfig.DEBUG)) {
+                result[entry.id] = Round(0, 0, "Paused: connect your own glucose source to share it. Demo data is never shared.")
                 continue
             }
-            if (!store.active(entry)) continue
+            // A shared trial from before sources were pinned takes the one it is sharing now.
+            if (publishes && entry.sourceKey == null) { entry.sourceKey = settings.accountKey; store.saveIfCurrent(entry) }
+            if (!entry.acceptsSource(settings.accountKey)) {
+                result[entry.id] = Round(0, 0, if (entry.localOnly) "This solo trial belongs to your previous data source. Switch back to continue, or create a new solo trial."
+                    else "Paused: your data source changed since you started sharing. Switch back, or stop and start again to share the new one.")
+                continue
+            }
             // Migrate the available cache before onReadings trims it to the chart window.
             withContext(Dispatchers.IO) { TrialArchive.keepSession(tracks.store, session, nowMs) { store.active(entry) } }
             val fresh = mutableListOf<Outgoing>()
@@ -79,19 +91,27 @@ internal class TrialRunner(
                     if (endpoint == null) { problem = "This trial has no login on this phone"; break }
                     try {
                         // The first read loads the day; later ones only what is new, with a quarter hour of overlap for late
-                        // readings. The session keeps what it has, so nothing already shown is dropped.
-                        val since = session.readings(rules.track).lastOrNull()?.timeMs?.let { maxOf(it - FOLLOW_OVERLAP_MS, nowMs - HISTORY_MS) } ?: (nowMs - HISTORY_MS)
+                        // readings, and the whole window of a guess still open, which a host sending hourly fills late.
+                        // The session keeps what it has, so nothing already shown is dropped.
+                        val newest = session.readings(rules.track).lastOrNull()?.timeMs?.let { it - FOLLOW_OVERLAP_MS }
+                        val guessed = session.openCurve(rules.track)?.lockedMs?.let { it - FOLLOW_OVERLAP_MS }
+                        val since = maxOf(nowMs - HISTORY_MS, listOfNotNull(newest, guessed).minOrNull() ?: (nowMs - HISTORY_MS))
                         withContext(Dispatchers.IO) { backend(endpoint).readings(session.trial.id, session.trial.subject, rules.track, since) }
-                    } catch (e: TrialFailure) { problem = "The host's readings could not be read: ${e.message}"; emptyList() }
+                    } catch (e: TrialFailure) {
+                        // Nothing is scored on a failed read: a guess waits for the host's readings rather than count as unscored.
+                        problem = "The host's readings could not be read: ${e.message}"; null
+                    }
                 } else read.getOrPut(rules.track) { readings(rules.track, nowMs - HISTORY_MS) }
+                if (latest == null) continue
                 if (!entry.acceptsSource(PhoneSettingsStore(context).load().accountKey)) { sourceChanged = true; break }
-                // Stop or Leave may have come while the readings were fetched: nothing more is taken then.
-                if (!session.running) break
+                // Stop or Leave may have come while the readings were fetched, here or on the screen: nothing more is taken then.
+                if (!session.running || store.rev(entry.id) != entry.rev) break
                 val out = session.onReadings(rules.track, latest, nowMs)
                 if (out.rows.isNotEmpty()) fresh += out
             }
+            if (store.rev(entry.id) != entry.rev) { result[entry.id] = Round(0, 0, null); continue }
             keep(entry, fresh, nowMs)
-            result[entry.id] = if (sourceChanged) Round(0, 0, "Data source changed while reading. This solo trial was not updated.")
+            result[entry.id] = if (sourceChanged) Round(0, 0, "Data source changed while reading. This trial was not updated.")
                 else deliver(entry).let { if (problem != null && it.problem == null) it.copy(problem = problem) else it }
         }
         result
@@ -121,7 +141,7 @@ internal class TrialRunner(
      * takes as the same rows; the other order could lose them. A solo trial keeps its rows and sends nothing.
      */
     private suspend fun keep(entry: TrialEntry, fresh: List<Outgoing>, nowMs: Long) {
-        if (!store.active(entry)) return
+        if (!store.active(entry) || store.rev(entry.id) != entry.rev) return
         val session = entry.session
         if (session != null) withContext(Dispatchers.IO) {
             val owner = TrialArchive.owner(entry.id, session.person)
@@ -138,6 +158,9 @@ internal class TrialRunner(
         }
         store.saveIfCurrent(entry)
     }
+
+    /** Waits for a round or send in progress to finish: the screen reloads its trials after it. */
+    suspend fun idle() = sending.withLock { }
 
     private suspend fun deliver(entry: TrialEntry): Round {
         if (entry.localOnly || !store.active(entry)) return Round(0, 0, null)
