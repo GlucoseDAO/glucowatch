@@ -166,6 +166,10 @@ branch `correspondence-ledgers` follows `origin/main` and carries only note upda
 - **!49898 (the face)**: its recipe was moved to 0.1.20.04 (25) on 2026-12-10 (fork commit `8b47111`). A comment
   asking the reviewer what is left was refused by the auto-mode check without the owner's word on its text;
   the commit itself shows on the request.
+- **Both requests moved to 0.1.25 (30) on 2026-12-11**, commit `52e3b05`; fork CI green for both. Checked first:
+  the GitHub APKs carry the release certificate, no new permissions or dependencies since 0.1.20.04, and the
+  phone's new store text (what can leave the phone) fits the declared anti-features. Move them again only when
+  a release changes what F-Droid would build or flag, not for every tag.
 - **Google's developer verification** (asked 2026-12-10, in `general chat` and `human decisions`): the choice is
   whether to register, and as whom: the owner ($25, ID and address, about a day) or GlucoseDAO ($25 plus a
   D-U-N-S number that takes up to 28 days, a verified website and documents). Either way it is the Android
