@@ -229,7 +229,7 @@ everyone's guesses and scores and no leaderboard shown to them.
 
 ## RM20 — The full build: closed SDKs and a phone that updates the watch, beside the F-Droid build
 
-**State:** after RM12 (the workshop, 2026-12-12); the design first, the lead's
+**State:** urgent (the owner, 2026-12-12: "I fuckign asked about it long ago and I am pissed that no progress"): the lead posts the design tonight; the builder starts once `trials-background` and `camera-input` have landed
 **Owner:** lead (the design), builder (the build and the release)
 
 D17 (2026-12-10) decided on two builds, the F-Droid one and a full one that may carry closed SDKs (Garmin's Connect
