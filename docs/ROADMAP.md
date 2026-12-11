@@ -182,9 +182,13 @@ plus "More". Done when a phone with glucose and heart rate connected shows both,
 The owner, 2026-12-11, in `#glucowatch > ui`: "do we have any options to create follower tabs, like following
 somebody else glucose or heart-rate? I think for deabetics it can be useful but it should be in settings together
 with creation of custom tabs. And you have to brainstorm with astra how to make it, should we use IOT database as we
-already use it for trials?" The lead's proposal: reuse the streamed trial (RM16) without the guessing and with
-no end. The person being followed shares through a trial server and invites each follower. The follower adds a
-"Following X" tab in Settings, where the custom tab (RM17) is made. Glucose and heart rate, read-only. The
-alternative for glucose alone is reading that person's own Nightscout. Astra reviews the design before it is
-built. Done when a second emulator shows the first one's glucose and heart rate in its own tab, and a follower
-removed by the shared person stops getting new readings.
+already use it for trials?" The owner decided the same day, after Astra's first review suggested Nightscout first: "actually the streamed
+trial is ok, meaning we can just reuse stuff already done. Just let astra review arhictecture to avoid any
+conflicting issues between usecases for making trials and streaming as if you are a doctor". So following reuses
+the streamed trial (RM16): the followed person streams to a trial server and invites each follower, a doctor
+following several patients among them. The follower adds a "Following X" tab in Settings, where the custom tab
+(RM17) is made. Glucose and heart rate, read-only. Before it is built, Astra reviews the architecture for
+conflicts between the two uses (a trial that ends against a stream with no end, per-follower access and revoking
+it, the source account a share is pinned to, background streaming). Done when a second emulator shows the first
+one's glucose and heart rate in its own tab, and a follower removed by the shared person stops getting new
+readings.
