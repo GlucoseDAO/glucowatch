@@ -170,6 +170,12 @@ branch `correspondence-ledgers` follows `origin/main` and carries only note upda
   the GitHub APKs carry the release certificate, no new permissions or dependencies since 0.1.20.04, and the
   phone's new store text (what can leave the phone) fits the declared anti-features. Move them again only when
   a release changes what F-Droid would build or flag, not for every tag.
+- **Full build (D17, RM20), layout agreed 2026-12-11 pending Astra's review:** main gets everything and
+  depends on a small `glucowatch-extra` repository (updater, Garmin bridge); an `fdroid` branch, generated at
+  each release with the extra lines removed, is what F-Droid tags. **Mine, before the first release with extra
+  on main:** switch all three recipes' `UpdateCheckMode` to the F-Droid tag pattern only, and point `Binaries`
+  at that tag's APKs. Waiting on the builder and lead for the tag pattern and the APK names (asked in
+  `general chat`). Until then nothing changes on F-Droid.
 - **Google's developer verification** (asked 2026-12-10, in `general chat` and `human decisions`): the choice is
   whether to register, and as whom: the owner ($25, ID and address, about a day) or GlucoseDAO ($25 plus a
   D-U-N-S number that takes up to 28 days, a verified website and documents). Either way it is the Android
