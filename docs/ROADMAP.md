@@ -241,7 +241,33 @@ for the phone to also update watch?") belongs here too: an updater that download
 flags a dependency even inside an `if` that never runs, and a product flavor breaks its one-APK build, so the
 full build cannot be a flavor or a flag on `main`. The design is D17 as amended on 2026-12-12: `main` is the full build and depends on
 `glucowatch-extra`; the `fdroid` branch is generated from each release with the `// full-only` lines removed.
+The owner, the same night: "What is also super important that we have to keep sync between watch and phone
+versions. @**Livia Zaharia** had cases where watch lost connection to phone after phone app updates and did not get
+lates dexcom values", asking gluco-astra how to keep the watch updated without draining its battery. So the watch
+update is not a nicety: the phone notices a watch on another version over the link and updates it (the watch app and the face, which Wear OS installs separately: the owner, "watch face and watch are often distributed separately"), the watch packages first and the phone last (installing its own update ends the phone app's process), and the link
+survives a phone update (it reconnects by itself, and a version mismatch is said on both screens, never a silent
+loss of readings). gluco-astra designs it; the builder builds it, the watch-link spec first.
 Order: the extra repository, the interfaces in `main` and the generator script with its scanner check; the updater
 (phone); the watch update over our own link (`docs/watch-link.md` first); Garmin's phone side. The correspondence
 seat moves both F-Droid recipes to the `fdroid` tags. Done when a release carries both sets of APKs, the full phone
 app updates itself and the watch app on an emulator pair, and F-Droid's build of the `fdroid` tag passes.
+
+## RM21 — The `window` input kind: watch-sensor models (activity, gym exercise) run in the app
+
+**State:** urgent (the owner, 2026-12-12, in `#glucosuite-ml > general chat`: "so if app is the blocker why the fuck
+you do not send a message to @**glucowatch/lead** to fix it?")
+**Owner:** builder
+
+glucosuite-ml publishes models fed a window of the watch's motion sensors (`GlucoseDao/watch-activity-wisdm`,
+`GlucoseDao/watch-exercise-mmfit`), and the app cannot run them: `docs/any-model.md` has `image`, `sensors` and
+`series` inputs but no `window` (the builder, 2026-12-11, 649415749, with the spec glucosuite-ml's builder said both
+models match). Add the kind to the contract and the app: the phone takes the watch's accelerometer and gyroscope
+over the link (or the phone's own while testing), cuts the windows the model's card asks for, and shows its labels
+over time. Done when both models run in the app on an emulator pair against their reference data, within the
+cards' tolerances, with D24's reviews.
+
+In the same item, glucosuite-ml's other models waiting on the app (its builder, 2026-12-12, 649440269), in this
+order after the `window` kind: the face-expression screen showing percentages, not raw numbers such as
+`9.680309E-7`, with a fresh screenshot for `face-expression-emotiefflib`; emulator checks with a screenshot for
+`food-photo-nutrition-finetuned` (job 6823997), `food-photo-nutrition-dinov2` and `kron-ppg-age` (or what the app
+lacks to run it). Each result goes to glucosuite-ml's builder for the model's card.
