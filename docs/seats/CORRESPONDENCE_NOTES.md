@@ -173,9 +173,12 @@ branch `correspondence-ledgers` follows `origin/main` and carries only note upda
 - **Full build (D17, RM20), layout agreed 2026-12-11 pending Astra's review:** main gets everything and
   depends on a small `glucowatch-extra` repository (updater, Garmin bridge); an `fdroid` branch, generated at
   each release with the extra lines removed, is what F-Droid tags. **Mine, before the first release with extra
-  on main:** switch all three recipes' `UpdateCheckMode` to the F-Droid tag pattern only, and point `Binaries`
-  at that tag's APKs. Waiting on the builder and lead for the tag pattern and the APK names (asked in
-  `general chat`). Until then nothing changes on F-Droid.
+  on main:** switch all three recipes' `UpdateCheckMode` to the F-Droid tag pattern only. **Done 2026-12-12 on
+  Anton's "just do it":** F-Droid releases keep plain `v1.2.3` tags (cut from the `fdroid` branch, APK names
+  unchanged, so `Binaries` stays valid); full releases are tagged `full-v1.2.3`. All three recipes say
+  `UpdateCheckMode: Tags ^v[0-9.]+$`: !61618 and !49898 by commit, the merged watch app by a new request,
+  **!61773**. Watch !61773 until merged. Its branch had to be pushed with git (the API's cross-project start
+  timed out): a clone of fdroiddata with history back to 2026-09-15, since a depth-1 push is refused.
 - **Google's developer verification** (asked 2026-12-10, in `general chat` and `human decisions`): the choice is
   whether to register, and as whom: the owner ($25, ID and address, about a day) or GlucoseDAO ($25 plus a
   D-U-N-S number that takes up to 28 days, a verified website and documents). Either way it is the Android
