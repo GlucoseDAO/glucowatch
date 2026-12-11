@@ -169,7 +169,7 @@ when you open it again, and a guess that fell due is scored then.
 In a streamed trial everyone guesses the **host's** readings. Only the host needs a sensor (or demo data); the
 participants need nothing but the app and their invitation. This suits a workshop or a class.
 
-<img src="images/trials/streamed-guest.png" width="300" alt="A participant's phone in a streamed trial: the host's glucose up to now and a locked guess ahead of it">
+<img src="images/gifs/streamed-trial.gif" width="300" alt="Animation, each frame labelled with its phone: the host streams; participant 1 opens the invitation, sees the host's last 3 hours and locks a guess; participants 2 and 3 lock theirs; 20 minutes later each is scored against the host's readings and against no change"> <img src="images/trials/streamed-guest.png" width="300" alt="A participant's phone in a streamed trial: the host's glucose up to now and a locked guess ahead of it">
 
 **The host:**
 
