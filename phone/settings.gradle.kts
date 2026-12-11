@@ -8,6 +8,7 @@ pluginManagement {
     }
     plugins {
         id("com.android.application") version "9.0.1"
+        id("com.android.library") version "9.0.1"
         kotlin("jvm") version "2.2.21"
     }
 }
@@ -23,3 +24,7 @@ dependencyResolutionManagement {
 rootProject.name = "glucowatch-phone"
 include(":core")
 project(":core").projectDir = file("../core")
+include(":extras-api")
+project(":extras-api").projectDir = file("../extras-api")
+// The full build's libraries, when scripts/fetch_extra.py has put them in extra/ (D17). // full-only
+if (file("../extra/updater").isDirectory) { include(":extra-updater"); project(":extra-updater").projectDir = file("../extra/updater") } // full-only

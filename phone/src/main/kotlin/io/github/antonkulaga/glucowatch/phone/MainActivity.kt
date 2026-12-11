@@ -235,6 +235,7 @@ open class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        io.github.antonkulaga.glucowatch.extras.PhoneExtras.start(this)
         if (BuildConfig.DEBUG && intent.getBooleanExtra("importCareLink", false)) {
             // adb writes to this debug app's private files through stdin; tokens never enter an Intent or BuildConfig.
             val file = filesDir.resolve("carelink-import.json")
@@ -573,6 +574,11 @@ open class MainActivity : Activity() {
     private fun buildAbout(parent: LinearLayout) {
         parent.addView(sectionTitle("About GlucoPhone"))
         parent.addView(hint("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
+        // The full build (D17) says what it adds; the F-Droid build has no extras and shows nothing more.
+        val extras = io.github.antonkulaga.glucowatch.extras.PhoneExtras.all
+        parent.addView(hint(if (extras.isEmpty()) "Free build: only free software, as F-Droid builds it."
+            else "Full build: " + extras.joinToString(", ") { it.label } + ". It replaces the free build of the same version, keeping your data."))
+        io.github.antonkulaga.glucowatch.extras.PhoneExtras.all.forEach { extra -> extra.aboutEntries(this).forEach { e -> menuChoice(parent, e.title, e.line) { e.open(this) } } }
         parent.addView(hint("GlucoPhone combines your chosen glucose and pump sources and links to GlucoWatch over paired Bluetooth. Credentials and models stay in private app storage. Imported history stays on this phone, with originals and exports also saved in the GlucoPhone download folders. This is not a medical device; keep using your CGM's official alerts."))
         menuChoice(parent, "Privacy & heart-rate access", "How heart-rate and other health data are used, stored and controlled.") { startActivity(Intent(this, HealthPrivacyActivity::class.java)) }
         menuChoice(parent, "Files & storage", "Open saved folders; see glucose, insulin and activity counts, dates and storage usage.") { startActivity(Intent(this, AboutDetailsActivity::class.java).putExtra("section","storage")) }

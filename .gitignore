@@ -22,3 +22,5 @@ config.yml
 # Python bytecode and the uv environment for the scripts (pyproject.toml)
 __pycache__/
 .venv/
+# The full build's libraries, fetched by scripts/fetch_extra.py (D17)
+/extra/

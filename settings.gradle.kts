@@ -15,4 +15,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "glucowatch"
-include(":core", ":app", ":watchface", ":phone")
+include(":core", ":app", ":watchface", ":phone", ":extras-api")
+// The full build's libraries, when scripts/fetch_extra.py has put them in extra/ (D17). // full-only
+if (file("extra/updater").isDirectory) { include(":extra-updater"); project(":extra-updater").projectDir = file("extra/updater") } // full-only
