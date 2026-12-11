@@ -193,7 +193,7 @@ plus "More". Done when a phone with glucose and heart rate connected shows both,
 
 ## RM18 — Following someone: a tab with another person's glucose and heart rate, on their word
 
-**State:** after RM17
+**State:** after RM23 (the beat intervals) and RM17 (the tab)
 **Owner:** builder, with lead (the design and its place in Settings)
 
 The owner, 2026-12-11, in `#glucowatch > ui`: "do we have any options to create follower tabs, like following
@@ -277,7 +277,7 @@ lacks to run it). Each result goes to glucosuite-ml's builder for the model's ca
 
 ## RM22 — A stress track, from heart-rate variability, for the custom tab
 
-**State:** after RM17
+**State:** after RM23 (the beat intervals) and RM17 (the tab)
 **Owner:** builder, with lead (how it is labelled)
 
 The owner, 2026-12-12, in `general chat`: "I remember that on samsung watch we also had stress indicator. In
@@ -288,3 +288,21 @@ model's beats; the watch's raw pulse signal where recorded). The store already n
 (`core/.../store/Signals.kt`). The track is offered among RM17's tracks, off by default, labelled as variability with
 a plain reading of it ("lower than your usual"), never as a diagnosis or as Samsung's score. Done when a phone
 with HRV in Health Connect shows the track beside glucose on the emulator, and one without says what it needs.
+
+## RM23 — The watch streams heart rate to the phone: live while watched, in batches otherwise
+
+**State:** urgent (the owner, 2026-12-12: "when I use for example strave it streams heart-rate live, why the fuck
+phone does not do it? I mean if we are watching heart-rate it streams live, when we close the app we can stream in
+batches and watch can prepare batches")
+**Owner:** builder
+
+Today the phone gets heart rate only from Health Connect, a value a minute written late by the watch's own health
+app, and our watch app reads no heart-rate sensor. Strava is live because its watch app reads the sensor during an
+activity and sends it. So does ours, by the link's existing messages (`docs/watch-link.md`: `heart_rate` and
+`beat_intervals`, each `stream`, `batch` or `both`): while a heart-rate chart is open on the phone, the watch streams
+each reading; otherwise it gathers batches and sends them with the next sync, at the cost the person chooses (the
+interval setting of RM16). Wear OS's Health Services (`androidx.health:health-services-client`, open source) give
+heart rate in both builds, passive monitoring in batches costing little battery; beat-to-beat intervals, which RM22's
+stress track needs, come from Samsung's closed Health Sensor SDK and go in the full build only (RM20). Done when the
+phone's heart-rate chart moves within seconds of the watch emulator's simulated heart rate, and with the chart closed
+an hour of batched readings arrives complete; the battery cost of each mode measured on a real watch.
