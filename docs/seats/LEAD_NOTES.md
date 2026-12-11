@@ -320,3 +320,12 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   choice); server questions, including the open ⛔ in `human decisions` on trial creation, go to it. RM16
   (host-streamed trials, for the workshop) and the watch alarm (sound plus vibration, 944c803) are the
   builder's. 0.1.23 is still a draft: it waits on the kit pin (desk #172) or the owner's `!` upload.
+
+## 2026-12-11 evening: D24 reviews are the lead's
+
+- D24 (95e95c9): a feature lands only after a real IoTDB test (the builder's), Astra's code review and user reviews
+  as a scientist, a student, a doctor and a person with diabetes, each with a scenario and the run's screenshots
+  (both the lead's, posted in `#glucowatch > ui` before it lands). Next to review: the builder's background
+  streaming (RM16), then following (RM18). State: urgent, waits on the builder's branch.
+- RM18's design is Astra's review (e3bf0d6). v0.1.26 tag moved to 8e1eabf; the release not yet on GitHub when last
+  checked: check with `gh release view` before anyone reports it.
