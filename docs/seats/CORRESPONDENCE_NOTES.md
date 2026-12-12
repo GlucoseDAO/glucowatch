@@ -398,3 +398,4 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
   at each wake and compare with the last seen below.
 - **Last seen** (2026-12-12 11:30): #30 at 40bd724 (posted), #28 and #21 reviews only, #29 unchanged.
   were posted in 649543758.
+- **Unattended at about 13:00 UTC, 2026-12-12.** Making the two repositories public is on desk #181 as a Your move, because the classifier refused it (kit #1179). PR merges are the lead's relay (D30). The 0.1.32 gate is job 6831905 (debug, then signed release, KronLSTM, one cake meal); the builder publishes once I post that the forecast moved.
