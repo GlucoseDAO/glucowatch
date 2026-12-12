@@ -358,6 +358,25 @@ from the bundled models or Hugging Face. The **Any model** tab mixes OpenRouter 
   entries. The library can be browsed and searched by name. Each model has a short description (one line, from its
   card's summary) and a full one (its model card), read in the app. gluco-astra designs how the screen is arranged
   so it stays uncluttered, and the lead takes that design into this item.
+- **A default per use and passive models** (the owner, 2026-12-12: "allow default model per use-case (i.e. food
+  photos) if several are active ... users will try to save their power ... maybe they keep them passive until we send
+  a photo"). Each section has one default, which the app uses without asking. The other active models of that
+  section are a dropdown away where the use happens (the meal dialog's model line, shown only with two or more). A
+  photo, camera or sensor model stays passive: its ONNX session is opened when a photo or recording arrives and closed
+  after it, as `AnyPhoneModel.useSession` already does, so an active model costs disk and no power while idle. It may
+  stay open up to a minute after a run, for a second photo or a side-by-side comparison. Measured on a host CPU
+  (4 threads, 2026-12-12), the 88 MB food DINOv2-small model loads in 0.34 s, runs cold in 0.83 s and warm in 0.50 s.
+  The phone figures come from a real phone before the minute is fixed.
+- **Comparing food models** (the owner, 2026-12-12, on the meal mockups: "I like comparison. I think we can even
+  choose which of them to report or have average estimate that we can further edit by hand"). In the meal dialog the
+  model line's last choice runs every active food model on the same photo(s) and lists their carbs, fat, protein and
+  time. The person ticks which answers count, and the fields take their average (all ticked by default), still
+  editable by hand. Every answer is kept with the meal, so each model can later be scored against the glucose that
+  followed.
+- **A meal logged now as an announced meal** (from the meal-forecast bug, 2026-12-12): R.80 was trained with meals
+  announced in `future`; the app passes a just-logged meal as history at the last reading (3b3e45a), which moves R.80
+  almost as much on glucosuite-ml's runs (+57/+53 against +61/+62 mg/dL at 1/2 h for 60 g). Passing it as a
+  `ForecastAnnouncement` is a later improvement, checked with `scripts/meal_forecast_check.py`.
 - **Other sources** (the owner, 2026-12-12: "ways to add other hf orgs and sources to model library ... random one may
   not [have our description format] and we require onnx, maybe we can allow editing those things manually?"). The
   library has a list of sources: GlucoseDao first, then any Hugging Face organisation or collection, and any endpoint
@@ -397,3 +416,25 @@ An **Updates** section in the full phone app's settings adds:
 Done when each setting holds across a restart, an emulator pair follows them (checks off: no request to GitHub;
 "only tell me": a notice and no install; free: the free APKs installed and the data kept), and gluco-astra's user
 reviews pass (D24).
+
+## RM27 — The `face_video` input kind: a selfie heart rate from the front camera
+
+**State:** unattended, after the Garmin test (RM20). glucosuite-ml's selfie heart-rate model waits on it (D26; its builder, 2026-12-12: ME-rPPG with a quality check, 3.8 bpm off on 91 % of readings across 200 people).
+**Owner:** builder (the build), lead (this item)
+
+Today's `camera` input gives a model one mean colour per frame, which is enough for the fingertip model. A
+face-based pulse model needs the face itself. The manifest gains an input kind `face_video`, shaped as glucosuite-ml
+proposed:
+- `crop_px` (36), `rate_hz` (about 30) and `seconds` (about 30) from the front camera. The face crop is resized by
+  area averaging to RGB floats in 0..1, and the last face box is kept when a frame finds none.
+- `time_step_tensor`: seconds since the previous frame, because phone frame rates wobble.
+- `state`: outputs 1..n fed back as inputs 1..n on the next frame, starting from a file the manifest names
+  (`state.json`). That file counts against the model's size limit like any other file.
+- Then a second, small ONNX file the manifest names turns the pulse series into heart rate and a quality score.
+  The reading is shown only above `quality.min`, as for the fingertip model.
+
+Face detection must not take a closed library into the F-Droid build: ML Kit is Google's closed SDK, and MediaPipe
+ships prebuilt binaries. So the detector is an ONNX face detector that the manifest names, run by the same ONNX
+Runtime, in both builds. glucosuite-ml supplies it with the model.
+Done when glucosuite-ml's reference recording, played into the emulator's front camera, gives its recorded heart
+rate within the model's error, a covered face gives no reading, and gluco-astra's user reviews pass (D24).

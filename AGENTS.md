@@ -138,6 +138,14 @@ The Wear runtime keeps a user's complication providers by the position of each `
 in `watchface/src/main/res/raw/watchface.xml`, not by `slotId`. Keep the elements in `slotId`
 order and add new slots at the end, or an update swaps providers on every installed face.
 
+## UI changes
+
+A change to what a person sees follows `docs/DECISIONS.md` D28: a mockup or screenshot series goes to the owner in
+`#glucowatch` before it is built; the simple path it touches (log a meal from a photo, read the glucose, pair a
+watch) takes no more taps or fields than before, and new options fold away; gluco-astra walks the screenshots as
+several simulated users (in a hurry, careful with diabetes, first-time, poor eyesight); after the build, D24's
+checks apply.
+
 ## Simulators and screenshots
 
 Create the AVDs first using [development.md](docs/development.md#4-create-the-virtual-devices).

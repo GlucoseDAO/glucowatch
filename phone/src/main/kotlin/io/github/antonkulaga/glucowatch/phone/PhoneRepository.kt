@@ -23,6 +23,7 @@ import glucowatch.core.OnnxPredictor
 import glucowatch.core.ForecastReviewer
 import glucowatch.core.GlucoseDaoPredictor
 import glucowatch.core.HuggingFaceModel
+import glucowatch.core.LoggedTreatments
 import glucowatch.core.Prediction
 import glucowatch.core.Predictors
 import glucowatch.core.SourceSync
@@ -228,11 +229,30 @@ class PhoneRepository(context: Context) {
             else Predictors.byId(state.settings.predictorId)
         return predictor?.let { runCatching {
             val minutes = if (state.settings.predictorId == OnnxPredictor.ID) minOf(horizonMinutes, it.defaultHorizonMinutes) else horizonMinutes
-            if (it is GlucoseDaoPredictor) it.predict(state.readings, state.treatments, minutes, state.therapy)
+            if (it is GlucoseDaoPredictor) it.predict(state.readings, forecastTreatments(state), minutes, state.therapy)
                 else it.predict(state.readings, minutes)
         }
             .onFailure { Log.w(TAG, "Predictor ${state.settings.predictorId} failed", it) }
             .getOrNull() }?.let(::present)
+    }
+
+    /**
+     * What the forecast model is given: the source's treatments and the meals and insulin logged on this phone,
+     * a meal both have counted once ([LoggedTreatments]). The logged entries reach only the model; they are
+     * never added to [PhoneState.treatments], which the watch receives.
+     *
+     * The model reads nothing after the latest reading, so an entry logged since then (a meal logged "now",
+     * between two readings) is counted at that reading, at most five minutes early, rather than ignored until
+     * the next one arrives.
+     */
+    private fun forecastTreatments(state: PhoneState): List<Treatment> {
+        val latest = state.latest?.timeMillis
+        val now = System.currentTimeMillis()
+        val logged = FoodLog(appContext).all().map { entry ->
+            val time = if (latest != null && entry.timeMillis in (latest + 1)..now) latest else entry.timeMillis
+            Treatment(time, insulin = entry.insulin, carbs = entry.carbs, insulinKind = entry.insulinKind)
+        }
+        return LoggedTreatments.merge(state.treatments, logged)
     }
 
     /** The name a stored forecast should keep: the GlucoseDao label when one was imported. */
@@ -300,7 +320,7 @@ class PhoneRepository(context: Context) {
         if (System.currentTimeMillis() - latest.timeMillis > 15 * 60_000L) return null // as forecast() says
         val model = if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor()?.let(System::identityHashCode) else null
         val key = listOf(state.settings.accountKey, state.settings.predictorId, model, horizonMinutes, latest.timeMillis, latest.mgdl,
-            state.treatments.size, state.treatments.lastOrNull()?.timeMillis, state.therapy.hashCode()).joinToString("|")
+            forecastTreatments(state).hashCode(), state.therapy.hashCode()).joinToString("|")
         lastWatchForecast?.takeIf { it.first == key }?.let { return it.second }
         return forecast(state, horizonMinutes).also { lastWatchForecast = key to it }
     }

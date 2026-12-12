@@ -367,3 +367,24 @@ only on the depositor's approval. **Hugging Face content policy** (https://huggi
 (access after "accepting conditions in a click-through form or approval by the Repository maintainers"). Terms of
 Service effective 2022-09-15. Reading: Zenodo for anonymised results, a gated Hugging Face dataset for consented
 raw data; encryption lowers risk but leaves the key holder's GDPR duties in place.
+
+- **2026-12-12, issue #17**: alexia355 asked to "take" the workshop exercise. The reply text waits on desk #180 (default: nothing posted). v0.1.31 is checked for F-Droid as clean (cb38a2c), and the result was posted in stores.
+
+### Workshop day, 2026-12-12 (Anton, 649535211 / 649535303)
+
+- **Standing order for today:** a bug a student reports is reproduced on the emulators (by me, or with the builder or
+  the lead), then fixed. The builder fixes; I fix small ones. Then the student is answered on the issue, once Anton
+  has given his word on the text.
+- **Student issues proposed** (649535443): W1 forecaster and W2 ONNX (drafts above; the links were checked on
+  2026-12-12), plus W4 below. #10 and #11 are still unbuilt and still fit. Proposed change to #9: narrow it to walking
+  and sitting. #6 has a fresh answer: on F-Droid on purpose, and since 0.1.31 the full phone build installs the watch
+  app over Wireless debugging. Nothing is filed until Anton says "file".
+
+**W4. Title: "Workshop: bug hunt on the phone and watch emulators"** (`workshop`, `good first issue`)
+
+> Set up the project ([docs/development.md](https://github.com/GlucoseDAO/glucowatch/blob/main/docs/development.md)),
+> create the two virtual devices, then run `uv run scripts/run_paired.py --demo`: it opens a phone and a watch
+> emulator, pairs them and shows demo data on both. Use the apps as a person would. For each thing that breaks,
+> open a new issue with the steps, what you expected, what happened, and a screenshot. One issue per bug.
+> You need no account, no sensor and no real watch.
+- **Food forecast bug** (Anton, 649539289): fixed on main in 1bcc7b0 and 3b3e45a. The model now gets meals logged on the phone, and a meal logged since the latest reading counts at once. Still open: the emulator run with cake photos, and the KronLSTM carb sensitivity asked of glucosuite-ml/runner (649540230).
