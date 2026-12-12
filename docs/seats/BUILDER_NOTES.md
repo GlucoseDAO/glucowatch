@@ -661,8 +661,16 @@ Emulator, `any_phone_check.py` on `food-photo-nutrition-finetuned` with the refe
 `food-finetuned/`: 0.08 s, 0.39 s, 0.19 s, values in tolerance (`jobs/anytiming/any1.out`; that run ended 1 only
 for two stale lines of the script, fixed; the run after, `any3.out`, exit 0).
 Picture for the owner in `carbs and food` (649618801): his judgement is open. Not run: a phone, a sensor model.
-Review of both asked of gluco-astra (649618819, reply by about 00:15 CET: look at its pane if nothing came).
-Emulator command files: next is cmd-106.
+gluco-astra held 2f6858c for a meal that vanished when the source's copy arrived between readings, a stale timing
+line and the known-at time (649619217): all three answered in 4ae68cd (2026-12-12 about 23:50 CET).
+`forForecast` routes every event since the latest reading, the source's too, deduplicating only against source
+entries up to now (7 cases); `ForecastAnnouncement.tensor` and `GlucoseDaoPredictor.predict` take `madeAt`
+(default the origin), the live phone passes the clock, `knownAt` is the event's own time; `phoneTiming` cleared
+with `phoneWalk`, `lastTiming` reset first in both runs. Emulator: forecast check +25/+57/+61 with `--expect
+moves`, exit 0 (`jobs/rm28/forecast6.out`); any_phone_check exit 0 (`jobs/anytiming/any4.out`). Recheck asked
+(649620626, reply by about 00:45 CET: look at its pane if nothing came). Not run: the source-copy case on a screen.
+Correspondence read the script change and agreed (649618905). No job of mine runs.
+Emulator command files: next is cmd-107.
 
 **After those, in this order:** the Garmin watch-to-phone direction once gluco-garmin's lead answers; the Models library and the
 Updates settings once the owner has judged the mockups; the install and Garmin rig scripts into `scripts/` (D29);
