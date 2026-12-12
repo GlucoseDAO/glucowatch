@@ -20,6 +20,7 @@ import glucowatch.core.trial.GuessRefused
 import glucowatch.core.trial.TrackChoice
 import glucowatch.core.trial.TrialBackends
 import glucowatch.core.trial.TrialConsent
+import glucowatch.core.trial.TrialJoin
 import glucowatch.core.trial.TrialLayout
 import glucowatch.core.trial.TrialRow
 import glucowatch.core.trial.TrialEndpoint
@@ -529,8 +530,10 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         into.addView(button("Join", primary = true) {
             if (agreed != null && !agreed.isChecked) { result.text = "Read the data protection notice and tick that you agree, or do not join."; return@button }
             val entry = entries.firstOrNull { it.id == trial.id } ?: TrialEntry(trial)
+            // A trial this phone left is joined again only by a second tap, after the first one said so.
+            val again = rejoinOffered == trial.id
             result.text = "Joining…"
-            scope.launch { enter(entry, invite, boxes.associate { (track, shareBox, predictBox) -> track to TrackChoice(shareBox.isChecked, predictBox.isChecked) })?.let { result.text = "⚠ $it" } }
+            scope.launch { enter(entry, invite, boxes.associate { (track, shareBox, predictBox) -> track to TrackChoice(shareBox.isChecked, predictBox.isChecked) }, again)?.let { result.text = "⚠ $it" } }
         })
     }
 
@@ -538,31 +541,27 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
      * Takes a place in a trial. An invitation for one person is claimed first: a second phone that opens the
      * same string is told it is in use. A group string gives every phone a new made-up id.
      */
-    private suspend fun enter(entry: TrialEntry, invite: TrialInvite, choices: Map<String, TrackChoice>): String? {
+    /** The trial whose Join was answered with "you left this before": the next Join of it is the person's second start. */
+    private var rejoinOffered: String? = null
+
+    private suspend fun enter(entry: TrialEntry, invite: TrialInvite, choices: Map<String, TrackChoice>, again: Boolean = false): String? {
         if (entry.localOnly) return "A solo trial stays on this phone. Join the shared trial separately."
-        val person = invite.person
-        if (person != null) {
-            val held = withContext(Dispatchers.IO) {
-                runCatching { TrialBackends.open(invite.endpoint).claim(entry.id, person, store.device, System.currentTimeMillis()) }
-            }
-            if (held.isFailure) return held.exceptionOrNull()?.message ?: "The invitation could not be claimed"
-            if (held.getOrNull() == false) return "This invitation is already in use on another phone. Ask the host for another."
+        val left = store.left(entry.id)
+        // Nothing is claimed and no agreement is written for a trial this phone left, until the person asks again (#37).
+        val outcome = withContext(Dispatchers.IO) {
+            TrialJoin.enter(left, again, invite.person, entry.trial.consent != null, System.currentTimeMillis(), TrialSession::newPerson,
+                claim = { person -> TrialBackends.open(invite.endpoint).claim(entry.id, person, store.device, System.currentTimeMillis()) },
+                agree = { person, at -> TrialBackends.open(invite.endpoint).insert(entry.id, person, TrialLayout.CONSENT, listOf(TrialRow(at, mapOf(TrialLayout.GIVEN to 1.0)))) })
         }
-        val self = person ?: TrialSession.newPerson()
-        // A trial with a consent form records the agreement on its server before anything else is sent; no record, no joining.
-        var agreedMs: Long? = null
-        if (entry.trial.consent != null) {
-            val now = System.currentTimeMillis()
-            val recorded = withContext(Dispatchers.IO) {
-                runCatching { TrialBackends.open(invite.endpoint).insert(entry.id, self, TrialLayout.CONSENT, listOf(TrialRow(now, mapOf(TrialLayout.GIVEN to 1.0)))) }
-            }
-            if (recorded.isFailure) return "Your agreement could not be recorded on the trial's server, so you have not joined: ${recorded.exceptionOrNull()?.message}"
-            agreedMs = now
-        }
+        if (outcome is TrialJoin.Refused) { rejoinOffered = entry.id.takeIf { outcome.leftBefore }; return outcome.message }
+        outcome as TrialJoin.Joined
+        rejoinOffered = null
+        val self = outcome.person
+        val agreedMs = outcome.agreedMs
         entry.mine = invite.endpoint
         entry.consentMs = agreedMs
         entry.session = TrialSession(entry.trial, self, choices)
-        store.save(entry)
+        store.save(entry, again = outcome.again)
         // Rows of an earlier time in this trial were promised under other boxes: none of them goes out now.
         store.savePending(entry.id, emptyList())
         if (entries.none { it.id == entry.id }) entries += entry

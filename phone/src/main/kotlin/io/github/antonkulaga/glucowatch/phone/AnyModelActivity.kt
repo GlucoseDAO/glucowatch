@@ -35,6 +35,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -67,7 +68,9 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     private var phoneProblem = ""
     /** A sensor model's recording in progress, the finished one waiting to run, and its last result. */
     private var recorder: Recorder? = null
-    private var phoneRecording: Map<String, List<glucowatch.core.anymodel.SensorPrep.Sample>>? = null
+    /** Only the latest start, live or a video, may leave its recording here (issue #38). */
+    private val take = glucowatch.core.anymodel.RecordingSlot<Map<String, List<glucowatch.core.anymodel.SensorPrep.Sample>>>()
+    private var liveTicket = 0
     private var phoneWalk: AnyPhoneModel.Recording? = null
     private var recordingTicker: Job? = null
     /** An example the form starts from, when the person chose one to change. */
@@ -111,7 +114,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         // The camera and torch are never held behind another app: a recording in progress ends unused.
         if (recorder is CameraRecorder) {
             recordingTicker?.cancel(); recordingTicker = null
-            recorder?.stop(); recorder = null; phoneRecording = null
+            recorder?.stop(); recorder = null; take.clear()
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             phoneProblem = "The recording stopped when the app went to the background. Start again."
             stoppedInBackground = true
@@ -567,13 +570,16 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             })
             return
         }
-        val recording = phoneRecording
+        val recording = take.recording
         if (recording != null) {
             actions.addView(note("Recording ready"))
             actions.addView(button("Run model", primary = true) {
                 run("Running…") {
+                    // The result is said with the source of the recording it was run on, and only that one is used up.
+                    val from = take.source
                     val result = installed.run(recording)
-                    phoneRecording = null
+                    phoneSource = from
+                    if (take.recording === recording) take.clear()
                     phoneWalk = result
                     phoneMeasuredAt = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date())
                     val at = System.currentTimeMillis()
@@ -606,7 +612,9 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             val fresh: Recorder = if (camera != null) CameraRecorder(this, camera) else SensorRecorder(this, input.sensors, input.rateHz)
             val missing = fresh.missing()
             if (missing.isNotEmpty()) { phoneProblem = "⚠ This phone has no ${missing.joinToString(" or ")}"; show(); return@button }
-            phoneProblem = ""; phoneWalk = null; phoneRecording = null
+            // A video still being read is outdated from here on: it must not replace this recording when it ends.
+            videoJob?.cancel(); videoJob = null
+            phoneProblem = ""; phoneWalk = null; liveTicket = take.begin()
             try { fresh.start() } catch (e: Exception) {
                 fresh.stop(); phoneProblem = "⚠ The recording could not start: ${e.message ?: e.javaClass.simpleName}"; show(); return@button
             }
@@ -639,23 +647,27 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     private fun finish(active: Recorder) {
         val taken = active.stop(); recorder = null
         val failed = (active as? CameraRecorder)?.problem
-        if (failed != null) { phoneRecording = null; phoneProblem = "⚠ $failed. Nothing was measured; try again." }
-        else { phoneRecording = taken; phoneSource = "a camera recording" }
+        if (failed != null) { if (take.current(liveTicket)) take.clear(); phoneProblem = "⚠ $failed. Nothing was measured; try again." }
+        else take.put(liveTicket, taken, "a camera recording")
     }
 
     private var videoJob: kotlinx.coroutines.Job? = null
-    /** Where the recording being run came from, and when its result was measured, said with the result. */
+    /** Where the recording the result was run on came from, and when it was measured, said with the result. */
     private var phoneSource = ""
     private var phoneMeasuredAt = ""
 
     /** Reads a video's frames as a camera recording; the frames themselves are not kept. */
     private fun readVideo(uri: android.net.Uri) {
-        phoneProblem = ""; phoneWalk = null; phoneRecording = null
+        phoneProblem = ""; phoneWalk = null
+        val ticket = take.begin()
         show()
         videoJob?.cancel()
         videoJob = scope.launch {
-            val read = withContext(Dispatchers.IO) { runCatching { VideoFrames.read(this@AnyModelActivity, uri) } }
-            read.onSuccess { phoneRecording = it; phoneSource = "a video" }.onFailure { phoneProblem = "⚠ The video could not be read: ${it.message ?: it.javaClass.simpleName}" }
+            val read = withContext(Dispatchers.IO) { runCatching { VideoFrames.read(this@AnyModelActivity, uri) { isActive } } }
+            read.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            // A recording or another video started meanwhile: this one is outdated, and says nothing.
+            if (!take.current(ticket)) return@launch
+            read.onSuccess { take.put(ticket, it, "a video") }.onFailure { phoneProblem = "⚠ The video could not be read: ${it.message ?: it.javaClass.simpleName}" }
             show()
         }
     }
@@ -676,7 +688,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         recordingTicker?.cancel(); recordingTicker = null
         recorder?.stop(); recorder = null
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        phoneRecording = null
+        take.clear()
         phoneWalk = null
         phoneJob?.cancel()
         phoneJob = null
@@ -834,7 +846,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             }
             // A saved recording (CSV: timestamp_ns,sensor,x,y,z) for a sensor model, as a model author's reference walk is.
             intent.getStringExtra("anySensors")?.let { name ->
-                filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { phoneRecording = SensorRecorder.read(it); show() }
+                filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { take.put(take.begin(), SensorRecorder.read(it), ""); show() }
             }
             // A video of a fingertip for a camera model, read as the Use a video button reads one.
             intent.getStringExtra("anyVideo")?.let { name ->
@@ -842,7 +854,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             }
             // A saved camera recording (CSV: t_ns,red_mean,green_mean,blue_mean) for a camera model: the emulator has no fingertip.
             intent.getStringExtra("anyCamera")?.let { name ->
-                filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { phoneRecording = CameraRecorder.read(it); show() }
+                filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { take.put(take.begin(), CameraRecorder.read(it), ""); show() }
             }
             return
         }

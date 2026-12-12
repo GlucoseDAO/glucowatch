@@ -107,8 +107,19 @@ internal class TrialStore(private val context: Context) {
     /** How many times the trial was saved: a copy read at an older revision is out of date. */
     fun rev(id: String): Long = prefs.getLong("rev:$id", 0L)
 
-    fun save(entry: TrialEntry) = synchronized(mutations) {
-        check(!prefs.getBoolean("removed:${entry.id}", false)) { "This trial was deleted" }
+    /** Whether this phone left the trial (Leave, Remove, or Withdraw and its OK) and has not joined it again since. */
+    fun left(id: String): Boolean = prefs.getBoolean("removed:$id", false)
+
+    /**
+     * [again] is the person's own second start in a trial this phone left (issue #37): only then is a left trial saved
+     * anew. Every other save of one fails, so no late writer brings a deleted trial back. The new time gets a revision
+     * above the one the phone left at, and copies read before that stay inactive ([active]).
+     */
+    fun save(entry: TrialEntry, again: Boolean = false) = synchronized(mutations) {
+        if (left(entry.id)) {
+            check(again) { "This trial was deleted" }
+            check(prefs.edit().remove("removed:${entry.id}").remove("withdrawn:${entry.id}").commit()) { "Could not start the trial again" }
+        }
         val previous = get(entry.id)
         require(previous?.let { it.localOnly == entry.localOnly } != false) { "A saved trial cannot change between solo and shared" }
         require(!entry.localOnly || (entry.host == null && entry.mine == null && entry.invitations.isEmpty())) {
@@ -145,7 +156,9 @@ internal class TrialStore(private val context: Context) {
 
     /** Forgets a trial on this phone: its logins, session, invitations, its copy in the track store, and what waited. */
     fun remove(id: String) = synchronized(mutations) {
-        check(prefs.edit().putBoolean("removed:$id", true).commit()) { "Could not record trial deletion" }
+        // The revision moves on and is kept as the one the phone left at: whatever read the trial before is of an earlier time.
+        val leftAt = rev(id) + 1
+        check(prefs.edit().putBoolean("removed:$id", true).putLong("rev:$id", leftAt).putLong("left:$id", leftAt).commit()) { "Could not record trial deletion" }
         TrialArchive.deleteTrial(PhoneTracks(context).store, id)
         check(prefs.edit().remove("trial:$id").remove("outbox:$id").remove("pending:$id").remove("ack:$id").remove("withdrawn:$id")
             .putString("ids", ids().filter { it != id }.joinToString(",")).commit()) { "Could not finish trial deletion" }
@@ -160,7 +173,9 @@ internal class TrialStore(private val context: Context) {
     fun withdraw(id: String) = synchronized(mutations) {
         check(prefs.edit().putBoolean("withdrawn:$id", true).remove("pending:$id").commit()) { "Could not record the withdrawal" }
     }
-    fun active(entry: TrialEntry): Boolean = active(entry.id) && get(entry.id)?.session?.person == entry.session?.person
+    /** Also false for a copy read before the phone left the trial, when it was joined again since, even as the same person. */
+    fun active(entry: TrialEntry): Boolean = active(entry.id) && get(entry.id)?.session?.person == entry.session?.person &&
+        glucowatch.core.trial.TrialJoin.presentTime(entry.rev, prefs.getLong("left:${entry.id}", 0L))
 
     /**
      * Saves [entry] only when no one saved the trial since this copy was read: a background round that read the trial
