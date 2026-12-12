@@ -620,6 +620,13 @@ are dropped; the history is always read; a told rise ends "Glucose from <source>
 checks (`jobs/rm28/after6.out`, `after-shots6`). Left as it is, and said: a corrected meal with weight, fat or
 protein opens the list, which asks the Hub once.
 
+gluco-astra cleared both (649611119) and raised two follow-ups, fixed in af0b64e (2026-12-12 about 22:10 CET):
+`FoodComparison.asked(fresh)` keeps whose the weight is through Ask again, and an old row gets `given` at decode;
+`MealRow.centres` and `tapped` in core put meals minutes apart side by side under the chart (carbs drawn only
+where there is room, the tsv's last column is then empty). `meal_afterwards_check.py` has step 8 for it, 22 checks
+(`jobs/rm28/after8.out`, `after-shots8`); its cake line may say "Back to start" instead of the next meal, by the
+demo's clock. Recheck asked under 649611119 (reply by about 23:00 CET). Not run: Ask again on a screen.
+
 **RM28's last piece: on `main`, not released** (c034a13, 2026-12-12 about 21:50 CET). `meal_forecast_check.py
 --path fast|full|both` (default fast), the app's taps counted per meal (`path_verdict`, `plan`, `field_for`; 27
 tests). Emulator run, debug build, demo, KronLSTM R.80, one cake both ways: fast 4 taps, full 7, both pairs moved,
@@ -629,7 +636,7 @@ the debug build gives no dump for about 90 s; on Home the note under Forecast is
 basal bar; `test_meal_afterwards_check.py` needs `ANDROID_HOME` set to import. RM28 is built whole; open are the
 owner's judgements of the pictures of steps 1 to 4, gluco-astra's recheck, and the docs' meal GIF and picture,
 which still show the old dialog. Not run anywhere: a phone.
-Worktree `.worktrees/rm29`, branch `rm28`, level with main. Emulator command files: next is cmd-99 (remove
+Worktree `.worktrees/rm29`, branch `rm28`, level with main. Emulator command files: next is cmd-101 (remove
 `iow/ready` before submitting the runner; submit with `CMD_TIMEOUT=4500` for the forecast check).
 
 **After those, in this order:** the announced-meal route; the timing
