@@ -261,3 +261,12 @@ on glucosuite-ml (a model, a reference file, a card) says so to glucosuite-ml's 
 app reaches glucowatch's lead, who places it on the roadmap (as RM21 was). glucosuite-ml records the same in its
 `CLAUDE.md` (c072519).
 Rejected: waiting until someone asks why nothing moved.
+
+## D27. "Release" from the owner means publish: no second go (2026-12-12)
+
+The owner, after 0.1.29 and 0.1.30 sat built and tagged while seats asked him which way to publish: "Ok, make a
+release now, if i say release then publish do not wait for my go". So when the owner asks for a release, the builder
+builds, tests, signs and publishes it on GitHub. Anything the publish needs that the seat may do is done, and nothing
+comes back to him as a question. Only a step no seat may take (a gate that refuses, a key no seat holds) goes to him,
+at once, with the whole command. The release is said done only after `gh release view` shows it published.
+Rejected: a "your go needed" between a requested release and its publication.
