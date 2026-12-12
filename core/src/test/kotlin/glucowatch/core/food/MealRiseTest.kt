@@ -60,6 +60,38 @@ class MealRiseTest {
         assertTrue(rise.running)
     }
 
+    /** gluco-astra, 2026-12-12: two meals five minutes apart were drawn on one another, and a tap on the older opened the newer. */
+    @Test
+    fun `meal pictures a few minutes apart stand side by side`() {
+        // 26 wide, 3 between, centres kept within 13..287.
+        fun row(vararg wanted: Float) = MealRow.centres(wanted.toList(), 26f, 3f, 13f, 287f)
+        assertEquals(listOf(50f, 150f), row(50f, 150f), "meals far apart stay where their times are")
+        assertEquals(listOf(100f, 129f), row(100f, 104f))
+        assertEquals(listOf(100f, 129f, 158f, 250f), row(100f, 101f, 102f, 250f))
+        // At the chart's right edge the earlier one gives way to the left.
+        assertEquals(listOf(258f, 287f), row(283f, 290f))
+        assertEquals(listOf(13f, 42f), row(0f, 5f))
+        assertEquals(emptyList(), MealRow.centres(emptyList(), 26f, 3f, 13f, 287f))
+        // More pictures than the row holds close up evenly inside it.
+        val crowded = MealRow.centres(List(20) { 150f }, 26f, 3f, 13f, 287f)
+        assertEquals(13f, crowded.first(), 0.01f); assertEquals(287f, crowded.last(), 0.01f)
+        assertTrue(crowded.zipWithNext().all { (a, b) -> b > a })
+    }
+
+    @Test
+    fun `a tap means the meal the finger is on`() {
+        val older = listOf(87f, 400f, 113f, 426f)
+        val newer = listOf(116f, 400f, 142f, 426f)
+        val boxes = listOf(older, newer)
+        assertEquals(0, MealRow.tapped(boxes, 100f, 413f, 8f))
+        assertEquals(1, MealRow.tapped(boxes, 130f, 413f, 8f))
+        // Between the two, as near to both: the later, as before.
+        assertEquals(1, MealRow.tapped(boxes, 114.5f, 413f, 8f))
+        assertEquals(0, MealRow.tapped(boxes, 80f, 413f, 8f), "within the slack around a picture")
+        assertNull(MealRow.tapped(boxes, 60f, 413f, 8f))
+        assertNull(MealRow.tapped(boxes, 100f, 300f, 8f))
+    }
+
     @Test
     fun `a finished rise has its height, its peak and its way back`() {
         val rise = MealRises.of(meal, cake, emptyList(), meal + 400 * minute).rise!!

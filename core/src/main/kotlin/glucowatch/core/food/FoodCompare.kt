@@ -105,6 +105,13 @@ data class FoodComparison(val answers: List<FoodAnswer>, val ownMass: Double? = 
         }
     }
 
+    /**
+     * The models were asked again and gave [fresh] answers. Whose the meal's weight is does not change by
+     * asking: the person's own weight stays, and so does the weight a taken average gave ([given]), until the
+     * person takes a new average or edits the weight.
+     */
+    fun asked(fresh: List<FoodAnswer>): FoodComparison = copy(answers = fresh, used = false)
+
     /** The person took this average as the meal's numbers. With no weight of theirs, the meal's weight is the answers' ([given]). */
     fun taken(): FoodComparison = copy(used = true, given = if (ownMass == null) mass else null)
 
@@ -199,7 +206,11 @@ data class FoodComparison(val answers: List<FoodAnswer>, val ownMass: Double? = 
                     o.number("mass_g"), o.number("kcal"), o.word("label"), o.word("note"), o.word("failure"))
                 answer.copy(counted = o.flag("counted") && answer.usable)
             }
-            return FoodComparison(answers, root.number("own_mass_g"), root.flag("used"), root.number("given_mass_g")?.takeIf { it > 0 }).takeIf { answers.isNotEmpty() }
+            val read = FoodComparison(answers, root.number("own_mass_g"), root.flag("used"), root.number("given_mass_g")?.takeIf { it > 0 })
+            // A row kept before the given weight was written: a taken average with no weight of the person's gave
+            // the meal its weight. Said once here, so the first tick does not lose it with `used`.
+            val whole = if (read.given == null && read.used && read.ownMass == null) read.copy(given = read.mass) else read
+            return whole.takeIf { answers.isNotEmpty() }
         }
 
         private fun JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> = this ?: emptyList()

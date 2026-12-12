@@ -20,6 +20,7 @@ def test_a_chart_with_no_meal_or_no_file_draws_none():
     assert drawn_meals('0\t310\n') == ((0, 310), [])
     assert drawn_meals('cat: files/debug-chart-meals.tsv: No such file or directory') == (None, [])
     assert drawn_meals('') == (None, [])
+    assert drawn_meals('0\t310\n640\t820\t1765540000000\t\t\n669\t820\t1765540300000')[1] == [(640, 1130, 1765540000000, '', ''), (669, 1130, 1765540300000, '', '')]
 
 
 def test_rise_lines_are_told_apart():

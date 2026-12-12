@@ -163,6 +163,31 @@ object MealRises {
  * food; of what is left the last word is taken, which in an English label is the food and the words before it its
  * kind. It is a rule of thumb for English labels, and a label it cannot read gives its first word.
  */
+/** The row of meal pictures under the chart. */
+object MealRow {
+    /**
+     * Where each picture's centre goes. [wanted] are the centres the meals' times ask for, oldest first; every
+     * picture is [size] wide and stays between [first] and [last]. Pictures that would lie on one another (two
+     * meals a few minutes apart) are moved apart by [size] and [gap], the later to the right, and back to the
+     * left where the chart's edge is in the way. With more pictures than the row holds they close up evenly.
+     */
+    fun centres(wanted: List<Float>, size: Float, gap: Float, first: Float, last: Float): List<Float> {
+        if (wanted.isEmpty()) return emptyList()
+        val step = if (wanted.size > 1) minOf(size + gap, (last - first).coerceAtLeast(0f) / (wanted.size - 1)) else 0f
+        val placed = FloatArray(wanted.size)
+        for (i in wanted.indices) placed[i] = maxOf(wanted[i].coerceIn(first, maxOf(first, last)), if (i == 0) first else placed[i - 1] + step)
+        for (i in wanted.indices.reversed()) placed[i] = minOf(placed[i], if (i == wanted.lastIndex) maxOf(first, last) else placed[i + 1] - step)
+        return placed.toList()
+    }
+
+    /** Which of the tappable [boxes] (left, top, right, bottom) a tap at [x], [y] means: the nearest within [slack], the later of two as near. */
+    fun tapped(boxes: List<List<Float>>, x: Float, y: Float, slack: Float): Int? {
+        fun away(b: List<Float>) = maxOf(b[0] - x, x - b[2], 0f) + maxOf(b[1] - y, y - b[3], 0f)
+        fun within(b: List<Float>) = x >= b[0] - slack && x <= b[2] + slack && y >= b[1] - slack && y <= b[3] + slack
+        return boxes.indices.filter { within(boxes[it]) }.minWithOrNull(compareBy<Int> { away(boxes[it]) }.thenByDescending { it })
+    }
+}
+
 object MealName {
     private val sides = setOf("with", "and", "in", "on", "topped", "served", "plus")
     private val fillers = setOf("a", "an", "the", "of", "half", "quarter", "whole", "some", "one", "two", "three", "small", "large", "big",

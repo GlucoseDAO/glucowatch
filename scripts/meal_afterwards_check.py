@@ -20,6 +20,8 @@ has its whole rise behind it. Then, by taps only:
 6. the apple, ten minutes old, says that its rise shows from 30 minutes on, and names no similar meals;
 7. at twice the text size the cake's page, opened from the list of logged meals, still shows its lines and the
    comment, and Correct, Remove and Close can all be reached.
+8. two more meals five minutes apart: their pictures stand side by side on the chart, and a tap on each opens
+   its own page.
 
 The numbers themselves are not judged here: `MealRiseTest` in core does that on the JVM. A screenshot is kept at
 each step. Exit 0 when every check passed, 1 when one failed.
@@ -43,6 +45,7 @@ from model_import_check import shot
 
 PKG = p.PHONE_PKG
 MEALS = 'Chocolate cake slice|150|28;Carrot cake|420|35;Pasta with pesto|600|60;Lemon cake with cream|800|30;Birthday cake|1100|40;Apple|10|15'
+CLOSE_PAIR = 'Lentil soup|80|20;Rye bread|75|12'
 COMMENT = 'less than usual'
 AMOUNT = r'[+-]\d+(?:\.\d)?'
 UNIT = r'(?:mg/dL|mmol/L)'
@@ -59,6 +62,8 @@ def drawn_meals(text):
     meals = []
     for line in lines[1:]:
         parts = line.split('\t')
+        # A meal squeezed between two others has no name and no carbs drawn: the empty ends may be cut off.
+        parts += [''] * (5 - len(parts)) if len(parts) in (3, 4) else []
         if len(parts) == 5:
             meals.append((left + int(parts[0]), top + int(parts[1]), int(parts[2]), parts[3], parts[4]))
     return (left, top), meals
@@ -171,7 +176,10 @@ def main():
     shot(s, args.out, '2-meal')
     check('2 meal', 'Chocolate cake slice · 28 g carbs' in said, f'the page names the meal and its carbohydrates: {said[:4]}')
     rise = next((t for t in said if rise_line(t)), '')
-    check('2 meal', rise_line(rise) in ('rose', 'no rise') and 'next meal' in rise, f'one line on its rise, ended by the next meal: {rise!r}')
+    # Demo glucose moves with the clock: on some runs the cake is back to its start before the apple, 2 h 20 min
+    # after it, and the line then says so instead of naming the next meal. Both are the rule's words.
+    check('2 meal', rise_line(rise) in ('rose', 'no rise') and ('next meal' in rise or 'Back to start' in rise),
+          f'one line on its rise, to the next meal or back to its start: {rise!r}')
     check('2 meal', glucose_source(rise) == 'Demo data (made-up)', f'the line names the glucose it was read from: {glucose_source(rise)!r}')
     similar = next((similar_line(t) for t in said if similar_line(t)), None)
     check('2 meal', similar is not None and similar[0] == 'Cake' and len(similar[1]) == 3, f'the last three meals named Cake, with their rises: {similar}')
@@ -250,6 +258,27 @@ def main():
         check('7 large text', {'correct', 'remove', 'close'} <= foot, 'Correct, Remove and Close can all be reached at that size')
     finally:
         p.adb(s, 'shell', 'settings', 'put', 'system', 'font_scale', '1.0')
+
+    # 8. Two meals five minutes apart: their pictures stand side by side, and each opens its own page.
+    start('--es', 'debugMeals', shlex.quote(CLOSE_PAIR))
+    time.sleep(10)
+    pair = []
+    for _ in range(10):
+        drawn = sorted(chart(), key=lambda m: m[2])
+        pair = next(([a, b] for a, b in zip(drawn, drawn[1:]) if b[2] - a[2] <= 6 * 60_000), [])
+        if pair:
+            break
+        time.sleep(2)
+    shot(s, args.out, '8-close-pair')
+    check('8 close pair', len(pair) == 2, f'the chart drew two meals five minutes apart: {pair}')
+    if pair:
+        check('8 close pair', pair[1][0] - pair[0][0] >= 50, f'their pictures stand apart: x {pair[0][0]} and {pair[1][0]}')
+        for meal, words in zip(pair, ('Lentil soup · 20 g carbs', 'Rye bread · 12 g carbs')):
+            p.adb(s, 'shell', 'input', 'tap', str(meal[0]), str(meal[1]))
+            p.wait_for(s, 'Meal, ', timeout=20)
+            said = texts()
+            check('8 close pair', words in said, f'a tap on it opens its own page ({words}): {said[:3]}')
+            close()
 
     print('FAIL:\n' + '\n'.join(failures) if failures else 'PASS', flush=True)
     sys.exit(1 if failures else 0)

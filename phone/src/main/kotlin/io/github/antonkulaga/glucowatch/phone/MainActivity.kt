@@ -1695,7 +1695,8 @@ open class MainActivity : Activity() {
             fun arrived() {
                 answered = answers.count { it != null }
                 if (answered < sources.size) { show(); return }
-                comparison = glucowatch.core.food.FoodComparison(answers.filterNotNull(), ownMass)
+                // Asking again changes the answers, not whose the meal's weight is.
+                comparison = (comparison ?: glucowatch.core.food.FoodComparison(emptyList(), ownMass)).asked(answers.filterNotNull())
                 running = null
                 onAnswers(comparison!!)
                 show()

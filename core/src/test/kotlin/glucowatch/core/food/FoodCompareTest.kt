@@ -144,7 +144,7 @@ class FoodCompareTest {
         assertEquals(shown, assertNotNull(meal.total(MealAmounts.Nutrient.CARBS)), 1e-9, "Use enters what the screen showed")
         assertEquals(100.0, assertNotNull(meal.mass), 1e-9, "and the weight that number belongs to")
         // Saved and read once more at the meal's weight: still the same number.
-        val kept = assertNotNull(FoodComparison.decode(unticked.copy(used = true).encode()))
+        val kept = assertNotNull(FoodComparison.decode(unticked.taken().encode()))
         assertFalse(kept.ownWeight(meal.mass))
         assertEquals(shown, assertNotNull(kept.at(meal.mass.takeIf { kept.ownWeight(it) }).carbs), 1e-9)
     }
@@ -212,6 +212,32 @@ class FoodCompareTest {
         assertFalse(two.copy(used = true).ownWeight(150.0))
         assertEquals(150.0, two.taken().given)
         assertEquals(two.taken(), FoodComparison.decode(two.taken().encode()))
+    }
+
+    /**
+     * gluco-astra, 2026-12-12, on 8466039: 50 g at 150 g saved from the average, Ask again with the same
+     * answers, back without Use, saved, reopened, the second unticked: 30 g, the 150 g taken for typed.
+     */
+    @Test
+    fun `asking again does not make the average's weight the person's`() {
+        val answers = listOf(
+            FoodAnswer(dino, carbsG = 20.0, massG = 100.0, counted = true),
+            FoodAnswer(qwen, carbsG = 80.0, massG = 200.0, counted = true),
+        )
+        val saved = assertNotNull(FoodComparison.decode(FoodComparison(answers).taken().encode()))
+        val again = assertNotNull(FoodComparison.decode(saved.at(null).asked(answers).encode()))
+        assertFalse(again.used)
+        assertFalse(again.ownWeight(150.0))
+        assertEquals(20.0, assertNotNull(again.at(null).tick(1, false).carbs), 1e-9)
+        // A weight the person typed stays theirs through the asking.
+        assertEquals(300.0, FoodComparison(answers).at(300.0).asked(answers).ownMass)
+        // A row kept before the given weight was written: said once at reading, so a tick does not lose it.
+        val old = assertNotNull(FoodComparison.decode("""{"v":1,"used":true,"answers":[
+            {"name":"A","host":"","model":"","carbs_g":20,"mass_g":100,"counted":true},
+            {"name":"B","host":"","model":"","carbs_g":80,"mass_g":200,"counted":true}]}"""))
+        assertEquals(150.0, old.given)
+        assertFalse(old.tick(1, false).tick(1, true).ownWeight(150.0))
+        assertFalse(old.tick(1, false).ownWeight(150.0))
     }
 
     @Test

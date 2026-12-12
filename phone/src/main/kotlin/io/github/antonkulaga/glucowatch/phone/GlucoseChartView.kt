@@ -170,8 +170,9 @@ class GlucoseChartView(context: Context) : View(context) {
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             // A meal's picture or icon opens the meal; anywhere else on the chart inspects the moment.
             val slack = dp(8f)
-            mealBoxes.lastOrNull { (box, _) -> e.x >= box.left - slack && e.x <= box.right + slack && e.y >= box.top - slack && e.y <= box.bottom + slack }
-                ?.let { (_, entry) -> onMealTapped(entry); return true }
+            // Of two meals side by side the one the finger is on, not the later one.
+            glucowatch.core.food.MealRow.tapped(mealBoxes.map { (box, _) -> listOf(box.left, box.top, box.right, box.bottom) }, e.x, e.y, slack)
+                ?.let { onMealTapped(mealBoxes[it].second); return true }
             val at = timeAt(e.x)
             inspectMs = if (inspectMs != null && abs(inspectMs!! - at) < 15 * msPerPixel) null else at
             invalidate()
@@ -696,9 +697,12 @@ class GlucoseChartView(context: Context) : View(context) {
         val row = bottom + dp(22f)
         // Where the words of the meal before this one end, so the next meal's words do not run into them.
         var wordsEnd = Float.NEGATIVE_INFINITY
-        fun centre(entry: FoodEntry) = x(entry.timeMillis).coerceIn(left + size / 2, right - size / 2)
+        // Two meals a few minutes apart: their pictures stand side by side, not on one another.
+        val centres = glucowatch.core.food.MealRow.centres(visible.map { x(it.timeMillis) }, size, dp(3f), left + size / 2, right - size / 2)
+        val drawnCarbs = mutableMapOf<Long, String>()
         visible.forEachIndexed { index, entry ->
-            val at = centre(entry)
+            // The bond stands at the meal's time; the picture under it may have moved aside for its neighbour.
+            val at = x(entry.timeMillis).coerceIn(left + size / 2, right - size / 2)
             val level = y(valueAt(entry.timeMillis) ?: Brand.TARGET_LOW.toDouble())
             paint.pathEffect = null
             paint.style = Paint.Style.STROKE
@@ -713,22 +717,30 @@ class GlucoseChartView(context: Context) : View(context) {
             // them the meal's short name and time ("Cake 13:05"), when a model named the meal.
             val label = "${formatAmount(entry.carbs, 0)} g"
             val short = glucowatch.core.food.MealName.short(entry.label)
-            val beside = at + size / 2 + dp(3f)
+            val picture = centres[index]
+            val beside = picture + size / 2 + dp(3f)
             // The words stand right of the picture, or left of it at the chart's edge. The name is drawn whole
             // ("Cake 13:05"), without its time, or not at all: whatever is the most that reaches neither the next
             // meal's picture nor the words of the meal before.
-            val nextPicture = visible.getOrNull(index + 1)?.let { centre(it) - size / 2 - dp(2f) } ?: Float.POSITIVE_INFINITY
+            // The carbs obey the same rule: between two pictures side by side there is no room, and they are
+            // left out there (the meal's page has them) rather than printed over the neighbour's.
+            val nextPicture = centres.getOrNull(index + 1)?.let { it - size / 2 - dp(2f) } ?: Float.POSITIVE_INFINITY
+            val pictureBefore = centres.getOrNull(index - 1)?.let { it + size / 2 + dp(2f) } ?: Float.NEGATIVE_INFINITY
             fun place(words: String?): Float? {
                 val wide = maxOf(paint.measureText(label), words?.let(paint::measureText) ?: 0f)
-                val onRight = beside + wide <= width - dp(1f)
-                val from = if (onRight) beside else at - size / 2 - dp(3f) - wide
-                return from.takeIf { words == null || (if (onRight) beside + paint.measureText(words) <= nextPicture else from >= wordsEnd + dp(2f)) }
+                if (beside + wide <= minOf(width - dp(1f), nextPicture)) return beside
+                val from = picture - size / 2 - dp(3f) - wide
+                return from.takeIf { it >= maxOf(wordsEnd + dp(2f), pictureBefore, 0f) }
             }
             val name = listOf("$short ${clock.format(Date(entry.timeMillis))}", short).filter { short.isNotEmpty() }.firstOrNull { place(it) != null }
-            val textAt = place(name) ?: beside
-            val widest = maxOf(paint.measureText(label), name?.let(paint::measureText) ?: 0f)
-            wordsEnd = maxOf(wordsEnd, textAt + widest)
-            canvas.drawText(label, textAt, row + size - dp(3f), paint)
+            val placed = place(name)
+            val textAt = placed ?: picture
+            val widest = if (placed == null) 0f else maxOf(paint.measureText(label), name?.let(paint::measureText) ?: 0f)
+            if (placed != null) {
+                wordsEnd = maxOf(wordsEnd, textAt + widest)
+                canvas.drawText(label, textAt, row + size - dp(3f), paint)
+                drawnCarbs[entry.timeMillis] = label
+            }
             mealWords[entry.timeMillis] = name.orEmpty()
             if (name != null) {
                 paint.color = Brand.TEXT
@@ -741,7 +753,7 @@ class GlucoseChartView(context: Context) : View(context) {
             if (photo == null) {
                 // No picture: a small plate, so the meal can still be tapped open.
                 val icon = size
-                val plate = RectF(at - icon / 2, row, at + icon / 2, row + size)
+                val plate = RectF(picture - icon / 2, row, picture + icon / 2, row + size)
                 mealBoxes += tappable(plate) to entry
                 paint.style = Paint.Style.FILL
                 paint.color = Brand.ROW
@@ -754,7 +766,7 @@ class GlucoseChartView(context: Context) : View(context) {
                 paint.style = Paint.Style.FILL
                 return@forEachIndexed
             }
-            val box = RectF(at - size / 2, row, at + size / 2, row + size)
+            val box = RectF(picture - size / 2, row, picture + size / 2, row + size)
             mealBoxes += tappable(box) to entry
             source.set(0, 0, photo.width, photo.height)
             canvas.drawBitmap(photo, source, box, paint)
@@ -766,7 +778,7 @@ class GlucoseChartView(context: Context) : View(context) {
         }
         mealsDrawn(mealBoxes.joinToString("\n") { (box, entry) ->
             val name = mealWords[entry.timeMillis].orEmpty()
-            "${(if (box.width() > dp(40f)) box.left + box.width() * 0.75f else box.centerX()).toInt()}\t${box.centerY().toInt()}\t${entry.timeMillis}\t$name\t${formatAmount(entry.carbs, 0)} g"
+            "${(if (box.width() > dp(40f)) box.left + box.width() * 0.75f else box.centerX()).toInt()}\t${box.centerY().toInt()}\t${entry.timeMillis}\t$name\t${drawnCarbs[entry.timeMillis].orEmpty()}"
         })
     }
 
