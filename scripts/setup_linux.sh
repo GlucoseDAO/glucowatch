@@ -139,14 +139,23 @@ export PATH="\$JAVA_HOME/bin:\$ANDROID_HOME/cmdline-tools/latest/bin:\$ANDROID_H
 # <<< glucowatch <<<
 EOF
 fi
-# Set sdk.dir and keep every other line of an existing local.properties.
+# Set sdk.dir and keep every other line of an existing local.properties. The new file is
+# written in full beside the old one, then moved over it with the old file's permissions;
+# if the old file cannot be read, the script stops before writing anything.
 PROPS="$REPO/local.properties"
-touch "$PROPS"
-PROPS_TMP="$(mktemp)"
-grep -v '^[[:space:]]*sdk\.dir[[:space:]]*[=:]' "$PROPS" >"$PROPS_TMP" || true
+PROPS_TMP="$(mktemp "$REPO/.local.properties.XXXXXX")"
+if [[ -e "$PROPS" ]]; then
+  rc=0
+  grep -v '^[[:space:]]*sdk\.dir[[:space:]]*[=:]' "$PROPS" >"$PROPS_TMP" || rc=$?
+  if (( rc > 1 )); then   # grep: 1 means no other lines, 2 a read error
+    rm -f "$PROPS_TMP"
+    warn "Could not read $PROPS; left it unchanged. Fix its permissions and rerun."
+    exit 1
+  fi
+fi
 echo "sdk.dir=$SDK" >>"$PROPS_TMP"
-cat "$PROPS_TMP" >"$PROPS"
-rm -f "$PROPS_TMP"
+if [[ -e "$PROPS" ]]; then chmod --reference="$PROPS" "$PROPS_TMP"; else chmod 644 "$PROPS_TMP"; fi
+mv -f "$PROPS_TMP" "$PROPS"
 
 if [[ $WITH_STUDIO -eq 1 ]]; then
   step "Android Studio (Flatpak)"
