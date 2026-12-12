@@ -230,7 +230,8 @@ Obtainium on a phone does not install the watch packages.
 
 **The collection: https://huggingface.co/collections/GlucoseDao/glucosuite-models-that-run-on-the-phone-or-watch**
 
-GlucoseDAO's own models for the phone and the watch. In the app, open **Any model → Add a model → On this phone**
+GlucoseDAO's own models for the phone and the watch, trained in the open in
+[GlucoseDAO/glucosuite-ml](https://github.com/GlucoseDAO/glucosuite-ml). In the app, open **Any model → Add a model → On this phone**
 and pick one from GlucoseDao's list. Each model's page says what it does and how well it did.
 
 | Model | What it does |
