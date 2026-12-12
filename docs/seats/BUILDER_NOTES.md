@@ -512,12 +512,12 @@ tester's Samsung S22).
 
 **Emulator jobs:** cancel `gluco-build-emu-runner` as soon as the last command is done (the lead, 649572773).
 
-**Issue #41, CareLink temporary basal: on `main`, not released** (be5b6f5 the core, b28314f gluco-astra's two
+**Issue #41, CareLink temporary basal: on `main`, not released** (be5b6f5 the core, b28314f and 8f7cfae gluco-astra's review rounds: the
 carry-over faults fixed plus the phone's bar and line; 2026-12-12 about 16:40 CET). `TempBasal.kt` in core (the
 interval, `endedBy`, `TempBasals.replaceDay` for cache and export log, `bars`, `basalNow`), the store signal
-`temp_basal` with `HealthTracks.restore`, `TempBasalTest` (19 cases). Reported to the maintainer who asked and to
+`temp_basal` with `HealthTracks.restore`, `TempBasalTest` (21 cases); the day's suspend times are the cache key `carelink:suspends`. Reported to the maintainer who asked and to
 the owner with the emulator picture in `general chat` (649576848); recheck asked of gluco-astra (reply under
-649575687). Open: the owner's judgement of the bar's look; gluco-astra's recheck; a percentage with a schedule was
+649577041, my 649577462). Open: the owner's judgement of the bar's look; gluco-astra's recheck; a percentage with a schedule was
 never seen on a screen (demo data has only an absolute 0.8 U/h); nothing ran against a pump (whether the
 `tempBasal` object goes at once on an early cancel, what `effectiveDuration` means); a suspend does not zero the
 forecast's basal while it lasts (outside the issue, not filed). Her CSV exports are the second step when they
