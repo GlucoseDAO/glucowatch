@@ -1461,7 +1461,10 @@ open class MainActivity : Activity() {
             addView(divider())
             addView(metricColumn("30 min change", changeValue, changeNote))
             addView(divider())
-            addView(metricColumn("Forecast", forecastValue, forecastNote))
+            addView(metricColumn("Forecast", forecastValue, forecastNote).apply {
+                // A tap moves the number to the next horizon: +30, +60, +120 min, the end.
+                setOnClickListener { cycleForecastReadout() }
+            })
         }
 
         mealSummary = hint("")
@@ -2677,7 +2680,6 @@ open class MainActivity : Activity() {
         chart.readings = state.readings
         chart.unit = u
         val forecastMinutes = repository.defaultForecastMinutes(state)
-        forecastNote.text = "$forecastMinutes min"
         val logged = foodLog.all()
         chart.food = logged.filter { it.isMeal }
         // Insulin logged on the phone joins what Nightscout reported, so a Share user has some too.
@@ -2705,7 +2707,7 @@ open class MainActivity : Activity() {
             changeValue.text = "—"
             changeNote.text = "Need 30 min history"
             changeNote.setTextColor(Brand.MUTED)
-            forecastValue.text = "—"
+            clearForecastNumber()
         } else {
             val minutes = ((now - latest.timeMillis) / 60_000).coerceAtLeast(0)
             // Match the watch's ten-minute freshness limit.
@@ -2778,16 +2780,54 @@ open class MainActivity : Activity() {
 
     private var forecastJob: Job? = null
 
+    /** The state and forecast the Forecast number was last drawn from, so a tap can redraw it. */
+    private var shownForecast: Pair<PhoneState, glucowatch.core.Prediction?>? = null
+
+    private val forecastReadoutPrefs by lazy { getSharedPreferences("forecast-readout", MODE_PRIVATE) }
+
+    /** Which horizon the Forecast number shows (ForecastReadout), remembered across launches. */
+    private var forecastReadout: Int
+        get() = forecastReadoutPrefs.getInt("choice", glucowatch.core.ForecastReadout.DEFAULT)
+        set(value) { forecastReadoutPrefs.edit().putInt("choice", value).apply() }
+
+    private fun cycleForecastReadout() {
+        val (state, prediction) = shownForecast ?: return
+        val origin = state.latest?.timeMillis ?: return
+        // A short forecast has one distinct point: a tap there would only overwrite the remembered horizon.
+        if (!glucowatch.core.ForecastReadout.cyclable(prediction, origin)) return
+        forecastReadout = glucowatch.core.ForecastReadout.next(prediction, origin, forecastReadout)
+        showForecastNumber(state, prediction)
+    }
+
+    /** No readings: no number, no hint, and nothing a tap could bring back from the previous source. */
+    private fun clearForecastNumber() {
+        shownForecast = null
+        forecastValue.text = "—"
+        forecastValue.setTextColor(Brand.TEXT)
+        forecastNote.text = ""
+        (forecastValue.parent as? View)?.contentDescription = "Forecast: none"
+    }
+
+    /** The number at the chosen horizon, not the forecast's last point: that can be ten hours away. */
+    private fun showForecastNumber(state: PhoneState, prediction: glucowatch.core.Prediction?) {
+        val latest = state.latest ?: return clearForecastNumber()
+        shownForecast = state to prediction
+        val u = state.settings.unit
+        val readout = glucowatch.core.ForecastReadout.pick(prediction, latest.timeMillis, forecastReadout)
+        val cyclable = glucowatch.core.ForecastReadout.cyclable(prediction, latest.timeMillis)
+        forecastValue.text = readout?.let { u.format(it.point.mgdl) } ?: "—"
+        forecastValue.setTextColor(readout?.let { Brand.glucoseColor(it.point.mgdl.toInt()) } ?: Brand.TEXT)
+        forecastNote.text = readout?.label.orEmpty()
+        (forecastValue.parent as? View)?.contentDescription = readout?.let {
+            "Forecast ${it.label}: ${u.format(it.point.mgdl)} ${u.label}." + if (cyclable) " Tap for another time." else ""
+        } ?: "Forecast: none"
+    }
+
     private fun showForecast(state: PhoneState, prediction: glucowatch.core.Prediction?) {
         val latest = state.latest
-        val u = state.settings.unit
         val now = System.currentTimeMillis()
         chart.forecast = prediction
-        if (latest != null) {
-            val forecast = prediction?.points?.lastOrNull()
-            forecastValue.text = forecast?.let { u.format(it.mgdl) } ?: "—"
-            forecastValue.setTextColor(forecast?.let { Brand.glucoseColor(it.mgdl.toInt()) } ?: Brand.TEXT)
-        }
+        if (latest != null) showForecastNumber(state, prediction) else clearForecastNumber()
         if (BuildConfig.DEBUG && intent.getBooleanExtra("exportDebugSnapshot", false) && latest != null) {
             val json = org.json.JSONObject()
                 .put("upstream", glucowatch.core.link.LinkCrypto.sha256(state.settings.configurationKey.toByteArray()).take(12).joinToString("") { "%02x".format(it) })
