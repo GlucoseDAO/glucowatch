@@ -256,7 +256,12 @@ shipped in 0.1.27 without Garmin; the owner, 2026-12-12: "I wanted many times to
 bulder to include stuff to full release, what the fuck is hapnging". So Garmin's phone side is now: a module in
 `glucowatch-extra` with Garmin's Connect IQ Mobile SDK, wired to the phone's watch session, tested against
 gluco-garmin's simulator build (its lead runs the simulator on this machine), in the next full release. The correspondence
-seat moves both F-Droid recipes to the `fdroid` tags. Done when a release carries both sets of APKs, the full phone
+seat moves both F-Droid recipes to the `fdroid` tags. Garmin's phone side shipped in 0.1.30 untested against the
+watch app; the owner, 2026-12-12: "after release do fucking Garmin test with simulator i am pissed that garmin has
+not been tested with glukophone yet despite me asking for it kany times". So right after 0.1.31 the builder runs the
+full phone app on an emulator against gluco-garmin's app in Garmin's simulator (Connect IQ's tethered route), in one
+job. It passes when the simulator shows the reading the phone sent and the phone sees the watch's ack, with
+screenshots of both posted in the chat. Done when a release carries both sets of APKs, the full phone
 app updates itself and the watch app on an emulator pair, and F-Droid's build of the `fdroid` tag passes.
 
 ## RM21 — The `window` input kind: watch-sensor models (activity, gym exercise) run in the app
