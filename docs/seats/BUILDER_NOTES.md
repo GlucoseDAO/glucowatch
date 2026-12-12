@@ -470,16 +470,24 @@ no size limit for a glucose model, a question above 50 MB, out-of-memory reporte
 is the emulator check, run with the real 84 MB food photo model. It ships in 0.1.33. Any model still has its own
 200 MB limit.
 
-**gluco-astra's recheck of #30** (649559350): its three follow-ups are on `main` in 4eebff6, for RM29's release (the
-lead's word): `LargeImportGate` in core (one size question per import, a stream's graphs counted together, an
-unstated size said as unknown), Cancel keeps the automatic default setup, `docs/prediction.md` without the 128 MiB
-line. Build job 6833416 and the emulator check passed (rig: `jobs/import-followups.sbatch`, `iow/cmd-53.sh`). Astra
-rechecks; it also looks at a cancel during validation. Known gap: a first graph above 50 MB is asked with its own
-size, not the stream's total. Any model's 200 MiB limit keeps the full 347 MB food model out; unchanged, nobody
-decided otherwise. The worktree `.worktrees/import-followups` can go once Astra's recheck is in.
+**gluco-astra's recheck of #30** (649559350, 649561203): done and rechecked by Astra. On `main`: 4eebff6
+(`LargeImportGate` in core: one size question per import, a stream's graphs counted together, an unstated size said as
+unknown; Cancel keeps the automatic default setup; `docs/prediction.md` without the 128 MiB line) and 6394ec5 (a first
+graph above 50 MB with another to come is asked as of unknown total). For RM29's release, on the lead's word. Astra
+still means to check a cancel during validation once the one-tap setup lands. Any model's 200 MiB limit keeps the
+full 347 MB food model out; unchanged, nobody decided otherwise.
 
-**Next, in this order:** anything Astra's second recheck finds; issues #37 (rejoining a trial after
-Leave or Withdraw) and #38 (a late video import overwrites a newer recording); the announced-meal route; the timing
+**Issues #37 and #38**: fixed in 636f837, both closed, review asked of Astra (my post under 649561203).
+- #37: `TrialJoin` in core orders a join (left before, claim, consent); `TrialStore.save(entry, again)`; `remove`
+  records the revision the phone left at (`left:<id>`), and `active(entry)` is false for a copy read before it. The
+  first Join on a left trial answers with a line of text, the second joins. Instrumented check: mode `trial-rejoin`
+  (`jobs/phone-instrument.sbatch WORKTREE trial-rejoin`, job 6833547 passed). Not run: the screen against a live
+  server.
+- #38: `RecordingSlot` in core (tickets); `AnyModelActivity` holds its recording in it. Not run on a screen.
+- Rig: `jobs/core-phone-debug.sbatch WORKTREE` runs `:core:check` and the phone debug and androidTest builds.
+- The worktree `.worktrees/issues-37-38` can go once Astra's review is in.
+
+**Next, in this order:** anything Astra's review of 636f837 finds; the announced-meal route; the timing
 line in Any model; the Garmin watch-to-phone direction once gluco-garmin's lead answers; the Models library and the
 Updates settings once the owner has judged the mockups; the install and Garmin rig scripts into `scripts/` (D29);
 old worktrees removed (`install-watch` is the live one, at main). 0.1.33 is released when the owner says release.
