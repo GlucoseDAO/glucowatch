@@ -65,8 +65,9 @@ the `-phone-` file goes on the Android phone; the watch app and the optional fac
 compiles and carries no closed libraries and no self-updater. The **full build** is the proper complete version:
 the same app plus automatic updates of the phone and watch apps, and parts that need closed libraries, such as the
 phone side of [Garmin watches](#garmin-watches-experimental). Both are signed with the same key, so you can switch
-between them and keep your settings and readings. *As of 2026-12-12 every release is still the F-Droid build alone;
-the first full build comes with a coming release.*
+between them and keep your settings and readings. The full build starts with [0.1.27](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.27):
+its phone app is `glucowatch-phone-full-<version>.apk` in the same release; the watch app and face are the same
+files for both builds.
 
 <details>
 <summary><b>Install GlucoPhone on a phone, step by step</b> (and the warnings Android shows you)</summary>
