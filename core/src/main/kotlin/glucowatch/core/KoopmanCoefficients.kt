@@ -5,8 +5,7 @@ package glucowatch.core
  * chosen by 6-fold patient-held-out cross-validation) on 30 simulated virtual
  * patients (simglucose 0.2.11, UVA/Padova S2008, GuardianRT CGM noise, seed 0,
  * 7 days each). No real person's data. K is the 19x19 one-step operator,
- * row-major. HALF_WIDTH[m - 1] is the 90th percentile of |error| against the
- * CGM reading m * 5 minutes ahead, from that cross-validation.
+ * row-major.
  */
 internal object KoopmanCoefficients {
     val K = doubleArrayOf(
@@ -101,14 +100,5 @@ internal object KoopmanCoefficients {
         -0.26522898634986447, -0.1865786185525374, 0.38055488954236055, 0.03652174511421047,
         0.11902194768465617, -0.0745552178027419, 0.10826438100273404, 0.13190472294952663,
         0.18864595044160004
-    )
-
-    val HALF_WIDTH = doubleArrayOf(
-        3.3342363665780956, 8.856563730770002, 15.179704413187984, 21.351843232482736,
-        26.59919541421615, 30.96829985326628, 34.7957725624045, 38.25137397734207,
-        41.53139681287631, 44.84497014851296, 48.12260208456194, 51.006483266938,
-        53.632188607481424, 56.010704421530114, 58.02999820024228, 59.70491251033408,
-        61.40785328915688, 62.644306468005, 63.95930055104885, 64.87992798892896,
-        65.76055291293709, 66.416870343841, 66.92073937034635, 67.40360226202465
     )
 }

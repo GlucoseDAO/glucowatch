@@ -32,13 +32,14 @@ class KoopmanPredictorTest {
     }
 
     @Test
-    fun pointsStepFiveMinutesAndBandBracketsTheForecast() {
+    fun pointsStepFiveMinutesWithoutABand() {
         val history = readings(golden.first().first)
         val prediction = assertNotNull(KoopmanPredictor().predict(history, 30))
         assertEquals(6, prediction.points.size)
         prediction.points.forEachIndexed { i, p ->
             assertEquals(history.last().timeMillis + (i + 1) * 5 * minute, p.timeMillis)
-            assertTrue(p.lower!! <= p.mgdl && p.mgdl <= p.upper!!)
+            assertNull(p.lower)
+            assertNull(p.upper)
         }
     }
 

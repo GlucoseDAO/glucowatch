@@ -10,11 +10,10 @@ import kotlin.math.abs
  * (level, velocity, acceleration). Each forecast step multiplies psi by the fixed operator K, fitted offline
  * on simulated patients ([KoopmanCoefficients]); over hours a forecast drifts towards that population's level.
  * Needs one distinct reading per 5-minute slot of the last hour (each less than 2.5 minutes off its slot);
- * forecasts at most two hours. Its band comes from simulated patients' errors, not real data.
+ * forecasts at most two hours. It returns no uncertainty band until one is calibrated on real data.
  */
 class KoopmanPredictor(
     private val k: DoubleArray = KoopmanCoefficients.K,
-    private val halfWidth: DoubleArray = KoopmanCoefficients.HALF_WIDTH,
 ) : GlucosePredictor {
     override val id = ID
     override val displayName = "Koopman (EDMD)"
@@ -39,8 +38,7 @@ class KoopmanPredictor(
         val points = (1..steps).map { m ->
             psi = multiply(psi)
             val y = (MEAN + SCALE * psi[1]).coerceIn(40.0, 400.0)
-            val spread = halfWidth[m - 1]
-            PredictedPoint(last.timeMillis + m * STEP_MS, y, (y - spread).coerceAtLeast(40.0), (y + spread).coerceAtMost(400.0))
+            PredictedPoint(last.timeMillis + m * STEP_MS, y)
         }
         return Prediction(id, points)
     }
