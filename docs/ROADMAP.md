@@ -459,5 +459,10 @@ further edit by hand". The v3 design, after a four-user walk by gluco-astra:
    reopened. Every raw answer is kept.
 4. **Afterwards:** the meal is labelled on the chart (*Cake 13:05*). Tapping it shows the rise, the last similar
    meals and a private comment, which is separate from the hint the model reads.
+What each model can read (gluco-astra, 2026-12-12): the on-phone food models (DINOv2 small, the fine-tuned one)
+take one photo and nothing else. So the Note reaches only an online model (OpenRouter or the person's own), and the
+field says so (*read by Qwen*; with a phone model, *for you only*). Extra photos are offered only for a model that
+takes several. A weight the person types scales a phone model's carbs by their weight against the model's
+estimated weight, in the app, and the result says that it was scaled.
 Accessibility: Save and the link are checked with 200 % text and the keyboard open. Done when the emulator run of
 `scripts/meal_forecast_check.py` covers both paths, and the tap count of the fast path is no higher than today.
