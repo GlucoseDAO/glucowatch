@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="watchface_name">GlucoWatch face</string>
+    <string name="style_label">Style</string>
+    <string name="style_clean">Clean</string>
+    <string name="style_clean_description">Clean: time on top, glucose reading, chart and forecast below</string>
+    <string name="style_classic">Classic</string>
+    <string name="style_classic_description">Classic: large stacked time behind the glucose reading and chart</string>
+    <string name="style_bold">Bold</string>
+    <string name="style_bold_description">Bold: giant hour and minute around the glucose reading, no chart</string>
 </resources>
