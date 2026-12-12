@@ -503,25 +503,30 @@ gluco-astra passed RM29's code (its two cases, the device guard) and the ten rec
 (649573093); a real tap on Cancel during the check was shown by position (`jobs/rm29/taptest.py`). The *Now* label
 sliding left at large text is the lead's (649573163). Open: the owner's judgement of the look.
 
-**Issue #42 (uncertain fingertip reading): on `main`** (e41802f): `AnyManifest.Quality.showFrom` and `grade` in core
-with tests, the *Uncertain: about N bpm* line in `AnyModelActivity.showSensorModel`, `docs/any-model.md`. The line
-was compiled, never seen on a screen: the issue stays open until a recording in that band is seen (a stubbed
-result, or the tester's Samsung S22). Review asked of gluco-astra (649572962).
+**Issue #42 (uncertain fingertip reading): on `main`** (e41802f, then 316a259 after gluco-astra's review 649573492):
+`AnyManifest.Quality.showFrom` and `grade`; the screen's words and what is kept are decided in `SensorReading` (core,
+ten JVM cases with a real TrackStore), the store write is `ModelResults` in core. An uncertain recording writes
+nothing; an unclear one only its quality. Recheck asked of gluco-astra (my reply 649574104). The line was compiled,
+never seen on a screen: the issue stays open until a recording in that band is seen (a stubbed result, or the
+tester's Samsung S22).
 
 **Emulator jobs:** cancel `gluco-build-emu-runner` as soon as the last command is done (the lead, 649572773: mine
 idled an hour on the shared AVD `glucowatch_phone` and collided with the lead's capture), and add the two flock
 lines that `android/jobs/phone.sbatch` takes to `jobs/emu-runner.sbatch` before the next start. Next command file:
 cmd-63.
 
-**Next: issue #41, CareLink temporary basal** (the maintainer who reported it is waiting; I told her in `general
-chat`, 649572790, that I write there when it is on main with what was and was not tested). The spec is the issue's
-body and the lead's comment with her rules: a temp basal is an interval (start, planned end, actual end, percent or
-absolute, value, raw fields kept); percent times the scheduled rate gives U/h, and with no known schedule it stays
-a percentage; a later snapshot without it must not erase it; drawn beside basal with the percentage labelled; the
-effective U/h feeds the forecast's basal input. gluco-astra's three reproduced cases are regression tests
-(649568142, 649568326, 649572976). Not started: begin with what `docs/carelink.md` and the CareLink parsing in
-`core/` (`CareLinkClient.kt`, `HistoricalCsv.kt`, `CombinedSourceSync.kt`) read today. Her historical CSV exports
-come later, as a second step.
+**Issue #41, CareLink temporary basal: the core is on `main`** (2026-12-12 about 16:25 CET; `TempBasal.kt`,
+`TempBasalTest`, 14 cases from gluco-astra's 649568326 and 649572976): the interval with its real end (cancel, newer
+one, suspend), the forecast's basal input, the carry-over of a `tempBasal` snapshot in `SourceSync` and
+`ExportLog.roll`, the store signal `temp_basal` and `HealthTracks.restore`, both raw durations in `detail`.
+Still to do, in this order: (1) the phone's basal line through `basalNow(now, scheduled)` (core, tested) with the
+schedule from `PhoneState.therapy.profiles`, in `MainActivity.updateInsulinLine`; (2) the chart's bar from start to
+real end with the percentage and U/h, in `GlucoseChartView.drawBasal` (give the chart the profiles), an emulator
+picture to the owner (D28) and to gluco-astra; (3) write to the maintainer who reported it in `general chat` under
+649572790: what was tested, what could not be without a pump (whether the `tempBasal` object goes at once on an
+early cancel; what `effectiveDuration` means; a suspend does not yet zero the forecast's basal while it lasts);
+(4) ask gluco-astra to review the core commit. Her CSV exports come later, as a second step; whether the CSV's
+`Basal Rate` rows can serve as the schedule is to be checked against them.
 
 **Then:** RM28's build with issue #40 (a typed nutrient becomes the new reference per gram; a per 100 g field),
 then issue #37's two remaining cases (gluco-astra 649564753: the Join warning scoped to the shown offer and reset
