@@ -14,6 +14,7 @@ import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.OverScroller
 import glucowatch.core.GlucoseReading
+import glucowatch.core.tempBasals
 import glucowatch.core.GlucoseHistory
 import glucowatch.core.GlucoseUnit
 import glucowatch.core.HeartSample
@@ -262,7 +263,9 @@ class GlucoseChartView(context: Context) : View(context) {
         val now = System.currentTimeMillis()
         val start = drawnEnd(now) - windowMs
         val end = plotEnd(now)
-        val hasBasal = treatments.any { it.isBasal && it.timeMillis in start..end }
+        // A temporary basal set before the window and still running inside it has no event in view, and still gets its row.
+        val hasBasal = treatments.any { it.isBasal && it.timeMillis in start..end } ||
+            treatments.tempBasals().any { it.start <= end && it.end >= start }
         val top = dp(if (hasBasal) 40f else 22f)
         // Meals get a row of their own under the time axis, so a picture never lies on the curve. The row is
         // there only while a meal is in the window.

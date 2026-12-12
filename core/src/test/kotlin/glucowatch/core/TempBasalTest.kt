@@ -301,6 +301,28 @@ class TempBasalTest {
         assertEquals(listOf(10L to 12L, 15L to 30L), intervals(cache))
     }
 
+    // gluco-astra's replays on b28314f (649577041)
+    @Test fun `a restart seconds after a cancel is a second temporary basal`() {
+        val cache = MapCache()
+        sync(cache, t0, "\"markers\":[],${snapshot(20)}")
+        val restart = """{"type":"TEMP_BASAL","timestamp":"${iso(t0 + minute)}","data":{"dataValues":{"percentage":130,"duration":30,"basalType":"PERCENT"}}}"""
+        sync(cache, t0 + 2 * minute, "\"markers\":[${cancel(t0 + minute / 2)},$restart]")
+        assertEquals(listOf(t0 to t0 + minute / 2, t0 + minute to t0 + 31 * minute), treatments(cache).tempBasals().map { it.start to it.end })
+        assertEquals(2, exported(cache).count { TempBasals.key(it) != null })
+    }
+
+    @Test fun `a suspend seen before the temporary basal it ended still ends it`() {
+        val cache = MapCache()
+        sync(cache, t0 + 13 * minute, "\"markers\":[${suspend(t0 + 12 * minute)}]")
+        assertEquals(emptyList(), treatments(cache).filter { it.endsTemp }, "a suspend with nothing running adds no event")
+        val marker = """{"type":"TEMP_BASAL","timestamp":"${iso(t0)}","data":{"dataValues":{"percentage":130,"duration":30,"basalType":"PERCENT"}}}"""
+        sync(cache, t0 + 17 * minute, "\"markers\":[$marker]")
+        assertEquals(listOf(0L to 12L), intervals(cache))
+        assertNull(treatments(cache).activeTempBasal(t0 + 17 * minute))
+        sync(cache, t0 + 22 * minute, "\"markers\":[$marker]")
+        assertEquals(listOf(0L to 12L), intervals(cache))
+    }
+
     @Test fun `polling every minute keeps the first sight as the start`() {
         val cache = MapCache()
         for (m in 10..15) sync(cache, t0 + m * minute, "\"markers\":[],${snapshot(30 - m)}")
@@ -328,7 +350,11 @@ class TempBasalTest {
         assertEquals(listOf("150%", "1.25 U/h"), texts())
         assertEquals(listOf("150% · 1.5 U/h", "1.25 U/h"), texts(schedule(0 to 1f)))
         val whole = with(TempBasals) { listOf(temp(t0, 30.0, percent = 150.0)).bars(listOf(schedule(0 to 1f, clock to 0.8f))) }.single()
-        assertEquals("150% · 1.5 to 1.2 U/h", whole.second)
+        assertEquals("150% · 1.2 to 1.5 U/h", whole.second)
+        // 1.0, then 0.8, then 1.0 again: the ends agree and the middle does not.
+        val later = Instant.ofEpochMilli(t0 + 20 * minute).atZone(ZoneId.of("UTC")).toLocalTime().toSecondOfDay()
+        val dip = with(TempBasals) { listOf(temp(t0, 30.0, percent = 150.0)).bars(listOf(schedule(0 to 1f, clock to 0.8f, later to 1f))) }.single()
+        assertEquals("150% · 1.2 to 1.5 U/h", dip.second)
         assertEquals(t0 + 10 * minute, with(TempBasals) { list.bars(emptyList()) }.first().first.end, "the bar stops at the cancel")
     }
 

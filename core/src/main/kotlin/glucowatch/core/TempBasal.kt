@@ -80,9 +80,10 @@ object TempBasals {
          */
         fun same(other: Key, ends: Collection<Long>): Boolean {
             if (rate != other.rate || percent != other.percent || ofProfile != other.ofProfile) return false
-            if (abs(start - other.start) <= START_SLACK_MS) return true
+            // A stop between the two starts comes first: seconds apart or not, the second was set anew.
             val first = minOf(start, other.start); val second = maxOf(start, other.start)
-            return abs(end - other.end) <= END_SLACK_MS && ends.none { it > first && it <= second }
+            if (ends.any { it > first && it <= second }) return false
+            return abs(start - other.start) <= START_SLACK_MS || abs(end - other.end) <= END_SLACK_MS
         }
     }
 
@@ -129,14 +130,15 @@ object TempBasals {
 
     /**
      * Each temporary basal with what a chart writes on it: "130%" with no schedule, "130% · 1.3 U/h" with one, and
-     * "150% · 1.5 to 1.2 U/h" when the scheduled rate changed while it ran.
+     * "150% · 1.2 to 1.5 U/h", the lowest and the highest, when the scheduled rate changed while it ran.
      */
     fun List<Treatment>.bars(profiles: List<BasalProfile>): List<Pair<TempBasal, String>> = tempBasals().map { temp ->
         fun scheduled(at: Long) = profiles.lastOrNull { it.effective <= at }?.rate(at)?.toDouble()
-        val first = temp.unitsPerHour(scheduled(temp.start))
-        val last = temp.unitsPerHour(scheduled((temp.end - 1).coerceAtLeast(temp.start)))
-        temp to if (temp.rate != null || first == null || last == null || first == last) temp.setting(scheduled(temp.start))
-            else "${formatAmount(temp.factor!! * 100)}% · ${formatAmount(first)} to ${formatAmount(last)} U/h"
+        // The rate at the start and at every change of the schedule inside the interval, a new profile included.
+        val changes = profiles.flatMap { listOf(it.effective) + it.boundaries(temp.start, temp.end) }.filter { it > temp.start && it < temp.end }
+        val rates = (listOf(temp.start) + changes).map { temp.unitsPerHour(scheduled(it)) }
+        temp to if (temp.rate != null || rates.any { it == null } || rates.distinct().size == 1) temp.setting(scheduled(temp.start))
+            else "${formatAmount(temp.factor!! * 100)}% · ${formatAmount(rates.minOf { it!! })} to ${formatAmount(rates.maxOf { it!! })} U/h"
     }
 
     /** [endedBy], for a caller that names it through this object. */
