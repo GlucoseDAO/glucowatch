@@ -66,7 +66,7 @@ compiles and carries no closed libraries and no self-updater. The **full build**
 the same app plus automatic updates of the phone and watch apps, and parts that need closed libraries, such as the
 phone side of [Garmin watches](#garmin-watches-experimental). Both are signed with the same key, so you can switch
 between them and keep your settings and readings. *As of 2026-12-12 every release is still the F-Droid build alone;
-the first full build comes with a coming release (roadmap RM20).*
+the first full build comes with a coming release.*
 
 <details>
 <summary><b>Install GlucoPhone on a phone, step by step</b> (and the warnings Android shows you)</summary>
