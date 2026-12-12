@@ -339,8 +339,13 @@ class GlucoseChartView(context: Context) : View(context) {
         paint.style = Paint.Style.FILL
         paint.textSize = dp(10f)
         val label = "Now"
-        val most = (forecastLabelLeft?.let { it - dp(6f) } ?: right) - paint.measureText(label)
-        canvas.drawText(label, (x(now) - paint.measureText(label) / 2).coerceIn(left, most.coerceAtLeast(left)), top - dp(7f), paint)
+        val width = paint.measureText(label)
+        val most = (forecastLabelLeft?.let { it - dp(6f) } ?: right) - width
+        val centred = (x(now) - width / 2).coerceAtLeast(left)
+        if (centred <= most) canvas.drawText(label, centred, top - dp(7f), paint)
+        // The forecast legend holds the row above the line's top (wider at large text): rather than slide away from
+        // its line, the label goes just left of the line, inside the plot.
+        else canvas.drawText(label, (x(now) - dp(4f) - width).coerceAtLeast(left), top + paint.textSize + dp(2f), paint)
     }
 
     private fun drawGaps(
