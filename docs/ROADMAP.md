@@ -373,6 +373,10 @@ from the bundled models or Hugging Face. The **Any model** tab mixes OpenRouter 
   time. The person ticks which answers count, and the fields take their average (all ticked by default), still
   editable by hand. Every answer is kept with the meal, so each model can later be scored against the glucose that
   followed.
+- **A meal logged now as an announced meal** (from the meal-forecast bug, 2026-12-12): R.80 was trained with meals
+  announced in `future`; the app passes a just-logged meal as history at the last reading (3b3e45a), which moves R.80
+  almost as much on glucosuite-ml's runs (+57/+53 against +61/+62 mg/dL at 1/2 h for 60 g). Passing it as a
+  `ForecastAnnouncement` is a later improvement, checked with `scripts/meal_forecast_check.py`.
 - **Other sources** (the owner, 2026-12-12: "ways to add other hf orgs and sources to model library ... random one may
   not [have our description format] and we require onnx, maybe we can allow editing those things manually?"). The
   library has a list of sources: GlucoseDao first, then any Hugging Face organisation or collection, and any endpoint
