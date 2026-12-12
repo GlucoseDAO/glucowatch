@@ -510,23 +510,20 @@ nothing; an unclear one only its quality. Recheck asked of gluco-astra (my reply
 never seen on a screen: the issue stays open until a recording in that band is seen (a stubbed result, or the
 tester's Samsung S22).
 
-**Emulator jobs:** cancel `gluco-build-emu-runner` as soon as the last command is done (the lead, 649572773: mine
-idled an hour on the shared AVD `glucowatch_phone` and collided with the lead's capture), and add the two flock
-lines that `android/jobs/phone.sbatch` takes to `jobs/emu-runner.sbatch` before the next start. Next command file:
-cmd-63.
+**Emulator jobs:** cancel `gluco-build-emu-runner` as soon as the last command is done (the lead, 649572773).
 
-**Issue #41, CareLink temporary basal: the core is on `main`** (2026-12-12 about 16:25 CET; `TempBasal.kt`,
-`TempBasalTest`, 14 cases from gluco-astra's 649568326 and 649572976): the interval with its real end (cancel, newer
-one, suspend), the forecast's basal input, the carry-over of a `tempBasal` snapshot in `SourceSync` and
-`ExportLog.roll`, the store signal `temp_basal` and `HealthTracks.restore`, both raw durations in `detail`.
-Still to do, in this order: (1) the phone's basal line through `basalNow(now, scheduled)` (core, tested) with the
-schedule from `PhoneState.therapy.profiles`, in `MainActivity.updateInsulinLine`; (2) the chart's bar from start to
-real end with the percentage and U/h, in `GlucoseChartView.drawBasal` (give the chart the profiles), an emulator
-picture to the owner (D28) and to gluco-astra; (3) write to the maintainer who reported it in `general chat` under
-649572790: what was tested, what could not be without a pump (whether the `tempBasal` object goes at once on an
-early cancel; what `effectiveDuration` means; a suspend does not yet zero the forecast's basal while it lasts);
-(4) ask gluco-astra to review the core commit. Her CSV exports come later, as a second step; whether the CSV's
-`Basal Rate` rows can serve as the schedule is to be checked against them.
+**Issue #41, CareLink temporary basal: on `main`, not released** (be5b6f5 the core, b28314f gluco-astra's two
+carry-over faults fixed plus the phone's bar and line; 2026-12-12 about 16:40 CET). `TempBasal.kt` in core (the
+interval, `endedBy`, `TempBasals.replaceDay` for cache and export log, `bars`, `basalNow`), the store signal
+`temp_basal` with `HealthTracks.restore`, `TempBasalTest` (19 cases). Reported to the maintainer who asked and to
+the owner with the emulator picture in `general chat` (649576848); recheck asked of gluco-astra (reply under
+649575687). Open: the owner's judgement of the bar's look; gluco-astra's recheck; a percentage with a schedule was
+never seen on a screen (demo data has only an absolute 0.8 U/h); nothing ran against a pump (whether the
+`tempBasal` object goes at once on an early cancel, what `effectiveDuration` means); a suspend does not zero the
+forecast's basal while it lasts (outside the issue, not filed). Her CSV exports are the second step when they
+come; whether the CSV's `Basal Rate` rows can serve as the schedule is to be checked against them.
+Rig: `jobs/i41/capture.py` through `jobs/emu-runner.sbatch`, which now takes the two phone AVD locks and is run
+with `IDLE=240` so it ends by itself; next command file cmd-64.
 
 **Then:** RM28's build with issue #40 (a typed nutrient becomes the new reference per gram; a per 100 g field),
 then issue #37's two remaining cases (gluco-astra 649564753: the Join warning scoped to the shown offer and reset
