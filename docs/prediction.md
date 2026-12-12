@@ -82,7 +82,19 @@ first 120 minutes; its scores do not establish accuracy at 240 minutes.
 
 ## Accessible models
 
-With no key or imported model, the watch and phone use **Linear trend** (`linear`).
+With no key or imported model, the watch and phone use **Linear trend** (`linear`), which the phone's
+chart and Model tab label **Linear trend (simple)**.
+
+**One tap on the phone.** While the forecast is Linear trend, or the imported model is missing, Today and the
+Model tab show the card **Use our forecast model**: KronLSTM R.80, about 41 MB. **Download and use** downloads its
+two graphs with a progress bar, checks them on the phone and makes the model the forecast; no key is needed, and
+nothing is fetched before the tap. **Cancel** stops it at any point, during the check too, and what was fetched
+stays: **Resume download** (or **Check and use**) goes on from there, also after the app was closed. A download
+that was stopped, or overtaken by another choice of model, never changes the forecast. Each graph is compared
+with the SHA-256 the Hub lists for it. **Not now** puts the card on Today aside; the Model tab keeps it. With
+another model imported and Linear trend chosen, the card is not shown. `scripts/default_model_check.py` runs
+the whole path on the emulator with demo data.
+
 Supplying a GlucoseDao key enables automatic download, validation and selection of **KronLSTM R.80**
 when there is no installed model or explicit previous forecast choice. KronLSTM R.80 itself is
 public: without a key it is not selected automatically, but it can be chosen by hand from

@@ -431,6 +431,8 @@ open class MainActivity : Activity() {
                 .putExtra("fixtureBase", intent.getStringExtra("fixtureBase"))
         }
         setIntent(next)
+        // Development: a check script stops the one-tap model setup while the screen cannot be read (its bar moves).
+        if (BuildConfig.DEBUG && next.getBooleanExtra("debugStopDefault", false)) { modelStore.stopDefault(); refreshDefaultCards() }
         PhoneDestination.from(next)?.let {
             when (it) {
                 PhoneDestination.CONNECT -> showConnectPage("menu")
@@ -1486,7 +1488,7 @@ open class MainActivity : Activity() {
         }
         mealSummary.setOnClickListener { showMeals() }
 
-        listOf(hero, chartHeader, chart, periodPicker(), insulinLine, metrics,
+        listOf(hero, chartHeader, chart, periodPicker(), insulinLine, metrics, defaultCard(today = true),
             actionRow(R.drawable.ic_camera, "Log a meal: photo or image", Brand.TEXT) { logMeal() },
             actionRow(R.drawable.ic_plus, "Log insulin", Brand.TEXT) { askInsulin() },
             mealSummary, heartRow,
@@ -2070,7 +2072,8 @@ open class MainActivity : Activity() {
     }
 
     private fun buildModel(model: LinearLayout, s: PhoneSettings) {
-        predictor = radios(Predictors.all.map { it.id to it.displayName } + (OnnxPredictor.ID to "Imported ONNX"), s.predictorId)
+        predictor = radios(Predictors.all.map { it.id to glucowatch.core.ForecastReviewer.chartName(it.displayName) } +
+            (OnnxPredictor.ID to "Imported ONNX"), s.predictorId)
         val lengths = glucowatch.core.ForecastLength.choices
         forecastLength = radios(lengths.map { it.toString() to glucowatch.core.ForecastLength.label(it) },
             (s.forecastMinutes.takeIf { it in lengths } ?: glucowatch.core.ForecastLength.MODEL).toString())
@@ -2092,9 +2095,10 @@ open class MainActivity : Activity() {
             progressTintList = android.content.res.ColorStateList.valueOf(Brand.TEXT)
             indeterminateTintList = android.content.res.ColorStateList.valueOf(Brand.TEXT)
         }
+        model.addView(defaultCard(today = false))
         model.addView(card().apply {
             addView(cardTitle("Glucose prediction"))
-            addView(hint("Choose Linear trend or an imported ONNX model. Paired watches can use this forecast by selecting Phone app model."))
+            addView(hint("Choose Linear trend, a simple straight line, or an imported ONNX model. Paired watches can use this forecast by selecting Phone app model."))
             addView(predictor)
             addView(label("Forecast length"))
             addView(forecastLength)
@@ -2150,13 +2154,124 @@ open class MainActivity : Activity() {
             render(repository.state())
         }
         importCard.visibility = if (s.predictorId == OnnxPredictor.ID) View.VISIBLE else View.GONE
-        ModelImportProgress.listener = { progress -> runOnUiThread { showModelProgress(progress) } }
+        ModelImportProgress.listener = { progress -> runOnUiThread {
+            showModelProgress(progress)
+            if (progress == null) defaultSetupEnded()
+            refreshDefaultCards()
+        } }
         showModelProgress(ModelImportProgress.current)
+        refreshDefaultCards()
     }
+
+    // ---------------------------------------------------------------- our own model, in one tap
+
+    /** One offer of our own forecast model: Today and the Model tab each show one, driven together. */
+    private class DefaultCard(val root: View, val status: TextView, val bar: android.widget.ProgressBar,
+        val action: Button, val later: Button?)
+
+    private val defaultCards = mutableListOf<DefaultCard>()
+    private val defaultName = HuggingFaceModel.DEFAULT_GLUCOSE_DAO_NAME
+    private val defaultSize = "${(HuggingFaceModel.DEFAULT_GLUCOSE_DAO_BYTES + 524_288) / 1_048_576} MB"
+
+    /**
+     * "Use our forecast model": one tap downloads KronLSTM, checks it and makes it the forecast. Shown while the
+     * forecast is Linear trend or no model is on the phone; on [today] it can be put aside.
+     */
+    private fun defaultCard(today: Boolean): View {
+        val status = hint("")
+        val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000; visibility = View.GONE
+            progressTintList = android.content.res.ColorStateList.valueOf(Brand.TEXT)
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(Brand.TEXT)
+        }
+        val action = Button(this).apply {
+            Brand.style(this, true)
+            setOnClickListener {
+                if (modelStore.defaultRunning) modelStore.stopDefault()
+                else if (!modelInstalling) { modelLookup?.cancel(); modelStore.startDefault() }
+                refreshDefaultCards()
+            }
+        }
+        val later = if (today) Button(this).apply {
+            text = "Not now"; Brand.style(this, false)
+            setOnClickListener { modelStore.defaultOfferLater = true; refreshDefaultCards() }
+        } else null
+        val root = card().apply {
+            addView(cardTitle("Use our forecast model"))
+            addView(hint("$defaultName ($defaultSize) is GlucoseDao's glucose forecast. It runs on this phone. " +
+                "Until it is set up, the forecast is Linear trend, a simple straight line."))
+            addView(status); addView(bar)
+            addView(LinearLayout(this@MainActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(action, weight())
+                later?.let { addView(it) }
+            })
+            (layoutParams as LinearLayout.LayoutParams).topMargin = if (today) dp(4) else 0
+        }
+        defaultCards += DefaultCard(root, status, bar, action, later)
+        return root
+    }
+
+    /** Whether our model is offered: the forecast is the simple line, or the chosen imported model is missing. */
+    private fun defaultOffered(): Boolean {
+        if (modelStore.defaultRunning) return true
+        val selected = store.load().predictorId
+        return when {
+            selected == OnnxPredictor.ID && modelStore.available -> false
+            // Another model is on the phone and the person went back to the line: theirs to choose on the Model tab.
+            modelStore.available && !modelStore.defaultInstalled -> false
+            else -> true
+        }
+    }
+
+    private fun refreshDefaultCards() {
+        val offered = defaultOffered()
+        val running = modelStore.defaultRunning
+        val staged = modelStore.defaultStagedBytes
+        val megabytes = glucowatch.core.ModelProgress::megabytes
+        defaultCards.forEach { card ->
+            card.root.visibility = if (offered && (running || card.later == null || !modelStore.defaultOfferLater)) View.VISIBLE else View.GONE
+            card.bar.visibility = if (running) View.VISIBLE else View.GONE
+            card.later?.visibility = if (running) View.GONE else View.VISIBLE
+            card.action.text = when {
+                running -> "Cancel"
+                modelStore.defaultInstalled -> "Use $defaultName"
+                modelStore.defaultSetupProblem != null -> "Try again"
+                staged >= HuggingFaceModel.DEFAULT_GLUCOSE_DAO_BYTES -> "Check and use"
+                staged > 0 -> "Resume download"
+                else -> "Download and use"
+            }
+            // While it runs, the line under the text is the progress report's (showModelProgress).
+            if (!running) {
+                card.status.text = modelStore.defaultSetupProblem ?: when {
+                    modelStore.defaultInstalled -> "It is already on this phone."
+                    staged >= HuggingFaceModel.DEFAULT_GLUCOSE_DAO_BYTES -> "Downloaded. Its check on this phone was stopped."
+                    staged > 0 -> "Stopped at ${megabytes(staged)} of ${megabytes(HuggingFaceModel.DEFAULT_GLUCOSE_DAO_BYTES)} MB. It goes on from there."
+                    else -> ""
+                }
+                card.status.visibility = if (card.status.text.isEmpty()) View.GONE else View.VISIBLE
+            } else card.status.visibility = View.VISIBLE
+        }
+    }
+
+    /** A setup ended, in any way: the screen follows what it left chosen. */
+    private fun defaultSetupEnded() {
+        val settings = store.load()
+        if (settings.predictorId == OnnxPredictor.ID && modelStore.available && selected(predictor) != OnnxPredictor.ID) {
+            checkRadio(predictor, OnnxPredictor.ID)
+            updateModelStatus()
+        }
+        render(repository.state())
+    }
+
+    /** The texts and bars that show a model's progress now: the offer's while our own model is set up. */
+    private fun progressTargets(): List<Pair<TextView, android.widget.ProgressBar>> =
+        if (modelStore.defaultRunning) defaultCards.map { it.status to it.bar } else listOf(modelProgressText to modelProgress)
 
     /** A bar that moves while a model file comes down, and sweeps while its size is unknown or it is checked. */
     private fun showModelProgress(progress: glucowatch.core.ModelProgress?) {
-        val shown = if (progress == null) View.GONE else View.VISIBLE
+        val own = !modelStore.defaultRunning
+        val shown = if (progress == null || !own) View.GONE else View.VISIBLE
         modelProgress.visibility = shown; modelProgressText.visibility = shown
         if (progress?.stage != glucowatch.core.ModelProgress.Stage.CHECKING) { checkingTicker?.cancel(); checkingTicker = null }
         if (progress == null) return
@@ -2166,25 +2281,29 @@ open class MainActivity : Activity() {
             if (checkingTicker?.isActive != true) {
                 val began = System.currentTimeMillis()
                 val pace = 60_000.0 + 3_000.0 * (progress.bytes / 1_048_576.0)
-                modelProgress.isIndeterminate = false
                 checkingTicker = scope.launch {
                     while (true) {
                         val spent = System.currentTimeMillis() - began
                         val share = 0.99 * (1 - kotlin.math.exp(-spent / pace))
-                        modelProgress.progress = (share * 1000).toInt()
-                        modelProgressText.text = "${progress.label}: ${(share * 100).toInt()} % (an estimate), " +
-                            "${spent / 60_000} min ${spent / 1000 % 60} s so far. This can take a few minutes; " +
-                            "the other tabs work meanwhile."
+                        progressTargets().forEach { (text, bar) ->
+                            bar.isIndeterminate = false
+                            bar.progress = (share * 1000).toInt()
+                            text.text = "${progress.label}: ${(share * 100).toInt()} % (an estimate), " +
+                                "${spent / 60_000} min ${spent / 1000 % 60} s so far. This can take a few minutes; " +
+                                "the other tabs work meanwhile."
+                        }
                         delay(1_000)
                     }
                 }
             }
             return
         }
-        modelProgressText.text = progress.label
         val fraction = progress.fraction
-        modelProgress.isIndeterminate = fraction == null
-        if (fraction != null) modelProgress.progress = (fraction * 1000).toInt()
+        progressTargets().forEach { (text, bar) ->
+            text.text = progress.label
+            bar.isIndeterminate = fraction == null
+            if (fraction != null) bar.progress = (fraction * 1000).toInt()
+        }
     }
 
     private var checkingTicker: Job? = null
@@ -2433,8 +2552,10 @@ open class MainActivity : Activity() {
         if (modelInstalling) return
         // Off while the person's own import runs, so the default's setup does not start beside it.
         val automatic = store.load().automaticModel
-        store.save(store.load().copy(automaticModel = false))
+        // The person's own import: a setup of our model still running is stopped by it.
+        modelStore.choosing { store.save(store.load().copy(automaticModel = false)) }
         modelInstalling = true
+        refreshDefaultCards()
         val outcome = try {
             runCatching { action() }.onFailure { if (it is CancellationException) throw it }
         } finally { modelInstalling = false }
@@ -2449,6 +2570,7 @@ open class MainActivity : Activity() {
             store.save(store.load().copy(predictorId = OnnxPredictor.ID, automaticModel = false))
             render(repository.state())
         }
+        refreshDefaultCards()
         modelStatus.text = outcome.fold(
             onSuccess = { "Ready: $it" },
             onFailure = { if (it is ImportDeclined) it.message.orEmpty() else "Could not use this model: ${it.message ?: it.javaClass.simpleName}" },
@@ -2458,11 +2580,14 @@ open class MainActivity : Activity() {
     private fun saveModelChoice() {
         val selected = selected(predictor)
         val imported = selected == OnnxPredictor.ID
-        store.save(store.load().copy(predictorId = selected, automaticModel = imported && !modelStore.available))
+        // Unchanged when the screen only follows a setup that just chose it; a pick by the person outdates one running.
+        if (store.load().predictorId != selected)
+            modelStore.choosing { store.save(store.load().copy(predictorId = selected, automaticModel = imported && !modelStore.available)) }
         val opening = imported && importCard.visibility != View.VISIBLE
         importCard.visibility = if (imported) View.VISIBLE else View.GONE
         if (!imported) { modelLookup?.cancel(); modelImport?.cancel() }
         if (opening) showModelMenu()
+        refreshDefaultCards()
         render(repository.state())
     }
 
@@ -2473,12 +2598,13 @@ open class MainActivity : Activity() {
     }
 
     private fun removeModel() {
-        modelStore.remove()
+        modelStore.choosing { modelStore.remove() }
         (predictor.getChildAt(0) as RadioButton).isChecked = true
-        store.save(store.load().copy(predictorId = Predictors.all.first().id, automaticModel = false))
+        modelStore.choosing { store.save(store.load().copy(predictorId = Predictors.all.first().id, automaticModel = false)) }
         modelFiles.removeAllViews()
         ownFiles.removeAllViews()
         updateModelStatus()
+        refreshDefaultCards()
         render(repository.state())
     }
 
@@ -2826,6 +2952,7 @@ open class MainActivity : Activity() {
     private fun showForecast(state: PhoneState, prediction: glucowatch.core.Prediction?) {
         val latest = state.latest
         val now = System.currentTimeMillis()
+        chart.forecastName = prediction?.modelId?.let(glucowatch.core.ForecastReviewer::chartName)
         chart.forecast = prediction
         if (latest != null) showForecastNumber(state, prediction) else clearForecastNumber()
         if (BuildConfig.DEBUG && intent.getBooleanExtra("exportDebugSnapshot", false) && latest != null) {
@@ -3077,6 +3204,7 @@ open class MainActivity : Activity() {
                             "decode.onnx" in listing.files -> "decode.onnx"
                             else -> error("Repository has multiple ONNX variants; supply a link to the desired file")
                         }
+                        modelStore.choosing { }
                         modelStore.importHuggingFace(listing.model, file, settings.huggingFaceToken)
                         // Merge with current preferences rather than overwrite changes from another activity.
                         settings = store.load().copy(predictorId = OnnxPredictor.ID, modelAddress = address, automaticModel = false)

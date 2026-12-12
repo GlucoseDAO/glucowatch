@@ -24,6 +24,9 @@ data class HuggingFaceModel(
     /** The repo's file list, pinned to [revision]. */
     val listingUrl: String get() = "$HOST/api/models/$repo/revision/${encodePath(revision)}"
 
+    /** [listingUrl] with each file's size and, for a large file, its SHA-256 ([parseBlobs]). */
+    val blobsUrl: String get() = "$listingUrl?blobs=true"
+
     /** The repo's page, for the "not an ONNX repo" message and the status line. */
     val pageUrl: String get() = "$HOST/$repo/tree/${encodePath(revision)}"
 
@@ -50,6 +53,10 @@ data class HuggingFaceModel(
         const val HOST = "https://huggingface.co"
         const val DEFAULT_REVISION = "main"
         const val DEFAULT_GLUCOSE_DAO = "GlucoseDao/WHAT_IF_FORECAST-KronLSTM-R.80-10h-planned_bolus-physio_consistency"
+        /** The default model's name on a screen, as its makers spell it. */
+        const val DEFAULT_GLUCOSE_DAO_NAME = "KronLSTM R.80"
+        /** Its two graphs together (decode and history), read from the Hub on 2026-12-12; said before the download. */
+        const val DEFAULT_GLUCOSE_DAO_BYTES = 43_043_047L
         const val TIMESTRAL = "GlucoseDao/WHAT_IF_FORECAST-Timestral_28M-R.81-2h-announced_meals-physio_consistency"
 
         private val NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,95}")
@@ -229,6 +236,25 @@ data class HuggingFaceModel(
             return siblings.mapNotNull { entry ->
                 runCatching { entry.jsonObject["rfilename"]?.jsonPrimitive?.contentOrNull }.getOrNull()
             }.filter { it.isNotBlank() && ".." !in it && !it.startsWith("/") }
+        }
+
+        /** A file as [blobsUrl] lists it: its size, and the SHA-256 the Hub keeps for a large file. */
+        data class Blob(val size: Long, val sha256: String?)
+
+        /** Files with a stated size from a [blobsUrl] answer, by name. A file with no size is left out. */
+        fun parseBlobs(json: String): Map<String, Blob> {
+            val root = runCatching { Json.parseToJsonElement(json.ifBlank { "{}" }).jsonObject }
+                .getOrElse { throw IllegalArgumentException("Hugging Face returned an unexpected answer") }
+            val siblings = root["siblings"]?.let { runCatching { it.jsonArray }.getOrNull() } ?: return emptyMap()
+            return siblings.mapNotNull { entry ->
+                val file = runCatching { entry.jsonObject }.getOrNull() ?: return@mapNotNull null
+                val name = file["rfilename"]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() } ?: return@mapNotNull null
+                val size = file["size"]?.let { runCatching { it.jsonPrimitive.contentOrNull?.toLongOrNull() }.getOrNull() }
+                    ?.takeIf { it >= 0 } ?: return@mapNotNull null
+                val sha = file["lfs"]?.let { runCatching { it.jsonObject["sha256"]?.jsonPrimitive?.contentOrNull }.getOrNull() }
+                    ?.lowercase()?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+                name to Blob(size, sha)
+            }.toMap()
         }
 
         /**

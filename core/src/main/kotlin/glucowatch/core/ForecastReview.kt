@@ -43,6 +43,14 @@ object ForecastReviewer {
         return ForecastReview(check.prediction.modelId, status, samples)
     }
 
+    /**
+     * The forecast's name beside the chart, from its [title]: the built-in line says that it is the simple one, so
+     * it is never taken for an imported model; a model's name stops before its details.
+     */
+    fun chartName(title: String): String = if (title == "Linear trend") LINEAR_SIMPLE else title.substringBefore(" ·")
+
+    const val LINEAR_SIMPLE = "Linear trend (simple)"
+
     /** Names stored with a forecast, including older checks that only kept the model id. */
     fun title(modelId: String): String = when (modelId) {
         "linear" -> "Linear trend"
