@@ -21,7 +21,9 @@ code on the target, reads the code and the two ports from its screen, forwards b
 3. `--other-key APK ...`: each APK (a build under another key, as a development watch app or face) is installed on
    the target first. The phone must ask before removing each, once per package, and install after each yes.
 
-In every case the three fields must be locked while the request runs. Both devices must be emulators: the phone
+In every case the three fields must be seen locked while the request runs, each package must be absent (or under
+the other key) before the phone is touched, and the phone must say of each that it was installed in this run, not
+that it was already there. The pairing code is not printed. Both devices must be emulators: the phone
 app is removed with its data and the target's two packages are uninstalled, so anything else is refused before a
 change. Screenshots go to --out. Exit status 0 when the case was seen whole.
 """
@@ -62,12 +64,14 @@ def nodes(xml):
 
 
 def edit_fields(xml):
-    """The editable fields as (hint or text, x, y), top to bottom. An empty field's text is its hint in a dump."""
+    """The editable fields as (typed text, x, y), top to bottom. A dump gives an empty field its hint as its text,
+    so a text equal to the hint is nothing typed; what the field holds is never taken from the hint."""
     found = []
     for node in nodes(xml):
         if node.get('class') == 'android.widget.EditText':
             x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds', '[0,0][0,0]')))
-            found.append((node.get('hint') or node.get('text') or '', (x1 + x2) // 2, (y1 + y2) // 2))
+            text = node.get('text') or ''
+            found.append(('' if text == (node.get('hint') or None) else text, (x1 + x2) // 2, (y1 + y2) // 2))
     return sorted(found, key=lambda field: field[2])
 
 
@@ -122,8 +126,41 @@ def over(found):
     return any(label.lower() in ('install again', 'try again') for label, _, _ in found)
 
 
-def verdict(result, after, version, asked, expected_asks):
-    """What is wrong with a finished run, as sentences; empty when the case passed."""
+LABELS = {APP: 'GlucoWatch', FACE: 'Face'}
+
+
+def installed_lines(statuses):
+    """The packages some status line said were installed in this run, not merely found on the watch already."""
+    done = set()
+    for status in statuses:
+        for line in status.splitlines():
+            for package, label in LABELS.items():
+                if re.match(rf'✓ {label} \S+: installed\b', line):
+                    done.add(package)
+    return done
+
+
+def asked_about(button):
+    """Which package a removal question's button is about."""
+    return FACE if 'face' in button.lower() else APP
+
+
+def setup_problems(before, other_files, keep_target):
+    """What is wrong with the target before the phone is touched; empty when the case can be judged. With
+    [other_files] packages under another key each must be there; without, and unless the target is kept as it is,
+    neither package may be."""
+    there = [package for package in (APP, FACE) if before.get(package) is not None]
+    if other_files:
+        return [] if len(there) == other_files else [f'{other_files} other-key file(s) put {len(there)} of our packages on the target']
+    if keep_target:
+        return []
+    return [f'{package} is still on the target at {before[package]}: a clean run needs it gone' for package in there]
+
+
+def verdict(result, after, version, asked, others, statuses, locked):
+    """What is wrong with a finished run, as sentences; empty when the case passed. [asked] lists the packages a
+    removal was asked about, in order; [others] the packages that were there under another key; [statuses] every
+    result text the screen showed; [locked] whether the fields were seen locked while the request ran."""
     problems = []
     if not result:
         problems.append('the phone never said the request was over')
@@ -132,8 +169,14 @@ def verdict(result, after, version, asked, expected_asks):
     for package in (APP, FACE):
         if after.get(package) != version:
             problems.append(f'{package} is at {after.get(package)} on the target, expected {version}')
-    if asked != expected_asks:
-        problems.append(f'the phone asked {asked} time(s) before removing a package, expected {expected_asks}')
+    if sorted(asked) != sorted(others):
+        problems.append(f'the phone asked before removing {asked or "nothing"}, expected exactly {sorted(others) or "nothing"}')
+    for package in sorted({APP, FACE} - installed_lines(statuses)):
+        problems.append(f'the phone never said {LABELS[package]} was installed in this run')
+    if locked is None:
+        problems.append('the fields were never seen while the request ran, so their lock is unproven')
+    elif not locked:
+        problems.append('a field could be edited during the request')
     return problems
 
 
@@ -255,10 +298,15 @@ def main():
             p.adb(target, 'uninstall', package, check=False)
     for other in args.other_key:
         say(f'another key on the target, {other.name}: ' + p.adb(target, 'install', '-r', '-d', str(other), check=False, timeout=600).strip()[-30:])
-    say(f'target before: {versions(target)}')
+    before = versions(target)
+    others = [package for package in (APP, FACE) if before.get(package) is not None] if args.other_key else []
+    say(f'target before: {before}')
+    wrong = setup_problems(before, len(args.other_key), args.keep_target)
+    if wrong:
+        sys.exit('Not started, the phone untouched: ' + '; '.join(wrong))
 
     code, pair_port, connect_port = open_pairing(target)
-    say(f'target shows code {code}, pairing port {pair_port}, connection port {connect_port}')
+    say(f'target shows a code, pairing port {pair_port}, connection port {connect_port}')
     p.adb(target, 'forward', '--remove-all', check=False)
     for port in (pair_port, connect_port):
         p.adb(target, 'forward', f'tcp:{port}', f'tcp:{port}')
@@ -267,7 +315,7 @@ def main():
     p.adb(phone, 'uninstall', PKG, check=False)
     say('phone install: ' + p.adb(phone, 'install', '-r', '-d', str(args.apk), timeout=600).strip()[-40:])
     p.adb(phone, 'shell', f"run-as {PKG} sh -c 'mkdir -p files && echo http://10.0.2.2:{args.serve_port}/release.json > files/install-api.txt'")
-    p.adb(phone, 'logcat', '-c', check=False)
+    p.adb(phone, 'logcat', '-c')
     open_install_page(phone)
     shot(phone, args.out, '1-about')
     p.scroll_to(phone, ['Install on watch', 'Install on watch  ›'])
@@ -286,8 +334,8 @@ def main():
         say('phone asks: ' + asked_for.replace('\n', ' / '))
         shot(phone, args.out, '3b-port-asked')
         first = edit_fields(p.adb(phone, 'exec-out', 'uiautomator', 'dump', '/dev/tty', check=False))[0][0]
-        if first not in ('123456', ''):
-            failures.append(f'the used code is still in its field: {first!r}')
+        if first:
+            failures.append(f'the used code is still in its field ({len(first)} characters)')
         if not asked_for.startswith('✓ Paired'):
             failures.append(f'the phone asked for the port without saying it is paired: {asked_for!r}')
         p.adb(phone, 'shell', 'input', 'text', str(connect_port))  # the cursor is already in the port field
@@ -298,21 +346,27 @@ def main():
         p.scroll_to(phone, ['Install', 'INSTALL'])
 
     # A late answer is about the values the request was started with, so the fields must not change under it.
-    locked = locked_while_running(p.adb(phone, 'exec-out', 'uiautomator', 'dump', '/dev/tty', check=False))
-    say('fields locked while running: ' + ('not seen, the request was already over' if locked is None else str(locked)))
-    if locked is False:
-        failures.append('a field could be edited during the request')
+    # The request is short, so the screen is read at once and again until a running request was seen or it is over.
+    locked = None
+    for _ in range(6):
+        xml = p.adb(phone, 'exec-out', 'uiautomator', 'dump', '/dev/tty', check=False)
+        locked = locked_while_running(xml)
+        if locked is not None or over([(node.get('text') or '', 0, 0) for node in nodes(xml)]):
+            break
+    say('fields locked while running: ' + ('never seen running' if locked is None else str(locked)))
 
-    deadline, result, seen, asked = time.monotonic() + 420, None, [], []
+    deadline, result, seen, asked, statuses = time.monotonic() + 420, None, [], [], []
     p.adb(target, 'shell', 'svc', 'power', 'stayon', 'true', check=False)
     while time.monotonic() < deadline and result is None:
         found = p.screen(phone)
         texts = [label for label, _, _ in found]
         status = status_line(texts)
+        if status and status not in statuses:
+            statuses.append(status)
         question = removal_question(found)
         if question:
-            if status not in asked and '⚠' in status:
-                asked.append(status)
+            if '⚠' in status and asked_about(question[0]) not in asked:
+                asked.append(asked_about(question[0]))
                 shot(phone, args.out, f'3d-asked-{len(asked)}')
                 say(f'phone asks: {question[0]} | ' + status.replace('\n', ' / '))
                 p.adb(phone, 'shell', 'input', 'tap', str(question[1]), str(question[2]))
@@ -327,11 +381,11 @@ def main():
     shot(phone, args.out, '4-result')
     shot(target, args.out, '5-target')
     after = versions(target)
-    log = p.adb(phone, 'logcat', '-d', '-s', 'GlucoWatchInstall:V', 'AndroidRuntime:E', check=False)
+    log = p.adb(phone, 'logcat', '-d', '-s', 'GlucoWatchInstall:V', 'AndroidRuntime:E', check=False).replace(code, '······')
     say('phone says: ' + (result or '').replace('\n', ' / '))
     say(f'target after: {after}')
     say('log: ' + ' | '.join(line[33:] for line in log.splitlines()[-12:]))
-    failures += verdict(result, after, version, len(asked), len(args.other_key))
+    failures += verdict(result, after, version, asked, others, statuses, locked)
     p.adb(target, 'forward', '--remove-all', check=False)
     for failure in failures:
         say('FAILED: ' + failure)

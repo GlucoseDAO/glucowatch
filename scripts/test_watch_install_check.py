@@ -16,11 +16,16 @@ def node(cls, text='', hint='', bounds='[0,0][10,10]', enabled='true'):
 EDIT, TEXT = 'android.widget.EditText', 'android.widget.TextView'
 
 
-def test_fields_come_top_to_bottom_with_the_hint_when_empty():
-    xml = (node(EDIT, hint='optional', bounds='[0,900][200,1000]') + node(TEXT, text='Install on watch')
+def test_fields_come_top_to_bottom_and_an_untouched_field_is_empty():
+    xml = (node(EDIT, text='optional', hint='optional', bounds='[0,900][200,1000]') + node(TEXT, text='Install on watch')
            + node(EDIT, text='123456', hint='123456', bounds='[0,300][200,400]')
-           + node(EDIT, text='10.0.2.2:37155', bounds='[0,600][200,700]'))
-    assert check.edit_fields(xml) == [('123456', 100, 350), ('10.0.2.2:37155', 100, 650), ('optional', 100, 950)]
+           + node(EDIT, text='10.0.2.2:37155', hint='192.168.1.42:37155', bounds='[0,600][200,700]'))
+    assert check.edit_fields(xml) == [('', 100, 350), ('10.0.2.2:37155', 100, 650), ('', 100, 950)]
+
+
+def test_a_code_left_in_its_field_is_read_whatever_the_hint_says():
+    xml = node(EDIT, text='482913', hint='123456', bounds='[0,300][200,400]')
+    assert check.edit_fields(xml)[0][0] == '482913'
 
 
 def test_pairing_details_take_the_code_and_both_ports():
@@ -79,24 +84,52 @@ def test_a_removal_question_is_the_button_and_ends_nothing():
 
 
 BOTH = {check.APP: '0.1.32', check.FACE: '0.1.32'}
+NONE = {check.APP: None, check.FACE: None}
+DONE = ['✓ GlucoWatch 0.1.32: installed\n✓ Face 0.1.32: installed\n\nOpen GlucoWatch on the watch…']
+REPLACED = ['⚠ GlucoWatch 0.1.32: not installed\n\nThe watch has…',
+            '✓ GlucoWatch 0.1.32: installed in place of the old one\n⚠ Face 0.1.32: not installed\n\nThe watch has…',
+            '✓ GlucoWatch 0.1.32: already on the watch\n✓ Face 0.1.32: installed in place of the old one\n\nOpen…']
 
 
 def test_verdict_passes_only_a_whole_install_with_the_expected_questions():
-    assert check.verdict('✓ GlucoWatch 0.1.32\n✓ face 0.1.32', BOTH, '0.1.32', 0, 0) == []
-    assert check.verdict('✓ both', BOTH, '0.1.32', 2, 2) == []
+    assert check.verdict(DONE[0], BOTH, '0.1.32', [], [], DONE, True) == []
+    assert check.verdict(REPLACED[-1], BOTH, '0.1.32', [check.APP, check.FACE], [check.APP, check.FACE], REPLACED, True) == []
 
 
-@pytest.mark.parametrize('result, after, asked, expected, word', [
-    (None, BOTH, 0, 0, 'never said'),
-    ('✓ GlucoWatch 0.1.32\n⚠ face: not installed', BOTH, 0, 0, 'reported a failure'),
-    ('✓ both', {check.APP: '0.1.32', check.FACE: None}, 0, 0, 'watchface is at None'),
-    ('✓ both', {check.APP: '0.1.31', check.FACE: '0.1.32'}, 0, 0, 'glucowatch is at 0.1.31'),
-    ('✓ both', BOTH, 0, 2, 'asked 0 time'),   # a package under another key was removed without a yes
-    ('✓ both', BOTH, 1, 0, 'asked 1 time'),
+ALREADY = ['✓ GlucoWatch 0.1.32: already on the watch\n✓ Face 0.1.32: already on the watch\n\nOpen…']
+
+
+@pytest.mark.parametrize('result, after, asked, others, statuses, locked, words', [
+    (None, BOTH, [], [], DONE, True, ['never said the request was over']),
+    ('✓ GlucoWatch 0.1.32: installed\n⚠ Face 0.1.32: not installed', BOTH, [], [], DONE, True, ['reported a failure']),
+    (DONE[0], {check.APP: '0.1.32', check.FACE: None}, [], [], DONE, True, ['watchface is at None']),
+    (DONE[0], {check.APP: '0.1.31', check.FACE: '0.1.32'}, [], [], DONE, True, ['glucowatch is at 0.1.31']),
+    (DONE[0], BOTH, [], [check.APP, check.FACE], DONE, True, ['asked before removing nothing']),   # removed without a yes
+    (DONE[0], BOTH, [check.APP], [], DONE, True, ['asked before removing']),
+    (REPLACED[-1], BOTH, [check.APP, check.APP], [check.APP, check.FACE], REPLACED, True, ['asked before removing']),
+    # Nothing was removed and nothing installed: the packages were there all along, and the screen said so.
+    (ALREADY[0], BOTH, [], [], ALREADY, True, ['never said GlucoWatch was installed', 'never said Face was installed']),
+    (DONE[0], BOTH, [], [], DONE, None, ['never seen while the request ran']),
+    (DONE[0], BOTH, [], [], DONE, False, ['could be edited']),
 ])
-def test_verdict_names_each_problem(result, after, asked, expected, word):
-    problems = check.verdict(result, after, '0.1.32', asked, expected)
-    assert len(problems) == 1 and word in problems[0]
+def test_verdict_names_each_problem(result, after, asked, others, statuses, locked, words):
+    problems = check.verdict(result, after, '0.1.32', asked, others, statuses, locked)
+    assert len(problems) == len(words) and all(word in problem for word, problem in zip(words, problems)), problems
+
+
+def test_a_removal_question_is_about_the_package_its_button_names():
+    assert check.asked_about('REMOVE THE OLD GLUCOWATCH AND INSTALL') == check.APP
+    assert check.asked_about('Remove the old face and install') == check.FACE
+
+
+def test_the_target_must_be_as_the_case_needs_before_the_phone_is_touched():
+    assert check.setup_problems(NONE, 0, False) == []
+    left = check.setup_problems(BOTH, 0, False)   # both uninstalls failed
+    assert len(left) == 2 and all('still on the target' in problem for problem in left)
+    assert check.setup_problems(BOTH, 0, True) == []            # --keep-target means it
+    assert check.setup_problems(BOTH, 2, False) == []
+    assert 'put 0 of our packages' in check.setup_problems(NONE, 2, False)[0]      # the other-key installs failed
+    assert 'put 1 of our packages' in check.setup_problems({check.APP: '0.1.9', check.FACE: None}, 2, False)[0]
 
 
 class FakeAdb:
