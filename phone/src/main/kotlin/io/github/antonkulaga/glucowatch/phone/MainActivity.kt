@@ -44,6 +44,7 @@ import glucowatch.core.ExportDates
 import glucowatch.core.ExportRow
 import glucowatch.core.ExportCsv
 import glucowatch.core.HistoricalCsv
+import glucowatch.core.food.MealAmounts.Nutrient
 import glucowatch.core.ExportPortal
 import glucowatch.core.ExportRequest
 import glucowatch.core.ExportWindow
@@ -1650,47 +1651,54 @@ open class MainActivity : Activity() {
         val status = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(6), 0, dp(2)) }
         // The estimate gets a panel of its own. It reaches the fields only when the person taps to use it.
         val guess = TextView(this).apply { textSize = 14f; setTextColor(Brand.TEXT); setPadding(dp(10), dp(8), dp(10), dp(8)); setBackgroundColor(Brand.ROW); visibility = View.GONE }
-        var kcal = existing?.kcal
         var estimated = existing?.estimated ?: false
-        // Livia: a wrong weight, corrected, must carry the rest with it. While the weight is being edited, the
-        // other amounts (and a weight written in the note, "about 300 g") scale from what they were when the
-        // editing began; a field the person changes after that keeps their number.
-        var basis: List<Double?>? = null
-        var basisKcal: Double? = null
-        var basisNote = ""
-        var scaling = false
+        // Issue #40: the amounts are kept per gram of the meal (MealAmounts, in core), so a corrected weight
+        // carries every amount with it, typed or estimated, and a value per 100 g from a label gives the total.
+        val meal = glucowatch.core.food.MealAmounts()
+        meal.set(existing?.mass, existing?.takeIf { it.isMeal }?.carbs, existing?.fat, existing?.protein, existing?.kcal)
+        val totals = linkedMapOf(Nutrient.CARBS to grams, Nutrient.FAT to fat, Nutrient.PROTEIN to protein)
+        val per100 = totals.mapValues { (nutrient, _) -> number("optional", null).apply { tag = "per100${nutrient.name.lowercase()}" } }
         fun read(field: EditText) = field.text.toString().replace(',', '.').toDoubleOrNull()
-        // A number the person typed is theirs: the weight never rescales it.
-        val typed = mutableSetOf<EditText>()
-        listOf(grams, fat, protein).forEach { field ->
-            field.addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                override fun afterTextChanged(s: android.text.Editable?) { if (!scaling && field.hasFocus()) typed += field }
-            })
+        var writing = false
+        // A field is rewritten only when its number differs from the kept one by more than it shows.
+        fun put(field: EditText, value: Double?, whole: Boolean) {
+            val shown = read(field)
+            if (value == null) { if (field.text.isNotEmpty()) field.setText(""); return }
+            if (shown != null && Math.abs(shown - value) < 0.05) return
+            field.setText(formatAmount(value, if (whole && value >= 10) 0 else 1).removeSuffix(".0").removeSuffix(",0"))
         }
-        mass.setOnFocusChangeListener { _, focused ->
-            if (focused) { basis = listOf(read(mass), read(grams), read(fat), read(protein)); basisKcal = kcal; basisNote = note.text.toString() }
+        fun show(except: EditText?, weight: Boolean = false) {
+            writing = true
+            totals.forEach { (nutrient, field) -> if (field !== except) put(field, meal.total(nutrient), whole = true) }
+            per100.forEach { (nutrient, field) -> if (field !== except) put(field, meal.per100(nutrient), whole = false) }
+            if (weight && mass !== except) put(mass, meal.mass, whole = true)
+            writing = false
         }
-        mass.addTextChangedListener(object : android.text.TextWatcher {
+        fun watch(field: EditText, typed: (Double?) -> Unit) = field.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: android.text.Editable?) {
-                if (scaling || !mass.hasFocus()) return
-                val was = basis ?: return
-                val oldMass = was[0]?.takeIf { it > 0 } ?: return
-                val newMass = read(mass)?.takeIf { it > 0 } ?: return
-                val factor = newMass / oldMass
-                scaling = true
-                listOf(grams, fat, protein).forEachIndexed { i, field ->
-                    if (field !in typed) was[i + 1]?.let { field.setText(formatAmount(it * factor, 0)) }
-                }
-                kcal = basisKcal?.let { it * factor }
-                val oldWords = formatAmount(oldMass, 0)
-                if (basisNote.isNotEmpty()) note.setText(basisNote.replace(Regex("(?<![0-9.,])${Regex.escape(oldWords)}(\\s?g\\b)"), "${formatAmount(newMass, 0)}$1"))
-                scaling = false
-            }
+            override fun afterTextChanged(s: android.text.Editable?) { if (!writing && field.hasFocus()) { typed(read(field)); show(field) } }
         })
+        totals.forEach { (nutrient, field) -> watch(field) { meal.typeTotal(nutrient, it) } }
+        per100.forEach { (nutrient, field) -> watch(field) { meal.typePer100(nutrient, it) } }
+        // A weight written in the note ("about 300 g") follows the weight, from what both were when its editing began.
+        var basisMass: Double? = null
+        var basisNote = ""
+        mass.setOnFocusChangeListener { _, focused ->
+            if (focused) { basisMass = read(mass); basisNote = note.text.toString() }
+            // A total typed before any weight is tied to the weight only once the weight is whole.
+            else { meal.settle(); show(null) }
+        }
+        watch(mass) { typedMass ->
+            meal.typeMass(typedMass)
+            val oldMass = basisMass?.takeIf { it > 0 }
+            val newMass = typedMass?.takeIf { it > 0 }
+            if (oldMass != null && newMass != null && basisNote.isNotEmpty()) {
+                val oldWords = formatAmount(oldMass, 0)
+                note.setText(basisNote.replace(Regex("(?<![0-9.,])${Regex.escape(oldWords)}(\\s?g\\b)"), "${formatAmount(newMass, 0)}$1"))
+            }
+        }
+        show(null)
         val picture = photo ?: existing?.photo?.let(foodLog::photoFile)
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1716,6 +1724,25 @@ open class MainActivity : Activity() {
         body.addView(named("Fat", fat))
         body.addView(named("Protein", protein))
         body.addView(named("Weight of the meal", mass))
+        // Values per 100 g, as a label prints them: folded away until asked for, so the quick way stays as short.
+        val labelRows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = View.GONE; tag = "per100"
+            addView(named("Carbohydrates per 100 g", per100.getValue(Nutrient.CARBS)))
+            addView(named("Fat per 100 g", per100.getValue(Nutrient.FAT)))
+            addView(named("Protein per 100 g", per100.getValue(Nutrient.PROTEIN)))
+        }
+        body.addView(TextView(this).apply {
+            text = "Per 100 g, from a label ▾"; textSize = 14f; setTextColor(Brand.MUTED); tag = "per100Link"
+            setPadding(0, dp(10), 0, dp(10)); isClickable = true; isFocusable = true
+            contentDescription = "Show the values per 100 grams"
+            setOnClickListener {
+                val open = labelRows.visibility != View.VISIBLE
+                labelRows.visibility = if (open) View.VISIBLE else View.GONE
+                text = if (open) "Per 100 g, from a label ▴" else "Per 100 g, from a label ▾"
+                contentDescription = if (open) "Hide the values per 100 grams" else "Show the values per 100 grams"
+            }
+        })
+        body.addView(labelRows)
         body.addView(note)
 
         fun run(service: glucowatch.core.food.FoodService) {
@@ -1739,11 +1766,10 @@ open class MainActivity : Activity() {
                 if (!readings.sawFood) { status.text = "The model saw no food on this photo. ${best?.note.orEmpty()}".trim(); return@launch }
                 // The fields are filled at once, for the person to correct. One short line says how far the
                 // two readings were apart, and one what the model was unsure of.
-                fun fill(field: EditText, range: glucowatch.core.food.FoodRange?) { if (range != null) field.setText(formatAmount(range.middle, 0)) }
-                typed.clear()
-                fill(grams, readings.carbs); fill(fat, readings.fat); fill(protein, readings.protein); fill(mass, readings.mass)
+                meal.set(readings.mass?.middle, readings.carbs?.middle, readings.fat?.middle, readings.protein?.middle, readings.kcal?.middle)
+                show(null, weight = true)
                 best?.summary?.takeIf { it.isNotEmpty() }?.let { note.setText(it.take(160)) }
-                kcal = readings.kcal?.middle; estimated = true
+                estimated = true
                 status.text = ""
                 spread.text = readings.carbs?.takeIf { it.low.toLong() != it.high.toLong() }?.let { "⚠ ${it.low.toLong()}–${it.high.toLong()}" }.orEmpty()
                 guess.text = "⚠ Photo estimate. " + best?.note?.take(120).orEmpty()
@@ -1762,18 +1788,14 @@ open class MainActivity : Activity() {
                     try {
                         val values = local.run(ImageDecoder.createSource(picture)).associate { it.name to it.value?.toDouble() }
                         fun amount(name: String, most: Double) = values[name]?.takeIf { it in 0.0..most }
-                        val nutrition = listOf(
-                            grams to amount("carbs_g", 1000.0), fat to amount("fat_g", 1000.0),
-                            protein to amount("protein_g", 1000.0), mass to amount("mass_g", 5000.0),
-                        )
+                        val nutrition = listOf(amount("carbs_g", 1000.0), amount("fat_g", 1000.0), amount("protein_g", 1000.0), amount("mass_g", 5000.0))
                         val energy = values["kcal"]?.takeIf { it >= 0.0 }
-                        if (nutrition.all { it.second == null } && energy == null) {
+                        if (nutrition.all { it == null } && energy == null) {
                             status.text = "⚠ No usable values"
                             return@launch
                         }
-                        typed.clear()
-                        nutrition.forEach { (field, value) -> if (value != null) field.setText(formatAmount(value, 0)) }
-                        if (energy != null) kcal = energy
+                        meal.set(nutrition[3], nutrition[0], nutrition[1], nutrition[2], energy)
+                        show(null, weight = true)
                         estimated = true
                         spread.text = ""
                         status.text = ""
@@ -1815,8 +1837,8 @@ open class MainActivity : Activity() {
                     return@setPositiveButton
                 }
                 if (existing != null) foodLog.update(existing.copy(carbs = carbs, note = note.text.toString(), fat = others[0], protein = others[1], mass = others[2],
-                    kcal = kcal, estimated = estimated))
-                else foodLog.add(carbs, note.text.toString(), photo, fat = others[0], protein = others[1], mass = others[2], kcal = kcal, estimated = estimated)
+                    kcal = meal.total(Nutrient.KCAL), estimated = estimated))
+                else foodLog.add(carbs, note.text.toString(), photo, fat = others[0], protein = others[1], mass = others[2], kcal = meal.total(Nutrient.KCAL), estimated = estimated)
                 render(repository.state())
             }
             .setNegativeButton("Cancel") { _, _ -> if (existing == null) photo?.delete() }
