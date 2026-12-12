@@ -206,7 +206,11 @@ internal class MyViewPanel(context: Context, private val repository: PhoneReposi
                 android.util.Log.w("GlucoPhone", "My view could not read its tracks", e); MyViewData(unit = current.settings.unit)
             }
             chart.choice = choice
-            chart.startMillis = start; chart.endMillis = end
+            // The axis runs past now only as far as the forecast does (at most a fifth of the range), so the
+            // cursor can be dragged from history into forecast time and never into an empty stretch.
+            val forecastEnd = data.forecast?.points?.maxOfOrNull { it.timeMillis }
+            chart.startMillis = start
+            chart.endMillis = if (ahead > 0 && forecastEnd != null && forecastEnd > now) minOf(end, forecastEnd + 2 * 60_000L) else now
             chart.nowMillis = data.readings.lastOrNull()?.timeMillis?.coerceAtMost(now) ?: now
             chart.data = data
             chart.cursor = if (cursorLive) chart.nowMillis else chart.cursor

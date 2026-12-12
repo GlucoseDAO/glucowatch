@@ -19,6 +19,10 @@ from PIL import Image, ImageDraw, ImageFont
 import phone_screenshots as ps
 from emulator_tools import wait_until_closed
 
+# Its own AVD and port: the shared phone AVDs may be in use by another seat's emulator.
+ps.AVD = "glucowatch_phone_myview"
+ps.PORT = 5560
+ps.SERIAL = f"emulator-{ps.PORT}"
 OUT = ps.ROOT / 'data/output/screenshots/my-view'
 ps.OUT = OUT
 adb = ps.adb
@@ -57,7 +61,7 @@ def open_my_view(restart=False):
 def chart_band():
     """The y of the glucose lane and the x span of the shared time axis, from the texts around the chart."""
     top = find(text='cursor ', prefix=True)[3]
-    return top + 260, 60, 1020
+    return top + 260, 60, 1000
 
 
 def gif(frames, name):

@@ -125,6 +125,8 @@ class MyViewChart(context: Context) : View(context) {
         }
         var top = 0f
         var glucosePlot: RectF? = null
+        // The cursor passes through every plot but not the lane headers, so it never crosses a header's value.
+        val cursorSpans = mutableListOf<Pair<Float, Float>>()
         for (lane in lanes) {
             val card = RectF(0f, top, width.toFloat(), top + headerHeight + plotHeight(lane))
             fill.color = Brand.SURFACE; fill.style = Paint.Style.FILL
@@ -143,6 +145,7 @@ class MyViewChart(context: Context) : View(context) {
                     MyViewLane.EVENTS -> drawEvents(canvas, plot)
                 }
             }
+            cursorSpans += plot.top to card.bottom
             top = card.bottom + gap
         }
         drawAxis(canvas, top)
@@ -150,7 +153,7 @@ class MyViewChart(context: Context) : View(context) {
         val cx = x(cursor)
         line.color = GlucosePalette.withAlpha(Brand.TEXT, 210); line.strokeWidth = dp(1.5f)
         line.pathEffect = DashPathEffect(floatArrayOf(dp(5f), dp(4f)), 0f)
-        canvas.drawLine(cx, 0f, cx, top - gap, line)
+        cursorSpans.forEach { (from, to) -> canvas.drawLine(cx, from, cx, to, line) }
         line.pathEffect = null
         glucosePlot?.let { plot -> glucoseAtCursor()?.let { (mgdl, _) ->
             fill.color = Brand.glucoseColor(mgdl.toInt())
@@ -211,7 +214,7 @@ class MyViewChart(context: Context) : View(context) {
             MyViewLane.STEPS -> {
                 val total = data.steps.filter { it.startMillis in startMillis..endMillis }.sumOf { it.count }
                 val at = if (future) null else MyViewSeries.stepsAt(data.steps, cursor)?.count
-                "${at?.let(::grouped) ?: "—"} · ${grouped(total)} total" to Brand.TEXT
+                if (total == 0) none else "${at?.let(::grouped) ?: "—"} · ${grouped(total)} total" to Brand.TEXT
             }
             MyViewLane.EVENTS -> {
                 if (future) return none
@@ -331,7 +334,11 @@ class MyViewChart(context: Context) : View(context) {
             val cx = x(dose.timeMillis)
             line.color = Brand.INSULIN; line.strokeWidth = dp(if (dose.automatic) 1.5f else 2.5f)
             canvas.drawLine(cx, plot.top + dp(2f), cx, plot.top + dp(if (dose.automatic) 8f else 14f), line)
-            if (!dose.automatic) { text.color = Brand.INSULIN; canvas.drawText("${formatAmount(dose.insulin)} u", cx, plot.top + dp(14f) + smallText, text) }
+            if (!dose.automatic) {
+                text.color = Brand.INSULIN; text.textAlign = Paint.Align.LEFT
+                canvas.drawText("${formatAmount(dose.insulin)} u", cx + dp(5f), plot.top + dp(2f) + smallText, text)
+                text.textAlign = Paint.Align.CENTER
+            }
         }
         val mealY = plot.bottom - dp(8f)
         visibleMeals().forEach { (time, carbs) ->
@@ -366,7 +373,9 @@ class MyViewChart(context: Context) : View(context) {
                 if (dragging) cursor = time(event.x)
             }
             MotionEvent.ACTION_UP -> {
-                if (!dragging) { cursor = time(event.x); performClick() }
+                // Where the finger lifts is where the cursor stays, also after a drag.
+                cursor = time(event.x)
+                if (!dragging) performClick()
                 dragging = false
             }
             MotionEvent.ACTION_CANCEL -> dragging = false
