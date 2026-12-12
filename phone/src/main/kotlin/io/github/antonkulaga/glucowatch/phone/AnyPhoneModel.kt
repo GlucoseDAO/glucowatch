@@ -49,6 +49,9 @@ internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest)
     data class Recording(val samples: Int, val events: List<Int>, val summary: SensorPrep.Summary, val quality: Float? = null) {
         /** False when the model said the recording cannot be trusted: no result is shown, only a request to record again. */
         fun trusted(manifest: AnyManifest) = manifest.quality.let { q -> q == null || (quality != null && quality.isFinite() && quality >= q.min) }
+
+        /** Between the manifest's `quality.show_from` and `quality.min`: shown as uncertain, never kept. */
+        fun uncertain(manifest: AnyManifest) = manifest.quality?.grade(quality) == AnyManifest.Quality.Grade.UNCERTAIN
     }
 
     suspend fun run(recording: Map<String, List<SensorPrep.Sample>>): Recording = withContext(Dispatchers.Default) {

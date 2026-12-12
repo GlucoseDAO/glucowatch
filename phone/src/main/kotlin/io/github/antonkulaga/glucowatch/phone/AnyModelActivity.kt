@@ -513,7 +513,14 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         val earlier = walks.getString(model.id, "").orEmpty().lines().filter { it.isNotBlank() }
         results.text = buildString {
             phoneWalk?.let { walk ->
-                if (!walk.trusted(installed.manifest)) append("The recording was not clear enough to count (quality ${"%.2f".format(java.util.Locale.ROOT, walk.quality ?: 0f)}). " +
+                if (walk.uncertain(installed.manifest)) {
+                    // Not clear enough to count, clear enough to tell: said as uncertain, and never kept (D23).
+                    val q = installed.manifest.quality!!
+                    val rate = walk.summary.meanIntervalS?.takeIf { event == "beat" && it > 0 }?.let { "about ${Math.round(60.0 / it)} bpm" }
+                    append("Uncertain: ${rate ?: "about ${walk.summary.count} ${event}s"}")
+                    append("\nQuality: ${"%.2f".format(java.util.Locale.ROOT, walk.quality ?: 0f)} of 1 · below the ${"%.2f".format(java.util.Locale.ROOT, q.min)} this model needs to count it. Not saved. ")
+                    append(if (camera != null) "Hold still, cover the lens and the light fully with your fingertip, and try again." else "Record again.")
+                } else if (!walk.trusted(installed.manifest)) append("The recording was not clear enough to count (quality ${"%.2f".format(java.util.Locale.ROOT, walk.quality ?: 0f)}). " +
                     if (camera != null) "Hold still, cover the lens and the light fully with your fingertip, and try again." else "Record again.")
                 else {
                     val lines = walk.summary.lines(event)

@@ -145,6 +145,12 @@ is a float32 score per sample, `[1, T]` or `[T]`. An event is a local maximum ab
 than `min_gap_samples`, the higher is kept (the rule of scipy's `find_peaks` with `height` and `distance`).
 A photo model must answer with `values` and a sensor model with `events`.
 
+A sensor or camera model may score its own recording: `"quality": {"tensor": "quality", "min": 0.7}` names a
+second output of one number. A recording that scores below `min` is not counted: it is not kept under Earlier or
+in the tracks. With an optional `"show_from": 0.4` (a finite number no greater than `min`), a recording between the
+two is still shown, as *Uncertain: about N bpm* with its quality and how to record again, and is not kept either.
+Below `show_from`, or with none, the screen only says the recording was not clear enough.
+
 `uv run scripts/any_sensor_check.py OWNER/NAME EVENTS.csv REFERENCE.json` checks a sensor model on the emulator
 against its author's reference walk: raw events (`timestamp_ns,sensor,x,y,z`) through the app's resampling, the
 graph and the peak picking, compared with the author's step count and mean interval. The emulator's sensors are

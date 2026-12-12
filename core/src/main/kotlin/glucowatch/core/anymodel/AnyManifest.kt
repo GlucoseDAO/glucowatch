@@ -19,7 +19,21 @@ data class AnyManifest(
      */
     val quality: Quality? = null,
 ) {
-    data class Quality(val tensor: String, val min: Float)
+    /**
+     * The model's own score of a recording. From [min] up the result counts. From [showFrom] up to [min], when the
+     * manifest gives one, the result may be shown as uncertain and is never kept; below, nothing is shown.
+     */
+    data class Quality(val tensor: String, val min: Float, val showFrom: Float? = null) {
+        enum class Grade { TRUSTED, UNCERTAIN, UNCLEAR }
+
+        /** A missing or non-finite [score] is unclear. */
+        fun grade(score: Float?): Grade = when {
+            score == null || !score.isFinite() -> Grade.UNCLEAR
+            score >= min -> Grade.TRUSTED
+            showFrom != null && score >= showFrom -> Grade.UNCERTAIN
+            else -> Grade.UNCLEAR
+        }
+    }
 
     /** The recording a sensor or camera model is fed: the sensors themselves, or the camera as a three-channel sensor. */
     val recorded: SensorsInput? get() = when (val i = input) {
@@ -181,7 +195,10 @@ data class AnyManifest(
                 require(min != null && min.isFinite()) { "Give quality.min as a finite number" }
                 val tensor = q.text("tensor")
                 require(tensor != output.tensor && tensor != input.tensor) { "The quality tensor needs its own name" }
-                Quality(tensor, min)
+                val showFrom = if ("show_from" in q) q.number("show_from").toFloatOrNull().also {
+                    require(it != null && it.isFinite() && it <= min) { "Give quality.show_from as a finite number no greater than quality.min" }
+                } else null
+                Quality(tensor, min, showFrom)
             }
             return AnyManifest(file, task, licence, input, output, maxBytes, quality)
         }
