@@ -406,3 +406,22 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   once per service, no-dosing prompt; waits for their test set and Anton's call on cloud services.
 - **Release 0.1.24 for the workshop**: needed (streamed trials). APK uploads still blocked by the stale kit pin
   (desk #172); 0.1.23 still a draft.
+
+## 2026-12-12 night: 0.1.28, 0.1.29, watch update from the phone, Garmin
+
+- **0.1.28 published** (03:08Z): fixes the stale-alarm crash (receiver context, `76d83e7`) and the phone's modal Export error after a
+  reinstall (`9dfeb18`). Stale alarm checked on the emulator (job 6826006, `stale.sbatch`, `jobs/stale/stale_check.py`).
+- **0.1.29 tagged, release blocked by the forge gate**: tags `v0.1.29` (fdroid `c941769`) and `full-v0.1.29` (`da3462c`) are pushed;
+  the seven assets are signed in `release-0.1.29/` under `$DATA_ROOT` (NOTES.md there). `gh release create` is refused: the two phone APKs
+  carry `portal-csv-capture.js`, whose regex the gate reads as a path (kit #1161; asked desk-antonkulaga/tooling). Publish with
+  the absolute paths once the gate passes; check with `gh release view`.
+- **Watch update from the phone** (full build): link kinds FILES=5 / FILE_CHUNK=6 (`PhoneLink`, no version bump), spec W14 in
+  `docs/watch-link.md`, extras seams `WatchExtra` / `PhoneExtra.linkFiles`, glucowatch-extra `updater` (publishes a release's watch
+  packages as one set) and `watch-updater` (stage, multi-package install). Paired-emulator test `jobs/full/pair_update_check.py`
+  (`pair-update.sbatch`, `NOBUILD=1` reuses builds) passed in job 6826728: wait, cut and resume, cancel, both installed, phone last.
+  Emulators link over a debug-only TCP path (`files/link-tcp`, `files/link-tcp-port`, run-as only), because this Wear OS 6 image no longer
+  bonds under emulator 37.3 (stuck on "Ready to go!").
+- **Garmin**: `garmin/` in glucowatch-extra (Connect IQ 2.4.0 from Maven Central), on `PhoneExtra.onFreshData`; starts on the main
+  thread; seen on the emulator reporting GCM_NOT_INSTALLED under R8. Not yet run against gluco-garmin's simulator: asked
+  gluco-garmin/lead for the TETHERED route (debug: `files/garmin-tethered`), no answer yet.
+- Next: the face-age model check (glucosuite-ml/runner's request), the simulator test with gluco-garmin, worktree cleanup.
