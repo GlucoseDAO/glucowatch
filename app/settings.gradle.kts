@@ -8,6 +8,7 @@ pluginManagement {
     }
     plugins {
         id("com.android.application") version "9.0.1"
+        id("com.android.library") version "9.0.1"
         kotlin("jvm") version "2.2.21"
     }
 }
@@ -23,3 +24,5 @@ dependencyResolutionManagement {
 rootProject.name = "glucowatch-app"
 include(":core")
 project(":core").projectDir = file("../core")
+include(":extras-api")
+project(":extras-api").projectDir = file("../extras-api")

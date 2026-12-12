@@ -1,0 +1,1 @@
+Full build: updating the phone brings the watch app and face along, the watch first, the phone last. Garmin watches (experimental): the phone sends readings to the gluco-garmin app through Garmin Connect.

@@ -17,6 +17,11 @@ android {
     }
 }
 
+dependencies {
+    // LinkFile and the link's limits: the files a full build moves between phone and watch.
+    api(project(":core"))
+}
+
 kotlin {
     jvmToolchain(21)
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }

@@ -51,6 +51,20 @@ The optional light variant uses background `F7FAF9`, text `1A1A1A`, grey
 `60717C`, green `2D8A5B`, yellow `B7791F`, orange `DE7C22` and red
 `C4121B`. Use the same anchors with the light colors.
 
+## Optional: packages from the phone (W14)
+
+| ID | A watch that takes packages from the phone must |
+| --- | --- |
+| W14 | Install nothing without the platform's own confirmation on the watch. Take only packages the phone offers for its own release, newer than the installed ones, signed with the same key as the installed app, and checked whole by SHA-256. Stage the whole offered set before offering to install it; install the set together or not at all. A cut transfer resumes; a failed check discards the set. Optional: a watch that does not take packages ignores this. |
+
+Only the Wear OS full build implements W14 (D17): it is a transport feature of the binary link, not a dictionary
+message, so other watches are unaffected. Two request kinds carry it, sealed under the pairing key like every
+request: `FILES` (5), in which the watch names its GlucoWatch packages and their version codes and the phone lists
+what it offers (name, version code, size, SHA-256; at most 16), and `FILE_CHUNK` (6), which reads at most 512 KB of
+one offered file from an offset. A phone app without them answers "Unknown request", which the watch reads as no
+offer; the link version stays 3. The phone updates itself only after the watch reports the new versions, so phone
+and watch never run different releases longer than the watch's confirmation takes.
+
 ## Dictionary messages
 
 Each top-level message is one JSON object with integer `v: 1` and string
