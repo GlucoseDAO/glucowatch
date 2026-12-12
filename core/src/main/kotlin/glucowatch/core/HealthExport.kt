@@ -233,7 +233,9 @@ object ExportLog {
         val covered = now - SourceSync.DAY_MS
         val kept = old.filter { it.kind != ExportRow.KIND_DEVICE && it.timeMillis < covered && now - it.timeMillis <= retainMs }
         val incoming = fresh.filter { it.kind != ExportRow.KIND_DEVICE && it.timeMillis >= covered }
-        return cap(kept + incoming)
+        // A temporary basal the source showed only while it ran is not in its later answers: it stays (issue #41).
+        val shown = old.filter { it.timeMillis >= covered && now - it.timeMillis <= retainMs }
+        return cap(kept + TempBasals.carry(shown, incoming, TempBasals::key))
     }
 
     /** [primary] wins when a row was stored both from the raw payload and from the chart cache. */
@@ -441,7 +443,9 @@ internal object CareLinkRows {
                 markerType = type,
                 detail = detail,
             )
-            "TEMP_BASAL", "MANUAL_TEMP_BASAL", "USER_TEMP_BASAL" -> tempRow(type, values, marker, time, detail)
+            // Both raw durations stay readable: which of them is the real length is not yet checked against a pump.
+            "TEMP_BASAL", "MANUAL_TEMP_BASAL", "USER_TEMP_BASAL" -> tempRow(type, values, marker, time,
+                leftover(values, promoted - RAW_DURATIONS) ?: leftover(marker, promoted - RAW_DURATIONS + setOf("type", "timestamp", "displayTime", "dateTime", "data")))
             "CALIBRATION" -> ExportRow(
                 time, ExportRow.SOURCE_CARELINK, ExportRow.KIND_CALIBRATION,
                 value = values.double("amount") ?: values.double("value") ?: values.double("bgValue") ?: values.double("calibrationValue"),
@@ -461,7 +465,7 @@ internal object CareLinkRows {
                 markerType = type,
                 detail = detail ?: leftover(values, emptySet()),
             )
-            "LOW_GLUCOSE_SUSPENDED", "SUSPEND", "INSULIN_SUSPEND", "DELIVERY_SUSPEND" -> ExportRow(
+            in SUSPEND_MARKERS -> ExportRow(
                 time, ExportRow.SOURCE_CARELINK, ExportRow.KIND_SUSPEND,
                 durationMin = durationMinutes(values, marker),
                 markerType = type,
@@ -479,6 +483,9 @@ internal object CareLinkRows {
             )
         }
     }
+
+    val SUSPEND_MARKERS = setOf("LOW_GLUCOSE_SUSPENDED", "SUSPEND", "INSULIN_SUSPEND", "DELIVERY_SUSPEND")
+    private val RAW_DURATIONS = setOf("programmedDuration", "effectiveDuration")
 
     private fun tempRow(type: String, values: JsonObject, marker: JsonObject, time: Long, detail: String?): ExportRow {
         val mode = (values.text("basalType") ?: values.text("tempBasalType") ?: marker.text("basalType"))?.uppercase()

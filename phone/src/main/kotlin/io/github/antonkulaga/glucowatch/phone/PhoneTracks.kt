@@ -153,26 +153,19 @@ internal class PhoneTracks(private val context: Context) {
             generation.tombstones.none {it.hides(owner,HealthTracks.signal(row).orEmpty(),row.timeMillis)}
         }.toMutableList()
         val mappings=mapOf("glucose" to ExportRow.KIND_GLUCOSE,"basal" to ExportRow.KIND_REPORTED_BASAL,
+            "temp_basal" to ExportRow.KIND_TEMP_BASAL,
             "bolus" to ExportRow.KIND_BOLUS,"carbs" to ExportRow.KIND_MEAL,"basal_delivered" to ExportRow.KIND_BASAL_DELIVERY,
             "long_acting" to ExportRow.KIND_BASAL_DELIVERY)
         generation.segments.filter {it.spec.owner in owners(settings)&&it.spec.signal in mappings}.map {it.spec.source}.distinct().forEach {src->
             mappings.forEach { (signal,kind) ->
                 val read=tracks.read(signal,from,until,source=src)
-                read.unavailable.forEach {gap->result.removeAll {it.source==src&&(it.kind==kind||signal=="basal"&&it.kind==ExportRow.KIND_TEMP_BASAL)&&it.timeMillis in gap.from until gap.until}}
+                read.unavailable.forEach {gap->result.removeAll {it.source==src&&it.kind==kind&&it.timeMillis in gap.from until gap.until}}
                 read.rows.groupBy {it.time}.forEach { (time,rows) ->
-                    val originals=result.filter {it.source==src&&it.timeMillis==time&&(it.kind==kind||signal=="basal"&&it.kind==ExportRow.KIND_TEMP_BASAL)}
+                    // A scheduled rate and a temporary basal of the same minute are separate records (issue #41).
+                    val originals=result.filter {it.source==src&&it.timeMillis==time&&it.kind==kind}
+                    val temps=if(signal=="basal")result.filter {it.source==src&&it.timeMillis==time&&it.kind==ExportRow.KIND_TEMP_BASAL}else emptyList()
                     result.removeAll {it in originals}
-                    rows.forEach {r->
-                        val base=originals.firstOrNull {HealthTracks.recordId(it)==r.recordId}
-                            ?:originals.firstOrNull {it.bolusType==r.label}?:originals.firstOrNull()?:ExportRow(time,src,kind)
-                        result+=when(signal){
-                            "glucose"->base.copy(glucoseMgdl=r.value?.toInt())
-                            "basal"->base.copy(basalRateUPerH=r.value)
-                            "carbs"->base.copy(carbsG=r.value)
-                            "long_acting"->base.copy(insulinU=r.value,insulinKind=InsulinKind.BASAL.name)
-                            else->base.copy(insulinU=r.value)
-                        }
-                    }
+                    result+=HealthTracks.restore(signal,kind,time,src,originals,rows,temps)
                 }
             }
         }

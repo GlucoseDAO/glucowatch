@@ -572,6 +572,9 @@ data class PhoneExport(
                     basalPercent = row.basalPercent, durationMinutes = row.durationMin, percentOfProfile = row.percentOfProfile == true)
                 else -> null
             }
+        }.let { list ->
+            // A suspend in the history ends a temporary basal that was running then (issue #41).
+            with(glucowatch.core.TempBasals) { list.sortedBy { it.timeMillis }.ended((care + dex).filter { it.kind == ExportRow.KIND_SUSPEND }.map { it.timeMillis }) }
         }
         return copy(carelinkRows = care, dexcomRows = dex, glucose = readings, pump = treatments,
             glucoseSource = if (dexReadings.isNotEmpty()) dex.filter {it.toReading()!=null}.map {sourceName(it.source)}.distinct().joinToString(" + ")

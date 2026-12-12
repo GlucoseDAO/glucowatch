@@ -36,6 +36,10 @@ object Signals {
         // A model's forecast of glucose: kept whole per forecast and never mixed into the glucose channel.
         Signal("glucose_forecast", "mg/dL", Shape.SAMPLE, Fill.AS_STORED),
         Signal("basal", "U/h", Shape.SAMPLE, Fill.MEAN),
+        // A temporary basal as the pump was set (issue #41): from its start to its planned end, the amount as the
+        // value and "percent" (of the scheduled rate) or "U/h" as the label. Its real end, and U/h for a percentage,
+        // are worked out by glucowatch.core.TempBasal from the events and the schedule, never stored as fact.
+        Signal("temp_basal", "setting", Shape.INTERVAL, Fill.AS_STORED),
         // Insulin a pump reports as delivered for basal, in units; times 12 at a five-minute step it is a rate.
         Signal("basal_delivered", "U", Shape.EVENT, Fill.SUM),
         Signal("bolus", "U", Shape.EVENT, Fill.SUM),
