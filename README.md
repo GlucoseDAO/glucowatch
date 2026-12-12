@@ -67,10 +67,12 @@ the same app plus automatic updates of the phone and watch apps, and parts that 
 phone side of [Garmin watches](#garmin-watches-experimental). Both are signed with the same key, so you can switch
 between them and keep your settings and readings. The full build starts with [0.1.27](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.27):
 its phone app is `glucowatch-phone-full-<version>.apk` in the same release. From
-[0.1.29](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.29) the full build has its own watch app,
+[0.1.30](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.30) the full build has its own watch app,
 `glucowatch-full-<version>.apk`: with it, a phone update brings the watch app and the face along. The watch gets them
 from the phone at its next sync and asks you once to install both; the phone updates itself after the watch. The face
-is the same file for both builds.
+is the same file for both builds. From [0.1.31](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.31) the
+full phone app can also put the watch app and the face on the watch the first time: **About → Install on watch**
+([how](docs/install-watch.md#install-from-glucophone-full-build)).
 
 <details>
 <summary><b>Install GlucoPhone on a phone, step by step</b> (and the warnings Android shows you)</summary>

@@ -17,6 +17,7 @@ complications without installing our face.
 | Route | What you need | Instructions |
 |---|---|---|
 | **Computer with adb** — the main walkthrough | Windows, Mac or Linux and the watch on the same Wi-Fi | [Install from a computer](#install-a-release-from-a-computer) |
+| **GlucoPhone, full build** (from 0.1.31) | The phone and watch on the same Wi-Fi; the full phone app | [Install from GlucoPhone](#install-from-glucophone-full-build) |
 | **Android phone with Wear Installer 2** — optional | The phone and watch on the same Wi-Fi; a third-party installer on the phone | [Optional phone route](#install-a-release-from-your-phone-optional) |
 
 > **Warning: Wear Installer 2 works on some phone and watch combinations and fails on others.**
@@ -101,6 +102,29 @@ You need only Android's platform-tools, not Android Studio or a JDK, to install 
    Install the face only if you use it. Each installation should print `Success`. `-s` selects
    the watch even when a phone is also connected. `-r` keeps the installed app's data during an update.
 9. Continue with [After installation](#after-installation), then turn debugging off.
+
+## Install from GlucoPhone (full build)
+
+From 0.1.31 the full phone app (`glucowatch-phone-full-<version>.apk`) installs the watch app and the face itself. It
+works on a watch with no GlucoWatch, replaces the free watch app (your data on the watch stays) and updates an older
+full one. It installs the full watch app and the face of the phone's own version, downloaded from GitHub and checked
+before they are sent.
+
+1. Put the phone and the watch on the same Wi-Fi.
+2. On the watch, turn on Developer options, ADB debugging and Wireless debugging, as in
+   [Enable Developer options and wireless debugging](#enable-developer-options-and-wireless-debugging).
+3. On the watch, open **Wireless debugging → Pair new device**. It shows a six-digit code and an address with a port.
+4. In GlucoPhone, open **About → Install on watch**. Type the code and the address with its port, then tap
+   **Pair and install**.
+5. If the phone says it could not find the watch's debugging port, type the port shown on the watch under
+   **Wireless debugging → IP address & port** into the third field and tap again. That port differs from the pairing one.
+6. When the phone shows that both are on the watch, open GlucoWatch on the watch and pair it with the phone
+   ([After installation](#after-installation)). Then turn Wireless debugging off on the watch.
+
+Later updates need no debugging: the phone sends them over the paired link and the watch asks once to install.
+
+Checked on two emulators on 2026-12-12 (pairing with the code, connecting, both packages installed); not yet on a
+real watch.
 
 ## Install a release from your phone (optional)
 
