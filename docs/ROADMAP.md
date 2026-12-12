@@ -367,6 +367,12 @@ from the bundled models or Hugging Face. The **Any model** tab mixes OpenRouter 
   stay open up to a minute after a run, for a second photo or a side-by-side comparison. Measured on a host CPU
   (4 threads, 2026-12-12), the 88 MB food DINOv2-small model loads in 0.34 s, runs cold in 0.83 s and warm in 0.50 s.
   The phone figures come from a real phone before the minute is fixed.
+- **Comparing food models** (the owner, 2026-12-12, on the meal mockups: "I like comparison. I think we can even
+  choose which of them to report or have average estimate that we can further edit by hand"). In the meal dialog the
+  model line's last choice runs every active food model on the same photo(s) and lists their carbs, fat, protein and
+  time. The person ticks which answers count, and the fields take their average (all ticked by default), still
+  editable by hand. Every answer is kept with the meal, so each model can later be scored against the glucose that
+  followed.
 - **Other sources** (the owner, 2026-12-12: "ways to add other hf orgs and sources to model library ... random one may
   not [have our description format] and we require onnx, maybe we can allow editing those things manually?"). The
   library has a list of sources: GlucoseDao first, then any Hugging Face organisation or collection, and any endpoint
