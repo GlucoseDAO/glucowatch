@@ -1,6 +1,7 @@
 package glucowatch.core
 
 import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.UnknownHostException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,11 +35,14 @@ class ConnectionCheckTest {
 
     @Test
     fun `a resolver that answers but a server that refuses leaves DoH alone`() {
+        // A port that was free a moment ago, so nothing answers. Port 443 is not safe: a local
+        // proxy, Docker or web server can listen on 127.0.0.1:443 and the connect then succeeds.
+        val closedPort = ServerSocket(0, 0, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         val steps = ConnectionCheck(
             timeoutMs = 50,
             resolver = { arrayOf(InetAddress.getByName("127.0.0.1")) },
             transports = { HttpTransport { HttpResponse(200, "") } },
-        ).run("https://shareous1.dexcom.com/", DohResolver("https://1.1.1.1/dns-query") { error("never asked") })
+        ).run("https://shareous1.dexcom.com:$closedPort/", DohResolver("https://1.1.1.1/dns-query") { error("never asked") })
         assertEquals(listOf("resolve", "connect", "request"), steps.map { it.step })
         assertTrue(steps.first().ok)
         assertFalse(steps[1].ok)
