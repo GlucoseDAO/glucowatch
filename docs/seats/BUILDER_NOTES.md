@@ -612,12 +612,25 @@ rise shows as "+0"; a meal's label is not mirrored into the track store (only no
 Learned: a dialog's own button is dumped in capitals (`CLOSE`); at twice the text size the chart's meal row is
 behind the bottom bar until the page is scrolled; the emu-runner counts a command's wait for a build against
 `CMD_TIMEOUT`.
-Next for RM28: `scripts/meal_forecast_check.py` covers both paths (fast: Log a meal, Choose an image, Estimate
-carbs, Save meal, four taps in the app, as before RM28; full: the link, a weight, a note) with the tap count
-checked. The script is the correspondence seat's by its history: tell it before changing it. It boots its own AVD
-(`meal_check_phone`) or takes `--allow-existing`.
-Worktree `.worktrees/rm29`, branch `rm28`, level with main. Emulator command files: next is cmd-95 (remove
-`iow/ready` before submitting the runner).
+gluco-astra held step 4 (and the comparison) for two errors (649605211): fixed in 8466039, recheck asked
+(649610067, reply by about 22:45 CET: look at its pane if nothing came). `FoodComparison.given` and `taken()` say
+whose a saved weight is, through ticks; `at(weight)` takes the person's own weight or none and always carries it.
+`MealRises.otherMeals`: the source's carbohydrates and the history's meal rows end a watch too; readings after now
+are dropped; the history is always read; a told rise ends "Glucose from <source>." `meal_afterwards_check.py` 18
+checks (`jobs/rm28/after6.out`, `after-shots6`). Left as it is, and said: a corrected meal with weight, fat or
+protein opens the list, which asks the Hub once.
+
+**RM28's last piece: on `main`, not released** (c034a13, 2026-12-12 about 21:50 CET). `meal_forecast_check.py
+--path fast|full|both` (default fast), the app's taps counted per meal (`path_verdict`, `plan`, `field_for`; 27
+tests). Emulator run, debug build, demo, KronLSTM R.80, one cake both ways: fast 4 taps, full 7, both pairs moved,
+exit 0 (`jobs/rm28/forecast3.out`, `forecast-shots3`). Told to correspondence, whose script it is (649604824,
+649610124), and to the owner with the meal page's picture (649610096). Learned: after a tap on a forecast choice
+the debug build gives no dump for about 90 s; on Home the note under Forecast is below the foot since the temp
+basal bar; `test_meal_afterwards_check.py` needs `ANDROID_HOME` set to import. RM28 is built whole; open are the
+owner's judgements of the pictures of steps 1 to 4, gluco-astra's recheck, and the docs' meal GIF and picture,
+which still show the old dialog. Not run anywhere: a phone.
+Worktree `.worktrees/rm29`, branch `rm28`, level with main. Emulator command files: next is cmd-99 (remove
+`iow/ready` before submitting the runner; submit with `CMD_TIMEOUT=4500` for the forecast check).
 
 **After those, in this order:** the announced-meal route; the timing
 line in Any model; the Garmin watch-to-phone direction once gluco-garmin's lead answers; the Models library and the
