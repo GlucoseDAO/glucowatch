@@ -112,6 +112,7 @@ dependencies {
     // The full build's seams (D17); free code, with no implementation in the F-Droid build.
     implementation(project(":extras-api"))
     if (findProject(":extra-updater") != null) implementation(project(":extra-updater")) // full-only
+    if (findProject(":extra-garmin") != null) implementation(project(":extra-garmin")) // full-only
     // FileProvider hands the system camera app a private file to write one meal photo into.
     implementation("androidx.core:core-ktx:1.17.0")
     // Origin-restricted document-start CSV capture; Apache-2.0, from Google's Maven repository.
