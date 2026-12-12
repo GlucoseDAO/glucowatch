@@ -45,6 +45,9 @@ class GlucoseChartView(context: Context) : View(context) {
         set(value) { field = value; invalidate() }
     var forecast: Prediction? = null
         set(value) { field = value; invalidate() }
+    /** Which model drew [forecast], written before its length so the simple line is never taken for a model. */
+    var forecastName: String? = null
+        set(value) { field = value; invalidate() }
     var treatments: List<Treatment> = emptyList()
         set(value) { field = value; invalidate() }
     var heart: List<HeartSample> = emptyList()
@@ -288,7 +291,7 @@ class GlucoseChartView(context: Context) : View(context) {
             paint.textSize = dp(10f)
             val minutes = (points.last().timeMillis - origin) / 60_000L
             // The forecast is a narrow strip at the right edge: its label ends at the edge, and "Now" keeps clear of it.
-            val text = "+$minutes min"
+            val text = listOfNotNull(forecastName, "+$minutes min").joinToString(" · ")
             val at = (right - paint.measureText(text)).coerceAtLeast(left)
             canvas.drawText(text, at, top - dp(7f), paint)
             forecastLabelLeft = at

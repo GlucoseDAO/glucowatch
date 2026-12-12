@@ -487,16 +487,25 @@ full 347 MB food model out; unchanged, nobody decided otherwise.
 - Rig: `jobs/core-phone-debug.sbatch WORKTREE` runs `:core:check` and the phone debug and androidTest builds.
 - The worktree `.worktrees/issues-37-38` can go once Astra's review is in.
 
-**First, urgent: RM29** (`docs/ROADMAP.md`, the lead 649564382, 14:50: "put it ahead of anything else now, then RM28").
-Not started at 14:50; I told the lead about 17:30 for a build checked on the emulator with demo data, screenshots to
-`#glucowatch > pull requests`. One card on Today and on the Model tab, *Use our forecast model, Kron LSTM R.80 (n MB)*,
-**Download and use**: download (decode and history, 43 MB together, public, no token needed by Astra's check) with a
-progress bar, check, make it the forecast; cancel and resume; Linear trend only as fallback, labelled *Linear trend
-(simple)*. Sits on `PhoneModelStore.importHuggingFace(ask = false)` / `ensureDefault` and `ModelImportProgress`. Astra
-will check a cancel during validation: a cancelled job must never replace a later model choice. Then RM28's build.
-The Join wording of #37 goes into the next release's screenshot run (the lead).
+**RM29, KronLSTM in one tap: on `main`** (f994bf7, 2026-12-12 about 15:45 CET; not released). `ChoiceClock` and
+`ResumableDownload` in core (`DefaultModelSetup.kt`), `PhoneModelStore.startDefault` / `stopDefault` / `choosing`,
+the card in `MainActivity.defaultCard`, the chart's model name. Life test: `scripts/default_model_check.py APK
+--proxy HOST:PORT` (emulator only, refused elsewhere; `scripts/test_default_model_check.py`), passed on the phone
+emulator with demo data in the emu-runner rig (`jobs/rm29/check4.out`, screenshots `jobs/rm29/shots`). Things the
+script taught: `uiautomator dump` returns nothing while a progress bar moves, so the end of a check is read from the
+app's files (`run-as`), and a stop during the check goes through the debug intent `debugStopDefault`; a debug build
+downloads slowly while `files/debug-slow-download` exists; the on-phone check of KronLSTM takes 2 to 4 minutes on
+the emulator. Screenshots posted for the owner in `#glucowatch > carbs and food` (649571287) and for the lead and
+gluco-astra in `pull requests` (649571257): his judgement of the look is open. Not run on a real phone. The card's
+text names the selected built-in forecast (Koopman came in with #32 the same hour).
 
-**After those, in this order:** anything Astra's review of 636f837 finds; the announced-meal route; the timing
+**Next, the lead's order (649567345):** issue #41 (CareLink temporary basal: find where CareLink records it, import
+it, draw it beside basal, feed the forecast's basal input; gluco-astra's reproduced cases are in 649568142 and
+649568326), then RM28's build with issue #40 (a typed nutrient becomes the new reference per gram; a per 100 g
+field). Then issue #37's two remaining cases (gluco-astra 649564753: the Join warning scoped to the shown offer and
+reset on reopening; the leave revision checked inside the queue's write lock for savePending and acknowledge).
+
+**After those, in this order:** the announced-meal route; the timing
 line in Any model; the Garmin watch-to-phone direction once gluco-garmin's lead answers; the Models library and the
 Updates settings once the owner has judged the mockups; the install and Garmin rig scripts into `scripts/` (D29);
 old worktrees removed (`install-watch` is the live one, at main). 0.1.33 is released when the owner says release.
