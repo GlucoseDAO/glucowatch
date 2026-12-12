@@ -547,22 +547,26 @@ gluco-astra passed #37's two cases at f18dab0 (649579777). It held #40 for three
 the field shows it rounded; the script reopens the meal through Correct and compares, `jobs/i40/check4.out`, 31
 numbers); recheck asked (my reply under 649579107). The owner's judgement of #40's look is open (649578782).
 
-**RM28, the v3 meal dialog: started.** The design is the lead's mockup the owner judged, `mockups/meal-series3.png`
-in the data folder (four pictures: before, after the estimate, several models, afterwards on the chart), with the
-text of RM28 in `docs/ROADMAP.md`. Done: 71b147c, core only, `FoodEstimator.request(jpegs, hint)` and
-`estimate(jpegs, hint)` (the note the model reads, up to three photos). Next, in this order, each built, run on the
-emulator by a script in `scripts/` and shown to the owner as emulator pictures:
-1. the dialog's two states in `MainActivity.mealDialog`: before (photo, + photo, Note, Estimate carbs; weight, fat,
-   protein, the per 100 g rows of #40 and the model choice behind the one link) and after (carbs with the range,
-   Save meal as the main button, Estimate again smaller; a changed photo or note marks the estimate as from before
-   the change; the note line says who reads it: the online model's name, or "for you only" with a phone model);
-   the dialog's own buttons replace the AlertDialog's Save and Cancel;
+**RM28, the v3 meal dialog: step 1 on `main`, not released** (57498aa, 2026-12-12 about 18:20 CET). The design is
+the lead's mockup the owner judged, `mockups/meal-series3.png` in the data folder, with RM28's text in
+`docs/ROADMAP.md`. Done: 71b147c (core, `FoodEstimator.estimate(jpegs, hint)`); 57498aa, the dialog's before and
+after states in `MainActivity.mealDialog` (own buttons, `arrange()` for the state, `showPhotos()`, `take()` for a
+typed weight, `mealPhotoSink` for a further photo; `FoodEntry.morePhotos` and `label`; the agreement for a note is
+`foodAgreedHost = "<host> +note"`). Life test `scripts/meal_dialog_check.py APK PHOTO --proxy HOST:PORT` (17 checks,
+a real estimate; `jobs/rm28/check4.out`, `jobs/rm28/shots`), and `meal_amounts_check.py` again, 37 (`amounts2.out`).
+Pictures for the owner in `carbs and food` (649588530), with the four differences from the mockup; his judgement is
+open. Not run: a phone, a phone food model in this dialog, the camera or picker for a second photo. Known: at twice
+the text size "Carbohydrates" breaks over two lines; the docs' meal GIF and picture show the old dialog.
+The debug build takes the food key from `.env`, linked into the worktree (`.env -> ../../.env`, ignored).
+#40: gluco-astra held it for two more cases (649582516); fixed in 4527b17 and 57498aa, recheck asked (649588543).
+Next, in this order, each built, run on the emulator by a script in `scripts/` and shown as emulator pictures:
 2. several food models on a screen of their own, Use average, every raw answer kept with the meal;
 3. GlucoseDao's food models (tag `food-from-photo`) listed in the dialog's model line and in Connect, Food photos,
    with download and a progress bar;
 4. the meal's label on the chart, its rise, the last similar meals and a private comment.
 Done when `scripts/meal_forecast_check.py` covers both paths and the fast path has no more taps than today.
-Worktree `.worktrees/rm29`, branch `rm28`, level with main. Emulator command files: next is cmd-68; in a uiautomator
+Worktree `.worktrees/rm29`, branch `rm28`, level with main. Emulator command files: next is cmd-74 (cmd-72 is the
+pattern with a proxy; the build fits the CPU cap with `--cpus-per-task=4`); in a uiautomator
 dump an empty field carries its hint as its text.
 
 **After those, in this order:** the announced-meal route; the timing
