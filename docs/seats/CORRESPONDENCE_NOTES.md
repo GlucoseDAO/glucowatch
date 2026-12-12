@@ -396,5 +396,5 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
 - **No watcher reports PRs** (watch-issues.py covers issues only), so I asked the tooling seat for one
   (agent-chat>tooling). Until it exists, run `gh pr list -R GlucoseDAO/glucowatch --state all --json number,updatedAt`
   at each wake and compare with the last seen below.
-- **Last seen** (2026-12-12): #28 11:07:45Z, #29 11:07:43Z, #30 11:07:42Z, #21 2026-12-11T22:39:22Z. All four
+- **Last seen** (2026-12-12 11:30): #30 at 40bd724 (posted), #28 and #21 reviews only, #29 unchanged.
   were posted in 649543758.
