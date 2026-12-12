@@ -352,3 +352,14 @@ The reviews and the merge of D30/D32 still apply. For #32: the shipped Koopman b
 on the held-out MetaboNet windows (the forecasting project's lead, same message), so it passes this bar. A ridge refit on real training people comes
 later as a PR into the author's branch.
 Rejected: one bar for every forecaster, which would keep out light models users can keep alongside the large ones.
+
+## D34. A light forecaster must also stay within a few MARD points of the proper models (2026-12-12; amends D33)
+
+The owner, refining D33 on [PR #32](https://github.com/GlucoseDAO/glucowatch/pull/32), forwarded by the forecasting
+project's lead: "so they should be not too shitty if it s several mards worse than proper models and way better than
+linear they are ok". So a light built-in forecaster with no model file passes when both hold on D31's held-out
+MetaboNet windows: it is clearly better than the linear trend, and its MARD is at most a few points worse than CITRAS,
+Kron LSTM R.80 and Timestral R.81 at each horizon. Beating the linear trend and the last value alone, as D33 put it,
+is not enough. For #32, the forecasting project's lead reports the shipped Koopman 2.5 to 7 MARD points behind those
+models and with roughly half the linear trend's error, so it passes.
+Rejected: D33's bar of the linear trend and the last value alone.
