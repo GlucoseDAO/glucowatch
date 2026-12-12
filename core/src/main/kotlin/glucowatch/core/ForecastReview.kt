@@ -46,6 +46,7 @@ object ForecastReviewer {
     /** Names stored with a forecast, including older checks that only kept the model id. */
     fun title(modelId: String): String = when (modelId) {
         "linear" -> "Linear trend"
+        "koopman" -> "Koopman (EDMD)"
         "onnx" -> "Imported model"
         "phone" -> "Phone app model"
         "loop" -> "Loop forecast"
