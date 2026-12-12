@@ -358,6 +358,15 @@ from the bundled models or Hugging Face. The **Any model** tab mixes OpenRouter 
   entries. The library can be browsed and searched by name. Each model has a short description (one line, from its
   card's summary) and a full one (its model card), read in the app. gluco-astra designs how the screen is arranged
   so it stays uncluttered, and the lead takes that design into this item.
+- **A default per use and passive models** (the owner, 2026-12-12: "allow default model per use-case (i.e. food
+  photos) if several are active ... users will try to save their power ... maybe they keep them passive until we send
+  a photo"). Each section has one default, which the app uses without asking. The other active models of that
+  section are a dropdown away where the use happens (the meal dialog's model line, shown only with two or more). A
+  photo, camera or sensor model stays passive: its ONNX session is opened when a photo or recording arrives and closed
+  after it, as `AnyPhoneModel.useSession` already does, so an active model costs disk and no power while idle. It may
+  stay open up to a minute after a run, for a second photo or a side-by-side comparison. Measured on a host CPU
+  (4 threads, 2026-12-12), the 88 MB food DINOv2-small model loads in 0.34 s, runs cold in 0.83 s and warm in 0.50 s.
+  The phone figures come from a real phone before the minute is fixed.
 - **Other sources** (the owner, 2026-12-12: "ways to add other hf orgs and sources to model library ... random one may
   not [have our description format] and we require onnx, maybe we can allow editing those things manually?"). The
   library has a list of sources: GlucoseDao first, then any Hugging Face organisation or collection, and any endpoint
