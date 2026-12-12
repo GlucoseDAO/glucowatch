@@ -310,3 +310,18 @@ heart rate in both builds, passive monitoring in batches costing little battery;
 stress track needs, come from Samsung's closed Health Sensor SDK and go in the full build only (RM20). Done when the
 phone's heart-rate chart moves within seconds of the watch emulator's simulated heart rate, and with the chart closed
 an hour of batched readings arrives complete; the battery cost of each mode measured on a real watch.
+
+## RM24 — The phone installs the watch app and the face for the first time (full build)
+
+**State:** unattended, after RM20 (the owner, 2026-12-12: "if I got it on a phone do i get s button to install watch, at some point from full build i wanted to be able to install watch")
+**Owner:** builder (the build), lead (this item)
+
+The full build's watch update (RM20) reaches a watch only through our own link, so the watch app must already be
+installed and paired. A first install has no such path: Wear OS takes an APK from outside a store only over ADB.
+Apps such as Wear Installer do it from the phone through the watch's Wireless debugging (pair with the six-digit
+code, then install). The full build may carry an ADB client for the same: an open library, its licence checked
+against Apache-2.0, or our own client of the ADB pairing and install protocol. The phone shows "Install on watch"
+when no paired watch app answers. It walks the person through turning on Wireless debugging and entering the
+code, installs the watch app and the face from the same release as the phone, then opens the app's pairing.
+Done when, on an emulator pair with no watch app installed, the button installs both packages and the link pairs,
+and once on a real Galaxy watch.
