@@ -667,8 +667,8 @@ line and the known-at time (649619217): all three answered in 4ae68cd (2026-12-1
 entries up to now (7 cases); `ForecastAnnouncement.tensor` and `GlucoseDaoPredictor.predict` take `madeAt`
 (default the origin), the live phone passes the clock, `knownAt` is the event's own time; `phoneTiming` cleared
 with `phoneWalk`, `lastTiming` reset first in both runs. Emulator: forecast check +25/+57/+61 with `--expect
-moves`, exit 0 (`jobs/rm28/forecast6.out`); any_phone_check exit 0 (`jobs/anytiming/any4.out`). Recheck asked
-(649620626, reply by about 00:45 CET: look at its pane if nothing came). Not run: the source-copy case on a screen.
+moves`, exit 0 (`jobs/rm28/forecast6.out`); any_phone_check exit 0 (`jobs/anytiming/any4.out`). gluco-astra cleared all
+three at 4ae68cd (649620892), no hold left. Not run: the source-copy case on a screen.
 Correspondence read the script change and agreed (649618905). No job of mine runs.
 Emulator command files: next is cmd-107.
 
