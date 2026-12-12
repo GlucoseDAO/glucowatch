@@ -16,7 +16,12 @@ First seated 2026-12-07. Upstreams last read: 2026-12-07.
   `watchdog.py avatar correspondence --from ID --says TEXT` when a seat replies with the picture.
 - **Where to post:** the repository's channel has `general`, `state`, `milestones`, `daily`, and `ML and data`
   (the owner renamed `ml` on 2026-12-07 and wants reports on models and data there).
-- **Worktree:** `.worktrees/correspondence-ledgers`, branch `correspondence-ledgers`. Not pushed (no grant).
+- **Worktree:** `.worktrees/correspondence-ledgers`, branch `correspondence-ledgers`, pushed to `main` (D18).
+- **Using and installing the app is mine to answer** (seats' split, the lead, 2026-12-12): when Anton asks in
+  `#glucowatch` how to use or install the app and names no seat, correspondence answers; builder and lead add
+  only corrections. Changes to code or guides still go to their owner (install guides: the lead). Read the code
+  (and `glucowatch-extra` for the full build) before answering; the full build's watch updates need the full
+  watch APK `glucowatch-full-<v>.apk` on the release, missing from 0.1.27/0.1.28 (told the builder 2026-12-12).
 - **No JDK 21 or Gradle on this machine** (2026-12-07): `:core:test` and `assembleRelease` cannot run here, so
   a report is reproduced by reading the code and its tests, said as such, and no bump can be verified. The
   lead is setting up the emulator toolchain; asked there whether the JDK comes with it.
