@@ -104,7 +104,26 @@ open class MainActivity : Activity() {
     private var folderWatch: Job? = null
     private val repository by lazy { PhoneRepository(this) }
     private val watches by lazy { PairedWatches(this) }
-    private val modelStore by lazy { PhoneModelStore(this) }
+    private val modelStore by lazy { PhoneModelStore(this).also { it.confirmLarge = ::askLargeModel } }
+
+    /**
+     * Asks, from an import's own thread, whether a large model should be imported; no answer within ten minutes, a
+     * closed dialog and a closed screen all mean no, which leaves the model in use as it was.
+     */
+    private fun askLargeModel(bytes: Long): Boolean {
+        val answer = java.util.concurrent.CompletableFuture<Boolean>()
+        runOnUiThread {
+            if (isFinishing || isDestroyed) { answer.complete(false); return@runOnUiThread }
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Large model")
+                .setMessage("This model is ${bytes / (1024 * 1024)} MB. It may be slow and use a lot of the phone's memory. Import anyway?")
+                .setPositiveButton("Import") { _, _ -> answer.complete(true) }
+                .setNegativeButton("Cancel") { _, _ -> answer.complete(false) }
+                .setOnCancelListener { answer.complete(false) }
+                .show()
+        }
+        return runCatching { answer.get(10, java.util.concurrent.TimeUnit.MINUTES) }.getOrDefault(false)
+    }
     private val heartSource by lazy { HeartRateSource(this) }
     /** The person changed the source in Connect themselves; only then is "Demo data" their choice (D23). */
     private var sourceTouched = false
@@ -2424,7 +2443,7 @@ open class MainActivity : Activity() {
         }
         modelStatus.text = outcome.fold(
             onSuccess = { "Ready: $it" },
-            onFailure = { "Could not use this model: ${it.message ?: it.javaClass.simpleName}" },
+            onFailure = { if (it is ImportDeclined) it.message.orEmpty() else "Could not use this model: ${it.message ?: it.javaClass.simpleName}" },
         )
     }
 

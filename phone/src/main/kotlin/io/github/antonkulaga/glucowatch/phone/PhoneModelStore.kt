@@ -89,11 +89,25 @@ class PhoneModelStore(context: Context) {
         null
     }
 
+    /**
+     * Asked before a model above [PhoneModelRuntime.ASK_ABOVE_BYTES] is copied in, with its size in bytes; false
+     * leaves everything as it was. The screen sets it; with none set a large model is imported unasked.
+     */
+    @Volatile var confirmLarge: ((Long) -> Boolean)? = null
+
+    /** The size a document says it has, or -1. */
+    private fun sizeOf(uri: Uri): Long = runCatching {
+        app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L
+        } ?: -1L
+    }.getOrDefault(-1L)
+
     suspend fun importFile(uri: Uri): String = withContext(Dispatchers.IO) {
+        val size = sizeOf(uri)
         val stream = app.contentResolver.openInputStream(uri) ?: error("Could not open model file")
         try {
             stream.use { input -> install(uri.lastPathSegment?.substringAfterLast('/') ?: "local .onnx file") { temp ->
-                copyBounded(input, temp.resolve("model.onnx"), "the file", null, report = ModelImportProgress::report)
+                copyBounded(input, temp.resolve("model.onnx"), "the file", size.takeIf { it > 0 }, large = confirmLarge, report = ModelImportProgress::report)
             } }
         } finally { ModelImportProgress.report(null) }
     }
@@ -118,8 +132,10 @@ class PhoneModelStore(context: Context) {
         HuggingFaceModel.parseOrganization(read(URL(HuggingFaceModel.organizationUrl(owner)), token).toString(Charsets.UTF_8))
     }
 
+    /** [ask] false for the app's own default model, which is installed without a question whatever its size. */
     suspend fun importHuggingFace(model: HuggingFaceModel, file: String, token: String = "",
-        eligible: (() -> Boolean)? = null): String = withContext(Dispatchers.IO) {
+        ask: Boolean = true, eligible: (() -> Boolean)? = null): String = withContext(Dispatchers.IO) {
+        val large = confirmLarge.takeIf { ask }
         try {
         ModelImportProgress.report(ModelProgress(ModelProgress.Stage.LISTING))
         // Pin model and preprocessing files to one commit, even if main moves during the download.
@@ -141,11 +157,11 @@ class PhoneModelStore(context: Context) {
         install("${model.repo} · $graph · ${revision.take(8)}", eligible) { temp ->
             metadata?.let { temp.resolve("onnx_meta.json").writeBytes(it) }
             scalers?.let { temp.resolve("scalers.json").writeBytes(it) }
-            download(URL(pinned.downloadUrl(graph)), token) { stream, length ->
-                copyBounded(stream, temp.resolve("model.onnx"), graph.substringAfterLast('/'), length, report = ModelImportProgress::report)
+            HuggingFaceDownload.model(URL(pinned.downloadUrl(graph)), token) { stream, length ->
+                copyBounded(stream, temp.resolve("model.onnx"), graph.substringAfterLast('/'), length, large = large, report = ModelImportProgress::report)
             }
-            if (contract?.stream != null) download(URL(pinned.downloadUrl(directory + "history.onnx")), token) { stream, length ->
-                copyBounded(stream, temp.resolve("history.onnx"), "history.onnx", length, report = ModelImportProgress::report)
+            if (contract?.stream != null) HuggingFaceDownload.model(URL(pinned.downloadUrl(directory + "history.onnx")), token) { stream, length ->
+                copyBounded(stream, temp.resolve("history.onnx"), "history.onnx", length, large = large, report = ModelImportProgress::report)
             }
         }
         } finally { ModelImportProgress.report(null) }
@@ -170,7 +186,7 @@ class PhoneModelStore(context: Context) {
         if (prefs.getString("defaultKey", null) == fingerprint && now - prefs.getLong("defaultAttempt", 0) < 3_600_000) return@withLock false
         prefs.edit().putString("defaultKey", fingerprint).putLong("defaultAttempt", now).apply()
         try {
-            importHuggingFace(HuggingFaceModel(HuggingFaceModel.DEFAULT_GLUCOSE_DAO), "decode.onnx", settings.huggingFaceToken) {
+            importHuggingFace(HuggingFaceModel(HuggingFaceModel.DEFAULT_GLUCOSE_DAO), "decode.onnx", settings.huggingFaceToken, ask = false) {
                 eligible() && PhoneSettingsStore(app).load().huggingFaceToken == settings.huggingFaceToken
             }
             prefs.edit().remove("defaultProblem").apply()
@@ -204,7 +220,6 @@ class PhoneModelStore(context: Context) {
         var checked: GlucosePredictor? = null
         try {
             write(temp)
-            require(temp.resolve("model.onnx").length() + temp.resolve("history.onnx").length() <= PhoneModelRuntime.MAX_BYTES) { "Model bundle exceeds the import size limit" }
             listOf("onnx_meta.json", "scalers.json").forEach { require(temp.resolve(it).length() <= 1024 * 1024) }
             // The size goes with it: the screen paces its estimate of a check it cannot measure by the model's size.
             ModelImportProgress.report(ModelProgress(ModelProgress.Stage.CHECKING,
@@ -214,6 +229,11 @@ class PhoneModelStore(context: Context) {
             val priority = android.os.Process.getThreadPriority(0)
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
             checked = try { PhoneModelRuntime.load(temp.resolve("model.onnx"), temp.resolve("onnx_meta.json"), temp.resolve("scalers.json")) }
+                catch (e: OutOfMemoryError) {
+                    // A model too large for this phone's memory is a refusal like any other, never a crash.
+                    val megabytes = (temp.resolve("model.onnx").length() + temp.resolve("history.onnx").length()) / (1024 * 1024)
+                    throw IllegalStateException("The phone ran out of memory reading this model ($megabytes MB). The model you had is unchanged.")
+                }
                 finally { android.os.Process.setThreadPriority(priority) }
             // Validation may resolve a large graph. Only the final swap takes the store lock,
             // so the UI can continue using the old model (or no model) during an import.
