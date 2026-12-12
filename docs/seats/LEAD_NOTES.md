@@ -383,3 +383,4 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   a light forecaster must be clearly better than the linear trend and within a few MARD points of the proper models.
   #32 passes that bar on the forecasting project's figures; still to do: its reviews (D30), the ridge refit PR into
   the author's branch, merge, then close hd-pr32 ✅.
+- 2026-12-12 15:32 CET: #28 merged (0adb58a) on gluco-astra's approval; Dinu told; worktree removed.
