@@ -353,6 +353,15 @@ from the bundled models or Hugging Face. The **Any model** tab mixes OpenRouter 
   entries. The library can be browsed and searched by name. Each model has a short description (one line, from its
   card's summary) and a full one (its model card), read in the app. gluco-astra designs how the screen is arranged
   so it stays uncluttered, and the lead takes that design into this item.
+- **Other sources** (the owner, 2026-12-12: "ways to add other hf orgs and sources to model library ... random one may
+  not [have our description format] and we require onnx, maybe we can allow editing those things manually?"). The
+  library has a list of sources: GlucoseDao first, then any Hugging Face organisation or collection, and any endpoint
+  the person adds. A repository with our manifest is listed as it is. One with an `.onnx` file but no manifest is
+  listed as "needs setup": the app reads the ONNX file's input and output shapes and offers a short form (what it
+  gives, what it reads, the preprocessing our input kinds know). The person's answers are saved on the phone as that
+  model's manifest, can be edited later, and can be exported as an `anymodel.json` to send back to the model's
+  authors. A repository with no `.onnx` file is shown as not runnable on the phone, with the reason. It can still be
+  run on an endpoint (RM13).
 - **Tags and manifests are the contract:** the output comes from the Hugging Face tag and from `anymodel.json`'s
   `task`, the inputs from its `input.kind`. The bundled forecast models carry the same fields in code.
 
