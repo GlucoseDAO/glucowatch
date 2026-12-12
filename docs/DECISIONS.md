@@ -288,3 +288,15 @@ with idea please produce screenshot and put to chat for ke to judge". So a chang
 4. **After the build**, D24's checks apply as written, its before/after screenshot run included.
 Rejected: a UI change judged from a text description, or one reviewed only for the new feature and not for what it
 does to the simple use.
+
+## D29. A life test is a script in the repository, reviewed by gluco-astra, not a one-off (2026-12-12)
+
+The owner, while the meal-forecast bug was being reproduced on the emulator: "as I asked for some complex life-tests
+you should have some tested and reviwed by @**glucowatch/gluco-astra** code in the repo and avoid writing too much
+thro away code". So a simulation that drives the apps the way a person does (install models, log meals from photos,
+switch models, pair a watch, check what the screen shows) lives in `scripts/` as a reusable script with arguments,
+built on `scripts/emulator_tools.py` and beside the existing checks (`any_phone_check.py`, `trial_stream_check.py`,
+`food_screenshots.py`). It has a unit test where its logic allows one, and gluco-astra reviews it like product code
+(D24, step 2). A later life test extends one of these scripts rather than starting a new one in a scratch folder.
+The screenshot series each run produces goes to `data/output/` (gitignored) and into the chat, never into git.
+Rejected: one-off scripts in a seat's scratch folder, rewritten for every check.
