@@ -163,7 +163,7 @@ class PhoneModelStore(context: Context) {
             metadata?.let { temp.resolve("onnx_meta.json").writeBytes(it) }
             scalers?.let { temp.resolve("scalers.json").writeBytes(it) }
             HuggingFaceDownload.model(URL(pinned.downloadUrl(graph)), token) { stream, length ->
-                copyBounded(stream, temp.resolve("model.onnx"), graph.substringAfterLast('/'), length, gate = gate, report = ModelImportProgress::report)
+                copyBounded(stream, temp.resolve("model.onnx"), graph.substringAfterLast('/'), length, gate = gate, more = contract?.stream != null, report = ModelImportProgress::report)
             }
             if (contract?.stream != null) HuggingFaceDownload.model(URL(pinned.downloadUrl(directory + "history.onnx")), token) { stream, length ->
                 copyBounded(stream, temp.resolve("history.onnx"), "history.onnx", length, gate = gate, report = ModelImportProgress::report)

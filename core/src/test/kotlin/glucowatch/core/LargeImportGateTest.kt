@@ -59,6 +59,15 @@ class LargeImportGateTest {
         assertEquals(listOf(50 * mib + 1 to false), asks)
     }
 
+    @Test fun `a first graph above the threshold with another to come is asked as of unknown total`() {
+        val gate = gate(true)
+        assertTrue(gate.starting(60 * mib, more = true))
+        assertEquals(listOf(60 * mib to false), asks)
+        gate.finished(60 * mib)
+        assertTrue(gate.starting(30 * mib))
+        assertEquals(1, asks.size)
+    }
+
     @Test fun `with nobody to ask a large model goes through`() {
         val gate = LargeImportGate(50 * mib, null)
         assertTrue(gate.starting(84 * mib))

@@ -70,16 +70,16 @@ internal object HuggingFaceDownload {
      * forecast model has no size limit ([limit] is for callers with one of their own): its [gate] asks the person
      * once per import, counting every graph of the model together, when the size passes
      * [PhoneModelRuntime.ASK_ABOVE_BYTES], and the copy goes on only on a yes. The question comes before the
-     * bytes that cross the threshold are written.
+     * bytes that cross the threshold are written. [more]: another graph of the same model follows this one.
      */
     fun copyBounded(
         stream: InputStream, target: File, part: String, total: Long?, limit: Long = Long.MAX_VALUE,
-        gate: LargeImportGate? = null,
+        gate: LargeImportGate? = null, more: Boolean = false,
         report: (ModelProgress) -> Unit,
     ) {
         val meter = DownloadMeter(part, total, report = report)
         var bytes = 0L
-        if (gate != null && !gate.starting(total?.takeIf { it >= 0 })) throw ImportDeclined()
+        if (gate != null && !gate.starting(total?.takeIf { it >= 0 }, more)) throw ImportDeclined()
         target.outputStream().use { output ->
             val chunk = ByteArray(8192)
             while (true) {

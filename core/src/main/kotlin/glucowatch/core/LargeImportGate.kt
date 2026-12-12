@@ -10,8 +10,11 @@ class LargeImportGate(private val above: Long, private val confirm: ((bytes: Lon
     private var earlier = 0L
     private var asked = false
 
-    /** Before a file is written: [total] is its stated size, or null. False means the person said no. */
-    fun starting(total: Long?): Boolean = total == null || pass(earlier + total, true)
+    /**
+     * Before a file is written: [total] is its stated size, or null. With [more] files of the model still to come the
+     * size so far is not the model's, and is asked as not known. False means the person said no.
+     */
+    fun starting(total: Long?, more: Boolean = false): Boolean = total == null || pass(earlier + total, !more)
 
     /** Before the chunk that brings the current file to [bytes] is written. False means the person said no. */
     fun reading(bytes: Long): Boolean = pass(earlier + bytes, false)
