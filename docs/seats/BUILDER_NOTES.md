@@ -470,7 +470,15 @@ no size limit for a glucose model, a question above 50 MB, out-of-memory reporte
 is the emulator check, run with the real 84 MB food photo model. It ships in 0.1.33. Any model still has its own
 200 MB limit.
 
-**Next, in this order:** gluco-astra's recheck of #30 and anything it finds; issues #37 (rejoining a trial after
+**gluco-astra's recheck of #30** (649559350): its three follow-ups are on `main` in 4eebff6, for RM29's release (the
+lead's word): `LargeImportGate` in core (one size question per import, a stream's graphs counted together, an
+unstated size said as unknown), Cancel keeps the automatic default setup, `docs/prediction.md` without the 128 MiB
+line. Build job 6833416 and the emulator check passed (rig: `jobs/import-followups.sbatch`, `iow/cmd-53.sh`). Astra
+rechecks; it also looks at a cancel during validation. Known gap: a first graph above 50 MB is asked with its own
+size, not the stream's total. Any model's 200 MiB limit keeps the full 347 MB food model out; unchanged, nobody
+decided otherwise. The worktree `.worktrees/import-followups` can go once Astra's recheck is in.
+
+**Next, in this order:** anything Astra's second recheck finds; issues #37 (rejoining a trial after
 Leave or Withdraw) and #38 (a late video import overwrites a newer recording); the announced-meal route; the timing
 line in Any model; the Garmin watch-to-phone direction once gluco-garmin's lead answers; the Models library and the
 Updates settings once the owner has judged the mockups; the install and Garmin rig scripts into `scripts/` (D29);
