@@ -536,10 +536,15 @@ Known limit, said in both: a total typed before any weight is tied to the weight
 focus. Not run: a photo estimate on a screen, a real phone. The issue stays open until released and judged.
 The emu-runner job is submitted with `--constraint=gpu`, 6 CPUs, 32G; next command file cmd-65.
 
-**Then:** the rest of RM28 (the v3 dialog in `docs/ROADMAP.md`: note the model reads, extra photos, several food
-models, GlucoseDao's food models listed with download; a mockup to the owner first, D28),
-then issue #37's two remaining cases (gluco-astra 649564753: the Join warning scoped to the shown offer and reset
-on reopening; the leave revision checked inside the queue's write lock for savePending and acknowledge).
+**Issue #37's two remaining cases: on `main`** (f18dab0, 2026-12-12 about 17:00 CET): the warning is a variable of
+the offer on screen (`TrialsActivity.offer`, the line `joinSaid` under Join); `TrialStore.savePending` and
+`acknowledge` take `readAt` and check it against `left:<id>` inside the lock. Instrumented `trial-rejoin` passed (job
+6835097, `jobs/phone-instrument.sbatch WORKTREE trial-rejoin`, GPUrequeue, 8 CPUs, 24G). Recheck asked of
+gluco-astra (my reply under 649564753). Not run: the Join screen against a live server.
+
+**Then:** the rest of RM28 (the v3 dialog in `docs/ROADMAP.md`: the note the model reads, extra photos, several food
+models, GlucoseDao's food models listed with download). What exists of it in the code is to be read first; a
+mockup goes to the owner before a screen is built (D28). Worktree `.worktrees/rm29`, branch `issue-37b`, level with main.
 
 **After those, in this order:** the announced-meal route; the timing
 line in Any model; the Garmin watch-to-phone direction once gluco-garmin's lead answers; the Models library and the
