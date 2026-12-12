@@ -346,7 +346,14 @@ open class MainActivity : Activity() {
         val analysis = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val exports = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val about = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        myView = MyViewPanel(this, repository).apply { onPageChanged = { scroller.scrollTo(0, 0) } }
+        // My view's settings page takes the whole of Home: the readout and quick actions step aside meanwhile,
+        // each back to the visibility it had (the forecast offer shows only when offered).
+        val hidden = mutableMapOf<View, Int>()
+        myView = MyViewPanel(this, repository).apply { onPageChanged = { settings ->
+            if (settings) homeParts.filter { it !== myView }.forEach { hidden[it] = it.visibility; it.visibility = View.GONE }
+            else { hidden.forEach { (view, was) -> view.visibility = was }; hidden.clear() }
+            scroller.scrollTo(0, 0)
+        } }
         // Home is My view under the old Home's readout and quick actions; the old Home is the Glucose tab (section 9).
         val home = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         sections = listOf(home, connect, model, watch, alarms, workouts, analysis, exports, about, today)
@@ -1374,6 +1381,8 @@ open class MainActivity : Activity() {
         currentSection = target
         if (target == 4) alarmsPanel.refresh()
         if (target == 0) { arrange(sections[0], homeParts); myView.shown() }
+        // Leaving Home closes My view's settings, so the parts it hid come back before the Glucose tab takes them.
+        if (target != 0) myView.back()
         if (target == 9) arrange(sections[9], glucoseParts)
         sections.forEachIndexed { i, section -> section.visibility = if (i == target) View.VISIBLE else View.GONE }
         navigationBar.select(PhoneDestination.forSection(target))

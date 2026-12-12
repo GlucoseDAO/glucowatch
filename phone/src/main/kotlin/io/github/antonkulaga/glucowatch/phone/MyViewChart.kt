@@ -159,7 +159,7 @@ class MyViewChart(context: Context) : View(context) {
                     MyViewLane.EVENTS -> drawEvents(canvas, plot)
                 }
             }
-            cursorSpans += plot.top to card.bottom - dp(4f)
+            if (hasData(lane)) cursorSpans += plot.top to card.bottom - dp(4f)
             top = card.bottom + gap
         }
         val cx = x(cursor)

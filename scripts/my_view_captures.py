@@ -145,11 +145,15 @@ def before(apk):
     launch('--es', 'source', 'DEMO')
     ps.shot('before-launch-font-1.3')
     adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0')
+    adb('shell', 'am', 'force-stop', ps.PKG)
     overview(['before-fresh-install', 'before-launch', 'before-scroll-1', 'before-scroll-2', 'before-scroll-3',
               'before-launch-font-1.3'], 'overview-before')
 
 
 def after():
+    # A font scale left from the before captures would stick to the next process: reset it and wait.
+    adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0')
+    time.sleep(3)
     install(APK)
     # A1, case 1: a fresh offline install. No source, no demo: nothing made up, nothing labelled.
     launch()
