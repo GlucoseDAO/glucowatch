@@ -396,7 +396,7 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
 - **No watcher reports PRs** (watch-issues.py covers issues only), so I asked the tooling seat for one
   (agent-chat>tooling). Until it exists, run `gh pr list -R GlucoseDAO/glucowatch --state all --json number,updatedAt`
   at each wake and compare with the last seen below.
-- **Last seen** (2026-12-12 11:30): #30 at 40bd724 (posted), #28 and #21 reviews only, #29 unchanged.
+- **Last seen** (2026-12-12 17:55): #44 at e1bbee5 (posted 649592646, not to merge: Dinu judges, Astra holds one label point); #31 and #21 unchanged; #29, #30, #32, #33, #39, #43 merged.
   were posted in 649543758.
 - **Unattended at about 13:00 UTC, 2026-12-12.** Making the two repositories public is on desk #181 as a Your move, because the classifier refused it (kit #1179). PR merges are the lead's relay (D30). The 0.1.32 gate is job 6831905 (debug, then signed release, KronLSTM, one cake meal); the builder publishes once I post that the forecast moved.
 - **Meal gate for 0.1.32 done (2026-12-12):** on the debug build, KronLSTM moved after a 93 g cake with the same reading. The script is on main as 2540779 and was reviewed by Astra in 8 rounds. Leftover work files are in the large-file area under tmp/meal-repro/ (delete after 0.1.32 ships). 0.1.32 is now held only for the builder's install-confirmation fix. COB ignoring phone-logged meals was handed to the builder.
