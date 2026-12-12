@@ -1,1 +1,1 @@
-Same version as the watch app, whose old-reading alarm crash is fixed. No change to the phone app itself.
+Fix: after a reinstall, GlucoPhone no longer shows a "Could not prepare Downloads/GlucoPhone" error when it starts. The watch app no longer stops when a reading turns old.

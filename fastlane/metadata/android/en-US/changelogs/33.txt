@@ -1,1 +1,1 @@
-Fix: the watch app no longer stops when a glucose reading turns old. The old-reading alarm crashed it in 0.1.27, before the alert was shown.
+Fixes: the watch app no longer stops when a glucose reading turns old (0.1.27 crashed on that alarm). The phone app no longer shows an Export error at start after a reinstall.
