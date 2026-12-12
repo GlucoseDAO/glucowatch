@@ -66,6 +66,8 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     private var phoneCapture: File? = null
     private var phoneAnswer: List<AnyValues.NamedValue>? = null
     private var phoneProblem = ""
+    /** What the last run on this page took, said under its result. */
+    private var phoneTiming = ""
     /** A sensor model's recording in progress, the finished one waiting to run, and its last result. */
     private var recorder: Recorder? = null
     /** Only the latest start, live or a video, may leave its recording here (issue #38). */
@@ -449,6 +451,8 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             }?.joinToString("\n").orEmpty()
         }
         body.addView(results)
+        val timing = note(phoneTiming).apply { visibility = if (phoneTiming.isEmpty()) View.GONE else View.VISIBLE }
+        body.addView(timing)
         val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(actions)
         fun run(label: String, action: suspend () -> Unit) {
@@ -457,6 +461,8 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             status.text = label
             phoneProblem = ""
             phoneAnswer = null
+            phoneTiming = ""
+            timing.visibility = View.GONE
             phoneJob = scope.launch {
                 try {
                     action()
@@ -486,6 +492,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
                 actions.addView(button("Run model", primary = true) {
                     run("Running…") {
                         val answer = installed.run(photo)
+                        phoneTiming = installed.lastTiming?.line.orEmpty()
                         phoneAnswer = answer
                         if (answer.none { it.value != null }) phoneProblem = "⚠ No usable values"
                         withContext(Dispatchers.IO) {
@@ -568,6 +575,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
                     // The result is said with the source of the recording it was run on, and only that one is used up.
                     val from = take.source
                     val result = installed.run(recording)
+                    phoneTiming = installed.lastTiming?.line.orEmpty()
                     phoneSource = from
                     if (take.recording === recording) take.clear()
                     phoneWalk = result
@@ -681,6 +689,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         phonePhoto = null
         phoneAnswer = null
         phoneProblem = ""
+        phoneTiming = ""
     }
 
     private fun send(model: AnyModel, said: String) {

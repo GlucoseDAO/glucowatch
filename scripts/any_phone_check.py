@@ -159,6 +159,11 @@ def main():
             ok = ok and good
             print(f'[any phone] {name}: shown {value}, expected {expected} ± {tolerance}: {"ok" if good else "OFF"}', flush=True)
 
+        # Under the result the page says what the run took: the input, the model opened, the run.
+        timing = next((t for t in seen + texts() if 'run took' in t), None)
+        print(f'[any phone] timing line: {timing or "OFF"}', flush=True)
+        ok = ok and timing is not None
+
         # The same installed model behind "Estimate" in the meal dialog: the fields must carry its numbers.
         # Only a food model fills meals; for any other model this part is skipped.
         food = {'carbs', 'mass'} <= set(reference['order'])
@@ -184,11 +189,15 @@ def main():
             fields = {t.strip() for t in seen}
             expected = dict(zip(reference['order'], reference['expected']))
             for name in ('carbs', 'fat', 'protein', 'mass'):
-                # The dialog shows whole grams; either neighbour of the reference value counts.
-                wanted = {str(int(expected[name])), str(int(expected[name]) + 1)}
-                good = bool(wanted & fields)
+                # The dialog shows whole grams, or one decimal under ten (RM28): within a gram of the reference counts.
+                def close(field):
+                    try:
+                        return abs(float(field) - expected[name]) < 1
+                    except ValueError:
+                        return False
+                good = any(close(field) for field in fields)
                 ok = ok and good
-                print(f'[any phone] meal dialog {name}: wanted one of {sorted(wanted)}: {"ok" if good else "OFF"}', flush=True)
+                print(f'[any phone] meal dialog {name}: wanted a field within 1 g of {expected[name]}: {"ok" if good else "OFF"}', flush=True)
         ok = ok and chosen
 
         for number, photo in enumerate(args.also, 1):

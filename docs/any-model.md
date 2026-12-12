@@ -118,7 +118,9 @@ manifest the app accepts. The list is read from the Hub only when you tap. You c
 Choose **On this phone** and enter a Hugging Face repository as `owner/name` or `owner/name@revision`.
 Save, tap **Download**, then take or pick a photo and tap **Run model**. Private repos use the optional
 Hub token from **Model → Imported ONNX → Import another model**. The download pins both files to the same Hub
-commit. After that, the model runs offline.
+commit. After that, the model runs offline. Under each result a grey line says how long it took: the photo
+or recording made ready, the model opened from its file, and the run itself. A model is opened for every run
+and closed after it.
 
 Put `anymodel.json` and a self-contained `.onnx` graph at the top of the repository. For example:
 
