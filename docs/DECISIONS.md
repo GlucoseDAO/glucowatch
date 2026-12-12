@@ -315,3 +315,18 @@ post to this topic whenever a new pr or update of old one comes". So:
    with both verdicts "merge" is listed for the owner or Livia in that topic.
 Rejected: one reviewer's "ready to merge" alone. On 2026-12-12 the lead called #30 ready after tests passed, and
 the second review found a memory risk on hostile files.
+
+## D31. A new glucose forecaster is merged only if it beats the project's real models on held-out data (2026-12-12)
+
+The owner, on [PR #32](https://github.com/GlucoseDAO/glucowatch/pull/32), a student's Koopman (EDMD) forecaster
+fitted on simulated patients: "So if it doesn't improve accuracy we obviously do not merge and ask the requester to
+make fixes", and when the lead first named the linear trend as the bar: "What the fuck linear trend? He has to improve
+on proper models like citras, KronLSTM or timestral". So a forecaster proposed for the app is compared on the
+held-out MetaboNet windows (run by the forecasting project's seats, D26) with **CITRAS, Kron LSTM R.80 and
+Timestral R.81**. Each runs with the inputs it was trained on, and on glucose alone where the newcomer reads only
+glucose. Persistence and the linear trend are reference rows only. MAE, RMSE and MARD are reported at 30, 60 and
+120 min, with stable and changing windows separately. The pull request stays open while this runs. If the newcomer
+does not improve on them, it is not merged, and its author gets the errors by horizon and the fixes asked. The reviews
+and the maintainer's merge of D30 still apply. Recorded first by gluco-astra (its branch `gluco-astra/pr32-accuracy`,
+801ff96) with the linear trend as the bar, which this entry replaces.
+Rejected: the simulator results alone, and the linear trend as the bar.
