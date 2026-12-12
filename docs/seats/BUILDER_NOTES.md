@@ -427,3 +427,45 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
 - Next: the face-age model check (glucosuite-ml/runner's request), the simulator test with gluco-garmin, worktree cleanup.
 - 2026-12-12 ~06:00: the org tooling seat says the gate has no sanctioned bypass; the fix is the kit's (#1161). The release command was
   handed to the owner to run at his own terminal; until he does, 0.1.29 is tagged and not published.
+
+## 2026-12-12 day: 0.1.30 to 0.1.32
+
+Released today, each checked with `gh release view`: 0.1.30 (glucose model list by the `glucose-forecasting` tag),
+0.1.31 (Install on watch), 0.1.32 (meal fixes from correspondence, Install on watch after its first real watch,
+Garmin flood fix, tile fix #33). 0.1.29 stays a tag without a release. The forge gate passes a release when every
+asset path is written out in the `gh release create` line (no shell variable).
+
+Standing words of the owner from today: "release" means publish with no further go (D27); a step a seat can take
+is taken, not handed to him; a UI idea goes to him as a picture first; life tests are scripts in `scripts/`,
+reviewed by gluco-astra (D29).
+
+**Install on watch** (glucowatch-extra `updater/`: `WatchInstall.kt`, `WatchInstallActivity.kt`, `WatchAdb.kt`; the
+ADB client is libadb-android with spake2-java, copied unmodified, `updater/third_party/README.md`):
+- pair with the six-digit code, connect (mDNS or the typed port), install the full watch app and the face, each
+  compared with the watch's copy by SHA-256 before and after;
+- a package under another key is removed only after a yes bound to the connected host and port;
+- an incremental Kotlin build of `extra/updater` or `extra/garmin` fails with "internal in file": delete their
+  `build/` first (the job scripts do).
+- Tested on emulators against a second phone AVD (`glucowatch_phone_c`), since the Wear AVD has no Wi-Fi and cannot
+  open Wireless debugging, and stays on "Ready to go!". Test rig, still outside the repository and to be moved into
+  `scripts/` for D29: the builder's job folder on the cluster, `jobs/iow/` (`install_check.py`, `wd_open.py`, `full_flow.sh`),
+  run inside `jobs/emu-runner.sbatch`, which executes command files dropped into `iow/`.
+- First real watch (the owner's Galaxy Watch6 Classic, 0.1.31): pairing and the watch app worked; mDNS found no port
+  on a university Wi-Fi; the face was refused for another key. 0.1.32 answers both; its face replacement has not yet
+  run on a real watch.
+- Not tested: a link dropped during a removal, a cold restart with the stored key, a revoked key.
+
+**Garmin** (glucowatch-extra `garmin/GarminBridge.kt`), tested against gluco-garmin's `bin/gluco-fr265.prg` in the
+Connect IQ simulator (TETHERED, `files/garmin-tethered` in a debug build, `adb forward tcp:7381 tcp:7381`, the
+simulator's adb Connection started before the PRG loads). Rig: the same job folder, `jobs/garmin/`
+(`driver.sh` inside the image `ciq2.sif`, `garmin_sim.sh`).
+- Phone to watch works: one snapshot on connect, then one a minute.
+- Found and fixed: `PhoneRepository.snapshot()` called `refresh()`, which told the extras of fresh data, which asked
+  for a snapshot again: about 115 messages a second with a watch connected (0.1.30 and 0.1.31 full builds).
+- Open: watch to phone. The library logs `Received 360 from simulator`, but `registerForAppEvents` listeners are
+  never called. Asked gluco-garmin/lead (649540069); no answer yet.
+
+**Next, in this order:** the three remaining points on pull request #30 (no size limit, a question above 50 MB,
+out-of-memory reported, a run with the real photo model), then merge it on the owner's word; the announced-meal
+route; the timing line in Any model; the Models library and the Updates settings once the owner has judged the
+mockups; the rig scripts into `scripts/`; old worktrees removed.
