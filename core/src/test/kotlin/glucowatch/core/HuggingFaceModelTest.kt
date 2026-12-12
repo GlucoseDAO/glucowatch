@@ -33,7 +33,7 @@ class HuggingFaceModelTest {
         assertEquals("https://huggingface.co/api/models?author=GlucoseDao&limit=100&full=true",
             HuggingFaceModel.organizationUrl("GlucoseDao"))
         assertEquals(
-            listOf("KronLSTM R.80 · 10 h", "Timestral R.81 · 2 h", "CITRAS-FM W38.7", "CITRAS-FM W38.2", "CITRAS-FM W34.2", "INPAINT-CITRAS", "NF-TFT", "CITRAS"),
+            listOf("KronLSTM R.80 · 10 h", "Timestral R.81 · 2 h", "CITRAS-FM W38.7", "CITRAS-FM W38.2", "CITRAS-FM W34.2", "NF-TFT"),
             HuggingFaceModel.glucoseDaoChoices().map { HuggingFaceModel.choiceLabel(it.repo) },
         )
         val response = """[
@@ -42,15 +42,19 @@ class HuggingFaceModelTest {
             {"id":"GlucoseDao/kron-ppg-age","createdAt":"2026-12-10T00:00:00.000Z","tags":["onnx","time-series"],"siblings":[{"rfilename":"model.onnx"}]},
             {"id":"GlucoseDao/CITRAS-camera","createdAt":"2026-12-09T00:00:00.000Z","tags":["glucose-forecasting"],"siblings":[{"rfilename":"anymodel.json"},{"rfilename":"model.onnx"}]},
             {"id":"GlucoseDao/weights-only","createdAt":"2026-10-12T00:00:00.000Z","siblings":[{"rfilename":"best_model.pt"}]},
-            {"id":"GlucoseDao/DUAL_MODE-CITRAS-FM-W38.7-rest","createdAt":"2026-10-08T22:13:37.000Z","siblings":[{"rfilename":"model.onnx"}]},
+            {"id":"GlucoseDao/DUAL_MODE-CITRAS-FM-W38.7-rest","createdAt":"2026-10-08T22:13:37.000Z","tags":["glucose-forecasting"],"siblings":[{"rfilename":"model.onnx"}]},
             {"id":"not a repo","siblings":[{"rfilename":"model.onnx"}]},
             {"id":"GlucoseDao/INPAINT-CITRAS-long","createdAt":"2026-09-29T00:00:00.000Z","siblings":[{"rfilename":"onnx/model.onnx"}]}
         ]"""
         assertEquals(listOf(
             "GlucoseDao/DUAL_MODE-CITRAS-FM-W38.7-rest",
-            "GlucoseDao/INPAINT-CITRAS-long",
             "GlucoseDao/old",
         ), HuggingFaceModel.parseOrganization(response).map { it.repo })
+        // The tag alone decides: a gap filler and an upper bound are not forecasts, whatever their names.
+        assertEquals(false, HuggingFaceModel.isGlucoseForecast(listOf("onnx", "time-series"), listOf("model.onnx")))
+        assertEquals(true, HuggingFaceModel.isGlucoseForecast(listOf("glucose-forecasting"), listOf("model.onnx")))
+        val offered = HuggingFaceModel.glucoseDaoChoices().map { it.repo }
+        assertEquals(emptyList(), offered.filter { "INPAINT-CITRAS" in it || "upperbound" in it })
         assertEquals("CITRAS-FM W38.7", HuggingFaceModel.choiceLabel("GlucoseDao/DUAL_MODE-CITRAS-FM-W38.7-rest"))
         assertEquals("INPAINT-CITRAS", HuggingFaceModel.choiceLabel("GlucoseDao/INPAINT-CITRAS-long"))
         assertEquals("NF-TFT", HuggingFaceModel.choiceLabel("GlucoseDao/NF-TFT-lossmard"))
