@@ -487,7 +487,16 @@ full 347 MB food model out; unchanged, nobody decided otherwise.
 - Rig: `jobs/core-phone-debug.sbatch WORKTREE` runs `:core:check` and the phone debug and androidTest builds.
 - The worktree `.worktrees/issues-37-38` can go once Astra's review is in.
 
-**Next, in this order:** anything Astra's review of 636f837 finds; the announced-meal route; the timing
+**First, urgent: RM29** (`docs/ROADMAP.md`, the lead 649564382, 14:50: "put it ahead of anything else now, then RM28").
+Not started at 14:50; I told the lead about 17:30 for a build checked on the emulator with demo data, screenshots to
+`#glucowatch > pull requests`. One card on Today and on the Model tab, *Use our forecast model, Kron LSTM R.80 (n MB)*,
+**Download and use**: download (decode and history, 43 MB together, public, no token needed by Astra's check) with a
+progress bar, check, make it the forecast; cancel and resume; Linear trend only as fallback, labelled *Linear trend
+(simple)*. Sits on `PhoneModelStore.importHuggingFace(ask = false)` / `ensureDefault` and `ModelImportProgress`. Astra
+will check a cancel during validation: a cancelled job must never replace a later model choice. Then RM28's build.
+The Join wording of #37 goes into the next release's screenshot run (the lead).
+
+**After those, in this order:** anything Astra's review of 636f837 finds; the announced-meal route; the timing
 line in Any model; the Garmin watch-to-phone direction once gluco-garmin's lead answers; the Models library and the
 Updates settings once the owner has judged the mockups; the install and Garmin rig scripts into `scripts/` (D29);
 old worktrees removed (`install-watch` is the live one, at main). 0.1.33 is released when the owner says release.
