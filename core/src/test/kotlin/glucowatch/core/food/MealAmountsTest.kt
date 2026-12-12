@@ -189,4 +189,22 @@ class MealAmountsTest {
         meal.typePer100(CARBS, Double.NaN)
         assertNull(meal.per100(CARBS))
     }
+
+    /** gluco-astra's case on #40: 12 g per 100 g, a first weight of 300 g, then backspace to nothing in the same field. */
+    @Test
+    fun `a first weight deleted before it was whole takes the label's total with it`() {
+        val meal = MealAmounts()
+        meal.typeTotal(FAT, 4.0)
+        meal.typePer100(CARBS, 12.0)
+        for (text in listOf("3", "30", "300")) meal.typeMass(text.toDouble())
+        meal.near(CARBS, 36.0)
+        meal.typeMass(30.0); meal.typeMass(3.0); meal.typeMass(null)
+        assertNull(meal.total(CARBS))
+        assertEquals(12.0, meal.per100(CARBS)!!, 1e-9)
+        // A total typed by itself stays.
+        meal.near(FAT, 4.0)
+        // The next weight gives the label's total again.
+        meal.typeWeight("200")
+        meal.near(CARBS, 24.0)
+    }
 }

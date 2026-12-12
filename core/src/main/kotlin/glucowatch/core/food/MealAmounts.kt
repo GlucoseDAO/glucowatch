@@ -69,12 +69,15 @@ class MealAmounts {
      * The weight as it stands in its field, on every keystroke. A weight that is no positive number
      * (an empty field, a zero) is no weight: the totals go back to what they were at the last whole
      * weight, so a weight deleted digit by digit ("50", "5", "") leaves no total of a keystroke on the way,
-     * and the amounts per gram wait for the next weight.
+     * and the amounts per gram wait for the next weight. Where no weight was ever whole, a total that only a
+     * value per 100 g gave goes back to nothing: it waits for its first weight again. A total typed by itself
+     * has no amount per gram yet and stays.
      */
     fun typeMass(value: Double?) {
         val weight = usable(value)
         mass = weight
-        val scale = weight ?: whole ?: return
+        val scale = weight ?: whole
+        if (scale == null) { amounts.values.forEach { amount -> if (amount.perGram != null) amount.total = null }; return }
         amounts.values.forEach { amount -> amount.perGram?.let { amount.total = it * scale } }
     }
 
