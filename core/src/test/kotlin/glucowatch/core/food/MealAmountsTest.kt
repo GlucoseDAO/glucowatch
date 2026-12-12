@@ -46,16 +46,54 @@ class MealAmountsTest {
     }
 
     @Test
-    fun `an empty or zero weight changes nothing and the next weight still scales`() {
+    fun `an empty or zero weight is no weight and the next weight still scales`() {
         val meal = MealAmounts()
         meal.set(200.0, 40.0, 10.0, null, null)
         meal.typeMass(null)
         meal.near(CARBS, 40.0)
+        assertNull(meal.mass)
         assertEquals(20.0, meal.per100(CARBS)!!, 1e-9)
         meal.typeMass(0.0)
         meal.near(CARBS, 40.0)
+        assertNull(meal.mass)
         meal.typeMass(100.0)
         meal.near(CARBS, 20.0); meal.near(FAT, 5.0)
+    }
+
+    /** gluco-astra on 7234c8f: 500 g and 55 g, the weight backspaced through 50 and 5 to nothing, saved 0.6 g. */
+    @Test
+    fun `a weight deleted digit by digit leaves the totals of the last whole weight`() {
+        val meal = MealAmounts()
+        meal.set(500.0, 55.0, 5.0, null, 300.0)
+        meal.typeMass(50.0); meal.near(CARBS, 5.5)
+        meal.typeMass(5.0); meal.near(CARBS, 0.55)
+        meal.typeMass(null)
+        meal.near(CARBS, 55.0); meal.near(FAT, 5.0); meal.near(KCAL, 300.0)
+        meal.settle()
+        meal.near(CARBS, 55.0)
+        assertNull(meal.mass)
+        // The same through a zero, and after a weight that was left whole in between.
+        meal.typeWeight("250")
+        meal.near(CARBS, 27.5)
+        meal.typeMass(25.0); meal.typeMass(2.0); meal.typeMass(0.0)
+        meal.near(CARBS, 27.5); meal.near(KCAL, 150.0)
+        assertNull(meal.mass)
+        // A weight typed after the field was emptied scales from the amounts per gram, as before.
+        meal.typeMass(1.0); meal.typeMass(10.0); meal.typeMass(100.0)
+        meal.near(CARBS, 11.0)
+    }
+
+    @Test
+    fun `a value per 100 g keeps its precision through a save and a correction`() {
+        val meal = MealAmounts()
+        meal.typeWeight("100")
+        meal.typePer100(CARBS, 10.8)
+        meal.near(CARBS, 10.8)
+        // Saved as the kept total, opened again for a correction.
+        val again = MealAmounts()
+        again.set(meal.mass, meal.total(CARBS), null, null, null)
+        again.typeWeight("1000")
+        again.near(CARBS, 108.0)
     }
 
     @Test

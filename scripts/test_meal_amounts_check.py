@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from meal_amounts_check import amount, rows  # noqa: E402
+from meal_amounts_check import amount, matches, rows  # noqa: E402
 
 
 def node(cls, text, bounds):
@@ -55,3 +55,23 @@ def test_a_folded_row_is_absent_and_the_per_100_row_is_not_taken_for_the_total()
 def test_a_dump_with_no_bounds_or_no_nodes_gives_nothing():
     assert rows('') == {}
     assert rows('<node text="Fat" class="android.widget.TextView" />') == {}
+
+
+def test_matches_compares_to_the_tenth_and_none_asks_for_an_empty_field():
+    assert matches('10.8', 10.8) and matches('11', 11) and not matches('11', 10.8)
+    assert matches('', None) and matches(' ', None) and not matches('0', None)
+    assert not matches('', 5)
+
+
+def test_a_row_named_with_a_no_break_space_is_found_by_its_plain_name():
+    xml = node(TEXT, 'Fat per 100\u00a0g', '[60,600][400,660]') + node(EDIT, '0.4', '[410,590][650,670]')
+    assert rows(xml)['Fat per 100 g'][0] == '0.4'
+    xml = node(TEXT, 'Fat per 100&#160;g', '[60,600][400,660]') + node(EDIT, '0.4', '[410,590][650,670]')
+    assert rows(xml)['Fat per 100 g'][0] == '0.4'
+
+
+def test_an_empty_field_dumped_with_its_hint_reads_as_empty():
+    xml = node(TEXT, 'Weight of the meal', '[60,800][400,860]') + node(EDIT, 'optional', '[410,790][650,870]')
+    assert rows(xml)['Weight of the meal'][0] == ''
+    xml = node(TEXT, 'Carbohydrates', '[60,500][400,560]') + node(EDIT, 'needed', '[410,490][650,570]')
+    assert matches(rows(xml)['Carbohydrates'][0], None)

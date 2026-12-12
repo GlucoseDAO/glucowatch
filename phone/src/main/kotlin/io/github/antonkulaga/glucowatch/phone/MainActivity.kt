@@ -1661,11 +1661,12 @@ open class MainActivity : Activity() {
         fun read(field: EditText) = field.text.toString().replace(',', '.').toDoubleOrNull()
         var writing = false
         // A field is rewritten only when its number differs from the kept one by more than it shows.
+        fun shownAs(value: Double, whole: Boolean) = formatAmount(value, if (whole && value >= 10) 0 else 1)
         fun put(field: EditText, value: Double?, whole: Boolean) {
             val shown = read(field)
             if (value == null) { if (field.text.isNotEmpty()) field.setText(""); return }
             if (shown != null && Math.abs(shown - value) < 0.05) return
-            field.setText(formatAmount(value, if (whole && value >= 10) 0 else 1).removeSuffix(".0").removeSuffix(",0"))
+            field.setText(shownAs(value, whole))
         }
         fun show(except: EditText?, weight: Boolean = false) {
             writing = true
@@ -1727,9 +1728,10 @@ open class MainActivity : Activity() {
         // Values per 100 g, as a label prints them: folded away until asked for, so the quick way stays as short.
         val labelRows = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; visibility = View.GONE; tag = "per100"
-            addView(named("Carbohydrates per 100 g", per100.getValue(Nutrient.CARBS)))
-            addView(named("Fat per 100 g", per100.getValue(Nutrient.FAT)))
-            addView(named("Protein per 100 g", per100.getValue(Nutrient.PROTEIN)))
+            // "100 g" stays on one line: at large text the "g" stood alone on a line of its own.
+            addView(named("Carbohydrates per 100\u00A0g", per100.getValue(Nutrient.CARBS)))
+            addView(named("Fat per 100\u00A0g", per100.getValue(Nutrient.FAT)))
+            addView(named("Protein per 100\u00A0g", per100.getValue(Nutrient.PROTEIN)))
         }
         body.addView(TextView(this).apply {
             text = "Per 100 g, from a label ▾"; textSize = 14f; setTextColor(Brand.MUTED); tag = "per100Link"
@@ -1828,8 +1830,15 @@ open class MainActivity : Activity() {
             .setPositiveButton("Save") { _, _ ->
                 fun read(field: EditText, most: Double): Double? = field.text.toString().trim().replace(',', '.').takeIf { it.isNotEmpty() }
                     ?.let { it.toDoubleOrNull()?.takeIf { v -> v.isFinite() && v >= 0 && v <= most } ?: Double.NaN }
-                val carbs = read(grams, 1000.0)
-                val others = listOf(read(fat, 1000.0), read(protein, 1000.0), read(mass, 5000.0))
+                // A field shows a rounded number ("11" for 10.8 from a label). Where it still shows the kept amount,
+                // the kept amount is saved, so a later weight scales from 10.8 and not from 11.
+                fun kept(nutrient: Nutrient, field: EditText): Double? {
+                    val exact = meal.total(nutrient)
+                    return if (exact != null && exact <= 1000.0 && field.text.toString().trim() == shownAs(exact, true)) exact else read(field, 1000.0)
+                }
+                val carbs = kept(Nutrient.CARBS, grams)
+                // A weight of nothing is no weight.
+                val others = listOf(kept(Nutrient.FAT, fat), kept(Nutrient.PROTEIN, protein), read(mass, 5000.0)?.takeIf { it != 0.0 })
                 if (carbs == null || carbs.isNaN() || others.any { it != null && it.isNaN() }) {
                     if (existing == null) photo?.delete()
                     mealSummary.text = "Enter the carbohydrates as a number of grams, up to 1000. Fat, protein and weight are optional numbers."

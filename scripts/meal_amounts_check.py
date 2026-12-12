@@ -8,7 +8,9 @@ Log a meal without a picture. Then, by taps and typed digits only:
 2. the carbohydrates are typed again, as from a label, and the weight is changed again: they must scale again;
 3. the folded "Per 100 g" rows are opened: they must show what the totals and the weight give;
 4. carbohydrates per 100 g are typed: the total must follow; a total is typed: the value per 100 g must follow;
-5. the meal is saved.
+5. the meal is saved, and opened again through Correct: the saved numbers must be the ones shown before;
+6. a value per 100 g with a decimal (10.8 for 100 g) is saved and corrected: a tenfold weight must give 108, not 110;
+7. the weight is deleted one digit at a time and the meal saved: the amounts of the last whole weight must be kept.
 
 A screenshot is kept at each step, and one of the open dialog at 1.3 times the text size. Exit 0 when every
 number on screen was the expected one, 1 otherwise.
@@ -31,6 +33,8 @@ from default_model_check import require_emulator
 from model_import_check import shot
 
 PKG = p.PHONE_PKG
+HINTS = ('optional', 'needed')
+# "100 g" is held together by a no-break space on the screen; the rows are named here with a plain one.
 NAMES = ('Carbohydrates', 'Fat', 'Protein', 'Weight of the meal',
          'Carbohydrates per 100 g', 'Fat per 100 g', 'Protein per 100 g')
 
@@ -41,6 +45,13 @@ def amount(text):
         return float(text.strip().replace(',', '.'))
     except ValueError:
         return None
+
+
+def matches(text, value):
+    """Whether a field's text is [value] to the tenth a field shows; None asks for an empty field."""
+    if value is None:
+        return text.strip() == ''
+    return amount(text) is not None and abs(amount(text) - value) < 0.051
 
 
 def rows(xml):
@@ -54,9 +65,11 @@ def rows(xml):
             continue
         x1, y1, x2, y2 = map(int, found)
         if attrs.get('class') == 'android.widget.EditText':
-            fields.append((attrs.get('text', ''), (x1 + x2) // 2, (y1 + y2) // 2, y1, y2))
-        elif attrs.get('text') in NAMES:
-            names[attrs['text']] = (y1 + y2) // 2
+            # An empty field is dumped with its hint as its text ("optional", "needed"): that is no number typed.
+            text = attrs.get('text', '')
+            fields.append(('' if text in HINTS or text == attrs.get('hint') else text, (x1 + x2) // 2, (y1 + y2) // 2, y1, y2))
+        elif attrs.get('text', '').replace('\u00a0', ' ').replace('&#160;', ' ') in NAMES:
+            names[attrs['text'].replace('\u00a0', ' ').replace('&#160;', ' ')] = (y1 + y2) // 2
     result = {}
     for name, line in names.items():
         on_line = [f for f in fields if f[3] <= line <= f[4]]
@@ -115,6 +128,26 @@ def tap(serial, text, timeout=20):
     time.sleep(1.5)
 
 
+def reopen(serial):
+    """The newest logged meal, opened for correction: the Home line, the list, the meal, Correct."""
+    # The line of logged meals stands under the Log buttons, and may be below the screen's edge after a Save.
+    width, height = map(int, re.findall(r'\d+', p.adb(serial, 'shell', 'wm', 'size').splitlines()[-1])[-2:])
+    for _ in range(6):
+        if any('tap to edit' in label for label, _, _ in p.screen(serial)):
+            break
+        p.adb(serial, 'shell', 'input', 'swipe', str(width // 2), str(height * 70 // 100), str(width // 2), str(height * 50 // 100), '400')
+        time.sleep(1.5)
+    tap(serial, 'tap to edit')
+    p.wait_for(serial, 'Logged meals and insulin', timeout=20)
+    entries = [(label, x, y) for label, x, y in p.screen(serial) if '·' in label and ' g' in label and 'tap to edit' not in label]
+    if not entries:
+        raise RuntimeError(f'No meal in the list: {[label for label, _, _ in p.screen(serial)]}')
+    p.adb(serial, 'shell', 'input', 'tap', str(entries[0][1]), str(entries[0][2]))
+    time.sleep(1.5)
+    tap(serial, 'Correct')
+    p.wait_for(serial, 'Weight of the meal', timeout=20)
+
+
 def open_dialog(serial):
     p.adb(serial, 'shell', 'am', 'start', '-W', '-S', '-n', f'{PKG}/.MainActivity', '--es', 'source', 'DEMO')
     time.sleep(20)
@@ -148,10 +181,11 @@ def main():
         hide_keyboard(s)
         for name, value in wanted.items():
             text = field(s, name)[0]
-            ok = amount(text) is not None and abs(amount(text) - value) < 0.051
-            print(f'{"ok  " if ok else "FAIL"} {step}: {name} shows {text!r}, expected {value:g}', flush=True)
+            ok = matches(text, value)
+            said = 'an empty field' if value is None else f'{value:g}'
+            print(f'{"ok  " if ok else "FAIL"} {step}: {name} shows {text!r}, expected {said}', flush=True)
             if not ok:
-                failures.append(f'{step}: {name} shows {text!r}, expected {value:g}')
+                failures.append(f'{step}: {name} shows {text!r}, expected {said}')
         shot(s, args.out, step)
 
     p.adb(s, 'shell', 'settings', 'put', 'system', 'font_scale', '1.0')
@@ -181,7 +215,30 @@ def main():
         tap(s, 'Save')
         time.sleep(3)
         shot(s, args.out, '8-saved')
-        print('after Save:', [label for label, _, _ in p.screen(s) if re.search(r'\b50\b', label)], flush=True)
+        # What was saved is read back from the meal itself, opened for correction.
+        reopen(s)
+        tap(s, 'Per 100 g, from a label')
+        expect('8-saved-reopened', {'Carbohydrates': 50, 'Fat': 1.3, 'Weight of the meal': 334, 'Carbohydrates per 100 g': 15})
+        # A label's decimal: 10.8 per 100 g shows as 11 g for 100 g and must be saved as 10.8.
+        type_into(s, 'Weight of the meal', '100')
+        type_into(s, 'Carbohydrates per 100 g', '10.8')
+        expect('10-decimal-label', {'Carbohydrates': 11, 'Weight of the meal': 100})
+        tap(s, 'Save')
+        time.sleep(3)
+        reopen(s)
+        expect('11-decimal-reopened', {'Carbohydrates': 10.8, 'Weight of the meal': 100})
+        type_into(s, 'Weight of the meal', '1000')
+        expect('12-decimal-tenfold', {'Carbohydrates': 108})
+        # The weight deleted one digit at a time ("100", "10", "1", ""): no total of a keystroke on the way is kept.
+        # The field was not left since 100 g, so the amounts go back to those of 100 g: 10.8 g, shown as 11.
+        type_into(s, 'Weight of the meal', '')
+        type_into(s, 'Fat', '3')
+        expect('13-weight-deleted', {'Carbohydrates': 11, 'Weight of the meal': None})
+        tap(s, 'Save')
+        time.sleep(3)
+        reopen(s)
+        expect('14-deleted-reopened', {'Carbohydrates': 10.8, 'Fat': 3, 'Weight of the meal': None})
+        p.adb(s, 'shell', 'input', 'keyevent', '4')
 
         p.adb(s, 'shell', 'settings', 'put', 'system', 'font_scale', '1.3')
         open_dialog(s)

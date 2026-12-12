@@ -22,6 +22,9 @@ class MealAmounts {
     var mass: Double? = null
         private set
 
+    /** The last weight that was whole: the one the totals go back to when a weight edit ends with an empty field. */
+    private var whole: Double? = null
+
     fun total(nutrient: Nutrient): Double? = amounts.getValue(nutrient).total
 
     /** The amount per 100 g: the kept one, or the one the total and the weight give. */
@@ -64,13 +67,15 @@ class MealAmounts {
 
     /**
      * The weight as it stands in its field, on every keystroke. A weight that is no positive number
-     * (an empty field, a zero) changes nothing: the amounts per gram wait for the next one.
+     * (an empty field, a zero) is no weight: the totals go back to what they were at the last whole
+     * weight, so a weight deleted digit by digit ("50", "5", "") leaves no total of a keystroke on the way,
+     * and the amounts per gram wait for the next weight.
      */
     fun typeMass(value: Double?) {
         val weight = usable(value)
-        if (weight == null) { if (value == null) mass = null; return }
         mass = weight
-        amounts.values.forEach { amount -> amount.perGram?.let { amount.total = it * weight } }
+        val scale = weight ?: whole ?: return
+        amounts.values.forEach { amount -> amount.perGram?.let { amount.total = it * scale } }
     }
 
     /**
@@ -81,6 +86,7 @@ class MealAmounts {
 
     private fun settle(except: Nutrient?) {
         val weight = mass ?: return
+        whole = weight
         for ((nutrient, amount) in amounts) {
             if (nutrient == except || amount.perGram != null) continue
             amount.total?.let { amount.perGram = it / weight }
