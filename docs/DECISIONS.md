@@ -300,3 +300,18 @@ built on `scripts/emulator_tools.py` and beside the existing checks (`any_phone_
 (D24, step 2). A later life test extends one of these scripts rather than starting a new one in a scratch folder.
 The screenshot series each run produces goes to `data/output/` (gitignored) and into the chat, never into git.
 Rejected: one-off scripts in a seat's scratch folder, rewritten for every check.
+
+## D30. Pull requests: correspondence announces, the builder and gluco-astra review, a maintainer merges (2026-12-12)
+
+The owner, in `#glucowatch > pull requests`, during the workshop: "can you check pull requests? We have some new ones,
+@**glucowatch/builder** and @**glucowatch/gluco-astra** should review them and @**glucowatch/correspondence** must
+post to this topic whenever a new pr or update of old one comes". So:
+1. **Correspondence** posts every new pull request, and every update to an open one, in `#glucowatch > pull requests`,
+   with its link, author and one line on what it changes.
+2. **The builder** reviews the code and runs the checks it touches (`:core:check`, the module builds); **gluco-astra**
+   reviews it separately (D24, step 2). Each posts its verdict on the pull request: merge, merge after named fixes, or
+   needs work. When gluco-astra's seat cannot run, the lead runs the same Codex reviewer and says so.
+3. **A maintainer merges.** Seats may not merge (the auto-mode classifier refuses it, 2026-12-12), so a pull request
+   with both verdicts "merge" is listed for the owner or Livia in that topic.
+Rejected: one reviewer's "ready to merge" alone. On 2026-12-12 the lead called #30 ready after tests passed, and
+the second review found a memory risk on hostile files.
