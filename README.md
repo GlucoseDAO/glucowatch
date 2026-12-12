@@ -222,17 +222,21 @@ Obtainium on a phone does not install the watch packages.
 
 ### GlucoSuite: our models to try
 
-GlucoseDAO publishes its own models for the phone and the watch as one Hugging Face collection,
-[**GlucoSuite: models that run on the phone or watch**](https://huggingface.co/collections/GlucoseDao/glucosuite-models-that-run-on-the-phone-or-watch).
-Each model's card says what it does, how well it did, and whether it has passed a check in the app. Open
-**Any model → Add a model → On this phone** and pick one from GlucoseDao's list, or type its name.
+**The collection: https://huggingface.co/collections/GlucoseDao/glucosuite-models-that-run-on-the-phone-or-watch**
 
-| Area | Models |
+GlucoseDAO's own models for the phone and the watch. In the app, open **Any model → Add a model → On this phone**
+and pick one from GlucoseDao's list. Each model's page says what it does and how well it did.
+
+| Model | What it does |
 |---|---|
-| Food | carbs, fat, protein, kcal and weight from a meal photo (`food-photo-nutrition-dinov2-small`, `-finetuned`) |
-| Heart | heart rate from a fingertip on the camera (`finger-heart-rate-camera`); vascular age from a pulse wave (`kron-ppg-age`) |
-| Movement | steps with the phone in a pocket (`gait-steps-phone-pocket`); activity and gym exercises from the watch's motion sensors (`watch-activity-wisdm`, `watch-exercise-mmfit`, not yet runnable in the app: RM21) |
-| Face | facial expression from a selfie (`face-expression-emotiefflib`; it reads expressions, not feelings) |
+| [food-photo-nutrition-dinov2-small](https://huggingface.co/GlucoseDao/food-photo-nutrition-dinov2-small) | Carbs, fat, protein, kcal and weight from a meal photo |
+| [food-photo-nutrition-finetuned](https://huggingface.co/GlucoseDao/food-photo-nutrition-finetuned) | The same from a meal photo, fine-tuned end to end |
+| [finger-heart-rate-camera](https://huggingface.co/GlucoseDao/finger-heart-rate-camera) | Heart rate from a fingertip on the phone's camera |
+| [kron-ppg-age](https://huggingface.co/GlucoseDao/kron-ppg-age) | Vascular age from a pulse wave |
+| [gait-steps-phone-pocket](https://huggingface.co/GlucoseDao/gait-steps-phone-pocket) | Steps, and how even they are, with the phone in a pocket |
+| [watch-activity-wisdm](https://huggingface.co/GlucoseDao/watch-activity-wisdm) | Activity from the watch's motion sensors (coming to the app) |
+| [watch-exercise-mmfit](https://huggingface.co/GlucoseDao/watch-exercise-mmfit) | Which of ten gym exercises you are doing, from the watch (coming to the app) |
+| [face-expression-emotiefflib](https://huggingface.co/GlucoseDao/face-expression-emotiefflib) | Facial expression from a selfie (expressions, not feelings) |
 
 They are research models, not medical devices.
 
