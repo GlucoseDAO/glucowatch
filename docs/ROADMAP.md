@@ -368,3 +368,21 @@ from the bundled models or Hugging Face. The **Any model** tab mixes OpenRouter 
 The tab bar loses one tab. Done when the emulator shows every model the phone has, in the right section, with its
 state; switching the active glucose model changes the forecast on Today; a food model cannot be made the glucose
 forecast; and gluco-astra's user reviews pass on screenshots (D24).
+
+## RM26 — Update settings in the full build: checks on or off, what updates by itself, and which build
+
+**State:** unattended, after 0.1.30 (the owner, 2026-12-12: "options to configure auto update: if checks for new ones on or off, if we want to manually update watch or app and if we want to switch to F-Droid or full, by default if we are on full we install full everywhere")
+**Owner:** builder (the build), lead (this item)
+
+The full build's updater (RM20) checks GitHub and offers the phone app, the watch app and the face. It has no settings.
+An **Updates** section in the full phone app's settings adds:
+- **Check for new releases:** on (the default) or off. Off means the app never contacts GitHub for updates.
+- **Phone app** and **Watch app and face:** each either "update when I tap" (the default) or "only tell me". The
+  watch keeps the order of RM20: the watch packages first, then the phone.
+- **Build:** full (the default on a full install, for the phone, the watch and the face alike) or free. Choosing free
+  installs the free APKs of the same version over the full ones. Both are signed with the same key, so the data
+  stays. It then says that the free build has no updater, so updates come from F-Droid or Obtainium from then on.
+  Choosing full again is only possible from a full install, so the free build never gains a link to the full one.
+Done when each setting holds across a restart, an emulator pair follows them (checks off: no request to GitHub;
+"only tell me": a notice and no install; free: the free APKs installed and the data kept), and gluco-astra's user
+reviews pass (D24).
