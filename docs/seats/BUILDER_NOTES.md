@@ -525,7 +525,19 @@ come; whether the CSV's `Basal Rate` rows can serve as the schedule is to be che
 Rig: `jobs/i41/capture.py` through `jobs/emu-runner.sbatch`, which now takes the two phone AVD locks and is run
 with `IDLE=240` so it ends by itself; next command file cmd-64.
 
-**Then:** RM28's build with issue #40 (a typed nutrient becomes the new reference per gram; a per 100 g field),
+gluco-astra passed #41's second round (649577598): no blocker; JVM and source checks only.
+
+**Issue #40 (meal dialog, amounts per gram, per 100 g): on `main`, not released** (7234c8f, 2026-12-12 about
+17:00 CET). `MealAmounts` in core/food (`MealAmountsTest`, 10 cases); `MainActivity.mealDialog` goes through it
+(`show`, `watch`); the per 100 g rows are folded behind one line. Life test `scripts/meal_amounts_check.py APK`
+(emulator only, typed path, `scripts/test_meal_amounts_check.py`), passed in the emu-runner rig (`jobs/i40/check1.out`,
+`jobs/i40/shots`). Pictures for the owner in `carbs and food` (649578782), review asked of gluco-astra (649578789).
+Known limit, said in both: a total typed before any weight is tied to the weight only when the weight field loses
+focus. Not run: a photo estimate on a screen, a real phone. The issue stays open until released and judged.
+The emu-runner job is submitted with `--constraint=gpu`, 6 CPUs, 32G; next command file cmd-65.
+
+**Then:** the rest of RM28 (the v3 dialog in `docs/ROADMAP.md`: note the model reads, extra photos, several food
+models, GlucoseDao's food models listed with download; a mockup to the owner first, D28),
 then issue #37's two remaining cases (gluco-astra 649564753: the Join warning scoped to the shown offer and reset
 on reopening; the leave revision checked inside the queue's write lock for savePending and acknowledge).
 
