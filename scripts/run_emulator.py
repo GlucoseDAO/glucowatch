@@ -115,7 +115,8 @@ def main():
         if args.target == 'phone':
             ensure_chrome(adb, serial)
         for path in apks:
-            device('install', '-r', str(path), timeout=120)
+            # -d: an AVD that a test left on a newer debug build takes this one back (debug builds allow it).
+            device('install', '-r', '-d', str(path), timeout=120)
         package = PACKAGES[args.target]
         if args.target == 'watch':
             device('shell', 'am', 'broadcast', '-a', 'com.google.android.wearable.app.DEBUG_SURFACE',
