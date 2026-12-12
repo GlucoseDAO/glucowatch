@@ -340,3 +340,12 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   (230ad9e) says the full build is not out: when the first release carries both, change that line and add the full
   APKs to the install steps (mine). Open in human decisions: the builder's updater ❓ (649436258), mooted by RM20.
   Obtainium filters for all three apps in install-watch.md (a3ba5ff).
+- 2026-12-12 ~02:00 CET: the kit is v0.1.366 here (pin moved by the tooling seat; this session reloaded). Its forge
+  gate judges an APK upload's file instead of refusing it, so seats publish releases; told the builder to publish
+  0.1.26/0.1.27 and check with `gh release view`. New base rules in use: `rules/SWARM.md` (claim `Taken:` before
+  acting on a post that reached several seats; `Correction:` as one post), a reply-by on work handed on, and the
+  person's corrections file (`$XDG_CONFIG_HOME/agent-seat-blueprints/person/CORRECTIONS.md`, started with two of
+  Anton's). Tonight placed: RM20 full build (D17 amended, building), RM21 glucosuite-ml's models (urgent), RM22
+  stress, RM23 live heart rate (urgent); D24 amended, D25 release check (workflow passes), D26 blocks told across.
+  README: Two builds; GlucoSuite models (b0f181c). Mine still open: screenshots review of tonight's branches; the
+  README lines when the full build ships and when glucosuite-ml goes public.
