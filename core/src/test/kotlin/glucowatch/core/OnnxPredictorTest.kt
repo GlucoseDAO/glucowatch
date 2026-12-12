@@ -7,6 +7,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+private const val IMAGE_MODEL_MESSAGE =
+    "This is not a glucose forecast model (it reads an image). Add it under Any model → Add a model."
 
 class OnnxPredictorTest {
     @Test fun `runs a small dense ONNX model with the documented glucose contract`() {
@@ -29,7 +33,60 @@ class OnnxPredictorTest {
         assertEquals(OnnxPredictor.ID, predictor.id)
     }
 
-    private fun model(op: String, dynamicBatch: Boolean = false): ByteArray {
+    @Test fun `names an image model and says where it belongs`() {
+        // A photo model: input [batch, 3, 224, 224] and a rank-4 convolution weight, which once failed
+        // only as "Unsupported tensor shape".
+        val error = assertFailsWith<IllegalArgumentException> { OnnxPredictor.load(imageModel(filters = 8)) }
+        assertEquals(IMAGE_MODEL_MESSAGE, error.message)
+    }
+
+    @Test fun `names an image model larger than the 10 MB glucose limit`() {
+        // Real photo models are tens of MB: the size limit must not hide what kind of model it is.
+        val model = imageModel(filters = 1024, kernel = 30)
+        assertTrue(model.size > 10 * 1024 * 1024)
+        val error = assertFailsWith<IllegalArgumentException> { OnnxPredictor.load(model) }
+        assertEquals(IMAGE_MODEL_MESSAGE, error.message)
+    }
+
+    @Test fun `still refuses a glucose model larger than 10 MB`() {
+        val model = model("MatMul", padding = 11 * 1024 * 1024)
+        val error = assertFailsWith<IllegalArgumentException> { OnnxPredictor.load(model) }
+        assertEquals("Model must be an ONNX file under 10 MB", error.message)
+    }
+
+    private fun imageModel(filters: Int, kernel: Int = 3): ByteArray {
+        val weight = tensor("W", intArrayOf(filters, 3, kernel, kernel), FloatArray(filters * 3 * kernel * kernel))
+        val node = message { string(1, "X"); string(1, "W"); string(2, "Y"); string(4, "Conv") }
+        val side = 224 - kernel + 1
+        val graph = message {
+            bytes(1, node)
+            bytes(5, weight)
+            bytes(11, valueInfo("X", intArrayOf(-1, 3, 224, 224)))
+            bytes(12, valueInfo("Y", intArrayOf(-1, filters, side, side)))
+        }
+        return message { varint(1, 8); bytes(7, graph) }
+    }
+
+    @Test fun `names the input shape it cannot use and the one it expects`() {
+        val weight = tensor("W", intArrayOf(48, 6), FloatArray(48 * 6))
+        val node = message { string(1, "X"); string(1, "W"); string(2, "Y"); string(4, "MatMul") }
+        val graph = message {
+            bytes(1, node)
+            bytes(5, weight)
+            bytes(11, valueInfo("X", intArrayOf(1, 48)))
+            bytes(12, valueInfo("Y", intArrayOf(1, 6)))
+        }
+        val error = assertFailsWith<IllegalArgumentException> {
+            OnnxPredictor.load(message { varint(1, 8); bytes(7, graph) })
+        }
+        assertEquals(
+            "Input shape [1, 48] is not supported. Expected [batch, 12] or [batch, 24] glucose values.",
+            error.message,
+        )
+    }
+
+    /** [padding] adds that many bytes in the graph's doc string (field 10), to make the file large. */
+    private fun model(op: String, dynamicBatch: Boolean = false, padding: Int = 0): ByteArray {
         val w = tensor("W", intArrayOf(12, 6), FloatArray(72))
         val b = tensor("B", intArrayOf(1, 6), FloatArray(6) { 120f })
         val node1 = message { string(1, "X"); string(1, "W"); string(2, "M"); string(4, op) }
@@ -40,6 +97,7 @@ class OnnxPredictorTest {
             bytes(1, node1); bytes(1, node2)
             bytes(5, w); bytes(5, b)
             bytes(11, input); bytes(12, output)
+            if (padding > 0) bytes(10, ByteArray(padding) { 'x'.code.toByte() })
         }
         return message { varint(1, 8); bytes(7, graph) }
     }
@@ -53,14 +111,19 @@ class OnnxPredictorTest {
         }.array())
     }
 
-    private fun valueInfo(name: String, width: Int, dynamicBatch: Boolean = false) = message {
+    private fun valueInfo(name: String, width: Int, dynamicBatch: Boolean = false) =
+        valueInfo(name, intArrayOf(if (dynamicBatch) -1 else 1, width))
+
+    /** A float32 value info; a dimension of -1 is written as the symbolic "batch". */
+    private fun valueInfo(name: String, dims: IntArray) = message {
         string(1, name)
         bytes(2, message {
             bytes(1, message {
                 varint(1, 1)
                 bytes(2, message {
-                    bytes(1, message { if (dynamicBatch) string(2, "batch") else varint(1, 1) })
-                    bytes(1, message { varint(1, width.toLong()) })
+                    dims.forEach { dim ->
+                        bytes(1, message { if (dim < 0) string(2, "batch") else varint(1, dim.toLong()) })
+                    }
                 })
             })
         })

@@ -36,20 +36,22 @@ class OnnxPredictor private constructor(private val graph: Graph) : GlucosePredi
         private const val MAX_BYTES = 10 * 1024 * 1024
 
         fun load(bytes: ByteArray): OnnxPredictor {
-            require(bytes.size in 1..MAX_BYTES) { "Model must be an ONNX file under 10 MB" }
+            require(bytes.isNotEmpty()) { "Model file is empty" }
             val model = Proto(bytes)
             val graphMessage = model.messages(7).singleOrNull() ?: error("ONNX graph is missing")
-            val initializers = graphMessage.messages(5).associate { tensorMessage ->
-                val name = tensorMessage.string(8) ?: error("Unnamed ONNX tensor")
-                name to parseTensor(tensorMessage)
-            }
+            val tensorMessages = graphMessage.messages(5)
+            val weightNames = tensorMessages.mapNotNull { it.string(8) }.toSet()
             val inputInfos = graphMessage.messages(11).mapNotNull { info ->
-                info.string(1)?.takeUnless(initializers::containsKey)?.let { it to inputShape(info) }
+                info.string(1)?.takeUnless(weightNames::contains)?.let { it to inputShape(info) }
             }
             require(inputInfos.size == 1) { "Use a model with one glucose input" }
             val (input, shape) = inputInfos.single()
-            require(shape.size == 2 && shape[0] in listOf(-1, 1) && shape[1] in listOf(12, 24)) {
-                "Input must be float32 [batch,12] or [batch,24] glucose values"
+            checkGlucoseInput(shape)
+            // After the input check, so a large model of another kind is named rather than only called too big.
+            require(bytes.size <= MAX_BYTES) { "Model must be an ONNX file under 10 MB" }
+            val initializers = tensorMessages.associate { tensorMessage ->
+                val name = tensorMessage.string(8) ?: error("Unnamed ONNX tensor")
+                name to parseTensor(tensorMessage)
             }
             val outputs = graphMessage.messages(12).mapNotNull { it.string(1) }
             require(outputs.size == 1) { "Use a model with one forecast output" }
@@ -63,6 +65,16 @@ class OnnxPredictor private constructor(private val graph: Graph) : GlucosePredi
             require(trial.data.all(Float::isFinite)) { "Model returned invalid values" }
             graph.outputWidth = trial.dims[1]
             return OnnxPredictor(graph)
+        }
+
+        private fun checkGlucoseInput(shape: IntArray) {
+            val found = shape.joinToString(", ", "[", "]") { if (it < 0) "batch" else it.toString() }
+            require(!(shape.size == 4 && shape[1] == 3)) {
+                "This is not a glucose forecast model (it reads an image). Add it under Any model → Add a model."
+            }
+            require(shape.size == 2 && shape[0] in listOf(-1, 1) && shape[1] in listOf(12, 24)) {
+                "Input shape $found is not supported. Expected [batch, 12] or [batch, 24] glucose values."
+            }
         }
 
         private fun inputShape(info: Proto): IntArray {
@@ -205,60 +217,68 @@ private class Graph(
     }
 }
 
-/** Minimal bounded protobuf reader for the standard ONNX fields used above. */
-private class Proto(private val content: ByteArray) {
-    private data class Field(val number: Int, val wire: Int, val value: Long, val bytes: ByteArray?)
+/**
+ * Minimal bounded protobuf reader for the standard ONNX fields used above. A nested message is a view
+ * of the same array, and bytes are copied only when a field is read: a model of many megabytes can be
+ * inspected (its input shape, its weights' names) without holding several copies of it.
+ */
+private class Proto(private val content: ByteArray, private val start: Int = 0, private val end: Int = content.size) {
+    /** For wire type 2, [value] is the offset of the field's bytes in [content] and [length] their count. */
+    private data class Field(val number: Int, val wire: Int, val value: Long, val length: Int = 0)
     private val fields: List<Field> = buildList {
-        var pos = 0
+        var pos = start
         fun varint(): Long {
             var result = 0L
             for (shift in 0..63 step 7) {
-                require(pos < content.size) { "Truncated ONNX file" }
+                require(pos < end) { "Truncated ONNX file" }
                 val b = content[pos++].toInt() and 255
                 result = result or ((b and 127).toLong() shl shift)
                 if (b < 128) return result
             }
             error("Invalid ONNX varint")
         }
-        while (pos < content.size) {
+        while (pos < end) {
             val tag = varint().toInt()
             val field = tag ushr 3
             val wire = tag and 7
             require(field > 0) { "Invalid ONNX field" }
             when (wire) {
-                0 -> add(Field(field, wire, varint(), null))
+                0 -> add(Field(field, wire, varint()))
                 1, 5 -> {
                     val size = if (wire == 1) 8 else 4
-                    require(content.size - pos >= size) { "Truncated ONNX field" }
+                    require(end - pos >= size) { "Truncated ONNX field" }
                     var bits = 0L
                     for (i in 0 until size) bits = bits or ((content[pos + i].toLong() and 255L) shl (i * 8))
                     pos += size
-                    add(Field(field, wire, bits, null))
+                    add(Field(field, wire, bits))
                 }
                 2 -> {
-                    val size = varint().toInt()
-                    require(size >= 0 && size <= content.size - pos) { "Invalid ONNX field length" }
-                    add(Field(field, wire, 0, content.copyOfRange(pos, pos + size)))
-                    pos += size
+                    val size = varint()
+                    require(size >= 0 && size <= end - pos) { "Invalid ONNX field length" }
+                    add(Field(field, wire, pos.toLong(), size.toInt()))
+                    pos += size.toInt()
                 }
                 else -> error("Unsupported ONNX wire type")
             }
         }
     }
 
-    fun bytes(n: Int) = fields.filter { it.number == n && it.wire == 2 }.mapNotNull(Field::bytes)
-    fun messages(n: Int) = bytes(n).map(::Proto)
+    private fun Field.read() = content.copyOfRange(value.toInt(), value.toInt() + length)
+    private fun delimited(n: Int) = fields.filter { it.number == n && it.wire == 2 }
+
+    fun bytes(n: Int) = delimited(n).map { it.read() }
+    fun messages(n: Int) = delimited(n).map { Proto(content, it.value.toInt(), it.value.toInt() + it.length) }
     fun string(n: Int) = bytes(n).firstOrNull()?.toString(Charsets.UTF_8)
     fun strings(n: Int) = bytes(n).map { it.toString(Charsets.UTF_8) }
     fun number(n: Int) = fields.firstOrNull { it.number == n && it.wire == 0 }?.value
     fun fixedFloat(n: Int) = fields.firstOrNull { it.number == n && it.wire == 5 }?.value?.toInt()?.let(Float::fromBits)
     fun numbers(n: Int): List<Long> = fields.filter { it.number == n }.flatMap {
-        if (it.wire == 0) listOf(it.value) else if (it.wire == 2) packed(it.bytes!!) else emptyList()
+        if (it.wire == 0) listOf(it.value) else if (it.wire == 2) packed(it.read()) else emptyList()
     }
     fun floats(n: Int): List<Float> = fields.filter { it.number == n }.flatMap {
         if (it.wire == 5) listOf(Float.fromBits(it.value.toInt()))
         else if (it.wire == 2) {
-            val b = it.bytes!!
+            val b = it.read()
             require(b.size % 4 == 0) { "Invalid ONNX float data" }
             (0 until b.size / 4).map { i -> ByteBuffer.wrap(b, i * 4, 4).order(ByteOrder.LITTLE_ENDIAN).float }
         } else emptyList()
