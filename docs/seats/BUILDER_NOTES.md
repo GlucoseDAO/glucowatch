@@ -559,13 +559,24 @@ open. Not run: a phone, a phone food model in this dialog, the camera or picker 
 the text size "Carbohydrates" breaks over two lines; the docs' meal GIF and picture show the old dialog.
 The debug build takes the food key from `.env`, linked into the worktree (`.env -> ../../.env`, ignored).
 #40: gluco-astra held it for two more cases (649582516); fixed in 4527b17 and 57498aa, recheck asked (649588543).
+**RM28 step 2, several food models compared: on `main`, not released** (3e998fc, 2026-12-12 about 19:00 CET).
+`FoodComparison`, `FoodAnswer`, `FoodSource` in core/food (`FoodCompareTest`, 8 cases); `MainActivity.compareFood`
+(a full-screen dialog: what goes where, Ask, ticks, the average, Use average); `FoodEntry.answers` (a fourteenth
+field, the comparison's JSON); several online models are names separated by commas in the one Model setting
+(`PhoneSettings.foodModels`, at most 4; the debug start `debugFoodModels` writes them). Life test
+`scripts/meal_compare_check.py APK PHOTO --proxy HOST:PORT` (17 checks, three real answers; `jobs/rm28/compare3.out`,
+`jobs/rm28/compare-shots3`). Pictures for the owner in `carbs and food` (649591841): his judgement is open.
+Not run: a phone, a phone food model in the comparison, more than one photo. The same commit answers gluco-astra's
+three findings on step 1 (649589049): a typed weight is no longer sent (scaled on the phone,
+`MealAmounts.estimate`), a late answer is discarded (`revision` in `mealDialog`), a total the model leaves out is
+not scaled twice. Recheck and review asked (649591878, reply by about 20:30 CET): look at its pane if nothing came.
+The mockups are in the data folder's `mockups/`, not under `jobs/`.
 Next, in this order, each built, run on the emulator by a script in `scripts/` and shown as emulator pictures:
-2. several food models on a screen of their own, Use average, every raw answer kept with the meal;
 3. GlucoseDao's food models (tag `food-from-photo`) listed in the dialog's model line and in Connect, Food photos,
    with download and a progress bar;
 4. the meal's label on the chart, its rise, the last similar meals and a private comment.
 Done when `scripts/meal_forecast_check.py` covers both paths and the fast path has no more taps than today.
-Worktree `.worktrees/rm29`, branch `rm28`, level with main. Emulator command files: next is cmd-74 (cmd-72 is the
+Worktree `.worktrees/rm29`, branch `rm28`, level with main. Emulator command files: next is cmd-79 (cmd-78 is the comparison check, cmd-72 the
 pattern with a proxy; the build fits the CPU cap with `--cpus-per-task=4`); in a uiautomator
 dump an empty field carries its hint as its text.
 
