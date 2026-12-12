@@ -29,7 +29,7 @@ class HuggingFaceModelTest {
         assertFailsWith<IllegalArgumentException> { HuggingFaceModel.parseSearchResults("{}") }
     }
 
-    @Test fun `an owner listing keeps onnx repos newest first and shortens their names`() {
+    @Test fun `an owner listing keeps only glucose forecasts with onnx, newest first, and shortens their names`() {
         assertEquals("https://huggingface.co/api/models?author=GlucoseDao&limit=100&full=true",
             HuggingFaceModel.organizationUrl("GlucoseDao"))
         assertEquals(
@@ -37,7 +37,10 @@ class HuggingFaceModelTest {
             HuggingFaceModel.glucoseDaoChoices().map { HuggingFaceModel.choiceLabel(it.repo) },
         )
         val response = """[
-            {"id":"GlucoseDao/old","createdAt":"2026-09-01T00:00:00.000Z","siblings":[{"rfilename":"onnx/model.onnx"}]},
+            {"id":"GlucoseDao/old","createdAt":"2026-09-01T00:00:00.000Z","tags":["onnx","glucose-forecasting"],"siblings":[{"rfilename":"onnx/model.onnx"}]},
+            {"id":"GlucoseDao/face-age-mivolo","createdAt":"2026-12-11T00:00:00.000Z","tags":["onnx","glucowatch"],"siblings":[{"rfilename":"anymodel.json"},{"rfilename":"model.onnx"}]},
+            {"id":"GlucoseDao/kron-ppg-age","createdAt":"2026-12-10T00:00:00.000Z","tags":["onnx","time-series"],"siblings":[{"rfilename":"model.onnx"}]},
+            {"id":"GlucoseDao/CITRAS-camera","createdAt":"2026-12-09T00:00:00.000Z","tags":["glucose-forecasting"],"siblings":[{"rfilename":"anymodel.json"},{"rfilename":"model.onnx"}]},
             {"id":"GlucoseDao/weights-only","createdAt":"2026-10-12T00:00:00.000Z","siblings":[{"rfilename":"best_model.pt"}]},
             {"id":"GlucoseDao/DUAL_MODE-CITRAS-FM-W38.7-rest","createdAt":"2026-10-08T22:13:37.000Z","siblings":[{"rfilename":"model.onnx"}]},
             {"id":"not a repo","siblings":[{"rfilename":"model.onnx"}]},

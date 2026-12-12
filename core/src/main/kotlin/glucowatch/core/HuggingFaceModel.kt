@@ -117,9 +117,22 @@ data class HuggingFaceModel(
             }.distinctBy { it.repo }.take(20)
         }
 
+        /** The Hub tag that marks a repository as a glucose forecast for this picker. */
+        const val FORECAST_TAG = "glucose-forecasting"
+
+        /** Name families published as glucose forecasts before [FORECAST_TAG] existed. */
+        private val FORECAST_FAMILIES = listOf("WHAT_IF_FORECAST-", "DUAL_MODE-CITRAS", "INPAINT-CITRAS", "NF-TFT", "CITRAS")
+
         /**
-         * Repositories from an owner listing. A repo is kept when its file list contains an ONNX
-         * graph. Newest publication first. Ids that are not a real `owner/name` are dropped.
+         * Whether an owner's repository is a glucose forecast: tagged [FORECAST_TAG], or named in one of the
+         * forecast families. A repository with `anymodel.json` is an on-phone image or sensor model, never a forecast.
+         */
+        fun isGlucoseForecast(name: String, tags: List<String>, files: List<String>): Boolean =
+            "anymodel.json" !in files && (FORECAST_TAG in tags || FORECAST_FAMILIES.any { name.startsWith(it) })
+
+        /**
+         * Glucose forecasts from an owner listing ([isGlucoseForecast]) that carry an ONNX graph.
+         * Newest publication first. Ids that are not a real `owner/name` are dropped.
          */
         fun parseOrganization(json: String): List<HuggingFaceModel> {
             val entries = runCatching { Json.parseToJsonElement(json).jsonArray }
@@ -133,6 +146,9 @@ data class HuggingFaceModel(
                     runCatching { file.jsonObject["rfilename"]?.jsonPrimitive?.contentOrNull }.getOrNull()
                 }
                 if (files.none { isOnnx(it) }) return@mapNotNull null
+                val tags = obj["tags"]?.let { runCatching { it.jsonArray }.getOrNull() }.orEmpty()
+                    .mapNotNull { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
+                if (!isGlucoseForecast(parts[1], tags, files)) return@mapNotNull null
                 val model = runCatching { HuggingFaceModel(repoId(parts[0], parts[1])) }.getOrNull() ?: return@mapNotNull null
                 model to (obj["createdAt"]?.jsonPrimitive?.contentOrNull ?: "")
             }.sortedByDescending { it.second }.map { it.first }.distinctBy { it.repo }.take(40)
