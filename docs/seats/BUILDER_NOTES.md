@@ -542,9 +542,28 @@ the offer on screen (`TrialsActivity.offer`, the line `joinSaid` under Join); `T
 6835097, `jobs/phone-instrument.sbatch WORKTREE trial-rejoin`, GPUrequeue, 8 CPUs, 24G). Recheck asked of
 gluco-astra (my reply under 649564753). Not run: the Join screen against a live server.
 
-**Then:** the rest of RM28 (the v3 dialog in `docs/ROADMAP.md`: the note the model reads, extra photos, several food
-models, GlucoseDao's food models listed with download). What exists of it in the code is to be read first; a
-mockup goes to the owner before a screen is built (D28). Worktree `.worktrees/rm29`, branch `issue-37b`, level with main.
+gluco-astra passed #37's two cases at f18dab0 (649579777). It held #40 for three findings (649579107), fixed in
+70480a2 (a deleted or zero weight restores the totals of the last whole weight; Save keeps the kept amount where
+the field shows it rounded; the script reopens the meal through Correct and compares, `jobs/i40/check4.out`, 31
+numbers); recheck asked (my reply under 649579107). The owner's judgement of #40's look is open (649578782).
+
+**RM28, the v3 meal dialog: started.** The design is the lead's mockup the owner judged, `mockups/meal-series3.png`
+in the data folder (four pictures: before, after the estimate, several models, afterwards on the chart), with the
+text of RM28 in `docs/ROADMAP.md`. Done: 71b147c, core only, `FoodEstimator.request(jpegs, hint)` and
+`estimate(jpegs, hint)` (the note the model reads, up to three photos). Next, in this order, each built, run on the
+emulator by a script in `scripts/` and shown to the owner as emulator pictures:
+1. the dialog's two states in `MainActivity.mealDialog`: before (photo, + photo, Note, Estimate carbs; weight, fat,
+   protein, the per 100 g rows of #40 and the model choice behind the one link) and after (carbs with the range,
+   Save meal as the main button, Estimate again smaller; a changed photo or note marks the estimate as from before
+   the change; the note line says who reads it: the online model's name, or "for you only" with a phone model);
+   the dialog's own buttons replace the AlertDialog's Save and Cancel;
+2. several food models on a screen of their own, Use average, every raw answer kept with the meal;
+3. GlucoseDao's food models (tag `food-from-photo`) listed in the dialog's model line and in Connect, Food photos,
+   with download and a progress bar;
+4. the meal's label on the chart, its rise, the last similar meals and a private comment.
+Done when `scripts/meal_forecast_check.py` covers both paths and the fast path has no more taps than today.
+Worktree `.worktrees/rm29`, branch `rm28`, level with main. Emulator command files: next is cmd-68; in a uiautomator
+dump an empty field carries its hint as its text.
 
 **After those, in this order:** the announced-meal route; the timing
 line in Any model; the Garmin watch-to-phone direction once gluco-garmin's lead answers; the Models library and the
