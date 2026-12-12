@@ -371,3 +371,9 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   correspondence's 6bb49c4, merge on gluco-astra's verdict; gluco-astra's backup missed-message watcher asked of
   desk-antonkulaga/tooling (649568200). Seats can't push to contributors' forks (classifier). Lessons: say "mockup,
   not built" plainly; say "Taken:" before doing work others may also take (twice duplicated today).
+- 2026-12-12 ~15:30 CET: #28 (Dinu's setup_linux.sh): on his request I applied the four fixes of the second review
+  myself, pushed to his branch (04dfd7b; pushing to the fork worked this time). Tests and the stub harness are in the PR
+  comment. Waiting on gluco-astra's recheck (asked 649569533, reply by 16:15 CET), then a verdict to Dinu under
+  649569101, and the merge if it approves (D32). Worktree `.worktrees/pr28`, branch build/pr28: remove after the merge.
+  D33 (light no-file forecasters: beat the linear trend and last value; amends D31) pushed 8d0a8ce, on Anton's
+  word via the forecasting project's lead. So #32's merge waits only on reviews; close hd-pr32 once it is merged.
