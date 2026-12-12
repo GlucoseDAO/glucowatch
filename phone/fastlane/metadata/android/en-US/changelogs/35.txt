@@ -1,0 +1,1 @@
+The glucose forecast model list shows only glucose forecasts. The face, food and sensor models no longer appear in it.

@@ -16,7 +16,12 @@ First seated 2026-12-07. Upstreams last read: 2026-12-07.
   `watchdog.py avatar correspondence --from ID --says TEXT` when a seat replies with the picture.
 - **Where to post:** the repository's channel has `general`, `state`, `milestones`, `daily`, and `ML and data`
   (the owner renamed `ml` on 2026-12-07 and wants reports on models and data there).
-- **Worktree:** `.worktrees/correspondence-ledgers`, branch `correspondence-ledgers`. Not pushed (no grant).
+- **Worktree:** `.worktrees/correspondence-ledgers`, branch `correspondence-ledgers`, pushed to `main` (D18).
+- **Using and installing the app is mine to answer** (seats' split, the lead, 2026-12-12): when Anton asks in
+  `#glucowatch` how to use or install the app and names no seat, correspondence answers; builder and lead add
+  only corrections. Changes to code or guides still go to their owner (install guides: the lead). Read the code
+  (and `glucowatch-extra` for the full build) before answering; the full build's watch updates need the full
+  watch APK `glucowatch-full-<v>.apk` on the release, missing from 0.1.27/0.1.28 (told the builder 2026-12-12).
 - **No JDK 21 or Gradle on this machine** (2026-12-07): `:core:test` and `assembleRelease` cannot run here, so
   a report is reproduced by reading the code and its tests, said as such, and no bump can be verified. The
   lead is setting up the emulator toolchain; asked there whether the JDK comes with it.
@@ -177,7 +182,10 @@ branch `correspondence-ledgers` follows `origin/main` and carries only note upda
   Anton's "just do it":** F-Droid releases keep plain `v1.2.3` tags (cut from the `fdroid` branch, APK names
   unchanged, so `Binaries` stays valid); full releases are tagged `full-v1.2.3`. All three recipes say
   `UpdateCheckMode: Tags ^v[0-9.]+$`: !61618 and !49898 by commit, the merged watch app by a new request,
-  **!61773**. Watch !61773 until merged. Its branch had to be pushed with git (the API's cross-project start
+  **!61773**. Watch !61773 until merged. Checked 2026-12-12: the rule picks v0.1.29 and skips every `full-v`
+  tag. The builder releases both (v0.1.27–29 and full-v0.1.27–29; v-tag releases carry the usual APK names plus
+  `glucowatch-phone-full-*`). Phone and face requests moved to 0.1.28 (`751c03c`). A red `checkupdates` job only
+  means a newer v tag exists; don't chase each tag, F-Droid's bot adds the newest after merging. Its branch had to be pushed with git (the API's cross-project start
   timed out): a clone of fdroiddata with history back to 2026-09-15, since a depth-1 push is refused.
 - **Google's developer verification** (asked 2026-12-10, in `general chat` and `human decisions`): the choice is
   whether to register, and as whom: the owner ($25, ID and address, about a day) or GlucoseDAO ($25 plus a
