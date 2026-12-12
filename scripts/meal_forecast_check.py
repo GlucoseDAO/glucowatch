@@ -328,6 +328,17 @@ def path_verdict(path, taps, full=None):
     return wrong
 
 
+def demo_meal_near(epoch, within=15):
+    """Minutes from [epoch] (seconds) to the demo source's own meal when it is at most [within] away, else None.
+
+    The demo has a 45 g meal every 210 minutes (DemoData: 157 minutes past a multiple of 210 since 1970). A meal
+    logged that close to it is taken by the app as the same meal and left out of the forecast
+    (LoggedTreatments.SAME_MS), so an unchanged forecast then says nothing about the logged meal."""
+    minutes = (epoch / 60 - 157) % 210
+    away = min(minutes, 210 - minutes)
+    return round(away, 1) if away <= within else None
+
+
 def pair_verdict(before, after, meal):
     """'moved', 'unchanged' or 'inconclusive', with the reasons for an inconclusive one.
 
@@ -360,6 +371,8 @@ def pair_verdict(before, after, meal):
         reasons.append('the meal was not seen as saved')
     if not meal.get('photo_ok'):
         reasons.append('the photo in the meal dialog was not shown to be the staged one')
+    if meal.get('demo_meal') is not None:
+        reasons.append(f"the demo's own meal is {meal['demo_meal']} min away: the app counts the logged one as the same meal")
     if reasons:
         return 'inconclusive', reasons
     # The app's snapshot values decide, not the rounded screen: the endpoint and the near-term points alike.
@@ -953,6 +966,7 @@ def main():
                    note=f'{estimate}; carbs {carbs}; picked {PICKED["how"]}; likeness to the fixture {alike}'
                         + (f'; the full way: {full}' if full else ''))
             current['since'] = device_now()
+            saved_at = time.time()
             tap('Save meal', swipes=0, wait=1.5)   # at least a second: the after snapshot must be strictly later
             TAPS['on'] = False
             wrong = path_verdict(way, TAPS['app'], full)
@@ -971,7 +985,8 @@ def main():
             # The field and the Home line each show whole grams of a finer kept amount: they may differ by one.
             meal_state = {'estimated': estimate.startswith('⚠ Photo estimate') and (carbs or 0) > 0, 'carbs': carbs,
                           'photo_ok': alike is not None and alike >= SAME_PHOTO, 'likeness': alike,
-                          'saved': None not in (grams_before, grams_after, carbs) and abs(grams_after - grams_before - carbs) <= 1}
+                          'saved': None not in (grams_before, grams_after, carbs) and abs(grams_after - grams_before - carbs) <= 1,
+                          'demo_meal': demo_meal_near(saved_at)}
             for model in order:
                 verdict, reasons = pair_verdict(before[model], after[model], meal_state)
                 pairs.append({'meal': meal, 'model': model, 'before': before[model]['forecast'], 'after': after[model]['forecast'],

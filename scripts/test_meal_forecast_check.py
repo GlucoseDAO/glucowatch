@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from meal_forecast_check import (number, age_minutes, album_entry, exit_code, fallback, logged_grams, note_ready, outcome,
+from meal_forecast_check import (demo_meal_near, number, age_minutes, album_entry, exit_code, fallback, logged_grams, note_ready, outcome,
                                  pair_verdict, same_reading, settled, horizons, likeness, changes, shown_matches, snapshot_evidence, staged_name,
                                  status_names, note_minutes, shown_point, home_fields, plan, field_for, path_verdict, FAST_TAPS)
 
@@ -327,3 +327,24 @@ if __name__ == '__main__':
         if name.startswith('test_'):
             test()
     print('ok')
+
+
+def test_demo_meal_near_names_a_demo_meal_within_a_quarter_of_an_hour():
+    meal = (210 * 8558000 + 157) * 60          # a demo meal, in seconds
+    assert demo_meal_near(meal) == 0
+    assert demo_meal_near(meal + 10 * 60) == 10
+    assert demo_meal_near(meal - 14.5 * 60) == 14.5
+    assert demo_meal_near(meal + 16 * 60) is None
+    assert demo_meal_near(meal + 105 * 60) is None
+    # 2026-12-12 21:17 UTC, ten minutes after the demo meal of 21:07: the run that showed no change.
+    assert demo_meal_near(1797110220) == 10
+
+
+def test_a_logged_meal_beside_the_demo_meal_is_inconclusive():
+    reading = {'forecast': '120', 'model_ok': True, 'signal': True, 'shown_mgdl': 120.0, 'unit': 'mg/dL', 'settled': True,
+               'fallback': False, 'glucose': '100', 'age': '1m ago', 'latest_time': (1, 100.0)}
+    meal = {'estimated': True, 'saved': True, 'photo_ok': True, 'demo_meal': 10}
+    verdict, reasons = pair_verdict(reading, dict(reading), meal)
+    assert verdict == 'inconclusive' and "demo's own meal" in reasons[0]
+    assert pair_verdict(reading, dict(reading), {**meal, 'demo_meal': None})[0] == 'unchanged'
+

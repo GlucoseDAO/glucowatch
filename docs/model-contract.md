@@ -43,8 +43,12 @@ forecast origin enters the history.
 
 Future channels are NaN unless the person announced something that was already known at the
 origin (`ForecastAnnouncement`): carbohydrate grams where the metadata allows `carbs`, a planned
-extra bolus where it allows `bolus`. The app has no editor for announcements yet, so live future
-channels are always NaN. Future glucose and future basal are never supplied.
+extra bolus where it allows `bolus`. The app has no editor for announcements yet. One live case
+fills them: a meal logged on the phone since the latest reading is announced at its own time to a
+model whose metadata allows `carbs`, and the other future steps then say zero carbohydrates
+(`LoggedTreatments.forForecast`). With the next reading the meal is history and the future
+channels are NaN again. A model without future `carbs` gets that meal at the latest reading. A
+logged dose is never announced: it was given. Future glucose and future basal are never supplied.
 
 ## The model kinds the code accepts
 

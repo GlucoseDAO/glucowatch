@@ -10,16 +10,44 @@ import kotlin.math.abs
  * A logged entry the source already has is left out, so a meal entered in both places is not counted twice: a
  * logged meal is the same as a source meal within [SAME_MS], and a logged dose the same as a source bolus within it.
  */
+/** What a forecast is given of the day's treatments: [treatments] as history, [plan] as announced meals. */
+data class ForecastLog(val treatments: List<Treatment>, val plan: List<ForecastAnnouncement>)
+
 object LoggedTreatments {
     const val SAME_MS = 15 * 60_000L
 
     fun merge(source: List<Treatment>, logged: List<Treatment>): List<Treatment> {
-        val added = logged.mapNotNull { entry ->
-            val carbs = entry.carbs.takeIf { it > 0 && source.none { s -> s.carbs > 0 && near(s, entry) } } ?: 0.0
-            val insulin = entry.insulin.takeIf { it > 0 && source.none { s -> s.isBolus && near(s, entry) } } ?: 0.0
-            if (carbs == 0.0 && insulin == 0.0) null else entry.copy(carbs = carbs, insulin = insulin)
-        }
+        val added = added(source, logged)
         return if (added.isEmpty()) source else (source + added).sortedBy { it.timeMillis }
+    }
+
+    /**
+     * [merge] for a forecast made at [now] from the reading at [origin]. A model reads history only up to its
+     * latest reading, so an entry logged since then (a meal logged "now", between two readings) would wait up to
+     * five minutes for the next one. Its carbohydrates go to the model as an announced meal at their own time
+     * when the model takes announced meals ([announceCarbs]), which is how such a model was trained to meet a
+     * meal that has not yet shown in the glucose. Otherwise they count at the latest reading, at most five
+     * minutes early. A logged dose always counts at the latest reading: it was given, and an announced bolus
+     * means a planned one. Entries timed after [now] are left as they are, and the model does not read them.
+     */
+    fun forForecast(source: List<Treatment>, logged: List<Treatment>, origin: Long?, now: Long, announceCarbs: Boolean): ForecastLog {
+        if (origin == null) return ForecastLog(merge(source, logged), emptyList())
+        val plan = mutableListOf<ForecastAnnouncement>()
+        val added = added(source, logged).mapNotNull { entry ->
+            if (entry.timeMillis !in (origin + 1)..now) return@mapNotNull entry
+            val announced = announceCarbs && entry.carbs > 0
+            // The meal is known now, when the forecast is made; the plan's own guard compares with the origin.
+            if (announced) plan += ForecastAnnouncement(entry.timeMillis, origin, carbs = entry.carbs.toFloat())
+            val kept = entry.copy(timeMillis = origin, carbs = if (announced) 0.0 else entry.carbs)
+            kept.takeIf { it.carbs > 0 || it.insulin > 0 }
+        }
+        return ForecastLog(if (added.isEmpty()) source else (source + added).sortedBy { it.timeMillis }, plan)
+    }
+
+    private fun added(source: List<Treatment>, logged: List<Treatment>) = logged.mapNotNull { entry ->
+        val carbs = entry.carbs.takeIf { it > 0 && source.none { s -> s.carbs > 0 && near(s, entry) } } ?: 0.0
+        val insulin = entry.insulin.takeIf { it > 0 && source.none { s -> s.isBolus && near(s, entry) } } ?: 0.0
+        if (carbs == 0.0 && insulin == 0.0) null else entry.copy(carbs = carbs, insulin = insulin)
     }
 
     private fun near(a: Treatment, b: Treatment) = abs(a.timeMillis - b.timeMillis) <= SAME_MS

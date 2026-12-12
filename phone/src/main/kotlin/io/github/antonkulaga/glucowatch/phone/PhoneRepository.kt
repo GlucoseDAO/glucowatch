@@ -11,6 +11,7 @@ import glucowatch.core.ConnectionStatus
 import glucowatch.core.ExportCsv
 import glucowatch.core.ExportLog
 import glucowatch.core.ExportRow
+import glucowatch.core.ForecastLog
 import glucowatch.core.GlucoseReport
 import glucowatch.core.SyncSource
 import glucowatch.core.DemoData
@@ -229,7 +230,8 @@ class PhoneRepository(context: Context) {
             else Predictors.byId(state.settings.predictorId)
         return predictor?.let { runCatching {
             val minutes = if (state.settings.predictorId == OnnxPredictor.ID) minOf(horizonMinutes, it.defaultHorizonMinutes) else horizonMinutes
-            if (it is GlucoseDaoPredictor) it.predict(state.readings, forecastTreatments(state), minutes, state.therapy)
+            if (it is GlucoseDaoPredictor) forecastLog(state, "carbs" in it.contract.futureChannels).let { log ->
+                it.predict(state.readings, log.treatments, minutes, state.therapy, log.plan) }
                 else it.predict(state.readings, minutes)
         }
             .onFailure { Log.w(TAG, "Predictor ${state.settings.predictorId} failed", it) }
@@ -241,19 +243,14 @@ class PhoneRepository(context: Context) {
      * a meal both have counted once ([LoggedTreatments]). The logged entries reach only the model; they are
      * never added to [PhoneState.treatments], which the watch receives.
      *
-     * The model reads nothing after the latest reading, so an entry logged since then (a meal logged "now",
-     * between two readings) is counted at that reading, at most five minutes early, rather than ignored until
-     * the next one arrives.
+     * An entry logged since the latest reading is not left until the next one arrives: its carbohydrates are
+     * announced to a model that takes announced meals ([announceCarbs]), and count at the latest reading otherwise
+     * ([LoggedTreatments.forForecast]).
      */
-    private fun forecastTreatments(state: PhoneState): List<Treatment> {
-        val latest = state.latest?.timeMillis
-        val now = System.currentTimeMillis()
-        val logged = FoodLog(appContext).all().map { entry ->
-            val time = if (latest != null && entry.timeMillis in (latest + 1)..now) latest else entry.timeMillis
-            Treatment(time, insulin = entry.insulin, carbs = entry.carbs, insulinKind = entry.insulinKind)
-        }
-        return LoggedTreatments.merge(state.treatments, logged)
-    }
+    private fun forecastLog(state: PhoneState, announceCarbs: Boolean): ForecastLog =
+        LoggedTreatments.forForecast(state.treatments,
+            FoodLog(appContext).all().map { Treatment(it.timeMillis, insulin = it.insulin, carbs = it.carbs, insulinKind = it.insulinKind) },
+            state.latest?.timeMillis, System.currentTimeMillis(), announceCarbs)
 
     /** The name a stored forecast should keep: the GlucoseDao label when one was imported. */
     fun present(prediction: Prediction): Prediction {
@@ -318,9 +315,11 @@ class PhoneRepository(context: Context) {
     private fun watchForecast(state: PhoneState, horizonMinutes: Int): Prediction? {
         val latest = state.readings.last()
         if (System.currentTimeMillis() - latest.timeMillis > 15 * 60_000L) return null // as forecast() says
-        val model = if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor()?.let(System::identityHashCode) else null
+        val predictor = if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor() else null
+        val model = predictor?.let(System::identityHashCode)
+        val announce = predictor is GlucoseDaoPredictor && "carbs" in predictor.contract.futureChannels
         val key = listOf(state.settings.accountKey, state.settings.predictorId, model, horizonMinutes, latest.timeMillis, latest.mgdl,
-            forecastTreatments(state).hashCode(), state.therapy.hashCode()).joinToString("|")
+            forecastLog(state, announce).hashCode(), state.therapy.hashCode()).joinToString("|")
         lastWatchForecast?.takeIf { it.first == key }?.let { return it.second }
         return forecast(state, horizonMinutes).also { lastWatchForecast = key to it }
     }
