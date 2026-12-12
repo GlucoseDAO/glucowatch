@@ -256,7 +256,12 @@ shipped in 0.1.27 without Garmin; the owner, 2026-12-12: "I wanted many times to
 bulder to include stuff to full release, what the fuck is hapnging". So Garmin's phone side is now: a module in
 `glucowatch-extra` with Garmin's Connect IQ Mobile SDK, wired to the phone's watch session, tested against
 gluco-garmin's simulator build (its lead runs the simulator on this machine), in the next full release. The correspondence
-seat moves both F-Droid recipes to the `fdroid` tags. Done when a release carries both sets of APKs, the full phone
+seat moves both F-Droid recipes to the `fdroid` tags. Garmin's phone side shipped in 0.1.30 untested against the
+watch app; the owner, 2026-12-12: "after release do fucking Garmin test with simulator i am pissed that garmin has
+not been tested with glukophone yet despite me asking for it kany times". So right after 0.1.31 the builder runs the
+full phone app on an emulator against gluco-garmin's app in Garmin's simulator (Connect IQ's tethered route), in one
+job. It passes when the simulator shows the reading the phone sent and the phone sees the watch's ack, with
+screenshots of both posted in the chat. Done when a release carries both sets of APKs, the full phone
 app updates itself and the watch app on an emulator pair, and F-Droid's build of the `fdroid` tag passes.
 
 ## RM21 — The `window` input kind: watch-sensor models (activity, gym exercise) run in the app
@@ -313,7 +318,7 @@ an hour of batched readings arrives complete; the battery cost of each mode meas
 
 ## RM24 — The phone installs the watch app and the face for the first time (full build)
 
-**State:** unattended, after RM20 (the owner, 2026-12-12: "if I got it on a phone do i get s button to install watch, at some point from full build i wanted to be able to install watch")
+**State:** urgent (the owner, 2026-12-12, on 0.1.30: "It must be able to install its watch companion app and/or update it", "So release it asap", then "I need watch install"): first the install below, in 0.1.31, with an **Update watch** entry riding along if ready (the paired watch on an older version or the free build gets that release's full watch app and face over the link, without the phone updating itself); earlier the same day: "if I got it on a phone do i get s button to install watch, at some point from full build i wanted to be able to install watch"
 **Owner:** builder (the build), lead (this item)
 
 The full build's watch update (RM20) reaches a watch only through our own link, so the watch app must already be
@@ -368,3 +373,21 @@ from the bundled models or Hugging Face. The **Any model** tab mixes OpenRouter 
 The tab bar loses one tab. Done when the emulator shows every model the phone has, in the right section, with its
 state; switching the active glucose model changes the forecast on Today; a food model cannot be made the glucose
 forecast; and gluco-astra's user reviews pass on screenshots (D24).
+
+## RM26 — Update settings in the full build: checks on or off, what updates by itself, and which build
+
+**State:** unattended, after 0.1.30 (the owner, 2026-12-12: "options to configure auto update: if checks for new ones on or off, if we want to manually update watch or app and if we want to switch to F-Droid or full, by default if we are on full we install full everywhere")
+**Owner:** builder (the build), lead (this item)
+
+The full build's updater (RM20) checks GitHub and offers the phone app, the watch app and the face. It has no settings.
+An **Updates** section in the full phone app's settings adds:
+- **Check for new releases:** on (the default) or off. Off means the app never contacts GitHub for updates.
+- **Phone app** and **Watch app and face:** each either "update when I tap" (the default) or "only tell me". The
+  watch keeps the order of RM20: the watch packages first, then the phone.
+- **Build:** full (the default on a full install, for the phone, the watch and the face alike) or free. Choosing free
+  installs the free APKs of the same version over the full ones. Both are signed with the same key, so the data
+  stays. It then says that the free build has no updater, so updates come from F-Droid or Obtainium from then on.
+  Choosing full again is only possible from a full install, so the free build never gains a link to the full one.
+Done when each setting holds across a restart, an emulator pair follows them (checks off: no request to GitHub;
+"only tell me": a notice and no install; free: the free APKs installed and the data kept), and gluco-astra's user
+reviews pass (D24).

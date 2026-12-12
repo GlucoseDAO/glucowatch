@@ -1,0 +1,1 @@
+No change to the watch app. In the full build, the phone app can now install it: About, Install on watch.

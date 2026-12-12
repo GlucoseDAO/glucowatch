@@ -77,9 +77,7 @@ data class HuggingFaceModel(
             "GlucoseDao/DUAL_MODE-CITRAS-FM-W38.7-120h_past-116h_post-threemodes-hybridrefiner-ilet10-s43",
             "GlucoseDao/DUAL_MODE-CITRAS-FM-W38.2-120h_past-116h_post-threemodes-threesource-ilet3-s42",
             "GlucoseDao/DUAL_MODE-CITRAS-FM-W34.2-120h_past-116h_post-jointmask-carbgrams-s42",
-            "GlucoseDao/INPAINT-CITRAS-120h_past-116h_post-one_sensor_wear-bidirectional_attention-full_finetune-s42",
             "GlucoseDao/NF-TFT-lossmard-ctx576-futurecarbs-fdrop0-refit-mv1-s42",
-            "GlucoseDao/CITRAS-full-1e-4-cov-lossmard-ctx864-futureallchannels-fdrop0-upperbound-mv1-s42",
         ).map { HuggingFaceModel(it) }
 
         /** One owner's repositories. The caller still sends the token only to huggingface.co. */
@@ -120,15 +118,13 @@ data class HuggingFaceModel(
         /** The Hub tag that marks a repository as a glucose forecast for this picker. */
         const val FORECAST_TAG = "glucose-forecasting"
 
-        /** Name families published as glucose forecasts before [FORECAST_TAG] existed. */
-        private val FORECAST_FAMILIES = listOf("WHAT_IF_FORECAST-", "DUAL_MODE-CITRAS", "INPAINT-CITRAS", "NF-TFT", "CITRAS")
-
         /**
-         * Whether an owner's repository is a glucose forecast: tagged [FORECAST_TAG], or named in one of the
-         * forecast families. A repository with `anymodel.json` is an on-phone image or sensor model, never a forecast.
+         * Whether an owner's repository is a glucose forecast: it carries [FORECAST_TAG]. The tag alone decides, since a
+         * name does not say what a model does (INPAINT-CITRAS only fills gaps). A repository with `anymodel.json` is
+         * an on-phone image or sensor model, never a forecast.
          */
-        fun isGlucoseForecast(name: String, tags: List<String>, files: List<String>): Boolean =
-            "anymodel.json" !in files && (FORECAST_TAG in tags || FORECAST_FAMILIES.any { name.startsWith(it) })
+        fun isGlucoseForecast(tags: List<String>, files: List<String>): Boolean =
+            "anymodel.json" !in files && FORECAST_TAG in tags
 
         /**
          * Glucose forecasts from an owner listing ([isGlucoseForecast]) that carry an ONNX graph.
@@ -148,7 +144,7 @@ data class HuggingFaceModel(
                 if (files.none { isOnnx(it) }) return@mapNotNull null
                 val tags = obj["tags"]?.let { runCatching { it.jsonArray }.getOrNull() }.orEmpty()
                     .mapNotNull { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
-                if (!isGlucoseForecast(parts[1], tags, files)) return@mapNotNull null
+                if (!isGlucoseForecast(tags, files)) return@mapNotNull null
                 val model = runCatching { HuggingFaceModel(repoId(parts[0], parts[1])) }.getOrNull() ?: return@mapNotNull null
                 model to (obj["createdAt"]?.jsonPrimitive?.contentOrNull ?: "")
             }.sortedByDescending { it.second }.map { it.first }.distinctBy { it.repo }.take(40)
