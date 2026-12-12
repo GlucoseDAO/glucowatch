@@ -2166,7 +2166,7 @@ open class MainActivity : Activity() {
     // ---------------------------------------------------------------- our own model, in one tap
 
     /** One offer of our own forecast model: Today and the Model tab each show one, driven together. */
-    private class DefaultCard(val root: View, val status: TextView, val bar: android.widget.ProgressBar,
+    private class DefaultCard(val root: View, val about: TextView, val status: TextView, val bar: android.widget.ProgressBar,
         val action: Button, val later: Button?)
 
     private val defaultCards = mutableListOf<DefaultCard>()
@@ -2178,6 +2178,7 @@ open class MainActivity : Activity() {
      * forecast is Linear trend or no model is on the phone; on [today] it can be put aside.
      */
     private fun defaultCard(today: Boolean): View {
+        val about = hint("")
         val status = hint("")
         val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000; visibility = View.GONE
@@ -2198,8 +2199,7 @@ open class MainActivity : Activity() {
         } else null
         val root = card().apply {
             addView(cardTitle("Use our forecast model"))
-            addView(hint("$defaultName ($defaultSize) is GlucoseDao's glucose forecast. It runs on this phone. " +
-                "Until it is set up, the forecast is Linear trend, a simple straight line."))
+            addView(about)
             addView(status); addView(bar)
             addView(LinearLayout(this@MainActivity).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -2208,7 +2208,7 @@ open class MainActivity : Activity() {
             })
             (layoutParams as LinearLayout.LayoutParams).topMargin = if (today) dp(4) else 0
         }
-        defaultCards += DefaultCard(root, status, bar, action, later)
+        defaultCards += DefaultCard(root, about, status, bar, action, later)
         return root
     }
 
@@ -2229,7 +2229,12 @@ open class MainActivity : Activity() {
         val running = modelStore.defaultRunning
         val staged = modelStore.defaultStagedBytes
         val megabytes = glucowatch.core.ModelProgress::megabytes
+        // What draws the forecast until then: the straight line, another built-in forecast, or the line while a model is missing.
+        val meanwhile = Predictors.all.firstOrNull { it.id == store.load().predictorId }?.displayName
+            ?.takeUnless { it == glucowatch.core.ForecastReviewer.title("linear") } ?: "Linear trend, a simple straight line"
         defaultCards.forEach { card ->
+            card.about.text = "$defaultName ($defaultSize) is GlucoseDao's glucose forecast. It runs on this phone. " +
+                "Until it is set up, the forecast is $meanwhile."
             card.root.visibility = if (offered && (running || card.later == null || !modelStore.defaultOfferLater)) View.VISIBLE else View.GONE
             card.bar.visibility = if (running) View.VISIBLE else View.GONE
             card.later?.visibility = if (running) View.GONE else View.VISIBLE
