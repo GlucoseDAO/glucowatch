@@ -149,6 +149,8 @@ internal class MyViewPanel(context: Context, private val repository: PhoneReposi
             addView(nowChip)
         })
         chart.onCursor = { showCursor() }
+        // Only the person's own tap or drag takes the cursor away from now; "Earlier" and "Later" follow from that.
+        chart.onMoved = { cursorLive = false }
         main.addView(chart, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         main.addView(TextView(context).apply {
             text = "Touch or drag sideways to read every lane at one time."
@@ -168,8 +170,6 @@ internal class MyViewPanel(context: Context, private val repository: PhoneReposi
 
     private fun showCursor() {
         val at = chart.cursor
-        val resting = MyViewCursor.resting(choice, chart.data.series.readings, chart.nowMillis)
-        cursorLive = kotlin.math.abs(at - resting) < 60_000L
         val lane = MyViewCursor.primary(choice)
         val (text, color) = lane?.let { chart.value(it) } ?: ("—" to Brand.MUTED)
         readoutTime.text = (if (cursorLive) "Now · " else "Earlier, at ${clock.format(Date(at))} · ".takeIf { at <= chart.nowMillis }
@@ -227,7 +227,7 @@ internal class MyViewPanel(context: Context, private val repository: PhoneReposi
             chart.endMillis = now + ahead
             chart.nowMillis = now
             chart.data = MyViewData(series, current.settings.unit)
-            chart.cursor = if (cursorLive) MyViewCursor.resting(choice, series.readings, now) else chart.cursor
+            chart.cursor = if (cursorLive) MyViewCursor.resting(now, chart.startMillis, chart.endMillis) else chart.cursor
             showCursor()
         }
     }
@@ -248,7 +248,8 @@ internal class MyViewPanel(context: Context, private val repository: PhoneReposi
         return MyViewSeriesData(
             readings = state.readings,
             forecast = forecast,
-            heart = heart,
+            // The demo's heart rate is made for any time, so it follows the clock; a real one is what was read.
+            heart = if (state.settings.demo) DemoData.heartRate(now, 26) else heart,
             steps = steps,
             meals = (state.treatments.filter { it.carbs > 0 }.map { it.timeMillis to it.carbs } +
                 logged.filter { it.isMeal }.map { it.timeMillis to it.carbs }).sortedBy { it.first },

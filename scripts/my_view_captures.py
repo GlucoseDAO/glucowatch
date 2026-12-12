@@ -209,6 +209,27 @@ def after():
     ps.shot('after-settings-reordered')
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1.5)
     ps.shot('after-settings-one-back')
+    # Review round 3: heart rate first with glucose ticked, at rest: "Now" is the clock's now for every lane.
+    bring_up('My view')
+    tap(find(text='Edit tracks'))
+    heart = find(desc='Drag to reorder Heart rate')
+    glucose = find(desc='Drag to reorder Glucose')
+    cx = (heart[0] + heart[2]) // 2
+    adb('shell', 'input', 'swipe', str(cx), str((heart[1] + heart[3]) // 2), str(cx), str(glucose[1] - 20), '1800')
+    time.sleep(1)
+    ps.shot('after-settings-heart-first')
+    tap(bring_up('Show in My view', y=1200))
+    bring_up('My view')
+    ps.shot('after-heart-first-rest')
+    # ...and the same with glucose unticked.
+    tap(find(text='Edit tracks'))
+    tap(find(desc='Show Glucose'), wait=0.5)
+    tap(bring_up('Show in My view', y=1200))
+    bring_up('My view')
+    ps.shot('after-heart-first-no-glucose')
+    tap(find(text='Edit tracks'))
+    tap(find(desc='Show Glucose'), wait=0.5)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
     # Heart rate only.
     bring_up('My view')
     tap(find(text='Edit tracks'))
@@ -248,7 +269,8 @@ def after():
     overview(['after-fresh-install', 'after-launch', 'after-scroll-1', 'after-scroll-2', 'after-scroll-3',
               'after-launch-font-1.3'], 'overview-after')
     overview(['after-lanes-insulin-off', 'after-cursor-history', 'after-history-glucose-home', 'after-cursor-forecast',
-              'after-forecast-trials-home', 'after-heart-only', 'after-lanes-font-1.3'], 'overview-lanes')
+              'after-forecast-trials-home', 'after-heart-first-rest', 'after-heart-first-no-glucose', 'after-heart-only',
+              'after-lanes-font-1.3'], 'overview-lanes')
     overview(['after-settings', 'after-settings-reordered', 'after-settings-one-back', 'after-settings-heart-only',
               'after-restart-order-kept'], 'overview-settings')
     overview(['after-fresh-install', 'after-fresh-install-lanes', 'after-launch', 'after-real-source-after-demo',

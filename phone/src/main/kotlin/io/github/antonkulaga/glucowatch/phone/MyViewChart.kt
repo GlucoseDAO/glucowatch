@@ -50,6 +50,8 @@ class MyViewChart(context: Context) : View(context) {
     var cursor = 0L
         set(value) { field = value.coerceIn(startMillis, endMillis); invalidate(); onCursor(field) }
     var onCursor: (Long) -> Unit = {}
+    /** Told when the person moves the cursor (a tap or a drag), not when the screen puts it back on now. */
+    var onMoved: () -> Unit = {}
 
     private fun dp(v: Float) = v * resources.displayMetrics.density
     private fun sp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, resources.displayMetrics)
@@ -76,7 +78,7 @@ class MyViewChart(context: Context) : View(context) {
 
     private val series get() = data.series
 
-    fun readout(): CursorReadout = MyViewCursor.read(choice, series, cursor, nowMillis)
+    fun readout(): CursorReadout = MyViewCursor.read(choice, series, cursor, nowMillis, since = startMillis)
 
     private fun inRange(t: Long) = t in startMillis..endMillis
 
@@ -99,7 +101,9 @@ class MyViewChart(context: Context) : View(context) {
         MyViewLane.EVENTS -> maxOf(dp(52f), smallText * 4.4f)
     }
 
-    private fun cardHeight(lane: MyViewLane) = headerHeight + plotHeight(lane) + dp(10f)
+    private fun cardHeight(lane: MyViewLane) = headerHeight + plotHeight(lane) + dp(10f) +
+        // The last card keeps an empty band at its foot as tall as the pinned axis, which may lie over it.
+        (if (lane == choice.lanes().lastOrNull()) axisHeight else 0f)
 
     private fun totalHeight(): Float {
         val lanes = choice.lanes()
@@ -145,7 +149,7 @@ class MyViewChart(context: Context) : View(context) {
             val card = RectF(0f, top, width.toFloat(), top + cardHeight(lane))
             fill.color = Brand.SURFACE; fill.style = Paint.Style.FILL
             canvas.drawRoundRect(card, corner, corner, fill)
-            val plot = RectF(pad, card.top + headerHeight, width - pad, card.bottom - dp(10f))
+            val plot = RectF(pad, card.top + headerHeight, width - pad, card.top + headerHeight + plotHeight(lane))
             drawHeader(canvas, lane, card, readout)
             if (!hasData(lane)) {
                 text.color = Brand.MUTED; text.textSize = sp(12f); text.typeface = Typeface.DEFAULT
@@ -159,7 +163,7 @@ class MyViewChart(context: Context) : View(context) {
                     MyViewLane.EVENTS -> drawEvents(canvas, plot)
                 }
             }
-            if (hasData(lane)) cursorSpans += plot.top to card.bottom - dp(4f)
+            if (hasData(lane)) cursorSpans += plot.top to plot.bottom + dp(6f)
             top = card.bottom + gap
         }
         val cx = x(cursor)
@@ -167,7 +171,7 @@ class MyViewChart(context: Context) : View(context) {
         line.pathEffect = DashPathEffect(floatArrayOf(dp(5f), dp(4f)), 0f)
         cursorSpans.forEach { (from, to) -> canvas.drawLine(cx, from, cx, to, line) }
         line.pathEffect = null
-        glucosePlot?.let { plot -> readout.glucose?.let {
+        glucosePlot?.let { plot -> readout.glucose?.takeIf { it.heldFrom == null }?.let {
             fill.color = if (it.forecast) Brand.FORECAST else Brand.glucoseColor(it.mgdl.toInt())
             canvas.drawCircle(cx, yGlucose(plot, it.mgdl), dp(4.5f), fill)
         } }
@@ -211,10 +215,18 @@ class MyViewChart(context: Context) : View(context) {
         val unit = data.unit
         return when (lane) {
             MyViewLane.GLUCOSE -> readout.glucose?.let {
-                (unit.format(it.mgdl) + " " + unit.label + if (it.forecast) " forecast" else "") to
-                    (if (it.forecast) Brand.FORECAST else Brand.glucoseColor(it.mgdl.toInt()))
+                val age = it.heldFrom?.let { from -> ((cursor - from) / 60_000L).coerceAtLeast(0) }
+                (unit.format(it.mgdl) + " " + unit.label + when {
+                    it.forecast -> " forecast"
+                    age == null -> ""
+                    age == 0L -> " · just now"
+                    else -> " · ${glucowatch.core.formatAge(age)} ago"
+                }) to (if (it.forecast) Brand.FORECAST else Brand.glucoseColor(it.mgdl.toInt()))
             } ?: none
-            MyViewLane.HEART_RATE -> readout.heart?.let { "${it.bpm} bpm" to Brand.HEART } ?: none
+            MyViewLane.HEART_RATE -> readout.heart?.let {
+                val age = (cursor - it.timeMillis) / 60_000L
+                "${it.bpm} bpm" + (if (age >= 2) " · ${glucowatch.core.formatAge(age)} ago" else "") to Brand.HEART
+            } ?: none
             MyViewLane.STEPS -> {
                 val total = series.steps.filter { inRange(it.startMillis) }.sumOf { it.count }
                 if (total == 0) none
@@ -396,11 +408,11 @@ class MyViewChart(context: Context) : View(context) {
                 if (!dragging && abs(event.x - downX) > slop && abs(event.x - downX) > abs(event.y - downY)) {
                     dragging = true; parent?.requestDisallowInterceptTouchEvent(true)
                 }
-                if (dragging) cursor = time(event.x)
+                if (dragging) { onMoved(); cursor = time(event.x) }
             }
             MotionEvent.ACTION_UP -> {
                 // Where the finger lifts is where the cursor stays, also after a drag.
-                cursor = time(event.x)
+                onMoved(); cursor = time(event.x)
                 if (!dragging) performClick()
                 dragging = false
             }

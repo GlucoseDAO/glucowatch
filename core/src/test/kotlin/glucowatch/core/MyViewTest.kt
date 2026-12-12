@@ -73,16 +73,26 @@ class MyViewTest {
     private val readings = listOf(GlucoseReading(t0 - 5 * min, 95, Trend.Flat), GlucoseReading(t0, 100, Trend.Flat))
     private val forecast = Prediction("t", listOf(PredictedPoint(t0 + 5 * min, 130.0), PredictedPoint(t0 + 30 * min, 150.0)))
 
-    @Test fun `the latest reading's time is measured and everything after it is forecast`() {
+    @Test fun `the latest reading's time is measured, after it the forecast or the latest reading dated`() {
         // The review's example: 100 measured, 130 forecast at +5 min.
         assertEquals(GlucoseAtCursor(100.0, false), MyViewCursor.glucose(readings, forecast, true, t0))
         assertEquals(GlucoseAtCursor(130.0, true), MyViewCursor.glucose(readings, forecast, true, t0 + 5 * min))
         MyViewCursor.glucose(readings, forecast, true, t0 + 5 * min + 1)!!.let { assertTrue(it.forecast); assertEquals(130.0, it.mgdl, 0.01) }
-        // No reading after the latest is ever reported as measured, even within the nearest-reading tolerance.
-        assertNull(MyViewCursor.glucose(readings, forecast, true, t0 + 1))
-        assertNull(MyViewCursor.glucose(readings, forecast, false, t0 + 5 * min))
-        assertNull(MyViewCursor.glucose(readings, forecast, true, t0 + 31 * min))
+        // No forecast covers the time (before its first point, after its last, or not ticked): the latest reading,
+        // dated, never as if measured at the cursor.
+        assertEquals(GlucoseAtCursor(100.0, false, heldFrom = t0), MyViewCursor.glucose(readings, forecast, true, t0 + 1))
+        assertEquals(GlucoseAtCursor(100.0, false, heldFrom = t0), MyViewCursor.glucose(readings, forecast, false, t0 + 5 * min))
+        assertEquals(GlucoseAtCursor(100.0, false, heldFrom = t0), MyViewCursor.glucose(readings, forecast, true, t0 + 31 * min))
         assertNull(MyViewCursor.glucose(emptyList(), forecast, true, t0))
+    }
+
+    @Test fun `glucose older than the drawn range is not held over`() {
+        val now = t0 + 7 * 60 * min
+        val since = now - 6 * 60 * min
+        assertNull(MyViewCursor.glucose(readings, null, true, now, since))
+        val read = MyViewCursor.read(MyViewChoice(), MyViewSeriesData(readings, heart = listOf(HeartSample(now - min, 80))), now, now, since)
+        assertNull(read.glucose); assertEquals(80, read.heart?.bpm)
+        assertEquals(now, MyViewCursor.resting(now, since, now), "the cursor still sits at now")
     }
 
     @Test fun `other lanes end at the clock, not at the latest glucose`() {
@@ -115,10 +125,44 @@ class MyViewTest {
         assertEquals(4.5, both.dose?.insulin)
     }
 
-    @Test fun `the cursor rests on the latest reading when glucose is drawn`() {
-        assertEquals(t0, MyViewCursor.resting(MyViewChoice(), readings, t0 + 4 * min))
-        assertEquals(t0 + 4 * min, MyViewCursor.resting(MyViewChoice(shown = setOf(MyViewTrack.HEART_RATE)), readings, t0 + 4 * min))
-        assertEquals(t0, MyViewCursor.resting(MyViewChoice(), emptyList(), t0))
+    @Test fun `the cursor rests at the clock's now whatever is ticked and in whatever order`() {
+        // The review's repro: glucose 45 min old, heart 55 then and 80 now.
+        val now = t0 + 45 * min
+        val data = MyViewSeriesData(readings, heart = listOf(HeartSample(t0, 55), HeartSample(now - min, 80)))
+        val heartFirst = MyViewChoice(order = listOf(MyViewTrack.HEART_RATE) + MyViewTrack.entries)
+        val glucoseFirst = MyViewChoice()
+        for (choice in listOf(heartFirst, glucoseFirst, heartFirst.copy(shown = heartFirst.shown - MyViewTrack.GLUCOSE))) {
+            val rest = MyViewCursor.resting(now, now - 6 * 60 * min, now)
+            assertEquals(now, rest)
+            assertEquals(80, MyViewCursor.read(choice, data, rest, now).heart?.bpm, "heart at now in ${choice.order.first()} order")
+        }
+        // Glucose at now, 45 min after its latest reading with no forecast: the latest reading, dated.
+        assertEquals(t0, MyViewCursor.read(glucoseFirst, data, now, now).glucose?.heldFrom)
+    }
+
+    @Test fun `with glucose four minutes old, now shows heart's latest sample`() {
+        val now = t0 + 4 * min
+        val data = MyViewSeriesData(readings, heart = listOf(HeartSample(t0, 55), HeartSample(now, 57)))
+        val read = MyViewCursor.read(MyViewChoice(), data, MyViewCursor.resting(now, now - 6 * 60 * min, now), now)
+        assertEquals(57, read.heart?.bpm)
+        assertEquals(t0, read.glucose?.heldFrom)
+    }
+
+    @Test fun `heart after its latest sample shows that sample, not a blank`() {
+        val now = t0 + 10 * min
+        val data = MyViewSeriesData(heart = listOf(HeartSample(t0, 57)))
+        assertEquals(HeartSample(t0, 57), MyViewCursor.read(MyViewChoice(shown = setOf(MyViewTrack.HEART_RATE)), data, now, now).heart)
+        assertNull(MyViewCursor.read(MyViewChoice(shown = setOf(MyViewTrack.HEART_RATE)), data, now, now, since = t0 + 1).heart)
+        assertNull(MyViewCursor.read(MyViewChoice(shown = setOf(MyViewTrack.HEART_RATE)), data, now + 1, now).heart, "nothing after now")
+    }
+
+    @Test fun `back to now is the clock's now, clamped to the drawn range`() {
+        val start = t0 - 6 * 60 * min
+        assertEquals(t0, MyViewCursor.resting(t0, start, t0 + 30 * min))
+        // A later "Now" tap follows the clock, not the earlier resting point.
+        assertEquals(t0 + 3 * min, MyViewCursor.resting(t0 + 3 * min, start + 3 * min, t0 + 3 * min))
+        assertEquals(t0, MyViewCursor.resting(t0 + 10 * min, start, t0), "clamped to the right edge")
+        assertEquals(start, MyViewCursor.resting(start - 1, start, t0))
     }
 
     @Test fun `demo steps are deterministic, binned, and walk after meals`() {
