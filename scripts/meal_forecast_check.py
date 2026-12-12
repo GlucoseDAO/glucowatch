@@ -9,7 +9,16 @@ Save (the first reading about --wait seconds after it), with a screenshot at eac
 hooks, so a release APK runs the same path a person's taps do. Needs an emulator that reaches huggingface.co.
 
     uv run scripts/meal_forecast_check.py APK PHOTO [PHOTO ...] [--model "KronLSTM R.80" --model "CITRAS-FM W38.7"]
-        [--food DINOv3 --food DINOv2] [--expect moves|stays|any] [--label NAME] [--wait 10] [--keep]
+        [--food DINOv3 --food DINOv2] [--expect moves|stays|any] [--path fast|full|both] [--label NAME]
+        [--wait 10] [--keep]
+
+Two ways through the meal dialog (RM28), chosen with --path. `fast` is the quick way a person takes: Log a meal,
+Choose an image, Estimate carbs, Save meal. `full` also opens the link under Save meal, types a weight and a note
+before the estimate, and checks that both still stand in the dialog after it. `both` logs the photos by turns, the
+first the fast way (one photo is logged twice). The taps that land on the app's own windows are counted for every
+meal, from Log a meal to Save meal (the system's photo picker is not the app's, and the one-time question before a
+photo goes to an online service is counted apart): a fast meal that took more than four, the count before RM28,
+fails the run, whatever the forecast did (`path_verdict`).
 
 APK may also be a release version (0.1.31): its phone APK is then downloaded from the GitHub release with gh.
 The Hugging Face token comes from HUGGINGFACE_TOKEN in .env or the environment; it is typed into the masked token
@@ -47,7 +56,8 @@ writes no snapshot, so all its pairs are observations, labelled inconclusive.
 
 Output goes to a new folder, data/output/screenshots/meal-forecast/<label>-<time>/ (gitignored): NN-*.png,
 summary.json (every reading with its model, forecast, latest glucose and its age) and overview.png. Exit 0 when
-every pair passes, 1 when one fails, 2 when none failed but some were inconclusive.
+every pair passes, 1 when one fails or a meal was logged the wrong way (the fast way over four taps, the full
+way losing the weight or the note), 2 when none failed but some were inconclusive.
 """
 import argparse
 import json
@@ -279,6 +289,45 @@ def album_entry(labels, album):
     return next((label for label in labels if label == album or re.fullmatch(re.escape(album) + r'\W+\d+.*', label)), None)
 
 
+FAST_TAPS = 4   # Log a meal, Choose an image, Estimate carbs, Save meal: the quick way before RM28, and its limit since
+WEIGHT, NOTE = '137', 'sweet sauce'
+
+
+def plan(photos, path):
+    """Which photo is logged which way: every one the same way, or by turns for 'both', the fast way first. One
+    photo is then logged twice, so a run with a single photo still covers both ways."""
+    if path != 'both':
+        return [(photo, path) for photo in photos]
+    photos = list(photos) * 2 if len(photos) == 1 else list(photos)
+    return [(photo, ('fast', 'full')[index % 2]) for index, photo in enumerate(photos)]
+
+
+def field_for(label, fields, below=False):
+    """The bounds of the field that belongs to a label, both as (left, top, right, bottom): the field on the
+    label's row, or with [below] the nearest field that starts under the label's top. None when there is none."""
+    middle = (label[1] + label[3]) / 2
+    if below:
+        under = [f for f in fields if f[1] >= label[1]]
+        return min(under, key=lambda f: f[1]) if under else None
+    return next((f for f in fields if f[1] <= middle <= f[3]), None)
+
+
+def path_verdict(path, taps, full=None):
+    """What is wrong with the way a meal was logged; an empty list when nothing is. The fast way may take no more
+    taps in the app than it did before RM28. The full way must keep the weight and the note the person typed."""
+    wrong = []
+    if path == 'fast' and (taps is None or taps > FAST_TAPS):
+        wrong.append(f'{taps} taps in the app for the fast way: more than the {FAST_TAPS} before RM28' if taps is not None
+                     else 'the taps of the fast way were not counted')
+    if path == 'full':
+        full = full or {}
+        if not full.get('weight_kept'):
+            wrong.append(f'the weight typed was not in its field after the estimate ({full.get("weight")!r})')
+        if not full.get('note_kept'):
+            wrong.append(f'the note typed was not in its field after the estimate ({full.get("note")!r})')
+    return wrong
+
+
 def pair_verdict(before, after, meal):
     """'moved', 'unchanged' or 'inconclusive', with the reasons for an inconclusive one.
 
@@ -357,11 +406,15 @@ def token():
 def nodes():
     """The window's nodes from a fresh dump. uiautomator refuses a dump while the screen still moves (a fling, a
     ticking progress line) and leaves the last file in place: an old file read then shows the page as it was."""
-    said = ''
-    for _ in range(6):
+    said, began = '', time.time()
+    # Up to about a minute: after a tap on a forecast choice the page moves for ten seconds and more (seen on
+    # 0.1.32's debug build, where six tries were not enough).
+    for attempt in range(24):
         phone.adb('shell', 'rm', '-f', '/sdcard/window.xml', check=False)
         said = phone.adb('shell', 'uiautomator', 'dump', '/sdcard/window.xml', check=False)
         if 'dumped to' in said:
+            if attempt >= 6:
+                log(f'the screen gave a dump only after {time.time() - began:.0f} s')
             return list(ET.fromstring(phone.adb('shell', 'cat', '/sdcard/window.xml')).iter('node'))
         time.sleep(1.5)
     raise RuntimeError('uiautomator gave no dump: ' + said.strip()[:200])
@@ -376,8 +429,14 @@ def texts():
     return [n.attrib['text'] for n in nodes() if n.attrib.get('text') and n.attrib.get('password') != 'true']
 
 
-def tap_node(node, wait=1.5):
+TAPS = {'on': False, 'app': 0, 'agreement': 0}
+
+
+def tap_node(node, wait=1.5, count='app'):
     left, top, right, bottom = bounds(node)
+    # A meal's taps are counted where they land on the app's own windows; the photo picker is the system's.
+    if TAPS['on'] and node.attrib.get('package') == phone.PKG:
+        TAPS[count] += 1
     phone.adb('shell', 'input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
     time.sleep(wait)
 
@@ -469,7 +528,10 @@ def home_fields(shown):
             return None
         at = shown.index(label) + step
         return shown[at] if at < len(shown) else None
-    return {'forecast': after('Forecast'), 'forecast_note': after('Forecast', 2),
+    # The note is the app's own words ("in 30 min", "in 10 h · end"). When the page's foot cuts it off, the next
+    # text is the bottom bar's ("Home"): that is no note, and the caller scrolls to read it.
+    note = after('Forecast', 2)
+    return {'forecast': after('Forecast'), 'forecast_note': note if note_minutes(note) is not None or 'end' in (note or '') else None,
             'glucose': after('Refresh now'), 'unit': after('Refresh now', 2)}
 
 
@@ -479,10 +541,14 @@ def reading():
     found = {**home_fields(shown),
              'age': next((t for t in shown if age_minutes(t) is not None), None), 'fallback': fallback(shown),
              'epoch': time.time()}
-    # The line of meals logged on this phone sits below the fold.
+    # The line of meals logged on this phone sits below the fold, and on a long page (a temporary basal's bar, a
+    # meal's picture under the chart) so does the note under the Forecast number, sometimes the number itself.
     for _ in range(3):
         found['logged'] = next((t for t in shown if 'logged in the last' in t or t.startswith('Nothing logged')), None)
-        if found['logged']:
+        below = home_fields(shown)
+        if found['forecast_note'] is None and below['forecast_note'] is not None:
+            found.update(forecast=below['forecast'], forecast_note=below['forecast_note'])
+        if found['logged'] and found['forecast_note'] is not None:
             break
         phone.adb('shell', 'input', 'swipe', '540', '1700', '540', '900', '600')
         time.sleep(1.5)
@@ -610,10 +676,50 @@ def dialog_photo(fixture):
     return likeness(screen.crop((left, top, right, bottom)), Image.open(fixture))
 
 
-def log_meal(fixture):
-    """Home, Log a meal, Choose an image, this run's album, its one photo, Estimate. Returns the estimate line,
-    the carbs, and how alike the dialog's photo is to the fixture (None when no photo was found there)."""
+def keyboard_down():
+    """Closes the keyboard when it is up. Back is sent only then: with no keyboard it would close the dialog."""
+    if 'mInputShown=true' in phone.adb('shell', 'dumpsys', 'input_method', check=False):
+        phone.adb('shell', 'input', 'keyevent', '4')
+        time.sleep(1)
+
+
+def in_dialog(match):
+    """A node of the meal dialog by its text, looked for where the dialog stands, then further down, then back up."""
+    for swipe in (None, ('1500', '1000'), ('1500', '1000'), ('1000', '1500'), ('1000', '1500'), ('1000', '1500'), ('1000', '1500')):
+        if swipe:
+            keyboard_down()
+            phone.adb('shell', 'input', 'swipe', '540', swipe[0], '540', swipe[1], '500')
+            time.sleep(1.5)
+        node = find(match)
+        if node is not None:
+            return node
+    raise RuntimeError('Not in the meal dialog: ' + ' | '.join(texts())[:400])
+
+
+def dialog_field(name, below=False):
+    """The field of the meal dialog's row [name] (with [below], the field under that label), as a node."""
+    label = in_dialog(lambda t: t == name)
+    fields = {bounds(n): n for n in nodes() if n.attrib.get('class') == 'android.widget.EditText'}
+    found = field_for(bounds(label), list(fields), below)
+    if found is None:
+        raise RuntimeError(f'No field for "{name}": ' + ' | '.join(texts())[:400])
+    return fields[found]
+
+
+def type_in(name, words, below=False):
+    tap_node(dialog_field(name, below), 1)
+    phone.adb('shell', 'input', 'text', words.replace(' ', '%s'))
+    time.sleep(1)
+    keyboard_down()
+
+
+def log_meal(fixture, path='fast'):
+    """Home, Log a meal, Choose an image, this run's album, its one photo, Estimate carbs; the full way opens the
+    link and types a weight and a note before the estimate. Returns the estimate line, the carbs, how alike the
+    dialog's photo is to the fixture (None when no photo was found there), and what the full way saw (else None).
+    The taps on the app are counted from here on: the caller taps Save meal and stops the count."""
     tab('Home')
+    TAPS.update(on=True, app=0, agreement=0)
     tap('Log a meal: photo or image', swipes=4, wait=2)
     tap('Choose an image', swipes=0, wait=4)
     tap('Albums', swipes=0, wait=2)
@@ -645,13 +751,32 @@ def log_meal(fixture):
         raise RuntimeError('The picker shows no photo: ' + ' | '.join(texts())[:300])
     tap_node(tile, 4)
     alike = dialog_photo(fixture)
-    tap('Estimate carbs', swipes=0, wait=2)
+    full = None
+    if path == 'full':
+        tap_node(in_dialog(lambda t: t.startswith('Add weight, fat')), 2)
+        type_in('Weight of the meal', WEIGHT)
+        type_in('Note', NOTE, below=True)
+        # Under the note the dialog says who reads it: an online model by its name, or nobody but the person.
+        full = {'reader': next((t for t in texts() if t.startswith('read by ') or t == 'for you only'), None)}
+        tap_node(in_dialog(lambda t: t == 'Estimate carbs'), 2)
+    else:
+        tap('Estimate carbs', swipes=0, wait=2)
+    # An online service is asked about once, before the first photo goes to it: that answer is not a tap of the meal.
+    send = find(lambda t: t == 'Send')
+    if send is not None:
+        tap_node(send, 2, count='agreement')
     seen = wait_for(lambda s: any(t.startswith(('⚠', 'The model saw')) for t in s), 240)
     line = next((t for t in seen if t.startswith(('⚠', 'The model saw'))), 'no estimate line')
+    if full is not None:
+        full['weight'] = dialog_field('Weight of the meal').attrib.get('text', '')
+        full['note'] = dialog_field('Note', below=True).attrib.get('text', '')
+        full['weight_kept'], full['note_kept'] = number(full['weight']) == number(WEIGHT), full['note'] == NOTE
+        full['scaled'] = next((t for t in texts() if 'Scaled to your' in t), None)
+        in_dialog(lambda t: t == 'Save meal')
     # The carbohydrates field is the dialog's first field after an estimate (RM28): the note comes under it.
-    fields = [n.attrib.get('text', '') for n in nodes() if n.attrib.get('class') == 'android.widget.EditText']
-    carbs = number(fields[0]) if fields else None
-    return line, carbs, alike
+    fields = sorted((bounds(n)[1], n.attrib.get('text', '')) for n in nodes() if n.attrib.get('class') == 'android.widget.EditText')
+    carbs = number(fields[0][1]) if fields else None
+    return line, carbs, alike, full
 
 
 def overview(out, steps, title):
@@ -683,6 +808,8 @@ def main():
     parser.add_argument('--model', action='append', help='Forecast models by their label in the GlucoseDao list')
     parser.add_argument('--food', action='append', help='Food models by a part of their name; the first offered is used')
     parser.add_argument('--expect', choices=('moves', 'stays', 'any'), default='any')
+    parser.add_argument('--path', choices=('fast', 'full', 'both'), default='fast',
+                        help='The way through the meal dialog: the four taps, the link with a weight and a note, or by turns')
     parser.add_argument('--label', help='Output folder name before the time; the version or the APK name by default')
     parser.add_argument('--wait', type=float, default=10, help='Seconds between Save and the first reading after it')
     parser.add_argument('--keep', action='store_true', help='Leave the emulator running at the end')
@@ -704,7 +831,7 @@ def main():
     out = phone.ROOT / 'data/output/screenshots/meal-forecast' / f'{label}-{datetime.now():%Y%m%d-%H%M%S}'
     out.mkdir(parents=True)   # a new folder: nothing of an earlier run is touched
 
-    steps, pairs, staged = [], [], []
+    steps, pairs, staged, ways = [], [], [], []
     current = {'model': None, 'status': '', 'note_ok': False, 'since': 0}
     statuses = {}
     marker = f'/sdcard/Pictures/meal-check-marker-{os.getpid()}-{int(time.time())}.txt'
@@ -808,8 +935,8 @@ def main():
         current['since'] = 0
         food = add_food_model(foods)
 
-        for index, photo in enumerate(args.photos, 1):
-            meal = photo.stem
+        for index, (photo, way) in enumerate(plan(args.photos, args.path), 1):
+            meal = photo.stem if args.path != 'both' else f'{photo.stem}, {way}'
             unstage(staged)   # the album holds only this meal's photo
             staged.append(stage(photo, index))
             tab('Home')
@@ -821,11 +948,19 @@ def main():
             for model in order:
                 switch(model)
                 before[model] = record(f'{meal}: before Save, {model}')
-            estimate, carbs, alike = log_meal(photo)
+            estimate, carbs, alike, full = log_meal(photo, way)
             record(f'{meal}: estimate', home=False,
-                   note=f'{estimate}; carbs {carbs}; picked {PICKED["how"]}; likeness to the fixture {alike}')
+                   note=f'{estimate}; carbs {carbs}; picked {PICKED["how"]}; likeness to the fixture {alike}'
+                        + (f'; the full way: {full}' if full else ''))
             current['since'] = device_now()
             tap('Save meal', swipes=0, wait=1.5)   # at least a second: the after snapshot must be strictly later
+            TAPS['on'] = False
+            wrong = path_verdict(way, TAPS['app'], full)
+            ways.append({'meal': meal, 'path': way, 'taps': TAPS['app'], 'agreement_taps': TAPS['agreement'], 'full': full,
+                         'wrong': wrong, 'outcome': 'fail' if wrong else 'pass'})
+            log(f'{meal}: the {way} way took {TAPS["app"]} taps in the app'
+                + (f' and {TAPS["agreement"]} for the question before a photo is sent' if TAPS['agreement'] else '')
+                + (': ' + '; '.join(wrong) if wrong else ': as it should'))
             time.sleep(args.wait)
             after = {}
             for model in reversed(order):
@@ -833,9 +968,10 @@ def main():
                 after[model] = record(f'{meal}: after Save, {model}')
             grams_before = logged_grams(before[order[0]].get('logged'))
             grams_after = logged_grams(after[order[0]].get('logged'))
+            # The field and the Home line each show whole grams of a finer kept amount: they may differ by one.
             meal_state = {'estimated': estimate.startswith('⚠ Photo estimate') and (carbs or 0) > 0, 'carbs': carbs,
                           'photo_ok': alike is not None and alike >= SAME_PHOTO, 'likeness': alike,
-                          'saved': None not in (grams_before, grams_after, carbs) and abs(grams_after - grams_before - carbs) < 1}
+                          'saved': None not in (grams_before, grams_after, carbs) and abs(grams_after - grams_before - carbs) <= 1}
             for model in order:
                 verdict, reasons = pair_verdict(before[model], after[model], meal_state)
                 pairs.append({'meal': meal, 'model': model, 'before': before[model]['forecast'], 'after': after[model]['forecast'],
@@ -843,14 +979,15 @@ def main():
                               'before_horizons_mgdl': before[model].get('horizons_mgdl'),
                               'after_horizons_mgdl': after[model].get('horizons_mgdl'),
                               'moved_parts': changes(before[model], after[model]) if verdict != 'inconclusive' else None,
-                              'verdict': verdict, 'outcome': outcome(verdict, args.expect), 'reasons': reasons, **meal_state})
+                              'verdict': verdict, 'outcome': outcome(verdict, args.expect), 'reasons': reasons,
+                              'path': way, 'taps': ways[-1]['taps'], **meal_state})
                 near = ', '.join(f'+{m} min {before[model].get("horizons_mgdl", {}).get(m)} → {after[model].get("horizons_mgdl", {}).get(m)}'
                                  for m in (30, 60, 120))
                 log(f'{meal}, {model}: {before[model]["forecast"]} → {after[model]["forecast"]} (mg/dL: {near}): {verdict}'
                     + (f' ({"; ".join(reasons)})' if reasons else '') + f', {pairs[-1]["outcome"]} for --expect {args.expect}')
 
         summary = {'apk': apk.name, 'version': version, 'expect': args.expect, 'models': statuses, 'food_model': food,
-                   'photos': [str(p) for p in args.photos], 'pairs': pairs, 'steps': steps}
+                   'photos': [str(p) for p in args.photos], 'path': args.path, 'ways': ways, 'pairs': pairs, 'steps': steps}
         (out / 'summary.json').write_text(json.dumps(summary, indent=2, ensure_ascii=False))
         overview(out, steps, f'GlucoPhone {version}: does a logged meal move the forecast?')
         log(f'{out.relative_to(phone.ROOT)}/summary.json')
@@ -858,7 +995,7 @@ def main():
         try:
             (out / 'failed.png').write_bytes(phone.adb('exec-out', 'screencap', '-p', binary=True))
             log('on screen: ' + ' | '.join(texts())[:600])
-            (out / 'summary.json').write_text(json.dumps({'apk': apk.name, 'pairs': pairs, 'steps': steps, 'failed': True}, indent=2, ensure_ascii=False))
+            (out / 'summary.json').write_text(json.dumps({'apk': apk.name, 'ways': ways, 'pairs': pairs, 'steps': steps, 'failed': True}, indent=2, ensure_ascii=False))
         except Exception as inner:
             log(f'no failure details: {inner}')
         raise
@@ -873,7 +1010,8 @@ def main():
             phone.wait_until_closed(phone.PORT)
     if not kept:
         sys.exit(1)
-    sys.exit(exit_code([p['outcome'] for p in pairs]))
+    # A meal logged the wrong way (too many taps, a typed weight or note lost) fails the run whatever the forecast did.
+    sys.exit(1 if any(w['outcome'] == 'fail' for w in ways) else exit_code([p['outcome'] for p in pairs]))
 
 
 if __name__ == '__main__':

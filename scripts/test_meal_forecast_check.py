@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from meal_forecast_check import (number, age_minutes, album_entry, exit_code, fallback, logged_grams, note_ready, outcome,
                                  pair_verdict, same_reading, settled, horizons, likeness, changes, shown_matches, snapshot_evidence, staged_name,
-                                 status_names, note_minutes, shown_point, home_fields)
+                                 status_names, note_minutes, shown_point, home_fields, plan, field_for, path_verdict, FAST_TAPS)
 
 T = 1_800_000_000.0   # a read time in seconds
 MEAL = {'estimated': True, 'saved': True, 'photo_ok': True}
@@ -283,6 +283,43 @@ def test_home_fields_are_counted_from_their_labels_even_when_values_repeat():
         fields = home_fields(shown)
         assert fields == {'forecast': value, 'forecast_note': 'in 30 min', 'glucose': value, 'unit': unit}
     assert home_fields(['Forecast']) == {'forecast': None, 'forecast_note': None, 'glucose': None, 'unit': None}
+    # The page's foot cut the note off: the bottom bar's first word is no note.
+    cut = home_fields(['Refresh now', '120', 'mg/dL', 'Forecast', '99', 'Home', 'Connect'])
+    assert cut['forecast'] == '99' and cut['forecast_note'] is None
+    assert home_fields(['Forecast', '99', 'in 10 h · end'])['forecast_note'] == 'in 10 h · end'
+
+
+def test_plan_of_paths():
+    assert plan(['a', 'b', 'c'], 'fast') == [('a', 'fast'), ('b', 'fast'), ('c', 'fast')]
+    assert plan(['a', 'b'], 'full') == [('a', 'full'), ('b', 'full')]
+    assert plan(['a', 'b', 'c'], 'both') == [('a', 'fast'), ('b', 'full'), ('c', 'fast')]
+    # One photo still covers both ways: it is logged twice.
+    assert plan(['a'], 'both') == [('a', 'fast'), ('a', 'full')]
+
+
+def test_field_for_a_label():
+    weight, fat = (600, 1400, 1000, 1500), (600, 1520, 1000, 1620)
+    note = (60, 900, 1000, 1000)
+    fields = [note, weight, fat]
+    assert field_for((60, 1420, 500, 1480), fields) == weight          # on the label's row
+    assert field_for((60, 1540, 300, 1600), fields) == fat
+    assert field_for((60, 840, 200, 890), fields, below=True) == note  # the first field under the label
+    assert field_for((60, 1700, 300, 1760), fields) is None
+    assert field_for((60, 1700, 300, 1760), fields, below=True) is None
+
+
+def test_path_verdict():
+    assert FAST_TAPS == 4
+    assert path_verdict('fast', 4) == []
+    assert path_verdict('fast', 3) == []
+    assert 'more than the 4' in path_verdict('fast', 5)[0]
+    assert path_verdict('fast', None) == ['the taps of the fast way were not counted']
+    kept = {'weight': '137', 'note': 'sweet sauce', 'weight_kept': True, 'note_kept': True}
+    # The full way takes more taps by its nature: only what the person typed is judged.
+    assert path_verdict('full', 7, kept) == []
+    assert len(path_verdict('full', 7, {**kept, 'weight_kept': False})) == 1
+    assert len(path_verdict('full', 7, {**kept, 'note_kept': False, 'note': ''})) == 1
+    assert len(path_verdict('full', 7, None)) == 2
 
 
 if __name__ == '__main__':
