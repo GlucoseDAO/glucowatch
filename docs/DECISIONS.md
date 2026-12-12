@@ -330,3 +330,12 @@ does not improve on them, it is not merged, and its author gets the errors by ho
 and the maintainer's merge of D30 still apply. Recorded first by gluco-astra (its branch `gluco-astra/pr32-accuracy`,
 801ff96) with the linear trend as the bar, which this entry replaces.
 Rejected: the simulator results alone, and the linear trend as the bar.
+
+## D32. Seats merge a reviewed pull request themselves (2026-12-12; amends D30, step 3)
+
+The owner, told that seven pull requests waited for him or Livia to merge: "Fucking do it yourself". So a pull request
+whose reviews say merge (gluco-astra's, and the builder's or the lead's) and whose checks pass is merged by the seat
+that holds it, usually the lead or the builder. The merge message names the reviews, the checks run, and what was
+left unchecked. One that needs work is never merged to save time: its author gets the findings. The lead merged #29
+and #33 that way the same hour.
+Rejected: waiting for a maintainer to press merge on work the seats have already reviewed.
