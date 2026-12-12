@@ -313,7 +313,7 @@ an hour of batched readings arrives complete; the battery cost of each mode meas
 
 ## RM24 — The phone installs the watch app and the face for the first time (full build)
 
-**State:** urgent (the owner, 2026-12-12, on 0.1.30: "It must be able to install its watch companion app and/or update it", "So release it asap"): first an **Update watch** entry in 0.1.31 (the paired watch on an older version or the free build gets that release's full watch app and face over the link, without the phone updating itself), then the first install below in the release after; earlier the same day: "if I got it on a phone do i get s button to install watch, at some point from full build i wanted to be able to install watch"
+**State:** urgent (the owner, 2026-12-12, on 0.1.30: "It must be able to install its watch companion app and/or update it", "So release it asap", then "I need watch install"): first the install below, in 0.1.31, with an **Update watch** entry riding along if ready (the paired watch on an older version or the free build gets that release's full watch app and face over the link, without the phone updating itself); earlier the same day: "if I got it on a phone do i get s button to install watch, at some point from full build i wanted to be able to install watch"
 **Owner:** builder (the build), lead (this item)
 
 The full build's watch update (RM20) reaches a watch only through our own link, so the watch app must already be
