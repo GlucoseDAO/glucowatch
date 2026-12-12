@@ -211,9 +211,11 @@ def main():
     parser.add_argument('--no-build', action='store_true', help='reuse existing debug APKs')
     parser.add_argument('--demo', action='store_true', help='select demo data on the phone; the watch shows the same')
     parser.add_argument('--repair', action='store_true', help='pair the apps again even when they already are')
+    parser.add_argument('--headless', action='store_true', help='no emulator windows: for a job on a machine without a display')
     args = parser.parse_args()
     for target in ('phone', 'watch'):
-        flags = (['--no-build'] if args.no_build else []) + (['--demo'] if args.demo and target == 'phone' else [])
+        flags = (['--no-build'] if args.no_build else []) + (['--demo'] if args.demo and target == 'phone' else []) + \
+            (['--headless'] if args.headless else [])
         subprocess.run([sys.executable, str(SCRIPTS / 'run_emulator.py'), target, *flags], check=True)
     bond()
     paired_now = args.repair or not apps_paired()
