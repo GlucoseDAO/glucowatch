@@ -68,13 +68,31 @@ data class FoodAnswer(
 data class FoodComparison(val answers: List<FoodAnswer>, val ownMass: Double? = null, val used: Boolean = false) {
     val counted: List<FoodAnswer> get() = answers.filter { it.counted && it.usable }
 
-    /** True when [answer]'s amounts are shown and averaged scaled to the person's weight. */
-    fun scaled(answer: FoodAnswer): Boolean = factor(answer) != 1.0
+    /** True when [answer]'s amounts are marked as scaled to the person's weight: by more than a twentieth, as the meal dialog says it. */
+    fun scaled(answer: FoodAnswer): Boolean = Math.abs(factor(answer) - 1.0) > 0.05
 
+    /** Exactly the person's weight over the weight the model saw, as MealAmounts.estimate scales a single estimate. */
     private fun factor(answer: FoodAnswer): Double {
         val own = ownMass?.takeIf { it > 0 } ?: return 1.0
         val seen = answer.massG?.takeIf { it > 0 } ?: return 1.0
-        return if (Math.abs(own - seen) > 0.05 * seen) own / seen else 1.0
+        return own / seen
+    }
+
+    /**
+     * These answers for the meal as it weighs now. [weight] is what stands in the meal's weight field, or null
+     * for none. While it is the weight this comparison already gives ([mass], to half a gram) nothing changes.
+     * A different one is the person's own: every answer is then scaled to it from its raw numbers, and the
+     * average is no longer the one that was taken ([used] is false), so what the screen shows, what Use
+     * applies and what a later reading computes are one number.
+     */
+    fun at(weight: Double?): FoodComparison {
+        val now = weight?.takeIf { it.isFinite() && it > 0 }
+        val current = mass
+        return when {
+            now == null -> if (ownMass == null) this else copy(ownMass = null, used = false)
+            current != null && Math.abs(now - current) < 0.5 -> this
+            else -> copy(ownMass = now, used = false)
+        }
     }
 
     /** The answer's carbohydrates as they count: its own, or scaled to the person's weight. */

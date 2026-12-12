@@ -1,7 +1,12 @@
 package io.github.antonkulaga.glucowatch.phone
 
 import android.content.Context
+import glucowatch.core.HuggingFaceModel
 import glucowatch.core.ModelProgress
+import glucowatch.core.anymodel.AnyInput
+import glucowatch.core.food.FoodChoice
+import glucowatch.core.food.FoodHub
+import glucowatch.core.food.HubFoodModel
 import glucowatch.core.anymodel.AnyManifest
 import glucowatch.core.anymodel.AnyModel
 import glucowatch.core.anymodel.AnyModelLink
@@ -67,6 +72,60 @@ class AnyModelStore(context: Context) {
         installed(model)?.takeIf { it.manifest.task == "food-estimate" }?.let { model.name to it }
     }
 
+    /** The food models on this phone as "Estimates from" lists them, each with the repository it came from. */
+    internal fun foodOnPhone(): List<FoodChoice.OnPhone> = all().mapNotNull { model ->
+        installed(model)?.takeIf { it.manifest.task == "food-estimate" }?.let { FoodChoice.OnPhone(model.id, model.name, model.phoneRepository()?.repo.orEmpty()) }
+    }
+
+    /** The food model with this entry id, when it is on the phone. */
+    internal fun foodModel(id: String): Pair<String, AnyPhoneModel>? = all().firstOrNull { it.id == id }
+        ?.let { model -> installed(model)?.takeIf { it.manifest.task == "food-estimate" }?.let { model.name to it } }
+
+    /** Which line of "Estimates from" the person chose last ([FoodChoice.key]); empty until they chose. */
+    var foodChoice: String
+        get() = prefs.getString("foodChoice", "")!!
+        set(value) = prefs.edit().putString("foodChoice", value).apply()
+
+    /** GlucoseDao's food models as the Hub listed them last, kept so the list stands at once and without a network. */
+    internal fun hubFoodKept(): List<HubFoodModel> = FoodHub.decode(prefs.getString("hubFood", "[]")!!)
+
+    /**
+     * Asks the Hub for GlucoseDao's food models, each with its size and licence, and keeps the answer. Public
+     * repositories: the token for other models goes along only when one is set, and only to huggingface.co.
+     */
+    internal suspend fun hubFood(): List<HubFoodModel> = withContext(Dispatchers.IO) {
+        val token = PhoneSettingsStore(app).load().otherModelToken
+        val listed = FoodHub.parseList(HuggingFaceDownload.read(URL(FoodHub.listUrl()), token, MANIFEST_LIMIT).toString(Charsets.UTF_8))
+        val models = listed.map { model ->
+            ensureActive()
+            runCatching {
+                FoodHub.withDetails(model, HuggingFaceDownload.read(URL(HuggingFaceModel(model.repo).blobsUrl), token, MANIFEST_LIMIT).toString(Charsets.UTF_8))
+            }.getOrDefault(model)
+        }
+        prefs.edit().putString("hubFood", FoodHub.encode(models)).apply()
+        models
+    }
+
+    /**
+     * Downloads a published food model in one step (RM28): its entry is made here, under the repository's own
+     * name, so there is no trip to Any model. A download that fails or is stopped leaves no entry behind,
+     * unless the entry was there before.
+     */
+    internal suspend fun addFromHub(repo: String, report: (ModelProgress) -> Unit): AnyModel {
+        val address = HuggingFaceModel.parse(repo).repo
+        val known = all().firstOrNull { it.place == AnyPlace.PHONE && it.phoneRepository()?.repo == address }
+        val entry = known ?: AnyModel(newId(), address.substringAfter('/'), "A food model from ${address.substringBefore('/')}, run on this phone.",
+            setOf(AnyInput.PHOTO), AnyPlace.PHONE, hub = address).also(::save)
+        try {
+            download(entry, report)
+            checkNotNull(installed(entry)) { "The model did not arrive whole" }
+        } catch (e: Throwable) {
+            if (known == null) remove(entry.id)
+            throw e
+        }
+        return entry
+    }
+
     /** Stage both files together, so leaving the screen or losing a connection cannot leave half an install. */
     internal suspend fun download(model: AnyModel, report: (ModelProgress) -> Unit) = withContext(Dispatchers.IO) {
         downloadLock.withLock {
@@ -89,9 +148,12 @@ class AnyModelStore(context: Context) {
             require(stage.mkdirs()) { "Could not make room for the model" }
             try {
                 val graph = stage.resolve("$revision.onnx")
+                // Development: a marker file slows the download, so a check script can see it part-way.
+                val slow = BuildConfig.DEBUG && app.filesDir.resolve("debug-slow-download").isFile
                 HuggingFaceDownload.download(URL(pinned.downloadUrl(manifest.file)), token, manifest.maxBytes) { stream, length ->
                     HuggingFaceDownload.copyBounded(stream, graph, manifest.file, length, manifest.maxBytes) {
                         ensureActive()
+                        if (slow) Thread.sleep(150)
                         report(it)
                     }
                 }

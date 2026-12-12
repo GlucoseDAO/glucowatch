@@ -17,10 +17,20 @@ you change the note, a photo or the weight after an estimate, the dialog says th
 change and keeps your numbers.
 
 Weight, fat, protein, the values per 100 g of a label and the model that estimates stand behind one link,
-**Add weight, fat or protein**. A weight you typed stays, and stays on the phone: no model is told it, and the
+**Add weight, fat, protein or another model**. A weight you typed stays, and stays on the phone: no model is told it, and the
 model's amounts are scaled to it. If you change something while an estimate is on its way, the answer that comes
 back is not used, and the dialog says so. A saved meal
 can be corrected later by tapping it on the glucose chart or in the meal list, then tapping **Correct**.
+
+**Which model estimates.** Behind the same link, **Estimates from** lists the food models on this phone and,
+once its key is in, the online service; the ticked one estimates, and the phone remembers your choice. Under them
+stand [GlucoseDao's food models](https://huggingface.co/GlucoseDao) on Hugging Face (the ones tagged
+`food-from-photo`) that are not on the phone yet, each with its size and licence. Tap one to download it: its line
+shows how far the download is, and a second tap stops it. Once the phone has checked the model it is ticked and
+estimates this meal at once, with no other screen to visit. A model larger than the app can run (200 MB) is listed
+as too large and cannot be tapped. With no key for an online service, a downloaded model is what estimates. The
+same list stands in Connect, **Food photos**. Opening the list asks huggingface.co which models there are; nothing
+about you or your meals is sent with that question.
 
 **Several models on one meal.** With two or more food models (models on the phone, or several online model
 names in Connect, **Food photos**, separated by commas), the dialog shows one more line under Save meal,
@@ -53,7 +63,8 @@ Otherwise **Estimate carbs** uses the configured service. With both, the link's 
 - One short line says what the model was unsure of ("whether the coffee has sugar").
 - A meal whose numbers came from a photo keeps a "⚠ Photo estimate" mark.
 
-**Setting it up:** Connect tab, **Food photos** (its lamp turns green once the key is tested). Paste a key: it is saved and tested on its own a moment later. The
+**Setting it up:** Connect tab, **Food photos**. For a model on the phone, tap one of GlucoseDao's in the list at
+the top; no key is needed and the photo stays on the phone. For an online service (its lamp turns green once the key is tested), paste a key: it is saved and tested on its own a moment later. The
 default service is [OpenRouter](https://openrouter.ai) with the model `qwen/qwen4-35b-a3b`; any service that
 speaks the common chat format works (the chat-completions format that open-source servers such as Ollama,
 llama.cpp and vLLM also use; it does not mean ChatGPT), with any model that takes pictures. One estimate cost about

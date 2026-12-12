@@ -178,7 +178,7 @@ Obtainium on a phone does not install the watch packages.
 - **Meals and insulin:** take or pick a photo of food, record carbs, and log insulin doses on the chart.
   Meals, doses and photos stay on the phone.
 - **Food estimates from a photo:** a model fills a meal's carbohydrates, fat, protein and weight for you
-  to correct. It runs on the phone once you add a food model, or on a model service you
+  to correct. It runs on the phone once you download one of [GlucoseDao's food models](https://huggingface.co/GlucoseDao) (a tap in the meal dialog or in Connect, Food photos), or on a model service you
   choose, open-source models included: OpenRouter by default, or your own server (Ollama, llama.cpp, vLLM),
   set up with its address, model and key; only then do a meal's photos and your note on it leave the phone, and only when you tap Estimate carbs, or ask several models to compare that meal.
   Tap a meal on the chart to see its photo and numbers. See the [guide](docs/any-model.md).

@@ -309,6 +309,8 @@ open class MainActivity : Activity() {
         }
         // Development: a meal photo placed in the app's files by a test script opens the meal dialog on it.
         if (BuildConfig.DEBUG) intent.getStringExtra("debugFoodModels")?.let { names -> store.save(store.load().copy(foodModel = names)) }
+        // A debug build takes the food key from .env; a check of the phone-only path starts without one.
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("debugNoFoodKey", false)) store.save(store.load().copy(foodKey = ""))
         if (BuildConfig.DEBUG) intent.getStringExtra("debugMealPhoto")?.let { name ->
             val placed = filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }
             val photo = placed?.let { from -> foodLog.newPhotoFile().also { from.copyTo(it, overwrite = true) } }
@@ -570,7 +572,9 @@ open class MainActivity : Activity() {
         val service = store.load().foodService
         val print = foodFingerprint(service)
         return when {
-            !service.ready -> ConnectionStatus(Light.OFF, "No key: meal photos stay on this phone, without estimates.")
+            // A food model on this phone estimates without any key.
+            !service.ready -> anyModels.foodModelNamed()?.let { ConnectionStatus(Light.GREEN, "Meals are estimated on this phone, by ${it.first}.") }
+                ?: ConnectionStatus(Light.OFF, "No model on this phone and no key: meal photos stay on this phone, without estimates.")
             foodChecks.getString("ok", null) == print -> ConnectionStatus(Light.GREEN, "${service.host} takes the key.")
             foodChecks.getString("failed", null) == print -> ConnectionStatus(Light.RED, "⚠ " + foodChecks.getString("problem", "The key was refused").orEmpty())
             else -> ConnectionStatus(Light.YELLOW, "Key saved, being tested…")
@@ -1537,9 +1541,9 @@ open class MainActivity : Activity() {
         if (!store.load().foodService.ready && anyModels.foodModel() == null) {
             AlertDialog.Builder(this)
                 .setTitle("No food estimates yet")
-                .setMessage("Estimating a meal from its photo needs a key for the food service (OpenRouter or your own), " +
-                    "or a food model on this phone. You can still log the meal and its photo and type the carbohydrates yourself.")
-                .setPositiveButton("Set up the key") { _, _ -> showConnectPage("food") }
+                .setMessage("Estimating a meal from its photo needs a food model on this phone (GlucoseDao's are one download, and the photo stays here), " +
+                    "or a key for an online service (OpenRouter or your own). You can still log the meal and its photo and type the carbohydrates yourself.")
+                .setPositiveButton("Set up estimates") { _, _ -> showConnectPage("food") }
                 .setNegativeButton("Log without estimates") { _, _ -> chooseMeal() }
                 .setNeutralButton("Cancel", null)
                 .show()
@@ -1655,8 +1659,13 @@ open class MainActivity : Activity() {
         pictures: List<File>, hint: String, ownMass: Double?, kept: glucowatch.core.food.FoodComparison?,
         onAnswers: (glucowatch.core.food.FoodComparison) -> Unit, onUse: (glucowatch.core.food.FoodComparison) -> Unit,
     ) {
-        var comparison = kept
+        // The kept answers are read at the meal's weight as it stands now, from their raw numbers.
+        var comparison = kept?.at(ownMass)
+        if (comparison != null && comparison != kept) onAnswers(comparison!!)
         var running: Job? = null
+        // Ask again goes through the lines that say what each model gets, as the first asking did: the
+        // models, the photos and the note may all differ from those of the kept answers.
+        var again = false
         var answered = 0
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(18), dp(22), dp(18)) }
         val screen = android.app.Dialog(this, android.R.style.Theme_DeviceDefault_NoActionBar)
@@ -1730,11 +1739,12 @@ open class MainActivity : Activity() {
                     body.addView(line("$answered of $count answered", 16f, Brand.TEXT).apply { tag = "compareProgress" })
                     body.addView(line("A model on this phone takes a few seconds, an online one up to a minute."))
                 }
-                now == null -> {
-                    body.addView(line("Compare $count models", 22f, Brand.TEXT))
+                now == null || again -> {
+                    body.addView(line(if (again) "Ask ${sources.size} models again" else "Compare $count models", 22f, Brand.TEXT))
                     body.addView(line("Each model estimates this meal on its own. This is what each one gets:"))
                     sources.forEach { body.addView(line(it.route(pictures.size, words), 15f, Brand.TEXT)) }
-                    body.addView(Button(this).apply { text = "Ask $count models"; tag = "askModels"; pill(this, true); setOnClickListener { ask() } }, spaced(14))
+                    body.addView(Button(this).apply { text = "Ask ${sources.size} models"; tag = "askModels"; pill(this, true); setOnClickListener { again = false; ask() } }, spaced(14))
+                    if (again) body.addView(Button(this).apply { text = "Keep the answers as they are"; pill(this, false); setOnClickListener { again = false; show() } }, spaced())
                     body.addView(line("Nothing is sent before you tap the button. The number in the meal stays as it is until you choose an average."))
                 }
                 else -> {
@@ -1773,7 +1783,7 @@ open class MainActivity : Activity() {
                         isEnabled = average != null; alpha = if (average != null) 1f else 0.5f
                         setOnClickListener { val used = now.copy(used = true); comparison = used; onUse(used); screen.dismiss() }
                     }, spaced(14))
-                    if (canAsk) body.addView(Button(this).apply { text = "Ask again"; tag = "askModels"; pill(this, false); setOnClickListener { ask() } }, spaced())
+                    if (canAsk) body.addView(Button(this).apply { text = "Ask again"; tag = "askAgain"; pill(this, false); setOnClickListener { again = true; show() } }, spaced())
                     body.addView(line("Your own number stays until you tap ${if (now.counted.size == 1) "Use this estimate" else "Use average"}. " +
                         "${if (now.answers.size == 1) "The answer is" else "All ${now.answers.size} answers are"} kept with the meal.").apply { setPadding(0, dp(12), 0, 0) })
                 }
@@ -1817,13 +1827,19 @@ open class MainActivity : Activity() {
         // Who estimates: a food model on this phone when there is one, else the online service. With both, the
         // person chooses behind the link.
         val service = store.load().foodService
-        val localFood = anyModels.foodModelNamed()
-        var useLocal = localFood != null
         val onlineName = service.model.substringAfterLast('/').substringBefore(':')
-        fun online() = !useLocal && service.ready
+        // Which line of "Estimates from" reads this meal (FoodChoice.key), and the phone's model when it is one.
+        var chosen: String? = null
+        var localFood: Pair<String, AnyPhoneModel>? = null
+        fun choose(key: String?) {
+            chosen = key
+            localFood = key?.takeIf { it.startsWith("phone:") }?.let { anyModels.foodModel(it.removePrefix("phone:")) }
+        }
+        choose(glucowatch.core.food.FoodChoice.default(foodChoices(), anyModels.foodChoice))
+        fun online() = chosen == glucowatch.core.food.FoodChoice.ONLINE && service.ready
         // Every model that can read this meal: the food models on this phone, then the online ones.
-        val phoneFoods = anyModels.foodModelsNamed()
-        val sources = phoneFoods.map { glucowatch.core.food.FoodSource(it.first) } +
+        var phoneFoods = anyModels.foodModelsNamed()
+        fun sources() = phoneFoods.map { glucowatch.core.food.FoodSource(it.first) } +
             (if (service.ready) store.load().foodModels.map { glucowatch.core.food.FoodSource.online(service.host, it) } else emptyList())
         // What several models answered about this meal: kept with it whether or not their average was taken.
         var answers = glucowatch.core.food.FoodComparison.decode(existing?.answers.orEmpty())
@@ -1831,6 +1847,8 @@ open class MainActivity : Activity() {
         // Under the word Note: who reads it. A model on the phone takes the photo and nothing else.
         val noteReader = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); tag = "noteReader" }
         val status = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(6), 0, dp(2)); tag = "mealStatus" }
+        // Under Save meal: which models made the meal's number, when an average was taken.
+        val averaged = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(8), 0, 0); tag = "mealAverage" }
         var estimated = existing?.estimated ?: false
         // What the model called the meal. It stands beside the photo, apart from the person's note.
         var label = existing?.label.orEmpty()
@@ -1898,13 +1916,22 @@ open class MainActivity : Activity() {
                 note.setText(basisNote.replace(Regex("(?<![0-9.,])${Regex.escape(oldWords)}(\\s?g\\b)"), "${formatAmount(newMass, 0)}$1"))
                 writing = false
             }
+            // The kept answers follow the weight: an average taken at another weight is no longer this meal's number.
+            answers = answers?.at(newMass)
+            averaged.text = answers?.takeIf { it.used }?.words().orEmpty()
+            averaged.visibility = if (averaged.text.isEmpty()) View.GONE else View.VISIBLE
             changed("the weight")
         }
         note.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             // Only an online model read the note, so only its estimate grows old with it.
-            override fun afterTextChanged(s: android.text.Editable?) { if (!writing) { if (online()) changed("the note") else revision++ } }
+            // An average that online models made grows old with it too, whichever model is chosen now.
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (writing) return
+                val averageRead = answers?.takeIf { it.used }?.counted?.any { !it.source.onPhone } == true
+                if (online() || averageRead) changed("the note") else revision++
+            }
         })
         show(null)
 
@@ -1913,7 +1940,7 @@ open class MainActivity : Activity() {
         val keptMore = existing?.morePhotos.orEmpty().mapNotNull(foodLog::photoFile)
         val added = mutableListOf<File>()
         fun pictures() = listOfNotNull(first) + keptMore + added
-        fun canEstimate() = pictures().isNotEmpty() && (useLocal || service.ready)
+        fun canEstimate() = pictures().isNotEmpty() && (localFood != null || online())
         var saved = false
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1929,7 +1956,6 @@ open class MainActivity : Activity() {
         val carbsTop = android.widget.FrameLayout(this)
         val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         // Several models: one small link to their own screen, only with two or more, or with answers kept earlier.
-        val averaged = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(8), 0, 0); tag = "mealAverage" }
         val compare = TextView(this).apply {
             textSize = 14f; setTextColor(Brand.TEXT); tag = "compareMeals"; isClickable = true; isFocusable = true
             paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG; setPadding(0, dp(12), 0, dp(4)); minHeight = dp(44); gravity = Gravity.CENTER_VERTICAL
@@ -1950,6 +1976,7 @@ open class MainActivity : Activity() {
             if (before) { actions.addView(estimate, spaced()); actions.addView(carbsRow, spaced()); actions.addView(save, spaced()) }
             else { carbsTop.addView(carbsRow); actions.addView(save, spaced()); actions.addView(estimate, spaced()) }
             noteReader.text = if (online()) "read by $onlineName: “only half”, “sweet sauce”" else "for you only"
+            val sources = sources()
             val several = sources.size >= 2 && pictures().isNotEmpty()
             val keptAnswers = answers
             averaged.text = keptAnswers?.takeIf { it.used }?.words().orEmpty()
@@ -2027,14 +2054,16 @@ open class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL; tag = "mealMore"
             visibility = if (existing?.fat != null || existing?.protein != null || existing?.mass != null) View.VISIBLE else View.GONE
         }
-        val choice = localFood != null && service.ready
-        val moreWords = if (choice) "Add weight, fat, protein or another model" else "Add weight, fat or protein"
+        val moreWords = "Add weight, fat, protein or another model"
         body.addView(TextView(this).apply {
             fun words() { val open = more.visibility == View.VISIBLE; text = "$moreWords ${if (open) "▾" else "▸"}"; contentDescription = if (open) "Hide weight, fat and protein" else moreWords }
             textSize = 14f; setTextColor(Brand.MUTED); tag = "mealMoreLink"; paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
             setPadding(0, dp(14), 0, dp(10)); isClickable = true; isFocusable = true
             words()
-            setOnClickListener { more.visibility = if (more.visibility == View.VISIBLE) View.GONE else View.VISIBLE; words() }
+            setOnClickListener {
+                more.visibility = if (more.visibility == View.VISIBLE) View.GONE else View.VISIBLE; words()
+                if (more.visibility == View.VISIBLE) refreshHubFoods()
+            }
         })
         body.addView(more)
         more.addView(named("Weight of the meal", mass))
@@ -2060,23 +2089,16 @@ open class MainActivity : Activity() {
             }
         })
         more.addView(labelRows)
-        if (choice) {
-            more.addView(TextView(this).apply { text = "Estimates from"; textSize = 15f; setTextColor(Brand.TEXT); setPadding(0, dp(8), 0, 0) })
-            more.addView(RadioGroup(this).apply {
-                tag = "mealModel"
-                val phone = RadioButton(this@MainActivity).apply { id = View.generateViewId(); text = "${localFood!!.first} · on this phone"; setTextColor(Brand.TEXT) }
-                val web = RadioButton(this@MainActivity).apply { id = View.generateViewId(); text = "$onlineName · online, ${service.host}"; setTextColor(Brand.TEXT) }
-                addView(phone); addView(web); check(phone.id)
-                setOnCheckedChangeListener { _, checked -> useLocal = checked == phone.id; showPhotos(); arrange(); changed("the model") }
-            })
-        } else more.addView(TextView(this).apply {
-            textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(8), 0, dp(4)); tag = "mealModel"
-            text = when {
-                localFood != null -> "Estimates are made on this phone, by ${localFood.first}."
-                service.ready -> "Estimates come from $onlineName, online at ${service.host}."
-                else -> "No food model yet: Connect → Food photos sets one up."
-            }
+        // Which model estimates: the ones on this phone, the online service, and GlucoseDao's food models that a
+        // tap downloads here, with no trip to another screen (RM28).
+        more.addView(TextView(this).apply { text = "Estimates from"; textSize = 15f; setTextColor(Brand.TEXT); setPadding(0, dp(8), 0, 0) })
+        more.addView(foodModelList({ chosen }) { key ->
+            anyModels.foodChoice = key
+            phoneFoods = anyModels.foodModelsNamed()
+            choose(key); showPhotos(); arrange(); changed("the model")
         })
+        // With nothing to estimate with yet, the list is asked for at once, so it stands when the link is opened.
+        if (chosen == null || more.visibility == View.VISIBLE) refreshHubFoods()
 
         fun busy(on: Boolean) { estimate.isEnabled = !on; estimate.alpha = if (on) 0.5f else 1f }
         // The model's numbers go into the fields at once, for the person to correct. A weight the person typed
@@ -2100,9 +2122,12 @@ open class MainActivity : Activity() {
         compare.setOnClickListener {
             val ownMass = read(mass)?.takeIf { massTyped && it > 0 }
             val hint = note.text.toString().trim()
+            val sources = sources()
             compareFood(if (sources.size >= 2) sources else emptyList(), phoneFoods, service, pictures(), hint, ownMass, answers,
                 onAnswers = { answers = it; arrange() },
                 onUse = { used ->
+                    // An estimate asked for before this choice must not write over it when it comes back.
+                    revision++
                     answers = used
                     take(used.mass, used.carbs, used.fat, used.protein, used.kcal)
                     estimateShown(used.label, if (used.counted.size > 1) "average of ${used.counted.size}" else "", "⚠ Photo estimate.", null, averagedNow = true)
@@ -2138,7 +2163,7 @@ open class MainActivity : Activity() {
             }
         }
         estimate.setOnClickListener {
-            val local = localFood?.second?.takeIf { useLocal }
+            val local = localFood?.second
             val picture = pictures().firstOrNull()
             if (local != null && picture != null) {
                 busy(true)
@@ -2335,7 +2360,7 @@ open class MainActivity : Activity() {
         sensorLamp = lampChoice(connectMenu, "Sensor", "Choose and configure the glucose source.") { showConnectPage("sensor") }
         pumpLamp = lampChoice(connectMenu, "Pump", "Insulin sources, pump sign-in and device dates.") { showConnectPage("pump") }
         watchLamp = lampChoice(connectMenu, "Watch", "Pair, sync and manage communication with GlucoWatch.") { showSection(3) }
-        foodLamp = lampChoice(connectMenu, "Food photos", "The key for meal estimates from a photo (OpenRouter or your own service).") { showConnectPage("food") }
+        foodLamp = lampChoice(connectMenu, "Food photos", "Meal estimates from a photo: a model on this phone, or a key for an online service.") { showConnectPage("food") }
         connectFood = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }.also(connect::addView)
         connectFood.addView(foodCard(s))
         // A fresh install has no source: nothing is ticked, so tapping "Demo data" is a real choice (D23).
@@ -2710,6 +2735,157 @@ open class MainActivity : Activity() {
 
     private var checkingTicker: Job? = null
 
+    // ---------------------------------------------------------------- GlucoseDao's food models (RM28)
+
+    /** GlucoseDao's food models as the Hub listed them last; asked again at most once an hour. */
+    private var hubFoods: List<glucowatch.core.food.HubFoodModel>? = null
+    private var hubFoodsAt = 0L
+    private var hubFoodProblem = ""
+    private var hubFoodLookup: Job? = null
+    /** The one food model coming down, what its line says, and how far it is (0 to 1, or null). */
+    private var foodDownload: Job? = null
+    private var foodDownloadRepo = ""
+    private var foodDownloadWords = ""
+    private var foodDownloadShare: Float? = null
+    /** The repository whose download failed last, and why. */
+    private var foodDownloadProblem: Pair<String, String>? = null
+    /** Every "Estimates from" list on screen: each is drawn again when the list or a download moves. */
+    private val foodLists = mutableSetOf<() -> Unit>()
+
+    /** The lines of "Estimates from" as they stand now. */
+    private fun foodChoices(): List<glucowatch.core.food.FoodChoice> {
+        val service = store.load().foodService
+        val known = hubFoods ?: anyModels.hubFoodKept().also { hubFoods = it }
+        return glucowatch.core.food.FoodChoice.rows(anyModels.foodOnPhone(), known,
+            if (service.ready) glucowatch.core.food.FoodSource.online(service.host, service.model) else null)
+    }
+
+    private fun refreshHubFoods() {
+        if (hubFoodLookup?.isActive == true || (hubFoodsAt != 0L && System.currentTimeMillis() - hubFoodsAt < 3_600_000)) return
+        hubFoodLookup = scope.launch {
+            try {
+                hubFoods = anyModels.hubFood(); hubFoodsAt = System.currentTimeMillis(); hubFoodProblem = ""
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { hubFoodProblem = "GlucoseDao's food models could not be listed: ${e.message ?: "no answer from huggingface.co"}" }
+            foodLists.toList().forEach { it() }
+        }
+        foodLists.toList().forEach { it() }
+    }
+
+    /** One published food model, downloaded and checked; the lists on screen follow it line by line. */
+    private fun downloadFood(repo: String) {
+        if (foodDownload?.isActive == true) return
+        foodDownloadRepo = repo; foodDownloadWords = "Starting…"; foodDownloadShare = null; foodDownloadProblem = null
+        fun redraw() = foodLists.toList().forEach { it() }
+        foodDownload = scope.launch {
+            var last = 0L
+            try {
+                anyModels.addFromHub(repo) { progress ->
+                    // The line moves every second and a half: often enough to see it is alive, seldom enough that the
+                    // screen stands still in between, for a screen reader and for the life test.
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (progress.stage == glucowatch.core.ModelProgress.Stage.DOWNLOADING && progress.bytes != progress.total && now - last < 1_500) return@addFromHub
+                    last = now
+                    runOnUiThread {
+                        if (foodDownloadRepo != repo) return@runOnUiThread
+                        foodDownloadWords = when (progress.stage) {
+                            glucowatch.core.ModelProgress.Stage.LISTING -> "Looking the model up…"
+                            glucowatch.core.ModelProgress.Stage.CHECKING -> "Checking it on this phone…"
+                            glucowatch.core.ModelProgress.Stage.DOWNLOADING -> if (progress.part == "anymodel.json") "Reading its description…" else
+                                "Downloading: ${glucowatch.core.ModelProgress.megabytes(progress.bytes)}" + (progress.total?.takeIf { it > 0 }?.let { " of ${glucowatch.core.ModelProgress.megabytes(it)} MB" } ?: " MB")
+                        }
+                        foodDownloadShare = if (progress.part == "anymodel.json") null else progress.fraction
+                        redraw()
+                    }
+                }
+            } catch (e: CancellationException) {
+                foodDownloadRepo = ""; redraw(); throw e
+            } catch (e: Throwable) {
+                foodDownloadProblem = repo to (e.message ?: "The download failed")
+            }
+            foodDownloadRepo = ""
+            redraw()
+        }
+        redraw()
+    }
+
+    /**
+     * "Estimates from": the food models on this phone and the online service, one of them ticked, then
+     * GlucoseDao's models that are not on the phone, each with its size; a tap downloads one, its line shows
+     * how far it is, and once checked it is ticked. [chosen] says which line is ticked; [pick] is told a new one.
+     */
+    private fun foodModelList(chosen: (List<glucowatch.core.food.FoodChoice>) -> String?, pick: (String) -> Unit): LinearLayout {
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "foodModels" }
+        // The model this list asked for: ticked here when it arrives, wherever else it is also shown.
+        var awaited = ""
+        fun line(words: String, color: Int = Brand.MUTED, size: Float = 13f) = TextView(this).apply { text = words; textSize = size; setTextColor(color); setPadding(0, dp(4), 0, dp(4)) }
+        lateinit var draw: () -> Unit
+        draw = {
+            var rows = foodChoices()
+            rows.firstOrNull { it.state == glucowatch.core.food.FoodChoice.State.PHONE && it.repo.isNotEmpty() && it.repo == awaited }?.let { arrived ->
+                awaited = ""
+                pick(arrived.key)
+                rows = foodChoices()
+            }
+            val ticked = chosen(rows)
+            list.removeAllViews()
+            rows.filter { it.usable }.forEach { row ->
+                list.addView(RadioButton(this).apply {
+                    text = "${row.name} · ${row.detail}"; setTextColor(Brand.TEXT); textSize = 15f; isChecked = row.key == ticked; minHeight = dp(44)
+                    setOnClickListener { if (row.key != ticked) pick(row.key); draw() }
+                })
+            }
+            val published = rows.filter { !it.usable }
+            if (published.isNotEmpty()) list.addView(line("From GlucoseDao, to run on this phone:").apply { setPadding(0, dp(10), 0, dp(2)) })
+            published.forEach { row ->
+                val coming = foodDownloadRepo == row.repo
+                val failed = foodDownloadProblem?.takeIf { it.first == row.repo }?.second
+                val can = row.state == glucowatch.core.food.FoodChoice.State.DOWNLOAD
+                list.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)); minimumHeight = dp(48)
+                    background = rounded(Brand.ROW, 12)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
+                    addView(TextView(this@MainActivity).apply { text = if (can) "↓ ${row.name}" else row.name; textSize = 15f; setTextColor(if (can) Brand.TEXT else Brand.MUTED) })
+                    when {
+                        coming -> {
+                            addView(line(foodDownloadWords, Brand.TEXT))
+                            // A bar of two plain views: it stands still between two reports, so the screen can be read by a script.
+                            val share = foodDownloadShare
+                            if (share != null) addView(LinearLayout(this@MainActivity).apply {
+                                addView(View(this@MainActivity).apply { setBackgroundColor(Brand.TEXT) }, LinearLayout.LayoutParams(0, dp(4), share.coerceIn(0.001f, 1f)))
+                                addView(View(this@MainActivity).apply { setBackgroundColor(Brand.MUTED); alpha = 0.35f }, LinearLayout.LayoutParams(0, dp(4), (1f - share).coerceIn(0.001f, 1f)))
+                                contentDescription = "${(share * 100).toInt()} percent downloaded"
+                            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(4)).apply { topMargin = dp(2); bottomMargin = dp(4) })
+                            addView(line("Tap to stop"))
+                        }
+                        failed != null -> addView(line("⚠ $failed Tap to try again.", Brand.TEXT))
+                        else -> addView(line(row.detail))
+                    }
+                    if (can) {
+                        isClickable = true; isFocusable = true
+                        contentDescription = if (coming) "${row.name}: $foodDownloadWords. Tap to stop" else "${row.name}, ${row.detail}"
+                        setOnClickListener {
+                            if (coming) { awaited = ""; foodDownload?.cancel() }
+                            else if (foodDownload?.isActive == true) android.widget.Toast.makeText(this@MainActivity, "One download at a time: the other model is still coming.", android.widget.Toast.LENGTH_SHORT).show()
+                            else { awaited = row.repo; downloadFood(row.repo) }
+                        }
+                    }
+                })
+            }
+            when {
+                rows.isEmpty() && hubFoodLookup?.isActive == true -> list.addView(line("Looking for GlucoseDao's food models…"))
+                rows.isEmpty() && hubFoodProblem.isEmpty() -> list.addView(line("No food model yet."))
+            }
+            if (published.isEmpty() && hubFoodProblem.isNotEmpty()) list.addView(line("⚠ $hubFoodProblem"))
+        }
+        list.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { foodLists += draw; draw() }
+            override fun onViewDetachedFromWindow(v: View) { foodLists -= draw }
+        })
+        draw()
+        return list
+    }
+
     /**
      * Where a meal photo may be sent for an estimate of its carbohydrates, fat and weight. Off until a key is
      * in: with none, the meal dialog's button only points here.
@@ -2724,7 +2900,13 @@ open class MainActivity : Activity() {
         return card().apply {
             addView(cardTitle("Food estimates from a photo"))
             addView(hint("A model fills in a meal's carbohydrates, fat and weight from its photo, for you to correct. " +
-                "The photo goes to the service below only when you tap Estimate from the photo."))
+                "It can run on this phone, or at an online service with a key."))
+            addView(label("Estimates from"))
+            addView(hint("A model on this phone reads one photo, and the photo stays here. Tap one of GlucoseDao's to download it; the one ticked estimates your meals."))
+            addView(foodModelList({ rows -> glucowatch.core.food.FoodChoice.default(rows, anyModels.foodChoice) }) { key -> anyModels.foodChoice = key; updateLamps() })
+            refreshHubFoods()
+            addView(label("Online service"))
+            addView(hint("A photo goes to the service below only when you tap Estimate on a meal, and the service can read your note and several photos."))
             addView(hint("To turn it on you need a key: a long password that lets the app use the service on your account. " +
                 "At openrouter.ai, make an account, add a little credit and create a key, then paste it here. One estimate costs a small fraction of a cent, charged to that account."))
             addView(label("Key")); addView(key)

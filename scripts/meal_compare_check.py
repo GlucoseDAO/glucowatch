@@ -15,7 +15,8 @@ Then, by taps only:
 5. one answer is unticked: the average is the mean of the rest;
 6. Use average: back in the meal, the carbohydrates are that average and a line says which models made it;
 7. Save meal, and the meal opened again through Correct: the same carbohydrates, the line, and the screen
-   again with every answer as it was kept and the same average.
+   again with every answer as it was kept and the same average;
+8. Ask again does not send at once: it first says what each model gets, and the answers can be kept instead.
 
 A screenshot is kept at each step. Exit 0 when every check passed, 1 when one failed, 2 when fewer than two
 models answered (no key in the build, or no network): the steps after it are then not judged.
@@ -202,6 +203,17 @@ def main():
     check('7 saved', [(n, v) for n, v, _, _ in kept] == [(n, v) for n, v, _, _ in found], f'every answer was kept: {[(n, v) for n, v, _, _ in kept]}')
     title, shown = average(seen)
     check('7 saved', shown is not None and abs(shown - expected) < 0.11, f'the kept ticks give the same average: {title!r} {shown}')
+
+    tap(s, 'Ask again')
+    time.sleep(1)
+    said = texts()
+    shot(s, args.out, '9-ask-again')
+    routes = [t for t in said if ' goes to ' in t or ' go to ' in t or t.endswith('Nothing is sent.')]
+    check('8 ask again', len(routes) == count and f'Ask {count} models' in said,
+          f'Ask again first says what each model gets, and waits for a second tap: {routes}')
+    tap(s, 'Keep the answers as they are')
+    p.wait_for(s, 'Which estimates count?', timeout=20)
+    check('8 ask again', [(n, v) for n, v, _, _ in answers(p.screen(s))] == [(n, v) for n, v, _, _ in found], 'keeping them leaves every answer as it was')
     finish(0)
 
 

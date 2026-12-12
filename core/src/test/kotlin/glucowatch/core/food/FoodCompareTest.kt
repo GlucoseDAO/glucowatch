@@ -96,4 +96,34 @@ class FoodCompareTest {
         assertEquals("28.5 g", FoodComparison.grams(28.5))
         assertEquals("28 g", FoodComparison.grams(28.04))
     }
+
+    /** gluco-astra, 2026-12-12: kept answers shown at 50 g, applied as 100 g, recomputed as 90 g after a weight change. */
+    @Test
+    fun `kept answers read at a new weight give one number from the raw answers`() {
+        val kept = FoodComparison(listOf(
+            FoodAnswer(dino, carbsG = 20.0, massG = 100.0, counted = true),
+            FoodAnswer(qwen, carbsG = 80.0, massG = 200.0, counted = true),
+        ), used = true)
+        assertEquals(50.0, assertNotNull(kept.carbs), 1e-9)
+        assertEquals(150.0, assertNotNull(kept.mass), 1e-9)
+        // The weight the average itself gave, as the field shows it rounded: nothing changes, the average stays taken.
+        assertEquals(kept, kept.at(150.0))
+        assertEquals(kept, kept.at(150.4))
+        assertEquals(kept, kept.at(null))
+        val heavier = kept.at(300.0)
+        assertFalse(heavier.used, "an average taken at another weight is not this meal's number")
+        assertEquals(90.0, assertNotNull(heavier.carbs), 1e-9)
+        assertEquals(300.0, assertNotNull(heavier.mass), 1e-9)
+        assertEquals(heavier.copy(used = true), heavier.copy(used = true).at(300.0), "at its own weight a taken average stays taken")
+        // The weight deleted again: back to the raw answers.
+        assertEquals(50.0, assertNotNull(heavier.at(null).carbs), 1e-9)
+    }
+
+    @Test
+    fun `an answer is scaled exactly, and marked as scaled only past a twentieth`() {
+        val near = FoodComparison(listOf(FoodAnswer(dino, carbsG = 20.0, massG = 100.0, counted = true)), ownMass = 96.0)
+        assertEquals(19.2, assertNotNull(near.carbs), 1e-9, "as MealAmounts.estimate scales a single estimate")
+        assertFalse(near.scaled(near.answers[0]))
+        assertTrue(near.copy(ownMass = 90.0).scaled(near.answers[0]))
+    }
 }
