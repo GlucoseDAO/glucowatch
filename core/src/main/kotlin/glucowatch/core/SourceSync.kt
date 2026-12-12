@@ -126,8 +126,8 @@ class SourceSync(
             val oldTreatments = CacheFormat.decodeTreatments(cache.get(TREATMENTS).orEmpty())
             // The day is replaced, except a temporary basal CareLink showed only while it ran: a later answer without
             // it must not erase it, and a suspend in this answer ends it (issue #41).
-            val replaced = TempBasals.carry(oldTreatments.filter { it.timeMillis >= covered }, data.treatments.filter { it.timeMillis >= covered }, TempBasals::key)
-                .endedBy(data.exportRows.filter { it.kind == ExportRow.KIND_SUSPEND }.map { it.timeMillis })
+            val replaced = TempBasals.replaceDay(oldTreatments.filter { it.timeMillis >= covered }, data.treatments.filter { it.timeMillis >= covered },
+                data.exportRows.filter { it.kind == ExportRow.KIND_SUSPEND }.map { it.timeMillis })
             val treatments = oldTreatments.filter { it.timeMillis in (now - retainMs) until covered } + replaced
             values[TREATMENTS] = CacheFormat.encodeTreatments(treatments.sortedBy { it.timeMillis })
             data.lastUploadMillis?.let { end -> values[THERAPY_COVERAGE] = coverage(end - DAY_MS, minOf(end, now)) }

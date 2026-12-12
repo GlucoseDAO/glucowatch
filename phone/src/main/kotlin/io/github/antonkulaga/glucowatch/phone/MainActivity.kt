@@ -64,6 +64,7 @@ import glucowatch.core.Region
 import glucowatch.core.Treatment
 import glucowatch.core.formatAge
 import glucowatch.core.lastManualBolus
+import glucowatch.core.basalNow
 import glucowatch.core.lastBasal
 import glucowatch.core.InsulinKind
 import glucowatch.core.CareLinkToken
@@ -2816,6 +2817,7 @@ open class MainActivity : Activity() {
         // Insulin logged on the phone joins what Nightscout reported, so a Share user has some too.
         chart.treatments = (state.treatments + logged.filter { it.insulin > 0 }
             .map { Treatment(it.timeMillis, insulin = it.insulin, insulinKind = it.insulinKind) }).sortedBy { it.timeMillis }
+        chart.basalProfiles = state.therapy.profiles
         updateInsulinLine(state, now)
         chartUnit.text = u.label
         valueUnit.text = u.label
@@ -3001,7 +3003,9 @@ open class MainActivity : Activity() {
             loop?.iob?.let { "Insulin on board ${formatAmount(it, 1)} U" },
             loop?.cob?.let { "carbs on board ${formatAmount(it, 0)} g" },
             bolus?.let { "last bolus ${formatAmount(it.insulin, 1)} U, ${formatAge((now - it.timeMillis) / 60_000)} ago" },
-            chart.treatments.lastBasal(now)?.let { "${it.basalDescription()}, ${formatAge((now - it.timeMillis) / 60_000)} ago" },
+            // A temporary basal that still runs is said first: a later pulse or reported rate does not hide it (#41).
+            chart.treatments.basalNow(now, state.therapy.profiles.lastOrNull { it.effective <= now }?.rate(now)?.toDouble())
+                ?: chart.treatments.lastBasal(now)?.let { "${it.basalDescription()}, ${formatAge((now - it.timeMillis) / 60_000)} ago" },
         )
         insulinLine.text = parts.joinToString("  ·  ").replaceFirstChar { it.uppercase() }
         insulinLine.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE

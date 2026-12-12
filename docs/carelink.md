@@ -45,11 +45,15 @@ and across a change of the schedule the same percentage follows the new rate. Ca
 carries no schedule, so with CareLink alone a percentage stays a percentage, for the screen and for
 the forecast's basal input alike; it is never filled in from the single reported rate. An absolute
 rate passes through. This describes the setting, not what the pump delivered (the pump also rounds).
+On the phone the chart draws it in the basal row as a bar from its start to the end it really had,
+labelled *Temp 130%*, or *Temp 130% · 1.3 U/h* with a known schedule; the line under the chart says
+*Temp basal on · 130% · 18m left* while it runs.
 
 CareLink answers with the last day, and each answer replaces that day in the app. A temporary
 basal that CareLink shows only while it runs (the `tempBasal` object, with no marker in the
 history) is carried over, so a later answer without it does not erase it; read again with less time
-left, it stays one temporary basal from its first sight. When a marker has both
+left, it stays one temporary basal from its first sight. What ended it (a cancel, a suspend) is
+carried over too, and one set again after a stop is a second temporary basal. When a marker has both
 `programmedDuration` and `effectiveDuration`, both are kept as they came and the planned length is
 the programmed one: what the effective one means has not been checked against a pump. Also not
 checked on a pump: whether the `tempBasal` object disappears at once when a temporary basal is

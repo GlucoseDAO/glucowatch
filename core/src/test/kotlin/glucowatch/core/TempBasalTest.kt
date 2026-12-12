@@ -194,7 +194,11 @@ class TempBasalTest {
         assertEquals(listOf(marker), TempBasals.carry(listOf(shown), listOf(marker), TempBasals::key))
         // Another setting at another time is another temporary basal.
         val other = temp(t0 + 60 * minute, 20.0, percent = 130.0)
-        assertEquals(listOf(other, shown), TempBasals.carry(listOf(shown), listOf(other), TempBasals::key))
+        assertEquals(setOf(other, shown), TempBasals.carry(listOf(shown), listOf(other), TempBasals::key).toSet())
+        // Stopped and set again to end at the same minute: two, because a stop lies between their starts.
+        val after = temp(t0 + 15 * minute, 15.0, percent = 130.0)
+        assertEquals(setOf(shown, after), TempBasals.carry(listOf(shown), listOf(after), TempBasals::key, ends = listOf(t0 + 12 * minute)).toSet())
+        assertEquals(listOf(shown), TempBasals.carry(listOf(shown), listOf(after), TempBasals::key, ends = listOf(t0 + 5 * minute)))
     }
 
     private fun jwt(sub: String) = "e30." + Base64.getUrlEncoder().withoutPadding().encodeToString("""{"sub":"$sub"}""".toByteArray()) + ".sig"
@@ -260,6 +264,72 @@ class TempBasalTest {
         assertNull(treatments(cache).activeTempBasal(t0 + 17 * minute))
         sync(cache, t0 + 22 * minute, """"markers":[{"type":"SUSPEND","timestamp":"${iso(t0 + 12 * minute)}","data":{"dataValues":{}}}]""")
         assertEquals(2, treatments(cache).count { it.endsTemp }, "the temporary basal and one end, however many syncs")
+    }
+
+    private fun snapshot(remaining: Int) = """"tempBasal":{"percentage":130,"remainingDuration":$remaining}"""
+    private fun cancel(at: Long) = """{"type":"TEMP_BASAL","timestamp":"${iso(at)}","data":{"dataValues":{"duration":0}}}"""
+    private fun suspend(at: Long) = """{"type":"SUSPEND","timestamp":"${iso(at)}","data":{"dataValues":{}}}"""
+    private fun intervals(cache: MapCache) = treatments(cache).tempBasals().map { (it.start - t0) / minute to (it.end - t0) / minute }
+
+    // gluco-astra's replays on be5b6f5 (649575687)
+    @Test fun `a known end stays known when later answers show neither the temporary basal nor its end`() {
+        for (stop in listOf(::cancel, ::suspend)) {
+            val cache = MapCache()
+            sync(cache, t0 + 10 * minute, "\"markers\":[],${snapshot(20)}")
+            sync(cache, t0 + 15 * minute, "\"markers\":[${stop(t0 + 12 * minute)}]")
+            assertEquals(listOf(10L to 12L), intervals(cache))
+            sync(cache, t0 + 20 * minute, "\"markers\":[]")
+            sync(cache, t0 + 25 * minute, "\"markers\":[${pulse(t0 + 14 * minute)}]")  // a pulse outside the slots read below
+            assertEquals(listOf(10L to 12L), intervals(cache), "the end at minute 12 is not forgotten")
+            val one = ForecastTherapy(profiles = listOf(schedule(0 to 1f)))
+            val basal = ForecastFeatures.therapy(t0 + 20 * minute, 2, t0 + 25 * minute, treatments(cache), one)[0]
+            assertContentEquals(floatArrayOf(1f, 1f), basal, 1e-5f)
+            val rows = exported(cache)
+            assertEquals(1, rows.count { TempBasals.key(it) != null })
+            assertEquals(1, rows.count { it.timeMillis == t0 + 12 * minute && (it.kind == ExportRow.KIND_SUSPEND || it.durationMin == 0.0) }, "the export keeps what ended it")
+        }
+    }
+
+    @Test fun `a temporary basal set after a stop is a second one even when both were to end together`() {
+        val cache = MapCache()
+        sync(cache, t0 + 10 * minute, "\"markers\":[],${snapshot(20)}")
+        val marker = """{"type":"TEMP_BASAL","timestamp":"${iso(t0 + 15 * minute)}","data":{"dataValues":{"percentage":130,"duration":15,"basalType":"PERCENT"}}}"""
+        sync(cache, t0 + 16 * minute, "\"markers\":[${cancel(t0 + 12 * minute)},$marker]")
+        assertEquals(listOf(10L to 12L, 15L to 30L), intervals(cache))
+        assertEquals(2, exported(cache).count { TempBasals.key(it) != null })
+        sync(cache, t0 + 20 * minute, "\"markers\":[]")
+        assertEquals(listOf(10L to 12L, 15L to 30L), intervals(cache))
+    }
+
+    @Test fun `polling every minute keeps the first sight as the start`() {
+        val cache = MapCache()
+        for (m in 10..15) sync(cache, t0 + m * minute, "\"markers\":[],${snapshot(30 - m)}")
+        assertEquals(listOf(10L to 30L), intervals(cache))
+        assertEquals(listOf(t0 + 10 * minute), exported(cache).filter { TempBasals.key(it) != null }.map { it.timeMillis })
+    }
+
+    @Test fun `a marker and its snapshot are one temporary basal and the marker's raw fields stay`() {
+        val cache = MapCache()
+        val marker = """{"type":"TEMP_BASAL","timestamp":"${iso(t0)}","data":{"dataValues":{"percentage":130,"programmedDuration":30,"effectiveDuration":30,"basalType":"PERCENT"}}}"""
+        sync(cache, t0 + 10 * minute, "\"markers\":[$marker],${snapshot(20)}")
+        assertEquals(listOf(0L to 30L), intervals(cache))
+        fun row() = exported(cache).single { TempBasals.key(it) != null }
+        assertTrue("effectiveDuration" in row().detail.orEmpty(), row().detail)
+        // Later the history is gone and only a snapshot with the same start is left.
+        sync(cache, t0 + 20 * minute, """"markers":[],"tempBasal":{"percentage":130,"duration":30,"startDateTime":"${iso(t0)}"}""")
+        assertEquals(listOf(0L to 30L), intervals(cache))
+        assertTrue("effectiveDuration" in row().detail.orEmpty(), "the snapshot does not replace the richer marker row")
+    }
+
+    @Test fun `a chart bar names the setting, and U per hour when the schedule is known`() {
+        val clock = Instant.ofEpochMilli(t0 + 15 * minute).atZone(ZoneId.of("UTC")).toLocalTime().toSecondOfDay()
+        val list = listOf(temp(t0, 30.0, percent = 150.0), temp(t0 + 10 * minute, 0.0), temp(t0 + 60 * minute, 30.0, rate = 1.25))
+        fun texts(vararg profiles: BasalProfile) = with(TempBasals) { list.bars(profiles.toList()) }.map { it.second }
+        assertEquals(listOf("150%", "1.25 U/h"), texts())
+        assertEquals(listOf("150% · 1.5 U/h", "1.25 U/h"), texts(schedule(0 to 1f)))
+        val whole = with(TempBasals) { listOf(temp(t0, 30.0, percent = 150.0)).bars(listOf(schedule(0 to 1f, clock to 0.8f))) }.single()
+        assertEquals("150% · 1.5 to 1.2 U/h", whole.second)
+        assertEquals(t0 + 10 * minute, with(TempBasals) { list.bars(emptyList()) }.first().first.end, "the bar stops at the cancel")
     }
 
     @Test fun `a later pulse does not hide a temporary basal that still runs`() {

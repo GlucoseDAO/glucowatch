@@ -233,9 +233,9 @@ object ExportLog {
         val covered = now - SourceSync.DAY_MS
         val kept = old.filter { it.kind != ExportRow.KIND_DEVICE && it.timeMillis < covered && now - it.timeMillis <= retainMs }
         val incoming = fresh.filter { it.kind != ExportRow.KIND_DEVICE && it.timeMillis >= covered }
-        // A temporary basal the source showed only while it ran is not in its later answers: it stays (issue #41).
+        // A temporary basal the source showed only while it ran, and what ended it, are not in its later answers: they stay (issue #41).
         val shown = old.filter { it.timeMillis >= covered && now - it.timeMillis <= retainMs }
-        return cap(kept + TempBasals.carry(shown, incoming, TempBasals::key))
+        return cap(kept + TempBasals.replaceDay(shown, incoming))
     }
 
     /** [primary] wins when a row was stored both from the raw payload and from the chart cache. */

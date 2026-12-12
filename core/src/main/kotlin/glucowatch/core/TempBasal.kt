@@ -69,30 +69,74 @@ fun List<Treatment>.endedBy(suspends: Collection<Long>): List<Treatment> {
  * answer, so it is carried over.
  */
 object TempBasals {
-    /** What makes two records the same temporary basal: the setting, and the same start or the same planned end. */
+    /** One record of a temporary basal: its setting, its start and its planned length. */
     data class Key(val start: Long, val minutes: Double, val rate: Double?, val percent: Double?, val ofProfile: Boolean) {
         val end get() = start + (minutes * 60_000.0).toLong()
-        fun same(other: Key) = rate == other.rate && percent == other.percent && ofProfile == other.ofProfile &&
-            (abs(start - other.start) <= START_SLACK_MS || abs(end - other.end) <= END_SLACK_MS)
+
+        /**
+         * The same temporary basal read twice: the same setting, and the same start, or the same planned end with
+         * nothing in [ends] (a cancel, a suspend) between the two starts. One that was stopped and one set after the
+         * stop are two, even when they were planned to end together.
+         */
+        fun same(other: Key, ends: Collection<Long>): Boolean {
+            if (rate != other.rate || percent != other.percent || ofProfile != other.ofProfile) return false
+            if (abs(start - other.start) <= START_SLACK_MS) return true
+            val first = minOf(start, other.start); val second = maxOf(start, other.start)
+            return abs(end - other.end) <= END_SLACK_MS && ends.none { it > first && it <= second }
+        }
     }
 
     const val START_SLACK_MS = 60_000L
     const val END_SLACK_MS = 120_000L
 
     /**
-     * [fresh] with the temporary basals of [old] it lacks. One that [fresh] reports with a later start and the same
-     * end (a running temporary basal read with only its remaining time starts "now" at every fetch) keeps the
-     * earliest start seen. [key] is null for a record that sets no temporary basal.
+     * [fresh] with the temporary basals of [old] it lacks, each kept once. Of two records of one temporary basal the
+     * earliest start stays (a running one read with only its remaining time starts "now" at every fetch), and at
+     * the same start the [richer] one (a marker with its raw fields, over a snapshot). [key] is null for a record
+     * that sets no temporary basal; such records of [fresh] pass through, those of [old] do not.
      */
-    fun <T> carry(old: List<T>, fresh: List<T>, key: (T) -> Key?): List<T> {
-        val result = fresh.toMutableList()
-        for (record in old) {
-            val k = key(record) ?: continue
-            val twin = result.indexOfFirst { key(it)?.same(k) == true }
-            if (twin < 0) result += record
-            else if (k.start < key(result[twin])!!.start - START_SLACK_MS) result[twin] = record
+    fun <T> carry(old: List<T>, fresh: List<T>, key: (T) -> Key?, ends: Collection<Long> = emptyList(), richer: (T) -> Boolean = { false }): List<T> {
+        val kept = ArrayList<T>()
+        for (record in (old + fresh).filter { key(it) != null }.sortedBy { key(it)!!.start }) {
+            val k = key(record)!!
+            val twin = kept.indexOfFirst { key(it)!!.same(k, ends) }
+            if (twin < 0) kept += record
+            else if (abs(key(kept[twin])!!.start - k.start) <= START_SLACK_MS && richer(record) && !richer(kept[twin])) kept[twin] = record
         }
-        return result
+        return fresh.filter { key(it) == null } + kept
+    }
+
+    /**
+     * The treatments of the day a source replaced (issue #41): [fresh], with the temporary basals and their ends
+     * that [old] knew and [fresh] no longer shows, and each temporary basal ended by a suspend that ran into it.
+     */
+    fun replaceDay(old: List<Treatment>, fresh: List<Treatment>, suspends: Collection<Long>): List<Treatment> {
+        fun stops(list: List<Treatment>) = list.filter { it.endsTemp && !it.startsTemp }
+        val known = stops(fresh).map { it.timeMillis }.toSet()
+        val stopped = stops(old).filter { it.timeMillis !in known }
+        val ends = (stops(old) + stops(fresh)).map { it.timeMillis } + suspends
+        return (carry(old, fresh, ::key, ends) + stopped).sortedBy { it.timeMillis }.endedBy(suspends)
+    }
+
+    /** The same for export rows: a temporary basal, its cancel and a suspend stay once the source stops showing them. */
+    fun replaceDay(old: List<ExportRow>, fresh: List<ExportRow>): List<ExportRow> {
+        fun stop(row: ExportRow) = row.kind == ExportRow.KIND_SUSPEND || (row.kind == ExportRow.KIND_TEMP_BASAL && key(row) == null)
+        val known = fresh.filter(::stop).map { it.identity() }.toSet()
+        val stopped = old.filter { stop(it) && it.identity() !in known }
+        val ends = (old + fresh).filter(::stop).map { it.timeMillis }
+        return carry(old, fresh, ::key, ends) { it.detail != null } + stopped
+    }
+
+    /**
+     * Each temporary basal with what a chart writes on it: "130%" with no schedule, "130% · 1.3 U/h" with one, and
+     * "150% · 1.5 to 1.2 U/h" when the scheduled rate changed while it ran.
+     */
+    fun List<Treatment>.bars(profiles: List<BasalProfile>): List<Pair<TempBasal, String>> = tempBasals().map { temp ->
+        fun scheduled(at: Long) = profiles.lastOrNull { it.effective <= at }?.rate(at)?.toDouble()
+        val first = temp.unitsPerHour(scheduled(temp.start))
+        val last = temp.unitsPerHour(scheduled((temp.end - 1).coerceAtLeast(temp.start)))
+        temp to if (temp.rate != null || first == null || last == null || first == last) temp.setting(scheduled(temp.start))
+            else "${formatAmount(temp.factor!! * 100)}% · ${formatAmount(first)} to ${formatAmount(last)} U/h"
     }
 
     /** [endedBy], for a caller that names it through this object. */
