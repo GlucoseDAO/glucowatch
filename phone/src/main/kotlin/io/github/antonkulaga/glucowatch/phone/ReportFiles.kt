@@ -43,12 +43,15 @@ object ReportFiles {
                 }
                 readable
             } == true
-            if (!exists) publish(context, "README.txt", "text/plain",
+            // The note is a courtesy. A README left by an earlier install of this app is no longer listed as ours, and
+            // MediaStore then refuses a second one with the same name: log it and go on, never an error at startup.
+            if (!exists) runCatching { publish(context, "README.txt", "text/plain",
                 ("GlucoPhone: $folder\n" + when (folder) {
                     STRAVA_UNEDITED -> "Original Strava files, with their incoming names and bytes.\n"
                     STRAVA -> "Arranged workout files. Original downloads are in Unedited.\n"
                     else -> if (folder.contains("/Raw/")) "Original provider data for reports.\n" else "Generated reports.\n"
-                } + "Managed sensor/pump downloads are saved here automatically. External browsers control their own download location.\n").toByteArray(), folder)
+                } + "Managed sensor/pump downloads are saved here automatically. External browsers control their own download location.\n").toByteArray(), folder) }
+                .onFailure { android.util.Log.i("GlucoPhone", "No folder note in $folder: ${it.message}") }
         }
         }
         }
