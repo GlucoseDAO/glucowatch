@@ -2098,7 +2098,7 @@ open class MainActivity : Activity() {
         model.addView(defaultCard(today = false))
         model.addView(card().apply {
             addView(cardTitle("Glucose prediction"))
-            addView(hint("Choose Linear trend, a simple straight line, or an imported ONNX model. Paired watches can use this forecast by selecting Phone app model."))
+            addView(hint("Choose a built-in forecast (Linear trend is a simple straight line) or an imported ONNX model. Paired watches can use this forecast by selecting Phone app model."))
             addView(predictor)
             addView(label("Forecast length"))
             addView(forecastLength)
