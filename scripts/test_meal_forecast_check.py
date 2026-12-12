@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from meal_forecast_check import (number, age_minutes, album_entry, exit_code, fallback, logged_grams, note_ready, outcome,
                                  pair_verdict, same_reading, settled, horizons, likeness, changes, shown_matches, snapshot_evidence, staged_name,
-                                 status_names, note_minutes, shown_point)
+                                 status_names, note_minutes, shown_point, home_fields)
 
 T = 1_800_000_000.0   # a read time in seconds
 MEAL = {'estimated': True, 'saved': True, 'photo_ok': True}
@@ -252,11 +252,6 @@ def test_near_term_moves_count():
     assert pair_verdict(before, after, MEAL) == ('unchanged', [])
 
 
-if __name__ == '__main__':
-    for name, test in list(globals().items()):
-        if name.startswith('test_'):
-            test()
-    print('ok')
 
 
 def test_the_home_note_names_its_horizon():
@@ -280,3 +275,18 @@ def test_home_is_matched_with_the_point_its_note_names():
     # The verdict's Home check compares with that point, not with the endpoint.
     assert shown_matches('7.2', shown_point(snap, latest, 'in 30 min'), 'mmol/L')
     assert not shown_matches('7.2', shown_point(snap, latest, 'in 10 h · end'), 'mmol/L')
+
+
+def test_home_fields_are_counted_from_their_labels_even_when_values_repeat():
+    for unit, value in (('mg/dL', '120'), ('mmol/L', '6.7')):
+        shown = ['Refresh now', value, unit, '1m ago', 'Time in range', '81%', 'Forecast', value, 'in 30 min']
+        fields = home_fields(shown)
+        assert fields == {'forecast': value, 'forecast_note': 'in 30 min', 'glucose': value, 'unit': unit}
+    assert home_fields(['Forecast']) == {'forecast': None, 'forecast_note': None, 'glucose': None, 'unit': None}
+
+
+if __name__ == '__main__':
+    for name, test in list(globals().items()):
+        if name.startswith('test_'):
+            test()
+    print('ok')

@@ -460,14 +460,23 @@ def type_token():
     time.sleep(1)
 
 
+def home_fields(shown):
+    """The Home texts beside their labels, each counted from the label itself: the Forecast number and its note
+    (\"in 30 min\"), the latest glucose and its unit. A value's own text may repeat elsewhere on the screen (the
+    glucose and the forecast can both read 120), so nothing is looked up by its value."""
+    def after(label, step=1):
+        if label not in shown:
+            return None
+        at = shown.index(label) + step
+        return shown[at] if at < len(shown) else None
+    return {'forecast': after('Forecast'), 'forecast_note': after('Forecast', 2),
+            'glucose': after('Refresh now'), 'unit': after('Refresh now', 2)}
+
+
 def reading():
     """What the home screen shows: the Forecast number, the latest glucose and its age, the logged-meals line."""
     shown = texts()
-
-    def after(label):
-        return shown[shown.index(label) + 1] if label in shown and shown.index(label) + 1 < len(shown) else None
-    found = {'forecast': after('Forecast'), 'forecast_note': after(after('Forecast')),
-             'glucose': after('Refresh now'), 'unit': after(after('Refresh now')),
+    found = {**home_fields(shown),
              'age': next((t for t in shown if age_minutes(t) is not None), None), 'fallback': fallback(shown),
              'epoch': time.time()}
     # The line of meals logged on this phone sits below the fold.
