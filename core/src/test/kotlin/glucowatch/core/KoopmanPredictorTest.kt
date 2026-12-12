@@ -51,7 +51,20 @@ class KoopmanPredictorTest {
     }
 
     @Test
-    fun isTheFirstRegisteredModel() {
-        assertEquals(KoopmanPredictor.ID, Predictors.all.first().id)
+    fun aFlatHistoryStaysNearItsLevelForAnHour() {
+        val prediction = assertNotNull(KoopmanPredictor().predict(readings(List(12) { 120 }), 60))
+        prediction.points.forEach { assertTrue(it.mgdl in 115.0..135.0) }
+    }
+
+    @Test
+    fun forecastsAtMostTwoHours() {
+        val prediction = assertNotNull(KoopmanPredictor().predict(readings(golden.first().first), 240))
+        assertEquals(24, prediction.points.size)
+    }
+
+    @Test
+    fun isRegisteredWithoutReplacingTheDefaultModel() {
+        assertEquals(LinearTrendPredictor.ID, Predictors.all.first().id)
+        assertTrue(Predictors.byId(KoopmanPredictor.ID) is KoopmanPredictor)
     }
 }

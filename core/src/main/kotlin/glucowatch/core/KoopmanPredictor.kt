@@ -7,7 +7,9 @@ import kotlin.math.abs
  *
  * The state is the lifted vector psi = [1, z_0 .. z_11, q_1 .. q_6]: z_i is the reading 5 * i minutes
  * before the latest one, normalised as (mg/dL - 120) / 50, and q are the quadratic monomials of
- * (level, velocity, acceleration). Each forecast step multiplies psi by the fixed operator K.
+ * (level, velocity, acceleration). Each forecast step multiplies psi by the fixed operator K, fitted offline
+ * on simulated patients ([KoopmanCoefficients]); over hours a forecast drifts towards that population's level.
+ * Needs a reading every 5 minutes (within 2.5) for the last hour; forecasts at most two hours.
  */
 class KoopmanPredictor(
     private val k: DoubleArray = KoopmanCoefficients.K,

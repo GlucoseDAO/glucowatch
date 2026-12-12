@@ -60,6 +60,7 @@ has been made. Developer screenshot/configuration extras stay out of release bui
 | Export | Past context | Inputs |
 |---|---|---|
 | Linear trend | 20 min | Glucose only. Built in; no download |
+| Koopman (EDMD) | 60 min | Glucose only. Built in; no download; up to 120 minutes |
 | KronLSTM R.80 (default with a key) | Current stretch, up to retained history | Glucose, basal, bolus and carbs in physical units; recurrent memory; 10 h forecast |
 | Timestral R.81 | 72 h | Glucose, basal, bolus and carbs in physical units; 2 h forecast |
 | CITRAS upper bound | 72 h | Glucose, basal, bolus, carbs, persisted scalers |
@@ -94,6 +95,7 @@ keeps that commit. W38.2 and W34.2 use the same ten-channel contract as W38.7, s
 GlucoseDao list offers all three.
 
 - **Linear trend** — id `linear`. Least-squares line through the last 20 minutes. This is the forecast that runs with no imported model.
+- **Koopman (EDMD)** — id `koopman`. A fixed linear operator on a lifted state of the last hour (twelve 5-minute readings plus quadratic terms of level, velocity and acceleration), applied once per 5-minute step. Its coefficients are Kotlin source in `KoopmanCoefficients.kt`, fitted offline on 30 simulated patients (simglucose, UVA/Padova); no real person's data. It returns no forecast when a reading is missing in the last hour, forecasts at most 120 minutes, and drifts towards the simulated population's level over hours. Its band is the 90th percentile of cross-validated simulation errors.
 - **KronLSTM R.80** — `GlucoseDao/WHAT_IF_FORECAST-KronLSTM-R.80-10h-planned_bolus-physio_consistency`, verified revision `dce2aea195aedd6cd750d813ca3506a1e35ecdc6` on 2026-11-04. The version 3 bundle imports `history.onnx` and `decode.onnx` together, with metadata from the same commit. All memory outputs are read in one history call. New readings append to memory; corrected inputs or a different history stretch replay it from zero. `config.example.yaml` selects this model.
 - **Timestral R.81** — `GlucoseDao/WHAT_IF_FORECAST-Timestral_28M-R.81-2h-announced_meals-physio_consistency`, verified revision `13bded1cc868e8e64009c36c0340fd1dd851ce8f` on 2026-11-04. Its `history`/`future` tensors and `glucose_mgdl` output use physical units. Persisted scalers must not be applied a second time.
 - **CITRAS** — `GlucoseDao/CITRAS-full-1e-4-cov-lossmard-ctx864-futureallchannels-fdrop0-upperbound-mv1-s42`, revision `267db866277860b81d9f53229de7547c9557d0eb`. Published 2026-09-19, files last updated 2026-10-03. Forecast export with persisted scalers. The live app withholds future glucose, insulin and carbs. Shortcut name: CITRAS.
@@ -199,7 +201,7 @@ watch ONNX inference can also be captured with `--model-bundle` using its own so
 
 ## Phone model navigation and credentials
 
-The Model tab has Linear trend and Imported ONNX. Imported ONNX opens a source menu: **GlucoseDao organization** or **Import another model**. GlucoseDao lists names without requiring an address. Its token is the existing `HF_TOKEN`; a blank token accesses public repositories. Refresh persists an edited organization token. **Back to model sources** and Android Back return to the source menu.
+The Model tab has Linear trend, Koopman (EDMD) and Imported ONNX. Imported ONNX opens a source menu: **GlucoseDao organization** or **Import another model**. GlucoseDao lists names without requiring an address. Its token is the existing `HF_TOKEN`; a blank token accesses public repositories. Refresh persists an edited organization token. **Back to model sources** and Android Back return to the source menu.
 
 The other-model page has an address and a separate optional access token. Debug builds initially fill both model token fields from `HF_TOKEN` or `HUGGINGFACE_TOKEN` in `.env`; each field can then be edited independently. **Find ONNX model** lists repositories/files and **Download & import** validates the selected bundle before replacing the previous model. **Import downloaded ONNX file** works without a token. There is one source-menu control per page and one download/import action per file.
 
