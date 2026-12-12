@@ -104,6 +104,7 @@ dependencies {
     implementation(project(":core"))
     // The full build's seams (D17); free code, with no implementation in the F-Droid build.
     implementation(project(":extras-api"))
+    if (findProject(":extra-watch-updater") != null) implementation(project(":extra-watch-updater")) // full-only
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.wear.watchface:watchface-complications-data-source-ktx:1.2.1")
     implementation("androidx.wear.tiles:tiles:1.6.2")
