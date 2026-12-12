@@ -42,7 +42,9 @@ install them from a browser or another app. Google says installs with adb from a
 [Obtainium](https://obtainium.imranr.dev/) can also install GlucoPhone and check for updates. Its
 developers have said it will stop working on phones with Google's developer verification, so do
 not depend on it. If you use it: **Add App** → `https://github.com/GlucoseDAO/glucowatch`, and set
-**Filter APKs by Regular Expression** to `^glucowatch-phone-.*\.apk$`.
+**Filter APKs by Regular Expression** to the build you want: `^glucowatch-phone-full-.*\.apk$` for the full
+build, or `^glucowatch-phone-[0-9].*\.apk$` for the free build. Obtainium then updates you to the same build
+each time. A filter that matches both files leaves the choice to Obtainium.
 
 To install the **watch** packages from this Android phone, see the
 [optional Wear Installer 2 route](install-watch.md#install-a-release-from-your-phone-optional).
