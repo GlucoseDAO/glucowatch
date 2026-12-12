@@ -349,3 +349,15 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   stress, RM23 live heart rate (urgent); D24 amended, D25 release check (workflow passes), D26 blocks told across.
   README: Two builds; GlucoSuite models (b0f181c). Mine still open: screenshots review of tonight's branches; the
   README lines when the full build ships and when glucosuite-ml goes public.
+- 2026-12-12 day (kit v0.1.367): released 0.1.28 (stale-alarm crash), 0.1.30 (Garmin phone side, watch update,
+  glucose list by the `glucose-forecasting` tag), 0.1.31 (Install on watch). D27 the owner's "release" means
+  publish; D28 UI changes from a picture, no regression of the simple path, gluco-astra's simulated users; D29 life
+  tests are scripts in `scripts/`. Planned: RM24 (install/update watch, urgent), RM25 model library (card contract
+  with glucosuite-ml: section and `input-*` tags, `summary:`, default per use, passive models, compare and average),
+  RM26 update settings, RM27 `face_video`. RM25/RM26 blocked on desk #179 (mockups; Updates 649518052, Models
+  649520840, meal series 649540068). Workshop: issues #13–#20 fixed for the new Any model path, student tasks
+  #22–#27. Who answers Anton's how-to posts: correspondence (my info 649515299).
+  Open and mine: 0.1.32 (Garmin flood fix + meal fixes 1bcc7b0/3b3e45a) waits on correspondence's
+  `scripts/meal_forecast_check.py` run, then the builder releases; then tell Anton with `gh release view`. Garmin:
+  watch→phone messages do not reach our code ("No forecast"), not run on a real watch. gluco-astra's walk of the
+  meal mockups (649540076) never came back: chase it. Mockups live in the data folder beside the release files, `mockups/`.
