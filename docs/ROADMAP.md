@@ -438,6 +438,11 @@ ships prebuilt binaries. So the detector is an ONNX face detector that the manif
 Runtime, in both builds. glucosuite-ml supplies it with the model.
 Done when glucosuite-ml's reference recording, played into the emulator's front camera, gives its recorded heart
 rate within the model's error, a covered face gives no reading, and gluco-astra's user reviews pass (D24).
+**2026-12-12:** the model is on the Hub, https://huggingface.co/GlucoseDao/face-heart-rate-selfie (12.5 MB, MIT;
+ME-rPPG with UltraFace RFB-320 as the ONNX face finder and the quality gate), its `anymodel.json` in the shape above
+(glucosuite-ml's builder, 649570161). Its reference recording is still missing (`"reference": null`): glucosuite-ml
+is asking its members for a consenting selfie with a measured heart rate. The build can start without it, but the
+item is not done until it arrives.
 
 ## RM28 — Logging a meal: the fast path kept, more photos and a hint when wanted, the meal's rise afterwards
 
