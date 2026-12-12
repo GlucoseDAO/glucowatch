@@ -235,9 +235,20 @@ class PhoneRepository(context: Context) {
      * What the forecast model is given: the source's treatments and the meals and insulin logged on this phone,
      * a meal both have counted once ([LoggedTreatments]). The logged entries reach only the model; they are
      * never added to [PhoneState.treatments], which the watch receives.
+     *
+     * The model reads nothing after the latest reading, so an entry logged since then (a meal logged "now",
+     * between two readings) is counted at that reading, at most five minutes early, rather than ignored until
+     * the next one arrives.
      */
-    private fun forecastTreatments(state: PhoneState): List<Treatment> =
-        LoggedTreatments.merge(state.treatments, FoodLog(appContext).all().map { Treatment(it.timeMillis, insulin = it.insulin, carbs = it.carbs, insulinKind = it.insulinKind) })
+    private fun forecastTreatments(state: PhoneState): List<Treatment> {
+        val latest = state.latest?.timeMillis
+        val now = System.currentTimeMillis()
+        val logged = FoodLog(appContext).all().map { entry ->
+            val time = if (latest != null && entry.timeMillis in (latest + 1)..now) latest else entry.timeMillis
+            Treatment(time, insulin = entry.insulin, carbs = entry.carbs, insulinKind = entry.insulinKind)
+        }
+        return LoggedTreatments.merge(state.treatments, logged)
+    }
 
     /** The name a stored forecast should keep: the GlucoseDao label when one was imported. */
     fun present(prediction: Prediction): Prediction {
