@@ -75,7 +75,17 @@ def rise_line(text):
         'too early': r'The rise after this meal shows here from 30 minutes after it\.',
         'no readings': r'No glucose reading.* its rise cannot be told\.',
     }
-    return next((name for name, pattern in forms.items() if re.fullmatch(pattern, text.strip())), None)
+    return next((name for name, pattern in forms.items() if re.fullmatch(pattern, SOURCE.sub('', text.strip()))), None)
+
+
+# A line that tells a rise ends with whose glucose it was read from: the meal log is one for every source.
+SOURCE = re.compile(r' Glucose from ([^.]+)\.$')
+
+
+def glucose_source(text):
+    """The source a rise line names ("… Glucose from Demo data (made-up)."), or None when it names none."""
+    found = SOURCE.search(text.strip())
+    return found.group(1) if found else None
 
 
 def similar_line(text):
@@ -162,6 +172,7 @@ def main():
     check('2 meal', 'Chocolate cake slice · 28 g carbs' in said, f'the page names the meal and its carbohydrates: {said[:4]}')
     rise = next((t for t in said if rise_line(t)), '')
     check('2 meal', rise_line(rise) in ('rose', 'no rise') and 'next meal' in rise, f'one line on its rise, ended by the next meal: {rise!r}')
+    check('2 meal', glucose_source(rise) == 'Demo data (made-up)', f'the line names the glucose it was read from: {glucose_source(rise)!r}')
     similar = next((similar_line(t) for t in said if similar_line(t)), None)
     check('2 meal', similar is not None and similar[0] == 'Cake' and len(similar[1]) == 3, f'the last three meals named Cake, with their rises: {similar}')
     check('3 comment', 'How did it go?' in said and 'A comment for yourself. No model reads it.' in said, 'the comment is asked for, and said to be for the person only')

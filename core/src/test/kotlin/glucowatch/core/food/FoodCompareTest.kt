@@ -106,9 +106,9 @@ class FoodCompareTest {
         ), used = true)
         assertEquals(50.0, assertNotNull(kept.carbs), 1e-9)
         assertEquals(150.0, assertNotNull(kept.mass), 1e-9)
-        // The weight the average itself gave, as the field shows it rounded: nothing changes, the average stays taken.
-        assertEquals(kept, kept.at(150.0))
-        assertEquals(kept, kept.at(150.4))
+        // The weight in the field is the average's own, not the person's: the dialog passes none, and nothing changes.
+        assertFalse(kept.ownWeight(150.0))
+        assertFalse(kept.ownWeight(150.4), "as the field shows it rounded")
         assertEquals(kept, kept.at(null))
         val heavier = kept.at(300.0)
         assertFalse(heavier.used, "an average taken at another weight is not this meal's number")
@@ -149,6 +149,71 @@ class FoodCompareTest {
         assertEquals(shown, assertNotNull(kept.at(meal.mass.takeIf { kept.ownWeight(it) }).carbs), 1e-9)
     }
 
+    /**
+     * gluco-astra, 2026-12-12, on ddd6d74: 50 g at 150 g saved from the average; reopened, the second answer
+     * unticked and ticked again, back without Use, saved; reopened and the second unticked: 20 g on screen, Use
+     * put 30 g in the meal. The ticks had ended `used`, and with it the knowledge that 150 g was the answers'.
+     */
+    @Test
+    fun `ticks without Use do not make the average's weight the person's`() {
+        val two = FoodComparison(listOf(
+            FoodAnswer(dino, carbsG = 20.0, massG = 100.0, counted = true),
+            FoodAnswer(qwen, carbsG = 80.0, massG = 200.0, counted = true),
+        ))
+        val meal = MealAmounts()
+        fun use(comparison: FoodComparison, own: Double?): FoodComparison {
+            meal.estimate(comparison.mass, comparison.carbs, comparison.fat, comparison.protein, comparison.kcal, own)
+            return comparison.taken()
+        }
+        fun reopen(kept: FoodComparison) = assertNotNull(FoodComparison.decode(kept.encode()))
+        fun own(kept: FoodComparison) = meal.mass?.takeIf { kept.ownWeight(it) }
+
+        var kept = reopen(use(two, null))
+        assertEquals(50.0, assertNotNull(meal.total(MealAmounts.Nutrient.CARBS)), 1e-9)
+        assertEquals(150.0, assertNotNull(meal.mass), 1e-9)
+        // Correct, compare, untick the second and tick it again, back without Use, Save meal.
+        kept = reopen(kept.at(own(kept)).tick(1, false).tick(1, true))
+        assertFalse(kept.used)
+        assertFalse(kept.ownWeight(meal.mass), "150 g is still the weight the answers gave")
+        // Correct again, compare, untick the second: the screen, Use and what is kept say one number.
+        val unticked = kept.at(own(kept)).tick(1, false)
+        val shown = assertNotNull(unticked.carbs)
+        assertEquals(20.0, shown, 1e-9)
+        kept = reopen(use(unticked, own(kept)))
+        assertEquals(shown, assertNotNull(meal.total(MealAmounts.Nutrient.CARBS)), 1e-9, "Use enters what the screen showed")
+        assertEquals(100.0, assertNotNull(meal.mass), 1e-9)
+        assertEquals(shown, assertNotNull(kept.at(own(kept)).carbs), 1e-9)
+        assertFalse(kept.ownWeight(meal.mass))
+    }
+
+    /** The same fault from its other side: a weight the person typed that happens to be the answers' own. */
+    @Test
+    fun `the person's weight is carried even when it is the weight the answers give`() {
+        val two = FoodComparison(listOf(
+            FoodAnswer(dino, carbsG = 20.0, massG = 100.0, counted = true),
+            FoodAnswer(qwen, carbsG = 80.0, massG = 200.0, counted = true),
+        ))
+        // 100 g typed with only the first answer ticked: its own weight, so nothing is scaled yet.
+        val first = two.tick(1, false).at(100.0)
+        assertEquals(100.0, first.ownMass)
+        assertEquals(20.0, assertNotNull(first.carbs), 1e-9)
+        // The second ticked again: both are read at the person's 100 g, and Use enters that number unscaled.
+        val both = first.tick(1, true)
+        val shown = assertNotNull(both.carbs)
+        assertEquals((20.0 + 40.0) / 2, shown, 1e-9)
+        val meal = MealAmounts().apply { set(100.0, 20.0, null, null, null) }
+        meal.estimate(both.mass, both.carbs, both.fat, both.protein, both.kcal, 100.0)
+        assertEquals(shown, assertNotNull(meal.total(MealAmounts.Nutrient.CARBS)), 1e-9)
+        assertEquals(100.0, assertNotNull(meal.mass), 1e-9)
+        val taken = both.taken()
+        assertNull(taken.given, "the weight is the person's, not the answers'")
+        assertTrue(assertNotNull(FoodComparison.decode(taken.encode())).ownWeight(100.0))
+        // A comparison kept before the given weight was written still says whose the weight is.
+        assertFalse(two.copy(used = true).ownWeight(150.0))
+        assertEquals(150.0, two.taken().given)
+        assertEquals(two.taken(), FoodComparison.decode(two.taken().encode()))
+    }
+
     @Test
     fun `a saved weight is the person's own unless a taken average gave it`() {
         val two = FoodComparison(listOf(
@@ -164,8 +229,8 @@ class FoodCompareTest {
             FoodAnswer(qwen, carbsG = 45.0, massG = 185.0, counted = true),
         ), used = true)
         assertFalse(half.ownWeight(168.0))
-        assertEquals(half, half.at(168.0))
-        assertEquals(half, half.at(167.0))
+        assertFalse(half.ownWeight(167.0))
+        assertEquals(half, half.at(168.0.takeIf { half.ownWeight(it) }))
         assertTrue(half.ownWeight(169.0))
         assertTrue(two.copy(used = true).ownWeight(300.0), "another weight than the average's was typed")
         assertTrue(two.copy(used = true, ownMass = 300.0).ownWeight(300.0))

@@ -1672,7 +1672,8 @@ open class MainActivity : Activity() {
         pictures: List<File>, hint: String, ownMass: Double?, kept: glucowatch.core.food.FoodComparison?,
         onAnswers: (glucowatch.core.food.FoodComparison) -> Unit, onUse: (glucowatch.core.food.FoodComparison) -> Unit,
     ) {
-        // The kept answers are read at the meal's weight as it stands now, from their raw numbers.
+        // The kept answers are read at the person's own weight for the meal, or as they stand when the weight in
+        // its field is not theirs: the same weight the meal dialog scales by when the average is used.
         var comparison = kept?.at(ownMass)
         if (comparison != null && comparison != kept) onAnswers(comparison!!)
         var running: Job? = null
@@ -1794,7 +1795,7 @@ open class MainActivity : Activity() {
                     body.addView(Button(this).apply {
                         text = if (now.counted.size == 1) "Use this estimate" else "Use average"; tag = "useAverage"; pill(this, true)
                         isEnabled = average != null; alpha = if (average != null) 1f else 0.5f
-                        setOnClickListener { val used = now.copy(used = true); comparison = used; onUse(used); screen.dismiss() }
+                        setOnClickListener { val used = now.taken(); comparison = used; onUse(used); screen.dismiss() }
                     }, spaced(14))
                     if (canAsk) body.addView(Button(this).apply { text = "Ask again"; tag = "askAgain"; pill(this, false); setOnClickListener { again = true; show() } }, spaced())
                     body.addView(line("Your own number stays until you tap ${if (now.counted.size == 1) "Use this estimate" else "Use average"}. " +
@@ -2126,7 +2127,8 @@ open class MainActivity : Activity() {
         }
         fun estimateShown(name: String?, range: String, caveat: String, scaledTo: Double?, averagedNow: Boolean = false) {
             fresh = true; stale = false; estimated = true
-            if (!averagedNow) answers = answers?.copy(used = false)
+            // One model's estimate replaces the average: the meal's weight is no longer the one the average gave.
+            if (!averagedNow) answers = answers?.copy(used = false, given = null)
             name?.trim()?.takeIf { it.isNotEmpty() }?.let { label = it.take(80) }
             spread.text = range
             status.text = listOfNotNull(caveat.trim().takeIf { it.isNotEmpty() },
@@ -2351,24 +2353,31 @@ open class MainActivity : Activity() {
 
     /**
      * What to say of the glucose after [entry], and of the last meals of the same name: the rules are
-     * [MealRises] and [MealName] in core. Readings come from the day the screen holds, and for an older meal from
-     * the history kept on this phone.
+     * [MealRises] and [MealName] in core. Readings come from the day the screen holds together with the history
+     * kept on this phone. What ends a meal's watch is everything eaten after it: the meals logged here and the
+     * carbohydrates the glucose source or the history carries. The meal log is one for every source, so the
+     * line names the source whose glucose it was read from.
      */
     private suspend fun mealAfterwards(entry: FoodEntry): Pair<String, String?> {
         val state = repository.state()
         val meals = foodLog.all().filter { it.isMeal }
-        val withCarbs = meals.filter { it.carbs > 0 }.map { it.timeMillis }
+        val logged = meals.filter { it.carbs > 0 }.map { it.timeMillis }
+        val fromSource = state.treatments.filter { it.carbs > 0 }.map { it.timeMillis }
         val now = System.currentTimeMillis()
-        val heldFrom = state.readings.firstOrNull()?.timeMillis ?: Long.MAX_VALUE
         suspend fun riseOf(time: Long): MealRises.Result {
             val from = time - MealRises.START_BEFORE
             val until = time + MealRises.BACK_WINDOW
             val held = state.readings.filter { it.timeMillis in from..until }.map { MealPoint(it.timeMillis, it.mgdl.toDouble()) }
-            val kept = if (heldFrom <= from) emptyList() else repository.historyRows(from, until + 1)
-                .filter { it.kind == glucowatch.core.ExportRow.KIND_GLUCOSE }.mapNotNull { row -> row.glucoseMgdl?.let { MealPoint(row.timeMillis, it.toDouble()) } }
-            return MealRises.of(time, (held + kept).distinctBy { it.timeMillis }, withCarbs.filter { it != time }, now)
+            // The history is read whatever the screen holds: a few held readings from before the meal do not
+            // stand for the hours after it, and a pump's or Nightscout's meals of an older day are only there.
+            val rows = repository.historyRows(from, until + 1)
+            val kept = rows.filter { it.kind == glucowatch.core.ExportRow.KIND_GLUCOSE }.mapNotNull { row -> row.glucoseMgdl?.let { MealPoint(row.timeMillis, it.toDouble()) } }
+            val carried = fromSource + rows.filter { it.kind == glucowatch.core.ExportRow.KIND_MEAL && (it.carbsG ?: 0.0) > 0 }.map { it.timeMillis }
+            return MealRises.of(time, (held + kept).distinctBy { it.timeMillis }, MealRises.otherMeals(time, logged, carried), now)
         }
-        val own = MealRises.words(riseOf(entry.timeMillis), state.settings.unit)
+        val result = riseOf(entry.timeMillis)
+        val own = MealRises.words(result, state.settings.unit) +
+            if (result.rise != null) " Glucose from ${state.settings.label(state.settings.source)}." else ""
         // The last three of the same name whose rise is known to its end; a meal still being watched is not one.
         val rises = mutableListOf<Double>()
         for (time in MealName.similar(entry.label, entry.timeMillis, meals.map { it.timeMillis to it.label }, most = 12)) {

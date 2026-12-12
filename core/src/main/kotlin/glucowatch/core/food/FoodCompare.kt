@@ -71,9 +71,11 @@ data class FoodAnswer(
  * Several models' answers about the same meal, and which of them the person lets count. [ownMass] is a weight
  * the person typed. It stays on the phone: no model is told it, and each answer's amounts are scaled from the
  * weight that model saw to the person's. [used] says the average was taken as the meal's
- * numbers, so it is shown again when the meal is reopened.
+ * numbers, so it is shown again when the meal is reopened. [given] is the weight the answers themselves gave
+ * the meal when their average was last taken with no weight of the person's: it says whose the meal's saved
+ * weight is, and stays through later ticks, which end [used] but do not make that weight the person's.
  */
-data class FoodComparison(val answers: List<FoodAnswer>, val ownMass: Double? = null, val used: Boolean = false) {
+data class FoodComparison(val answers: List<FoodAnswer>, val ownMass: Double? = null, val used: Boolean = false, val given: Double? = null) {
     val counted: List<FoodAnswer> get() = answers.filter { it.counted && it.usable }
 
     /** True when [answer]'s amounts are marked as scaled to the person's weight: by more than a twentieth, as the meal dialog says it. */
@@ -87,32 +89,37 @@ data class FoodComparison(val answers: List<FoodAnswer>, val ownMass: Double? = 
     }
 
     /**
-     * These answers for the meal as it weighs now. [weight] is what stands in the meal's weight field, or null
-     * for none. While it is the weight this comparison already gives ([mass], to half a gram) nothing changes.
-     * A different one is the person's own: every answer is then scaled to it from its raw numbers, and the
-     * average is no longer the one that was taken ([used] is false), so what the screen shows, what Use
-     * applies and what a later reading computes are one number.
+     * These answers for the meal as the person weighs it. [weight] is the person's own weight for the meal, or
+     * null when the weight in its field is not theirs ([ownWeight] tells, for a saved one). Their weight is
+     * always carried as [ownMass], also when it happens to be the weight the answers give: every answer is
+     * scaled to it from its raw numbers, here and for whatever is ticked later, so what the screen shows, what
+     * Use applies and what a later reading computes are one number. A weight that is new ends [used]: an
+     * average taken at another weight is not this meal's number.
      */
     fun at(weight: Double?): FoodComparison {
         val now = weight?.takeIf { it.isFinite() && it > 0 }
-        val current = mass
         return when {
             now == null -> if (ownMass == null) this else copy(ownMass = null, used = false)
-            current != null && Math.abs(now - current) <= SAME_WEIGHT -> this
+            ownMass != null && Math.abs(now - ownMass) <= SAME_WEIGHT -> this
             else -> copy(ownMass = now, used = false)
         }
     }
 
+    /** The person took this average as the meal's numbers. With no weight of theirs, the meal's weight is the answers' ([given]). */
+    fun taken(): FoodComparison = copy(used = true, given = if (ownMass == null) mass else null)
+
     /**
-     * Whether [saved], the weight a meal was saved with, is the person's own. It is not when this comparison's
-     * average was taken ([used]) with no weight typed and [saved] is the weight that average gave: then the weight
-     * belongs to the answers, and follows them when a tick changes (a reopened meal of 20 g at 100 g and 80 g at
-     * 200 g, with the second unticked, is 20 g at 100 g, not 20 g scaled to the 150 g of the old average).
+     * Whether [saved], the weight a meal was saved with, is the person's own. It is not when [saved] is the weight
+     * a taken average gave with no weight typed ([given]): then the weight belongs to the answers, and follows
+     * them when a tick changes (a reopened meal of 20 g at 100 g and 80 g at 200 g, with the second unticked, is
+     * 20 g at 100 g, not 20 g scaled to the 150 g of the old average). Ticks made since, with or without Use, do
+     * not change whose that weight is. A comparison kept before [given] was written says it by [used] and [mass].
      */
     fun ownWeight(saved: Double?): Boolean {
         val weight = saved?.takeIf { it.isFinite() && it > 0 } ?: return false
-        if (ownMass != null || !used) return true
-        return mass?.let { Math.abs(weight - it) > SAME_WEIGHT } ?: true
+        if (ownMass != null) return true
+        val theirs = given ?: mass.takeIf { used }
+        return theirs?.let { Math.abs(weight - it) > SAME_WEIGHT } ?: true
     }
 
     /** The answer's carbohydrates as they count: its own, or scaled to the person's weight. */
@@ -151,6 +158,7 @@ data class FoodComparison(val answers: List<FoodAnswer>, val ownMass: Double? = 
     fun encode(): String = buildJsonObject {
         put("v", 1)
         ownMass?.let { put("own_mass_g", it) }
+        given?.let { put("given_mass_g", it) }
         put("used", used)
         put("answers", buildJsonArray {
             for (a in answers) add(buildJsonObject {
@@ -191,7 +199,7 @@ data class FoodComparison(val answers: List<FoodAnswer>, val ownMass: Double? = 
                     o.number("mass_g"), o.number("kcal"), o.word("label"), o.word("note"), o.word("failure"))
                 answer.copy(counted = o.flag("counted") && answer.usable)
             }
-            return FoodComparison(answers, root.number("own_mass_g"), root.flag("used")).takeIf { answers.isNotEmpty() }
+            return FoodComparison(answers, root.number("own_mass_g"), root.flag("used"), root.number("given_mass_g")?.takeIf { it > 0 }).takeIf { answers.isNotEmpty() }
         }
 
         private fun JsonArray?.orEmpty(): List<kotlinx.serialization.json.JsonElement> = this ?: emptyList()

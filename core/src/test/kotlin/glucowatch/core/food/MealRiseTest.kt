@@ -27,6 +27,39 @@ class MealRiseTest {
 
     private val cake = curve(-20 to 110.0, 0 to 110.0, 80 to 156.0, 160 to 112.0, 400 to 108.0)
 
+    /**
+     * gluco-astra, 2026-12-12, on ddd6d74: 100 at the meal, 125 by an hour, 210 at an hour and a half; a second
+     * meal an hour after the first cut the rise to +25 only when it was logged on the phone, and a pump's or
+     * Nightscout's gave +110.
+     */
+    @Test
+    fun `carbohydrates the source carries end the watch as a meal logged here does`() {
+        val readings = curve(-20 to 100.0, 0 to 100.0, 60 to 125.0, 90 to 210.0, 200 to 120.0)
+        val now = meal + 400 * minute
+        val second = meal + 60 * minute
+        assertEquals(110.0, MealRises.of(meal, readings, emptyList(), now).rise!!.riseMgdl, 0.01)
+        val local = MealRises.of(meal, readings, MealRises.otherMeals(meal, listOf(meal, second), emptyList()), now).rise!!
+        val carried = MealRises.of(meal, readings, MealRises.otherMeals(meal, listOf(meal), listOf(second)), now).rise!!
+        assertEquals(25.0, local.riseMgdl, 0.01)
+        assertEquals(local, carried)
+        assertTrue(carried.cutByMeal)
+        // The same eating recorded twice (here, and by the pump eight minutes later) is one sitting: nothing is cut.
+        val twice = MealRises.otherMeals(meal, listOf(meal), listOf(meal, meal + 8 * minute, second, second))
+        assertEquals(listOf(meal + 8 * minute, second), twice)
+        assertEquals(110.0, MealRises.of(meal, readings, listOf(meal + 8 * minute), now).rise!!.riseMgdl, 0.01)
+    }
+
+    /** gluco-astra, the same review: a meal 35 minutes old said its peak came 45 minutes after it, from readings ahead of the clock. */
+    @Test
+    fun `readings later than now are not read`() {
+        val readings = curve(-20 to 100.0, 0 to 100.0, 30 to 120.0, 45 to 180.0, 90 to 150.0)
+        val rise = MealRises.of(meal, readings, emptyList(), meal + 35 * minute).rise!!
+        assertEquals(35, rise.watchedMinutes)
+        assertTrue(rise.peakAfterMinutes <= 35)
+        assertEquals(140.0, rise.peakMgdl, 0.01)
+        assertTrue(rise.running)
+    }
+
     @Test
     fun `a finished rise has its height, its peak and its way back`() {
         val rise = MealRises.of(meal, cake, emptyList(), meal + 400 * minute).rise!!

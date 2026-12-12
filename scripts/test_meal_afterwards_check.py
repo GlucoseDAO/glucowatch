@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from meal_afterwards_check import drawn_meals, rise_line, similar_line  # noqa: E402
+from meal_afterwards_check import drawn_meals, glucose_source, rise_line, similar_line  # noqa: E402
 
 
 def test_drawn_meals_are_placed_on_the_screen():
@@ -34,6 +34,11 @@ def test_rise_lines_are_told_apart():
     assert rise_line('The rise after this meal shows here from 30 minutes after it.') == 'too early'
     assert rise_line('No glucose readings after this meal, so its rise cannot be told.') == 'no readings'
     assert rise_line('Reading the glucose after this meal…') is None
+    # A told rise names the source of its glucose at the end; a line without a rise names none.
+    named = 'Rose +35 mg/dL, peak 1 h after. The next meal came before it was back to start. Glucose from Demo data (made-up).'
+    assert rise_line(named) == 'rose' and glucose_source(named) == 'Demo data (made-up)'
+    assert rise_line('No rise in the 3 h after the meal. Glucose from Nightscout.') == 'no rise'
+    assert glucose_source('The rise after this meal shows here from 30 minutes after it.') is None
     assert rise_line('Rose 46 mg/dL, peak 1 h 20 min after.') is None
 
 

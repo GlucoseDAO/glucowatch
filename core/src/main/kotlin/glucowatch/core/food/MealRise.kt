@@ -71,7 +71,8 @@ object MealRises {
      * every other meal with carbohydrates; [now] decides whether the watch is still running.
      */
     fun of(mealTime: Long, readings: List<MealPoint>, otherMeals: List<Long>, now: Long): Result {
-        val sorted = readings.filter { it.mgdl.isFinite() }.sortedBy { it.timeMillis }
+        // A reading later than now is not this meal's yet: a clock that ran ahead, or made-up data of another day.
+        val sorted = readings.filter { it.mgdl.isFinite() && it.timeMillis <= now }.sortedBy { it.timeMillis }
         val start = sorted.filter { it.timeMillis in (mealTime - START_BEFORE)..(mealTime + START_AFTER) }
             .minByOrNull { abs(it.timeMillis - mealTime) } ?: return Result(null, NoRise.NO_START)
         if (now - mealTime < EARLIEST) return Result(null, NoRise.TOO_EARLY)
@@ -103,6 +104,15 @@ object MealRises {
             whole = whole, running = running, cutByMeal = whole && next != null && next < mealTime + PEAK_WINDOW,
         ), null)
     }
+
+    /**
+     * The times of everything else eaten with carbohydrates, for [of]: the meals [logged] on this phone and those
+     * [carried] by the glucose source or the phone's history (a pump's, Nightscout's), each time once. The meal
+     * itself is left out by its time; another record of the same eating, at most [ONE_SITTING] from it, is the
+     * same sitting by [of]'s rule and ends nothing.
+     */
+    fun otherMeals(mealTime: Long, logged: List<Long>, carried: List<Long>): List<Long> =
+        (logged + carried).filter { it != mealTime }.distinct().sorted()
 
     private fun minutes(millis: Long) = ((millis + MINUTE / 2) / MINUTE).toInt()
 
