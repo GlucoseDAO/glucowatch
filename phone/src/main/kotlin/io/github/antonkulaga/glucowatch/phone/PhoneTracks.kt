@@ -185,15 +185,7 @@ internal class PhoneTracks(private val context: Context) {
      * model answered, kept for good under the model's id. The photo or words it was given are not kept here.
      */
     fun keepModelResult(model:String,at:Long,values:List<Pair<String,Double>> = emptyList(),text:String?=null,details:String?=null) {
-        val rows=buildList {
-            if(values.isNotEmpty())add(ImportedTrack("model_value",values.filter{it.second.isFinite()}.map{(name,value)->
-                TrackRow(at,at,value,label="$model/$name",recordId="$at/$name")}))
-            if(!text.isNullOrBlank())add(ImportedTrack("model_answer",listOf(TrackRow(at,at,label=text,recordId="$at/answer"))))
-            if(details!=null)add(ImportedTrack("model_result",listOf(TrackRow(at,at,label=details,recordId="$at/result"))))
-        }.filter{it.rows.isNotEmpty()}
-        if(rows.isEmpty())return
-        val input=Workout.digest((model+at+rows.joinToString{it.rows.toString()}).toByteArray(Charsets.UTF_8))
-        TrackImports(store).member(BODY,"any_model","$model-$at",input,"any-model",rows)
+        ModelResults.keep(store,model,at,values,text,details)
     }
 
     companion object {

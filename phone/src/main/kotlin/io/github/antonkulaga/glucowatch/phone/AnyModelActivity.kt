@@ -513,28 +513,11 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         val earlier = walks.getString(model.id, "").orEmpty().lines().filter { it.isNotBlank() }
         results.text = buildString {
             phoneWalk?.let { walk ->
-                if (walk.uncertain(installed.manifest)) {
-                    // Not clear enough to count, clear enough to tell: said as uncertain, and never kept (D23).
-                    val q = installed.manifest.quality!!
-                    val rate = walk.summary.meanIntervalS?.takeIf { event == "beat" && it > 0 }?.let { "about ${Math.round(60.0 / it)} bpm" }
-                    append("Uncertain: ${rate ?: "about ${walk.summary.count} ${event}s"}")
-                    append("\nQuality: ${"%.2f".format(java.util.Locale.ROOT, walk.quality ?: 0f)} of 1 · below the ${"%.2f".format(java.util.Locale.ROOT, q.min)} this model needs to count it. Not saved. ")
-                    append(if (camera != null) "Hold still, cover the lens and the light fully with your fingertip, and try again." else "Record again.")
-                } else if (!walk.trusted(installed.manifest)) append("The recording was not clear enough to count (quality ${"%.2f".format(java.util.Locale.ROOT, walk.quality ?: 0f)}). " +
-                    if (camera != null) "Hold still, cover the lens and the light fully with your fingertip, and try again." else "Record again.")
-                else {
-                    val lines = walk.summary.lines(event)
-                    // The heart rate is the answer: it comes first, large; what says how far to trust it comes next.
-                    append(lines.first())
-                    walk.quality?.let { q ->
-                        val min = installed.manifest.quality?.min
-                        append("\nQuality: ${"%.2f".format(java.util.Locale.ROOT, q)} of 1 · clear enough to count" +
-                            (min?.let { " (this model needs ${"%.2f".format(java.util.Locale.ROOT, it)})" } ?: ""))
-                    }
-                    if (camera != null) append("\nFrom ${phoneSource.ifEmpty { "a recording" }} of ${walk.samples / input.rateHz} s, at $phoneMeasuredAt. " +
-                        "An estimate for a game or a study, not a medical measurement.")
-                    if (lines.size > 1) append("\n\n" + lines.drop(1).joinToString("\n"))
-                }
+                val trusted = walk.trusted(installed.manifest)
+                append(glucowatch.core.anymodel.SensorReading.text(installed.manifest.quality, walk.quality, event, walk.summary,
+                    retry = if (camera != null) "Hold still, cover the lens and the light fully with your fingertip, and try again." else "Record again.",
+                    from = if (camera != null && trusted) "From ${phoneSource.ifEmpty { "a recording" }} of ${walk.samples / input.rateHz} s, at $phoneMeasuredAt. " +
+                        "An estimate for a game or a study, not a medical measurement." else null))
             }
             val past = earlier.dropLast(if (phoneWalk?.trusted(installed.manifest) == true) 1 else 0).takeLast(3).reversed()
             if (past.isNotEmpty()) {
@@ -590,23 +573,17 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
                     phoneWalk = result
                     phoneMeasuredAt = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date())
                     val at = System.currentTimeMillis()
-                    // A recording the model did not trust keeps only its quality: its count would read as a real result,
-                    // here under "Earlier" and in the saved tracks (D23).
-                    val trusted = result.trusted(installed.manifest)
-                    if (trusted) {
-                        val line = listOf(at, result.summary.count, result.summary.meanIntervalS ?: "", result.summary.spread ?: "").joinToString(",")
-                        walks.edit().putString(model.id, (earlier + line).takeLast(50).joinToString("\n")).apply()
-                    }
-                    withContext(Dispatchers.IO) {
-                        PhoneTracks(this@AnyModelActivity).keepModelResult(model.id, at, values = listOfNotNull(
-                            ("${event}s" to result.summary.count.toDouble()).takeIf { trusted },
-                            result.summary.meanIntervalS?.takeIf { trusted }?.let { "${event}_time_s" to it },
-                            result.summary.meanIntervalS?.takeIf { trusted && event == "beat" }?.let { "heart_rate_bpm" to 60.0 / it },
-                            result.summary.spread?.takeIf { trusted }?.let { "${event}_time_spread" to it },
-                            result.quality?.let { "quality" to it.toDouble() }),
-                            details = org.json.JSONObject().put("samples", result.samples).apply {
-                                if (trusted) put("events", org.json.JSONArray(result.events)) else put("trusted", false)
-                            }.toString())
+                    // An uncertain recording keeps nothing, an unclear one only its quality: a count would read as a real
+                    // result, here under "Earlier" and in the saved tracks (D23, #42).
+                    val kept = glucowatch.core.anymodel.SensorReading.keep(installed.manifest.quality, result.quality, event, result.summary, result.events, at)
+                    if (kept != null) {
+                        kept.earlier?.let { walks.edit().putString(model.id, (earlier + it).takeLast(50).joinToString("\n")).apply() }
+                        withContext(Dispatchers.IO) {
+                            PhoneTracks(this@AnyModelActivity).keepModelResult(model.id, at, values = kept.values,
+                                details = org.json.JSONObject().put("samples", result.samples).apply {
+                                    kept.events?.let { put("events", org.json.JSONArray(it)) } ?: put("trusted", false)
+                                }.toString())
+                        }
                     }
                 }
             })

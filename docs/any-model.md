@@ -146,10 +146,13 @@ than `min_gap_samples`, the higher is kept (the rule of scipy's `find_peaks` wit
 A photo model must answer with `values` and a sensor model with `events`.
 
 A sensor or camera model may score its own recording: `"quality": {"tensor": "quality", "min": 0.7}` names a
-second output of one number. A recording that scores below `min` is not counted: it is not kept under Earlier or
-in the tracks. With an optional `"show_from": 0.4` (a finite number no greater than `min`), a recording between the
-two is still shown, as *Uncertain: about N bpm* with its quality and how to record again, and is not kept either.
-Below `show_from`, or with none, the screen only says the recording was not clear enough.
+second output of one number. A recording that scores below `min` is not counted: no line under Earlier, and in the
+tracks only its quality score, with no count, rate or event times. With an optional `"show_from": 0.4` (a finite
+number no greater than `min`), a recording between the two is still shown, as *Uncertain: about N bpm* with its
+quality and how to record again, and nothing of it is kept, not even the score. A score that would round to `min`
+is written with more decimals (*0.699 … below the 0.700*). With no interval to estimate from (a lone beat), with a
+missing score, below `show_from`, or with no `show_from`, the screen only says the recording was not clear enough.
+The words and what is kept are decided in one place, `SensorReading` in `core`.
 
 `uv run scripts/any_sensor_check.py OWNER/NAME EVENTS.csv REFERENCE.json` checks a sensor model on the emulator
 against its author's reference walk: raw events (`timestamp_ns,sensor,x,y,z`) through the app's resampling, the
