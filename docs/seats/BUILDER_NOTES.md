@@ -703,7 +703,7 @@ run must succeed, the driver ends 3 or 4, and the watch app counts as loaded whe
 after the PRG during the run (seen: its copy under `APPS/MEDIA` and its stored data `APPS/DATA/GLUCO-FR265.DAT`,
 `.IDX`, `.IMT`). Install: the target's state checked before the phone is touched, questions matched by package,
 each package must be said "installed" in this run, typed text read apart from the hint, the code not printed, the
-lock must be seen. 57 unit cases. Emulator rerun: the three install cases exit 0 (job 6840104,
+lock must be seen. 51 unit cases. Emulator rerun: the three install cases exit 0 (job 6840104,
 `jobs/watch-install/*-2.out`), Garmin exit 0 (job 6840396, `jobs/garmin/check-3.out`: one connection of 164 s, 4
 rounds per app). Not built of the review, said to it: a per-attempt log line in `GarminBridge` (glucowatch-extra,
 `unattended`, with the next change there), a controlled delay for the lock (it was seen in all six runs).
