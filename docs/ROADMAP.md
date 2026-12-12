@@ -367,6 +367,12 @@ from the bundled models or Hugging Face. The **Any model** tab mixes OpenRouter 
   model's manifest, can be edited later, and can be exported as an `anymodel.json` to send back to the model's
   authors. A repository with no `.onnx` file is shown as not runnable on the phone, with the reason. It can still be
   run on an endpoint (RM13).
+- **The card contract with glucosuite-ml** (agreed 2026-12-12, D26): one output tag per section
+  (`glucose-forecasting`, `food-from-photo`, `age-from-face`, `expression-from-face`, `heart-rate`,
+  `activity-recognition`, `gait`, `age-from-heart`) and one input tag (`input-glucose-history`, `input-photo`,
+  `input-camera`, `input-watch-sensors`, `input-phone-sensors`, `input-watch-ppg`), plus `glucosuite`, `glucosedao`
+  and a valid `pipeline_tag`. The row's title is the card's first `# ` heading, and its short line is the first
+  sentence of the card's first paragraph. The size comes from the `.onnx` file.
 - **Tags and manifests are the contract:** the output comes from the Hugging Face tag and from `anymodel.json`'s
   `task`, the inputs from its `input.kind`. The bundled forecast models carry the same fields in code.
 
