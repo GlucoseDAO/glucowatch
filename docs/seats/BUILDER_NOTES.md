@@ -589,11 +589,35 @@ Not run: a phone, a stop mid-download on a screen, the list with no network, two
 Learned: a line redrawn more often than about once a second keeps `uiautomator dump` empty (the progress line is
 redrawn every 1.5 s, the bar is two plain views); a clickable row's content description shows up in the dump as a
 label of its own. The compute build waited 10 to 25 minutes on the account's CPU cap each time this evening.
-Next: step 4, the meal's label on the chart, its rise, the last similar meals and a private comment (separate from
-the note the model reads), built, run on the emulator by a script in `scripts/` and shown as emulator pictures.
-RM28 is done when `scripts/meal_forecast_check.py` covers both paths and the fast path has no more taps than today.
-Worktree `.worktrees/rm29`, branch `rm28`, level with main. Emulator command files: next is cmd-82 (cmd-81 is the
-food model check, cmd-80 the comparison; remove `iow/ready` before submitting the runner).
+gluco-astra held step 3 for two fixes and five smaller findings (649599368): all answered in ddd6d74 (no Hub
+call before a food model list is opened, and none with a token; `FoodComparison.ownWeight` and `SAME_WEIGHT` for
+whose a saved weight is; `FoodSource.phonePlace`; `FoodHub.problem` before an install is kept; the lamp, the
+"Looking…" line, the redraw after a key edit; the two weak lines of `food_models_check.py`). Recheck asked
+(649604457, reply by about 22:30 CET): look at its pane if nothing came.
+
+**RM28 step 4, the meal afterwards: on `main`, not released** (ddd6d74, 2026-12-12 about 21:00 CET).
+`MealRise.kt` in core/food (`MealRises`: start, three-hour watch cut by the next meal or a 45-minute silence, back
+within 9 mg/dL, under 10 mg/dL no rise, the words; `MealName`: the short name and the similar meals;
+`MealRiseTest`, 16 cases). Phone: `MainActivity.showMeal` and `mealAfterwards` (readings from the held day, else
+`historyRows`), `FoodEntry.comment` (fifteenth field, `FoodLog.comment`, store signal `meal_comment`; `update`
+keeps it), the name in `GlucoseChartView.drawFood` (name and time, name alone, or none, by the room there is),
+Correct and Remove at the page's foot. Debug starts: `debugMeals` (`label|minutes ago|carbs;...`), and a debug
+build writes `files/debug-chart-meals.tsv` (where each drawn meal can be tapped). Life test
+`scripts/meal_afterwards_check.py APK` (17 checks, `jobs/rm28/after5.out`, `after-shots5`), and on the same build
+meal_compare 18, meal_dialog 17, meal_amounts 37, food_models 16 (`compare6`, `dialog5`, `amounts3`, `models4`).
+Pictures for the owner in `carbs and food` (649604433), with the four differences from the mockup: his judgement
+is open. Not run: a phone, real readings, the history path for an older meal, a photo on the meal's page.
+Known: demo glucose moves with the clock, so a demo meal's rise differs from run to run; a similar meal with no
+rise shows as "+0"; a meal's label is not mirrored into the track store (only note, comment, photo and numbers).
+Learned: a dialog's own button is dumped in capitals (`CLOSE`); at twice the text size the chart's meal row is
+behind the bottom bar until the page is scrolled; the emu-runner counts a command's wait for a build against
+`CMD_TIMEOUT`.
+Next for RM28: `scripts/meal_forecast_check.py` covers both paths (fast: Log a meal, Choose an image, Estimate
+carbs, Save meal, four taps in the app, as before RM28; full: the link, a weight, a note) with the tap count
+checked. The script is the correspondence seat's by its history: tell it before changing it. It boots its own AVD
+(`meal_check_phone`) or takes `--allow-existing`.
+Worktree `.worktrees/rm29`, branch `rm28`, level with main. Emulator command files: next is cmd-95 (remove
+`iow/ready` before submitting the runner).
 
 **After those, in this order:** the announced-meal route; the timing
 line in Any model; the Garmin watch-to-phone direction once gluco-garmin's lead answers; the Models library and the
