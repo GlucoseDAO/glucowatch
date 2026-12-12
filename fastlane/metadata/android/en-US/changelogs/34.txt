@@ -1,0 +1,1 @@
+Full build only: the watch app and face can now be updated from the phone in one go. The phone sends them at the next sync; you tap Install update once on the watch.

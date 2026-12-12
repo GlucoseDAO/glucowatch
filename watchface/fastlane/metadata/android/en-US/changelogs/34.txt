@@ -1,0 +1,1 @@
+Same version as the watch app. In the full build the face is updated from the phone together with the watch app. No change to the face itself.
