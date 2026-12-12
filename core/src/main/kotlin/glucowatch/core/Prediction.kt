@@ -26,7 +26,7 @@ interface GlucosePredictor {
 
 /** Registry of available models. The watch app lets the user pick one by [GlucosePredictor.id]. */
 object Predictors {
-    val all: List<GlucosePredictor> = listOf(LinearTrendPredictor())
+    val all: List<GlucosePredictor> = listOf(KoopmanPredictor(), LinearTrendPredictor())
 
     /** Imported bundles share the ONNX id; their engine is provided by the host's build. */
     fun imported(contract: GlucoseDaoContract, engine: ForecastEngine, historyEngine: ForecastEngine? = null): GlucoseDaoPredictor =
