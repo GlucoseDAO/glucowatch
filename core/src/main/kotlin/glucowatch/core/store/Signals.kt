@@ -52,6 +52,8 @@ object Signals {
         Signal("energy", "kcal", Shape.EVENT, Fill.SUM),
         // One row per meal: value 1 when its numbers began as a model's estimate, label the person's note.
         Signal("meal", "estimated", Shape.EVENT, Fill.AS_STORED),
+        // The person's own comment on how a meal went, as the label; written for themselves, no model reads it.
+        Signal("meal_comment", "text", Shape.EVENT, Fill.AS_STORED),
         // The meal photo's file name in the app's food folder; the picture itself is not in the store.
         Signal("meal_photo", "file", Shape.EVENT, Fill.AS_STORED),
         Signal("heartrate", "bpm", Shape.SAMPLE, Fill.MEAN),

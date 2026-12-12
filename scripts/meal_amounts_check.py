@@ -146,6 +146,12 @@ def reopen(serial):
         raise RuntimeError(f'No meal in the list: {[label for label, _, _ in p.screen(serial)]}')
     p.adb(serial, 'shell', 'input', 'tap', str(entries[0][1]), str(entries[0][2]))
     time.sleep(1.5)
+    # Correct stands at the foot of the meal's page, which scrolls when the meal has a photo.
+    for _ in range(4):
+        if any(label == 'Correct' for label, _, _ in p.screen(serial)):
+            break
+        p.adb(serial, 'shell', 'input', 'swipe', str(width // 2), str(height * 60 // 100), str(width // 2), str(height * 40 // 100), '400')
+        time.sleep(1.5)
     tap(serial, 'Correct')
     p.wait_for(serial, 'Weight of the meal', timeout=20)
 

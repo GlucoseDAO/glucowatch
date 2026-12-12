@@ -29,8 +29,10 @@ stand [GlucoseDao's food models](https://huggingface.co/GlucoseDao) on Hugging F
 shows how far the download is, and a second tap stops it. Once the phone has checked the model it is ticked and
 estimates this meal at once, with no other screen to visit. A model larger than the app can run (200 MB) is listed
 as too large and cannot be tapped. With no key for an online service, a downloaded model is what estimates. The
-same list stands in Connect, **Food photos**. Opening the list asks huggingface.co which models there are; nothing
-about you or your meals is sent with that question.
+same list stands in Connect, **Food photos**. Opening the list (the link in the meal dialog, or Food photos) asks
+huggingface.co which models there are: the app does not ask before that, and it asks as anyone would, with no
+token and nothing about you or your meals. A repository that turns out not to be a food model (another task, no
+photo as its input, or no carbohydrates in its answer) is not installed.
 
 **Several models on one meal.** With two or more food models (models on the phone, or several online model
 names in Connect, **Food photos**, separated by commas), the dialog shows one more line under Save meal,
@@ -75,7 +77,20 @@ Estimate. The first time for a service the app asks. Nothing else is sent: no gl
 photo. With no key, nothing can be sent.
 
 **On the chart:** a meal is a small picture in a row at the chart's foot (a plate icon when it has no photo),
-with its carbohydrates beside it. Tap it for the photo and the numbers.
+with its carbohydrates beside it and, when a model named the meal, its short name and time above them
+(*Cake 13:05*; where two meals stand close, the time or the name gives way). Tap the picture or the words for the
+meal's page.
+
+**Afterwards, on the meal's page:** under the photo, what the meal was and its carbohydrates, then what your
+glucose did after it, read off your own readings: how much it rose from the reading at the meal, how long after
+the meal the peak came, and when it was back within 9 mg/dL (0.5 mmol/L) of where it started. The peak is looked
+for over three hours, or until your next meal if that comes first, and the page says so; within the first half
+hour it says nothing yet, while the three hours run it says "so far", and where the readings stop it says where.
+A rise under 10 mg/dL is called no rise. Under it stand the rises of your last three meals of the same name
+(*Your last 3 meals named Cake: +55, +61, +49 mg/dL*). These lines describe; they do not say why: insulin,
+exercise and whatever else you ate are in the same numbers. **How did it go?** takes a comment for yourself
+("less than usual, half portion helped"). It is kept with the meal on this phone and is separate from the Note:
+no model is ever sent it. The meal's other numbers, your note, and Correct and Remove are on the same page.
 
 ## Any model
 

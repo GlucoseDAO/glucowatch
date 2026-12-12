@@ -1,5 +1,6 @@
 package glucowatch.core.food
 
+import glucowatch.core.anymodel.AnyManifest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -83,5 +84,19 @@ class FoodHubTest {
         assertEquals("online", FoodChoice.default(FoodChoice.rows(emptyList(), hub, qwen), "phone:gone"))
         // A model that is only published is never a default: nothing is downloaded unasked.
         assertNull(FoodChoice.default(FoodChoice.rows(emptyList(), hub, null), "hub:GlucoseDao/fine"))
+    }
+
+    /** gluco-astra, 2026-12-12: a tagged repository whose manifest was for another task was saved as an entry. */
+    @Test
+    fun `only a manifest for a food estimate from a photo with carbohydrates is a food model`() {
+        val image = AnyManifest.ImageInput("pixel_values", 256, 224, true)
+        fun values(vararg names: String) = AnyManifest.ValuesOutput("out", names.map { AnyManifest.Value(it, "g", 0f, 1000f) })
+        fun manifest(task: String, input: AnyManifest.Input, output: AnyManifest.Output) = AnyManifest("model.onnx", task, "Apache-2.0", input, output, 1L)
+        assertNull(FoodHub.problem(manifest("food-estimate", image, values("carbs_g", "fat_g"))))
+        assertEquals("This is not a food model: its task is \"skin-check\".", FoodHub.problem(manifest("skin-check", image, values("carbs_g"))))
+        assertEquals("This food model returns no carbohydrates.", FoodHub.problem(manifest("food-estimate", image, values("fat_g"))))
+        assertEquals("This food model returns no carbohydrates.", FoodHub.problem(manifest("food-estimate", image, AnyManifest.EventsOutput("out", 0.5f, 3, "bite"))))
+        assertEquals("This food model does not read a photo.",
+            FoodHub.problem(manifest("food-estimate", AnyManifest.SensorsInput("x", listOf("accelerometer.x"), 50, 5, 60), values("carbs_g"))))
     }
 }

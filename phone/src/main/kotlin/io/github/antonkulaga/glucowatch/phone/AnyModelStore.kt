@@ -69,17 +69,17 @@ class AnyModelStore(context: Context) {
 
     /** Every food model on this phone, in the library's order: the meal dialog can compare them (RM28). */
     internal fun foodModelsNamed(): List<Pair<String, AnyPhoneModel>> = all().mapNotNull { model ->
-        installed(model)?.takeIf { it.manifest.task == "food-estimate" }?.let { model.name to it }
+        installed(model)?.takeIf { FoodHub.problem(it.manifest) == null }?.let { model.name to it }
     }
 
     /** The food models on this phone as "Estimates from" lists them, each with the repository it came from. */
     internal fun foodOnPhone(): List<FoodChoice.OnPhone> = all().mapNotNull { model ->
-        installed(model)?.takeIf { it.manifest.task == "food-estimate" }?.let { FoodChoice.OnPhone(model.id, model.name, model.phoneRepository()?.repo.orEmpty()) }
+        installed(model)?.takeIf { FoodHub.problem(it.manifest) == null }?.let { FoodChoice.OnPhone(model.id, model.name, model.phoneRepository()?.repo.orEmpty()) }
     }
 
     /** The food model with this entry id, when it is on the phone. */
     internal fun foodModel(id: String): Pair<String, AnyPhoneModel>? = all().firstOrNull { it.id == id }
-        ?.let { model -> installed(model)?.takeIf { it.manifest.task == "food-estimate" }?.let { model.name to it } }
+        ?.let { model -> installed(model)?.takeIf { FoodHub.problem(it.manifest) == null }?.let { model.name to it } }
 
     /** Which line of "Estimates from" the person chose last ([FoodChoice.key]); empty until they chose. */
     var foodChoice: String
@@ -90,11 +90,12 @@ class AnyModelStore(context: Context) {
     internal fun hubFoodKept(): List<HubFoodModel> = FoodHub.decode(prefs.getString("hubFood", "[]")!!)
 
     /**
-     * Asks the Hub for GlucoseDao's food models, each with its size and licence, and keeps the answer. Public
-     * repositories: the token for other models goes along only when one is set, and only to huggingface.co.
+     * Asks the Hub for GlucoseDao's food models, each with its size and licence, and keeps the answer. The
+     * catalogue is public and is read as anyone would read it: no token goes along. Called only once the person
+     * opens a list of food models, never at launch.
      */
     internal suspend fun hubFood(): List<HubFoodModel> = withContext(Dispatchers.IO) {
-        val token = PhoneSettingsStore(app).load().otherModelToken
+        val token = ""
         val listed = FoodHub.parseList(HuggingFaceDownload.read(URL(FoodHub.listUrl()), token, MANIFEST_LIMIT).toString(Charsets.UTF_8))
         val models = listed.map { model ->
             ensureActive()
@@ -108,8 +109,8 @@ class AnyModelStore(context: Context) {
 
     /**
      * Downloads a published food model in one step (RM28): its entry is made here, under the repository's own
-     * name, so there is no trip to Any model. A download that fails or is stopped leaves no entry behind,
-     * unless the entry was there before.
+     * name, so there is no trip to Any model. A download that fails, is stopped, or brings a model that is no
+     * food model ([FoodHub.problem]) leaves no entry and no files behind, unless the entry was there before.
      */
     internal suspend fun addFromHub(repo: String, report: (ModelProgress) -> Unit): AnyModel {
         val address = HuggingFaceModel.parse(repo).repo
@@ -118,7 +119,9 @@ class AnyModelStore(context: Context) {
             setOf(AnyInput.PHOTO), AnyPlace.PHONE, hub = address).also(::save)
         try {
             download(entry, report)
-            checkNotNull(installed(entry)) { "The model did not arrive whole" }
+            val arrived = checkNotNull(installed(entry)) { "The model did not arrive whole" }
+            // A repository tagged as a food model must be one: its task, a photo in, carbohydrates out.
+            FoodHub.problem(arrived.manifest)?.let { error(it) }
         } catch (e: Throwable) {
             if (known == null) remove(entry.id)
             throw e

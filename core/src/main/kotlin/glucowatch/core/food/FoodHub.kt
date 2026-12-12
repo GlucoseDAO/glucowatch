@@ -33,6 +33,20 @@ data class HubFoodModel(val repo: String, val bytes: Long? = null, val licence: 
 
 /** GlucoseDao's food models as the Hub lists them. The answers are untrusted text: only repository ids are taken. */
 object FoodHub {
+    const val TASK = "food-estimate"
+
+    /**
+     * Why a model with this manifest cannot estimate a meal from its photo, or null when it can: its task is the
+     * food estimate, it reads a picture, and among the values it returns is `carbs_g`. A repository tagged as a
+     * food model whose manifest says otherwise is not installed as one.
+     */
+    fun problem(manifest: AnyManifest): String? = when {
+        manifest.task != TASK -> "This is not a food model: its task is \"${manifest.task}\"."
+        manifest.input !is AnyManifest.ImageInput -> "This food model does not read a photo."
+        (manifest.output as? AnyManifest.ValuesOutput)?.values?.none { it.name == "carbs_g" } ?: true -> "This food model returns no carbohydrates."
+        else -> null
+    }
+
     const val OWNER = "GlucoseDao"
     const val TAG = "food-from-photo"
 

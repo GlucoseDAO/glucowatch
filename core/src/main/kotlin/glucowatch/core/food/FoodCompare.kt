@@ -28,6 +28,14 @@ data class FoodSource(val name: String, val host: String = "", val model: String
     }
 
     companion object {
+        /**
+         * Which of the phone's food models the source at [index] is: its place among the phone sources of
+         * [sources], which are listed in the phone's own order. Two models may share a name, so the name does not
+         * say which one to run. Null for an online source.
+         */
+        fun phonePlace(sources: List<FoodSource>, index: Int): Int? =
+            sources.getOrNull(index)?.takeIf { it.onPhone }?.let { sources.take(index).count { before -> before.onPhone } }
+
         /** The short name of an online model: "qwen4-35b-a3b" for "qwen/qwen4-35b-a3b:free". */
         fun online(host: String, model: String) = FoodSource(model.substringAfterLast('/').substringBefore(':'), host, model)
     }
@@ -90,9 +98,21 @@ data class FoodComparison(val answers: List<FoodAnswer>, val ownMass: Double? = 
         val current = mass
         return when {
             now == null -> if (ownMass == null) this else copy(ownMass = null, used = false)
-            current != null && Math.abs(now - current) < 0.5 -> this
+            current != null && Math.abs(now - current) <= SAME_WEIGHT -> this
             else -> copy(ownMass = now, used = false)
         }
+    }
+
+    /**
+     * Whether [saved], the weight a meal was saved with, is the person's own. It is not when this comparison's
+     * average was taken ([used]) with no weight typed and [saved] is the weight that average gave: then the weight
+     * belongs to the answers, and follows them when a tick changes (a reopened meal of 20 g at 100 g and 80 g at
+     * 200 g, with the second unticked, is 20 g at 100 g, not 20 g scaled to the 150 g of the old average).
+     */
+    fun ownWeight(saved: Double?): Boolean {
+        val weight = saved?.takeIf { it.isFinite() && it > 0 } ?: return false
+        if (ownMass != null || !used) return true
+        return mass?.let { Math.abs(weight - it) > SAME_WEIGHT } ?: true
     }
 
     /** The answer's carbohydrates as they count: its own, or scaled to the person's weight. */
@@ -146,6 +166,12 @@ data class FoodComparison(val answers: List<FoodAnswer>, val ownMass: Double? = 
     }.toString()
 
     companion object {
+        /**
+         * Two weights this close are the same weight: the weight field shows whole grams, so an average of
+         * 167.5 g comes back from it as 168 g, and that is still the average's own weight.
+         */
+        const val SAME_WEIGHT = 0.5
+
         /** "28.5 g", or "28 g" for a whole number. */
         fun grams(value: Double): String {
             val tenths = Math.round(value * 10)

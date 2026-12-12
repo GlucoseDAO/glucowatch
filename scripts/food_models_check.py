@@ -6,7 +6,8 @@ with no key for the online food service (the debug start `debugNoFoodKey`), so t
 a meal with. The photo given is placed in the app's private files and the meal dialog opened on it (the debug
 start `debugMealPhoto`). Then, by taps only:
 
-1. with no key and no model the dialog offers no estimate; behind its one link, "Estimates from" lists
+1. with no key and no model the dialog offers no estimate, and the app has not asked huggingface.co for the list
+   (it keeps none); behind its one link, "Estimates from" lists
    GlucoseDao's food models from Hugging Face, each with its size, and marks one above the app's limit as too large;
 2. a tap on a model downloads it: its line says how many MB of how many have come, twice with a larger number;
 3. once it is checked the model stands in the list as on this phone and ticked, and the dialog now offers
@@ -119,6 +120,9 @@ def main():
     time.sleep(2)
     said = texts()
     shot(s, args.out, '1-nothing-yet')
+    # The app keeps the Hub's list once it has asked for it: nothing kept means huggingface.co was not asked.
+    kept = p.adb(s, 'shell', 'run-as', PKG, 'cat', 'shared_prefs/anymodels.xml', check=False)
+    check('1 nothing yet', 'hubFood' not in kept, 'Home and the meal dialog have asked huggingface.co for no list before the link is opened')
     check('1 nothing yet', not any(t.startswith('Estimate') for t in said), 'with no key and no model the dialog offers no estimate')
     check('1 nothing yet', any(t.startswith(LINK) for t in said), f'one link: {LINK!r}')
     tap(s, LINK)
@@ -135,14 +139,20 @@ def main():
     check('1 listed', any(t == 'Estimates from' for t, _, _ in seen) or find('Estimates from', 1), 'the list stands under "Estimates from"')
     check('1 listed', re.fullmatch(r'\d+ MB · .*tap to download', rows[args.model]) is not None, f'{args.model} states its size: {rows[args.model]!r}')
     large = {name: line for name, line in rows.items() if 'too large' in line}
-    check('1 listed', all(re.match(r'\d+ MB', line) for line in large.values()), f'a model above the limit is said so, with its size: {large}')
+    if large:
+        check('1 listed', all(re.match(r'\d+ MB', line) for line in large.values()), f'a model above the limit is said so, with its size: {large}')
+    else:
+        print('not judged, 1 listed: the Hub lists no model above the limit today', flush=True)
 
     find('↓ ' + args.model, 2)
     tap(s, '↓ ' + args.model)
     progress = []
+    offered_stop = False
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline and len(progress) < 2:
-        for text in texts():
+        said = texts()
+        offered_stop = offered_stop or 'Tap to stop' in said
+        for text in said:
             now = megabytes_of(text)
             if now and (not progress or now[0] > progress[-1][0]):
                 progress.append(now)
@@ -150,7 +160,7 @@ def main():
         time.sleep(2)
     check('2 downloading', len(progress) == 2 and progress[0][1] == progress[1][1] and progress[1][0] <= progress[1][1],
           f'the line counts up toward the whole: {progress}')
-    check('2 downloading', any(t == 'Tap to stop' for t in texts()) or len(progress) == 2, 'the line offers to stop')
+    check('2 downloading', offered_stop, 'while it came, the line offered to stop')
     slow(s, False)
 
     ready = f'{args.model} · on this phone'

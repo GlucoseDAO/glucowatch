@@ -45,6 +45,9 @@ import glucowatch.core.ExportRow
 import glucowatch.core.ExportCsv
 import glucowatch.core.HistoricalCsv
 import glucowatch.core.food.MealAmounts.Nutrient
+import glucowatch.core.food.MealName
+import glucowatch.core.food.MealPoint
+import glucowatch.core.food.MealRises
 import glucowatch.core.ExportPortal
 import glucowatch.core.ExportRequest
 import glucowatch.core.ExportWindow
@@ -311,6 +314,13 @@ open class MainActivity : Activity() {
         if (BuildConfig.DEBUG) intent.getStringExtra("debugFoodModels")?.let { names -> store.save(store.load().copy(foodModel = names)) }
         // A debug build takes the food key from .env; a check of the phone-only path starts without one.
         if (BuildConfig.DEBUG && intent.getBooleanExtra("debugNoFoodKey", false)) store.save(store.load().copy(foodKey = ""))
+        // Development: meals logged in the past, as `label|minutes ago|carbs` joined with `;`, so a check can read a rise that has already happened.
+        if (BuildConfig.DEBUG) intent.getStringExtra("debugMeals")?.let { spec ->
+            intent.removeExtra("debugMeals")
+            spec.split(';').mapNotNull { it.split('|').takeIf { parts -> parts.size == 3 } }.forEach { (label, ago, carbs) ->
+                foodLog.add(carbs.toDouble(), "", null, estimated = true, label = label, at = System.currentTimeMillis() - ago.toLong() * 60_000L)
+            }
+        }
         if (BuildConfig.DEBUG) intent.getStringExtra("debugMealPhoto")?.let { name ->
             val placed = filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }
             val photo = placed?.let { from -> foodLog.newPhotoFile().also { from.copyTo(it, overwrite = true) } }
@@ -573,7 +583,8 @@ open class MainActivity : Activity() {
         val print = foodFingerprint(service)
         return when {
             // A food model on this phone estimates without any key.
-            !service.ready -> anyModels.foodModelNamed()?.let { ConnectionStatus(Light.GREEN, "Meals are estimated on this phone, by ${it.first}.") }
+            !service.ready -> (glucowatch.core.food.FoodChoice.default(foodChoices(), anyModels.foodChoice)?.removePrefix("phone:")?.let(anyModels::foodModel) ?: anyModels.foodModelNamed())
+                ?.let { ConnectionStatus(Light.GREEN, "Meals are estimated on this phone, by ${it.first}.") }
                 ?: ConnectionStatus(Light.OFF, "No model on this phone and no key: meal photos stay on this phone, without estimates.")
             foodChecks.getString("ok", null) == print -> ConnectionStatus(Light.GREEN, "${service.host} takes the key.")
             foodChecks.getString("failed", null) == print -> ConnectionStatus(Light.RED, "⚠ " + foodChecks.getString("problem", "The key was refused").orEmpty())
@@ -1368,6 +1379,8 @@ open class MainActivity : Activity() {
         connectSensor.visibility = if (page == "sensor") View.VISIBLE else View.GONE
         connectPump.visibility = if (page == "pump") View.VISIBLE else View.GONE
         if (::connectFood.isInitialized) connectFood.visibility = if (page == "food") View.VISIBLE else View.GONE
+        // GlucoseDao's food models are asked for when their list is opened, never before.
+        if (page == "food") refreshHubFoods()
         showSection(1)
     }
     private fun navigateUp(): Boolean {
@@ -1705,7 +1718,7 @@ open class MainActivity : Activity() {
                 launch {
                     sources.forEachIndexed { index, source ->
                         if (!source.onPhone) return@forEachIndexed
-                        val model = phoneFoods.firstOrNull { it.first == source.name }?.second
+                        val model = glucowatch.core.food.FoodSource.phonePlace(sources, index)?.let(phoneFoods::getOrNull)?.takeIf { it.first == source.name }?.second
                         answers[index] = try {
                             val values = requireNotNull(model) { "The model is no longer on this phone" }.run(ImageDecoder.createSource(pictures.first())).associate { it.name to it.value?.toDouble() }
                             fun amount(name: String, most: Double) = values[name]?.takeIf { it in 0.0..most }
@@ -1856,7 +1869,8 @@ open class MainActivity : Activity() {
         var fresh = false
         var stale = false
         // The weight in its field is the person's own, not a model's reading.
-        var massTyped = existing?.mass != null
+        // A reopened meal whose weight is the one its taken average gave was never typed (FoodComparison.ownWeight).
+        var massTyped = existing?.mass != null && (answers?.ownWeight(existing.mass) ?: true)
         // Counts every edit of what a model reads or of a number, so an answer that comes back after one is not
         // written over it: a request remembers the count it was asked at.
         var revision = 0
@@ -2097,8 +2111,8 @@ open class MainActivity : Activity() {
             phoneFoods = anyModels.foodModelsNamed()
             choose(key); showPhotos(); arrange(); changed("the model")
         })
-        // With nothing to estimate with yet, the list is asked for at once, so it stands when the link is opened.
-        if (chosen == null || more.visibility == View.VISIBLE) refreshHubFoods()
+        // The list is asked for when it is opened: a meal dialog that only logs a meal asks huggingface.co nothing.
+        if (more.visibility == View.VISIBLE) refreshHubFoods()
 
         fun busy(on: Boolean) { estimate.isEnabled = !on; estimate.alpha = if (on) 0.5f else 1f }
         // The model's numbers go into the fields at once, for the person to correct. A weight the person typed
@@ -2259,30 +2273,109 @@ open class MainActivity : Activity() {
         entry.kcal?.let { "Energy ${formatAmount(it, 0)} kcal" },
     )
 
-    /** One meal, opened from its picture or icon on the chart: the photo, its numbers, and Correct or Remove. */
-    private fun showMeal(entry: FoodEntry) {
+    /**
+     * One meal, opened from its picture, icon or name on the chart (RM28): the photo, what it was and its
+     * carbohydrates, what glucose did after it, the last meals of the same name, and a comment the person keeps for
+     * themselves. The comment is not the note: the note may be read by a food model, the comment never is.
+     */
+    private fun showMeal(shown: FoodEntry) {
+        var entry = foodLog.all().firstOrNull { it.timeMillis == shown.timeMillis } ?: shown
         val clock = SimpleDateFormat("EEE HH:mm", Locale.getDefault())
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), 0) }
         entry.photo?.let(::loadPhoto)?.let { bitmap ->
             body.addView(ImageView(this).apply { setImageBitmap(bitmap); adjustViewBounds = true; contentDescription = "The photo of this meal" },
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(220)))
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(160)))
         }
-        val lines = mealLines(entry) +
+        body.addView(TextView(this).apply {
+            text = listOfNotNull(entry.label.takeIf { it.isNotEmpty() }, "${formatAmount(entry.carbs, 0)} g carbs").joinToString(" · ")
+            textSize = 19f; setTextColor(Brand.TEXT); setPadding(0, dp(10), 0, 0); tag = "mealHeadline"
+        })
+        val rise = hint("Reading the glucose after this meal…").apply { textSize = 15f; tag = "mealRise" }
+        val similar = hint("").apply { textSize = 15f; tag = "mealSimilar"; visibility = View.GONE }
+        body.addView(rise); body.addView(similar)
+        body.addView(label("How did it go?"))
+        body.addView(hint("A comment for yourself. No model reads it.").apply { setPadding(0, 0, 0, 0) })
+        val comment = EditText(this).apply { maxLines = 3; setText(entry.comment); tag = "mealComment"; contentDescription = "Your comment on this meal"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE }
+        val commentSaved = hint("").apply { visibility = View.GONE }
+        val saveComment = Button(this).apply { text = "Save comment"; Brand.style(this, true); visibility = View.GONE }
+        // A changed comment is kept by its button, and also when the page is left by Close or Correct: nothing typed is lost.
+        fun keep(): Boolean {
+            if (comment.text.toString().trim() == entry.comment) return false
+            entry = foodLog.comment(entry.timeMillis, comment.text.toString()) ?: return false
+            return true
+        }
+        saveComment.setOnClickListener {
+            if (keep()) { commentSaved.text = if (entry.comment.isEmpty()) "Comment removed." else "Comment saved."; commentSaved.visibility = View.VISIBLE }
+            saveComment.visibility = View.GONE
+        }
+        comment.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                saveComment.visibility = if (comment.text.toString().trim() == entry.comment) View.GONE else View.VISIBLE
+                commentSaved.visibility = View.GONE
+            }
+        })
+        body.addView(comment); body.addView(saveComment); body.addView(commentSaved)
+        val lines = mealLines(entry).drop(1) +
             listOfNotNull(entry.insulin.takeIf { it > 0 }?.let { "${if (entry.insulinKind == InsulinKind.BASAL) "Basal" else "Bolus"} ${formatAmount(it, 1)} U" },
-                entry.label.takeIf { it.isNotEmpty() }, entry.note.takeIf { it.isNotEmpty() },
+                entry.note.takeIf { it.isNotEmpty() }?.let { "Note: $it" },
                 "⚠ Photo estimate".takeIf { entry.estimated })
-        body.addView(TextView(this).apply { text = lines.joinToString("\n"); textSize = 16f; setTextColor(Brand.TEXT); setPadding(0, dp(10), 0, 0); setLineSpacing(dp(4).toFloat(), 1f) })
-        AlertDialog.Builder(this)
+        if (lines.isNotEmpty()) body.addView(TextView(this).apply { text = lines.joinToString("\n"); textSize = 14f; setTextColor(Brand.MUTED); setPadding(0, dp(12), 0, 0); setLineSpacing(dp(3).toFloat(), 1f) })
+        // Correct and Remove stand at the page's foot, inside what scrolls: as dialog buttons the third of them
+        // fell off the screen at twice the text size.
+        val correct = Button(this).apply { text = "Correct"; Brand.style(this, false) }
+        val remove = Button(this).apply { text = "Remove"; Brand.style(this, false) }
+        body.addView(LinearLayout(this).apply {
+            setPadding(0, dp(12), 0, 0)
+            addView(correct, weight()); addView(remove, weight().apply { marginStart = dp(8) })
+        })
+        val page = AlertDialog.Builder(this)
             .setTitle("Meal, ${clock.format(Date(entry.timeMillis))}")
             .setView(ScrollView(this).apply { addView(body) })
-            .setPositiveButton("Close", null)
-            .setNeutralButton("Correct") { _, _ -> mealDialog(null, entry) }
-            .setNegativeButton("Remove") { _, _ ->
-                AlertDialog.Builder(this).setTitle("Remove this meal?")
-                    .setPositiveButton("Remove") { _, _ -> foodLog.remove(entry.timeMillis); render(repository.state()) }
-                    .setNegativeButton("Keep", null).show()
-            }
+            .setPositiveButton("Close") { _, _ -> keep() }
             .show()
+        correct.setOnClickListener { keep(); page.dismiss(); mealDialog(null, entry) }
+        remove.setOnClickListener {
+            AlertDialog.Builder(this).setTitle("Remove this meal?")
+                .setPositiveButton("Remove") { _, _ -> foodLog.remove(entry.timeMillis); page.dismiss(); render(repository.state()) }
+                .setNegativeButton("Keep", null).show()
+        }
+        scope.launch {
+            val told = runCatching { mealAfterwards(entry) }.getOrElse { "The glucose after this meal could not be read (${it.javaClass.simpleName})." to null }
+            rise.text = told.first
+            told.second?.let { similar.text = it; similar.visibility = View.VISIBLE }
+        }
+    }
+
+    /**
+     * What to say of the glucose after [entry], and of the last meals of the same name: the rules are
+     * [MealRises] and [MealName] in core. Readings come from the day the screen holds, and for an older meal from
+     * the history kept on this phone.
+     */
+    private suspend fun mealAfterwards(entry: FoodEntry): Pair<String, String?> {
+        val state = repository.state()
+        val meals = foodLog.all().filter { it.isMeal }
+        val withCarbs = meals.filter { it.carbs > 0 }.map { it.timeMillis }
+        val now = System.currentTimeMillis()
+        val heldFrom = state.readings.firstOrNull()?.timeMillis ?: Long.MAX_VALUE
+        suspend fun riseOf(time: Long): MealRises.Result {
+            val from = time - MealRises.START_BEFORE
+            val until = time + MealRises.BACK_WINDOW
+            val held = state.readings.filter { it.timeMillis in from..until }.map { MealPoint(it.timeMillis, it.mgdl.toDouble()) }
+            val kept = if (heldFrom <= from) emptyList() else repository.historyRows(from, until + 1)
+                .filter { it.kind == glucowatch.core.ExportRow.KIND_GLUCOSE }.mapNotNull { row -> row.glucoseMgdl?.let { MealPoint(row.timeMillis, it.toDouble()) } }
+            return MealRises.of(time, (held + kept).distinctBy { it.timeMillis }, withCarbs.filter { it != time }, now)
+        }
+        val own = MealRises.words(riseOf(entry.timeMillis), state.settings.unit)
+        // The last three of the same name whose rise is known to its end; a meal still being watched is not one.
+        val rises = mutableListOf<Double>()
+        for (time in MealName.similar(entry.label, entry.timeMillis, meals.map { it.timeMillis to it.label }, most = 12)) {
+            riseOf(time).rise?.takeIf { it.whole }?.let { rises += it.riseMgdl }
+            if (rises.size == 3) break
+        }
+        return own to MealRises.similarWords(MealName.short(entry.label), rises, state.settings.unit)
     }
 
     /** Insulin the user gave, for a source such as Dexcom Share that carries glucose only. */
@@ -2767,6 +2860,8 @@ open class MainActivity : Activity() {
                 hubFoods = anyModels.hubFood(); hubFoodsAt = System.currentTimeMillis(); hubFoodProblem = ""
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { hubFoodProblem = "GlucoseDao's food models could not be listed: ${e.message ?: "no answer from huggingface.co"}" }
+            // The lookup is over before the lists are drawn, so none of them still says it is looking.
+            hubFoodLookup = null
             foodLists.toList().forEach { it() }
         }
         foodLists.toList().forEach { it() }
@@ -2904,7 +2999,6 @@ open class MainActivity : Activity() {
             addView(label("Estimates from"))
             addView(hint("A model on this phone reads one photo, and the photo stays here. Tap one of GlucoseDao's to download it; the one ticked estimates your meals."))
             addView(foodModelList({ rows -> glucowatch.core.food.FoodChoice.default(rows, anyModels.foodChoice) }) { key -> anyModels.foodChoice = key; updateLamps() })
-            refreshHubFoods()
             addView(label("Online service"))
             addView(hint("A photo goes to the service below only when you tap Estimate on a meal, and the service can read your note and several photos."))
             addView(hint("To turn it on you need a key: a long password that lets the app use the service on your account. " +
@@ -2919,6 +3013,8 @@ open class MainActivity : Activity() {
                 store.save(store.load().copy(foodUrl = address, foodKey = key.text.toString().trim(),
                     foodModel = name.text.toString().trim().trim(',').trim().ifBlank { glucowatch.core.food.FoodService.DEFAULT_MODEL }))
                 val now = store.load().foodService
+                // The online line of every "Estimates from" list follows the key.
+                foodLists.toList().forEach { it() }
                 if (now.key.isBlank()) { saved.text = "No key: meal photos stay on this phone, without estimates."; updateLamps(); return }
                 saved.text = "Checking the key…"
                 foodTest?.cancel()

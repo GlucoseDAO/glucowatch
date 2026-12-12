@@ -119,6 +119,70 @@ class FoodCompareTest {
         assertEquals(50.0, assertNotNull(heavier.at(null).carbs), 1e-9)
     }
 
+    /**
+     * gluco-astra, 2026-12-12: saved as 50 g at 150 g with no weight typed, reopened, the second answer unticked:
+     * 20 g on screen, Use entered 30 g, the kept answer said 20 g. The saved weight was taken for the person's.
+     */
+    @Test
+    fun `a reopened average with an answer unticked is one number on screen, in the meal and in what is kept`() {
+        val saved = FoodComparison(listOf(
+            FoodAnswer(dino, carbsG = 20.0, massG = 100.0, counted = true),
+            FoodAnswer(qwen, carbsG = 80.0, massG = 200.0, counted = true),
+        ), used = true)
+        val savedMass = assertNotNull(saved.mass)
+        assertEquals(150.0, savedMass, 1e-9)
+        // The meal is reopened: what was encoded comes back, and the saved weight is the average's, not the person's.
+        val reopened = assertNotNull(FoodComparison.decode(saved.encode()))
+        assertFalse(reopened.ownWeight(savedMass))
+        val own = savedMass.takeIf { reopened.ownWeight(it) }
+        val unticked = reopened.at(own).tick(1, false)
+        val shown = assertNotNull(unticked.carbs)
+        assertEquals(20.0, shown, 1e-9)
+        // Use: the meal dialog takes the average through MealAmounts.estimate, with the person's weight when there is one.
+        val meal = MealAmounts().apply { set(savedMass, 50.0, null, null, null) }
+        meal.estimate(unticked.mass, unticked.carbs, unticked.fat, unticked.protein, unticked.kcal, own)
+        assertEquals(shown, assertNotNull(meal.total(MealAmounts.Nutrient.CARBS)), 1e-9, "Use enters what the screen showed")
+        assertEquals(100.0, assertNotNull(meal.mass), 1e-9, "and the weight that number belongs to")
+        // Saved and read once more at the meal's weight: still the same number.
+        val kept = assertNotNull(FoodComparison.decode(unticked.copy(used = true).encode()))
+        assertFalse(kept.ownWeight(meal.mass))
+        assertEquals(shown, assertNotNull(kept.at(meal.mass.takeIf { kept.ownWeight(it) }).carbs), 1e-9)
+    }
+
+    @Test
+    fun `a saved weight is the person's own unless a taken average gave it`() {
+        val two = FoodComparison(listOf(
+            FoodAnswer(dino, carbsG = 20.0, massG = 100.0, counted = true),
+            FoodAnswer(qwen, carbsG = 80.0, massG = 200.0, counted = true),
+        ))
+        assertTrue(two.ownWeight(150.0), "the average was not taken: the weight came from elsewhere")
+        assertFalse(two.copy(used = true).ownWeight(150.0))
+        assertFalse(two.copy(used = true).ownWeight(150.4), "as the field shows it rounded")
+        // An average of 167.5 g stands in the field as 168 g: still the average's weight, and nothing is scaled.
+        val half = FoodComparison(listOf(
+            FoodAnswer(dino, carbsG = 26.0, massG = 150.0, counted = true),
+            FoodAnswer(qwen, carbsG = 45.0, massG = 185.0, counted = true),
+        ), used = true)
+        assertFalse(half.ownWeight(168.0))
+        assertEquals(half, half.at(168.0))
+        assertEquals(half, half.at(167.0))
+        assertTrue(half.ownWeight(169.0))
+        assertTrue(two.copy(used = true).ownWeight(300.0), "another weight than the average's was typed")
+        assertTrue(two.copy(used = true, ownMass = 300.0).ownWeight(300.0))
+        assertFalse(two.copy(used = true).ownWeight(null))
+        assertFalse(two.ownWeight(0.0))
+        // Answers without a weight give none: a saved weight is then the person's.
+        assertTrue(FoodComparison(listOf(FoodAnswer(kimi, carbsG = 36.0, counted = true)), used = true).ownWeight(120.0))
+    }
+
+    /** gluco-astra, 2026-12-12: two phone models both named Model were both answered by the first. */
+    @Test
+    fun `a phone source is told by its place, not by a name two models may share`() {
+        val sources = listOf(FoodSource("Model"), FoodSource("Model"), qwen, FoodSource("Other"))
+        assertEquals(listOf(0, 1, null, 2), sources.indices.map { FoodSource.phonePlace(sources, it) })
+        assertNull(FoodSource.phonePlace(sources, 9))
+    }
+
     @Test
     fun `an answer is scaled exactly, and marked as scaled only past a twentieth`() {
         val near = FoodComparison(listOf(FoodAnswer(dino, carbsG = 20.0, massG = 100.0, counted = true)), ownMass = 96.0)

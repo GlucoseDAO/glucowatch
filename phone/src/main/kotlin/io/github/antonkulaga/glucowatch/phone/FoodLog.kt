@@ -13,7 +13,8 @@ import java.io.File
  * Share user this is the only insulin data. [estimated] says the meal's numbers began as a model's reading
  * of the photo; the person saw them and may have corrected them before saving. [morePhotos] are further
  * pictures of the same meal (RM28), and [label] is what the model called the meal ("Chocolate cake slice"),
- * apart from [note], which holds the person's own words.
+ * apart from [note], which holds the person's own words and is what a food model may read. [comment] is what
+ * the person wrote for themselves afterwards about how the meal went: it is never sent to a model.
  */
 data class FoodEntry(
     val timeMillis: Long,
@@ -31,6 +32,8 @@ data class FoodEntry(
     val label: String = "",
     /** Every food model's raw answer about this meal, as [glucowatch.core.food.FoodComparison.encode] writes them; empty with none. */
     val answers: String = "",
+    /** The person's own comment on how the meal went, written on the meal's page. It stays on the phone. */
+    val comment: String = "",
 ) {
     val isMeal get() = carbs > 0 || photo != null || mass != null
 }
@@ -59,9 +62,9 @@ class FoodLog(context: Context) {
 
     fun add(carbs: Double, note: String, photo: File?, insulin: Double = 0.0, insulinKind: InsulinKind = InsulinKind.BOLUS,
             fat: Double? = null, protein: Double? = null, mass: Double? = null, kcal: Double? = null, estimated: Boolean = false,
-            more: List<File> = emptyList(), label: String = "", answers: String = ""): FoodEntry = synchronized(lock) {
+            more: List<File> = emptyList(), label: String = "", answers: String = "", at: Long = System.currentTimeMillis()): FoodEntry = synchronized(lock) {
         val shrunk = photo?.takeIf { it.isFile }?.let(::shrink)
-        val entry = FoodEntry(System.currentTimeMillis(), carbs, shrunk?.name, note.trim(), insulin, insulinKind, fat, protein, mass, kcal, estimated,
+        val entry = FoodEntry(at, carbs, shrunk?.name, note.trim(), insulin, insulinKind, fat, protein, mass, kcal, estimated,
             more.filter { it.isFile }.mapNotNull(::shrink).map { it.name }, label.trim(), answers)
         write(all() + entry)
         entry
@@ -69,11 +72,18 @@ class FoodLog(context: Context) {
 
     /**
      * Replaces the entry logged at [changed]'s time with [changed]: the person corrected a meal. Its photos
-     * stay, and [more] (new pictures of the same meal) join them.
+     * stay, and [more] (new pictures of the same meal) join them. Its comment stays as the log has it: only
+     * [comment] changes that.
      */
     fun update(changed: FoodEntry, more: List<File> = emptyList()) = synchronized(lock) {
         val added = more.filter { it.isFile }.mapNotNull(::shrink).map { it.name }
-        write(all().map { if (it.timeMillis == changed.timeMillis) changed.copy(photo = it.photo, morePhotos = it.morePhotos + added, note = changed.note.trim(), label = changed.label.trim()) else it })
+        write(all().map { if (it.timeMillis == changed.timeMillis) changed.copy(photo = it.photo, morePhotos = it.morePhotos + added, note = changed.note.trim(), label = changed.label.trim(), comment = it.comment) else it })
+    }
+
+    /** The person's own comment on the meal logged at [timeMillis]; an empty text removes it. Returns the meal as it now stands. */
+    fun comment(timeMillis: Long, text: String): FoodEntry? = synchronized(lock) {
+        write(all().map { if (it.timeMillis == timeMillis) it.copy(comment = text.trim()) else it })
+        all().firstOrNull { it.timeMillis == timeMillis }
     }
 
     /**
@@ -129,22 +139,22 @@ class FoodLog(context: Context) {
     }
 
     /**
-     * `time,carbs,photo,note,insulin,kind,fat,protein,mass,kcal,estimated,morePhotos,label,answers` per row, each field
+     * `time,carbs,photo,note,insulin,kind,fat,protein,mass,kcal,estimated,morePhotos,label,answers,comment` per row, each field
      * percent-encoded, rows joined with `;`; further photos are joined with `|`. An unknown number is an empty
      * field. Rows written before insulin was added have four fields, those from before the meal's other numbers
-     * six, those from before the further photos eleven, and those from before the models' answers thirteen; all
-     * read back with the rest empty.
+     * six, those from before the further photos eleven, those from before the models' answers thirteen, and those
+     * from before the comment fourteen; all read back with the rest empty.
      */
     private fun encode(entries: List<FoodEntry>) = entries.joinToString(";") {
         listOf(it.timeMillis.toString(), it.carbs.toString(), it.photo.orEmpty(), it.note, it.insulin.toString(), it.insulinKind.name,
             it.fat?.toString().orEmpty(), it.protein?.toString().orEmpty(), it.mass?.toString().orEmpty(), it.kcal?.toString().orEmpty(),
-            if (it.estimated) "1" else "", it.morePhotos.joinToString("|"), it.label, it.answers)
+            if (it.estimated) "1" else "", it.morePhotos.joinToString("|"), it.label, it.answers, it.comment)
             .joinToString(",") { field -> Uri.encode(field) }
     }
 
     private fun decode(text: String): List<FoodEntry> = text.split(';').mapNotNull { row ->
         val parts = row.split(',').map(Uri::decode)
-        if (parts.size !in 4..14) return@mapNotNull null
+        if (parts.size !in 4..15) return@mapNotNull null
         fun amount(index: Int) = parts.getOrNull(index)?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
         FoodEntry(
             timeMillis = parts[0].toLongOrNull() ?: return@mapNotNull null,
@@ -155,7 +165,7 @@ class FoodLog(context: Context) {
             insulinKind = if (parts.size < 6) InsulinKind.BOLUS else
                 InsulinKind.entries.firstOrNull { it.name == parts[5] } ?: return@mapNotNull null,
             fat = amount(6), protein = amount(7), mass = amount(8), kcal = amount(9), estimated = parts.getOrNull(10) == "1",
-            morePhotos = parts.getOrNull(11).orEmpty().split('|').filter(String::isNotEmpty), label = parts.getOrNull(12).orEmpty(), answers = parts.getOrNull(13).orEmpty(),
+            morePhotos = parts.getOrNull(11).orEmpty().split('|').filter(String::isNotEmpty), label = parts.getOrNull(12).orEmpty(), answers = parts.getOrNull(13).orEmpty(), comment = parts.getOrNull(14).orEmpty(),
         )
     }
 

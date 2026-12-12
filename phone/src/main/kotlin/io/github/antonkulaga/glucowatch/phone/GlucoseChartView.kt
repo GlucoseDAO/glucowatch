@@ -681,19 +681,24 @@ class GlucoseChartView(context: Context) : View(context) {
     /**
      * Meals logged on the phone: an atom on the curve, a faint bond down to the axis, and under the time
      * labels a small picture with the carbs beside it. The pictures stay out of the plot: the chart is for
-     * reading glucose, and a tap on a picture opens the meal.
+     * reading glucose. Above the carbs stands the meal's short name and time ("Cake 13:05", RM28), and a tap on
+     * the picture or on the words opens the meal.
      */
     private fun drawFood(
         canvas: Canvas, left: Float, right: Float, bottom: Float,
         start: Long, end: Long, x: (Long) -> Float, y: (Double) -> Float,
     ) {
         mealBoxes.clear()
+        mealWords.clear()
         val visible = food.filter { it.timeMillis in start..end }.takeLast(MAX_FOOD)
-        if (visible.isEmpty()) return
+        if (visible.isEmpty()) return mealsDrawn("")
         val size = dp(26f)
         val row = bottom + dp(22f)
-        visible.forEach { entry ->
-            val at = x(entry.timeMillis).coerceIn(left + size / 2, right - size / 2)
+        // Where the words of the meal before this one end, so the next meal's words do not run into them.
+        var wordsEnd = Float.NEGATIVE_INFINITY
+        fun centre(entry: FoodEntry) = x(entry.timeMillis).coerceIn(left + size / 2, right - size / 2)
+        visible.forEachIndexed { index, entry ->
+            val at = centre(entry)
             val level = y(valueAt(entry.timeMillis) ?: Brand.TARGET_LOW.toDouble())
             paint.pathEffect = null
             paint.style = Paint.Style.STROKE
@@ -704,16 +709,40 @@ class GlucoseChartView(context: Context) : View(context) {
             paint.style = Paint.Style.FILL
             paint.textSize = dp(10f)
             paint.color = Brand.MUTED
-            // The carbs sit beside the picture in the foot row, not at the curve, where the readings are.
+            // The carbs sit beside the picture in the foot row, not at the curve, where the readings are; above
+            // them the meal's short name and time ("Cake 13:05"), when a model named the meal.
             val label = "${formatAmount(entry.carbs, 0)} g"
+            val short = glucowatch.core.food.MealName.short(entry.label)
             val beside = at + size / 2 + dp(3f)
-            canvas.drawText(label, if (beside + paint.measureText(label) > width - dp(1f)) at - size / 2 - dp(3f) - paint.measureText(label) else beside, row + size - dp(3f), paint)
+            // The words stand right of the picture, or left of it at the chart's edge. The name is drawn whole
+            // ("Cake 13:05"), without its time, or not at all: whatever is the most that reaches neither the next
+            // meal's picture nor the words of the meal before.
+            val nextPicture = visible.getOrNull(index + 1)?.let { centre(it) - size / 2 - dp(2f) } ?: Float.POSITIVE_INFINITY
+            fun place(words: String?): Float? {
+                val wide = maxOf(paint.measureText(label), words?.let(paint::measureText) ?: 0f)
+                val onRight = beside + wide <= width - dp(1f)
+                val from = if (onRight) beside else at - size / 2 - dp(3f) - wide
+                return from.takeIf { words == null || (if (onRight) beside + paint.measureText(words) <= nextPicture else from >= wordsEnd + dp(2f)) }
+            }
+            val name = listOf("$short ${clock.format(Date(entry.timeMillis))}", short).filter { short.isNotEmpty() }.firstOrNull { place(it) != null }
+            val textAt = place(name) ?: beside
+            val widest = maxOf(paint.measureText(label), name?.let(paint::measureText) ?: 0f)
+            wordsEnd = maxOf(wordsEnd, textAt + widest)
+            canvas.drawText(label, textAt, row + size - dp(3f), paint)
+            mealWords[entry.timeMillis] = name.orEmpty()
+            if (name != null) {
+                paint.color = Brand.TEXT
+                canvas.drawText(name, textAt, row + dp(10f), paint)
+                paint.color = Brand.MUTED
+            }
+            // The name and the carbs open the meal as its picture does.
+            fun tappable(picture: RectF) = RectF(minOf(picture.left, textAt), picture.top, maxOf(picture.right, textAt + widest), picture.bottom)
             val photo = entry.photo?.let { name -> thumbnails.getOrPut(name) { photoLoader(name) } }
             if (photo == null) {
                 // No picture: a small plate, so the meal can still be tapped open.
                 val icon = size
                 val plate = RectF(at - icon / 2, row, at + icon / 2, row + size)
-                mealBoxes += plate to entry
+                mealBoxes += tappable(plate) to entry
                 paint.style = Paint.Style.FILL
                 paint.color = Brand.ROW
                 canvas.drawRoundRect(plate, dp(6f), dp(6f), paint)
@@ -723,10 +752,10 @@ class GlucoseChartView(context: Context) : View(context) {
                 canvas.drawCircle(plate.centerX(), plate.centerY(), icon * 0.30f, paint)
                 canvas.drawCircle(plate.centerX(), plate.centerY(), icon * 0.14f, paint)
                 paint.style = Paint.Style.FILL
-                return@forEach
+                return@forEachIndexed
             }
             val box = RectF(at - size / 2, row, at + size / 2, row + size)
-            mealBoxes += box to entry
+            mealBoxes += tappable(box) to entry
             source.set(0, 0, photo.width, photo.height)
             canvas.drawBitmap(photo, source, box, paint)
             paint.style = Paint.Style.STROKE
@@ -735,6 +764,28 @@ class GlucoseChartView(context: Context) : View(context) {
             canvas.drawRoundRect(box, dp(4f), dp(4f), paint)
             paint.style = Paint.Style.FILL
         }
+        mealsDrawn(mealBoxes.joinToString("\n") { (box, entry) ->
+            val name = mealWords[entry.timeMillis].orEmpty()
+            "${(if (box.width() > dp(40f)) box.left + box.width() * 0.75f else box.centerX()).toInt()}\t${box.centerY().toInt()}\t${entry.timeMillis}\t$name\t${formatAmount(entry.carbs, 0)} g"
+        })
+    }
+
+    /** The name drawn beside each meal in the last drawing, by the meal's time; empty where none had room. */
+    private val mealWords = mutableMapOf<Long, String>()
+
+    /** What was last told of the drawn meals, so the file below is written only when they change. */
+    private var mealsTold: String? = null
+
+    /**
+     * Development: a debug build writes where each drawn meal can be tapped (x, y in the view, its time, the
+     * name and carbs drawn beside it) to `files/debug-chart-meals.tsv`, so a check can tap a meal on the chart,
+     * whose drawing no screen reader sees.
+     */
+    private fun mealsDrawn(rows: String) {
+        if (!BuildConfig.DEBUG || rows == mealsTold) return
+        mealsTold = rows
+        val at = IntArray(2).also(::getLocationOnScreen)
+        runCatching { context.filesDir.resolve("debug-chart-meals.tsv").writeText("${at[0]}\t${at[1]}\n$rows") }
     }
 
     /** The reading nearest [timeMillis] within ten minutes, so a treatment sits on the chain. */

@@ -71,6 +71,8 @@ internal class PhoneTracks(private val context: Context) {
                         // What the numbers came from and the person's own words: 1 when a model's estimate began them.
                         if(entry.isMeal||entry.note.isNotEmpty())add(ImportedTrack("meal",listOf(TrackRow(entry.timeMillis,entry.timeMillis,
                             if(entry.estimated)1.0 else 0.0,label=entry.note.ifEmpty{null},recordId=entry.timeMillis.toString()))))
+                        // The person's comment on how the meal went: theirs alone, kept beside the note and never read by a model.
+                        if(entry.comment.isNotEmpty())add(ImportedTrack("meal_comment",listOf(TrackRow(entry.timeMillis,entry.timeMillis,label=entry.comment,recordId=entry.timeMillis.toString()))))
                         entry.photo?.let{add(ImportedTrack("meal_photo",listOf(TrackRow(entry.timeMillis,entry.timeMillis,label=it,recordId=entry.timeMillis.toString()))))}
                     }
                     val input=Workout.digest(rows.joinToString {it.signal+it.rows.toString()}.toByteArray(Charsets.UTF_8))
