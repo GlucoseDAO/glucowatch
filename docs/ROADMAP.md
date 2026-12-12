@@ -333,7 +333,7 @@ and once on a real Galaxy watch.
 
 ## RM25 — One model library: every model by what it reads and what it gives, active or only downloaded
 
-**State:** unattended, after RM20's 0.1.30 (the owner, 2026-12-12, with a screenshot of the Any model tab: "we should have a model library and being able to select on which inputs and outputs which models work and which models are on device and active and which models are just downloaded but not active ... Current anymodel ui is unnecessary mess")
+**State:** blocked: desk #179 (the mockup waits on the owner's verdict; he asked to judge UI from a picture first) (the owner, 2026-12-12, with a screenshot of the Any model tab: "we should have a model library and being able to select on which inputs and outputs which models work and which models are on device and active and which models are just downloaded but not active ... Current anymodel ui is unnecessary mess")
 **Owner:** lead (the design and the tab bar), builder (the build), gluco-astra (the review and the user reviews, D24)
 
 The phone keeps models in two places that do not know of each other. The **Model** tab picks the glucose forecast,
@@ -367,6 +367,12 @@ from the bundled models or Hugging Face. The **Any model** tab mixes OpenRouter 
   model's manifest, can be edited later, and can be exported as an `anymodel.json` to send back to the model's
   authors. A repository with no `.onnx` file is shown as not runnable on the phone, with the reason. It can still be
   run on an endpoint (RM13).
+- **The card contract with glucosuite-ml** (agreed 2026-12-12, D26): one output tag per section
+  (`glucose-forecasting`, `food-from-photo`, `age-from-face`, `expression-from-face`, `heart-rate`,
+  `activity-recognition`, `gait`, `age-from-heart`) and one input tag (`input-glucose-history`, `input-photo`,
+  `input-camera`, `input-watch-sensors`, `input-phone-sensors`, `input-watch-ppg`), plus `glucosuite`, `glucosedao`
+  and a valid `pipeline_tag`. The row's title is the card's first `# ` heading. Its short line is the card's front-matter field
+  `summary:` (at most 100 characters, read from the Hub's `cardData`). The size comes from the `.onnx` file.
 - **Tags and manifests are the contract:** the output comes from the Hugging Face tag and from `anymodel.json`'s
   `task`, the inputs from its `input.kind`. The bundled forecast models carry the same fields in code.
 
@@ -376,7 +382,7 @@ forecast; and gluco-astra's user reviews pass on screenshots (D24).
 
 ## RM26 — Update settings in the full build: checks on or off, what updates by itself, and which build
 
-**State:** unattended, after 0.1.30 (the owner, 2026-12-12: "options to configure auto update: if checks for new ones on or off, if we want to manually update watch or app and if we want to switch to F-Droid or full, by default if we are on full we install full everywhere")
+**State:** blocked: desk #179 (the mockup waits on the owner's verdict) (the owner, 2026-12-12: "options to configure auto update: if checks for new ones on or off, if we want to manually update watch or app and if we want to switch to F-Droid or full, by default if we are on full we install full everywhere")
 **Owner:** builder (the build), lead (this item)
 
 The full build's updater (RM20) checks GitHub and offers the phone app, the watch app and the face. It has no settings.
