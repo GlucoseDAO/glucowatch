@@ -465,7 +465,13 @@ simulator's adb Connection started before the PRG loads). Rig: the same job fold
 - Open: watch to phone. The library logs `Received 360 from simulator`, but `registerForAppEvents` listeners are
   never called. Asked gluco-garmin/lead (649540069); no answer yet.
 
-**Next, in this order:** the three remaining points on pull request #30 (no size limit, a question above 50 MB,
-out-of-memory reported, a run with the real photo model), then merge it on the owner's word; the announced-meal
-route; the timing line in Any model; the Models library and the Updates settings once the owner has judged the
-mockups; the rig scripts into `scripts/`; old worktrees removed.
+**Pull request #30** (the importer says why it refused a file, issue #22) is merged with one commit of mine on top:
+no size limit for a glucose model, a question above 50 MB, out-of-memory reported; `scripts/model_import_check.py`
+is the emulator check, run with the real 84 MB food photo model. It ships in 0.1.33. Any model still has its own
+200 MB limit.
+
+**Next, in this order:** gluco-astra's recheck of #30 and anything it finds; issues #37 (rejoining a trial after
+Leave or Withdraw) and #38 (a late video import overwrites a newer recording); the announced-meal route; the timing
+line in Any model; the Garmin watch-to-phone direction once gluco-garmin's lead answers; the Models library and the
+Updates settings once the owner has judged the mockups; the install and Garmin rig scripts into `scripts/` (D29);
+old worktrees removed (`install-watch` is the live one, at main). 0.1.33 is released when the owner says release.
