@@ -42,6 +42,17 @@ object PhoneLink {
 
     /** Added after [VERSION] 1 shipped: a phone app without it answers "Unknown request". */
     internal const val CARELINK = 4
+
+    /**
+     * Added in 0.1.28, without a version change: a phone app without them answers "Unknown request", which the watch
+     * reads as "no files". The watch tells the phone which of its packages it runs, and the phone lists the files it
+     * offers ([LinkFile]); the watch then reads one in chunks of at most [FILE_CHUNK_MAX] bytes, each sealed like any
+     * answer. The protocol only moves bytes: what a file is for, and whether to use it, is for the two ends to judge.
+     */
+    internal const val FILES = 5
+    internal const val FILE_CHUNK = 6
+    const val FILE_CHUNK_MAX = 512 * 1024
+    const val FILE_MAX = 64L * 1024 * 1024
     internal const val OK = 0
     internal const val ERROR = 1
     internal const val MAX_MESSAGE = 1 shl 20
@@ -99,6 +110,18 @@ data class LinkSnapshot(
     val error: String? = null,
 )
 
+/**
+ * A file the phone offers the watch: in the full build (D17), the watch packages of a newer release. [name] is the
+ * package name, [versionCode] its version, [sha256] the digest of its [size] bytes.
+ */
+class LinkFile(val name: String, val versionCode: Long, val size: Long, val sha256: ByteArray) {
+    init {
+        require(name.isNotBlank() && name.length <= 200) { "A file name of 1 to 200 characters" }
+        require(size in 1..PhoneLink.FILE_MAX) { "A file of 1 byte to ${PhoneLink.FILE_MAX} bytes" }
+        require(sha256.size == 32) { "A SHA-256 digest" }
+    }
+}
+
 /** A pairing both sides have agreed on, before the watch's user confirms the code. */
 class PairingOffer(val phoneId: ByteArray, val phoneName: String, val keys: PairingKeys)
 
@@ -136,6 +159,34 @@ class WatchLinkClient(private val watchId: ByteArray) {
         }
         return CareLinkToken.decode(text) ?: throw LinkException("The phone has no CareLink sign-in. Sign in to CareLink in the phone app first")
     }
+
+    /**
+     * Tells the phone which versions of its packages this watch runs ([installed], package to versionCode) and reads
+     * the files it offers. A phone app from before 0.1.28 offers none.
+     */
+    fun files(input: InputStream, output: OutputStream, key: ByteArray, installed: Map<String, Long>): List<LinkFile> = try {
+        PhoneLink.request(Frames(input, output), watchId, key, PhoneLink.FILES) {
+            writeInt(installed.size); installed.forEach { (name, code) -> writeText(name); writeLong(code) }
+        }.read { readFiles() }
+    } catch (e: LinkException) {
+        if (e.message.orEmpty().startsWith("Unknown request")) emptyList() else throw e
+    }
+
+    /** [length] bytes of [file] from [offset]; fewer only at its end. */
+    fun fileChunk(input: InputStream, output: OutputStream, key: ByteArray, file: LinkFile, offset: Long, length: Int): ByteArray {
+        require(offset in 0 until file.size && length in 1..PhoneLink.FILE_CHUNK_MAX)
+        val bytes = PhoneLink.request(Frames(input, output), watchId, key, PhoneLink.FILE_CHUNK) {
+            writeText(file.name); writeLong(file.versionCode); writeLong(offset); writeInt(length)
+        }.read { readBlob() }
+        if (bytes.isEmpty() || bytes.size > length || offset + bytes.size > file.size) throw LinkException("The phone sent a wrong part of ${file.name}")
+        return bytes
+    }
+}
+
+private fun DataInputStream.readFiles(): List<LinkFile> {
+    val count = readInt()
+    if (count !in 0..16) throw LinkException("The phone offered $count files")
+    return List(count) { LinkFile(readText(), readLong(), readLong(), readBlob()) }
 }
 
 /** What the phone app provides to [PhoneLinkServer]. Called on the connection's thread. */
@@ -165,6 +216,12 @@ interface PhoneLinkHandler {
      * devices logs both out at the second refresh: it moves, it is not copied.
      */
     fun handOverCareLink(): String? = null
+
+    /** The files to offer a watch that runs [installed] (package to versionCode). None unless a full build adds some. */
+    fun files(watchId: ByteArray, installed: Map<String, Long>): List<LinkFile> = emptyList()
+
+    /** [length] bytes of the offered file [name] at [versionCode] from [offset]. */
+    fun fileChunk(name: String, versionCode: Long, offset: Long, length: Int): ByteArray = throw LinkException("This phone offers no files")
 }
 
 /** The phone's end: answers the one request that arrives on a connection. Never throws [LinkException]. */
@@ -180,12 +237,24 @@ object PhoneLinkServer {
             val watchId = request.readBytes(PhoneLink.ID_BYTES)
             when (kind) {
                 PhoneLink.PAIR -> pair(link, handler, watchId, request.readBlob())
-                PhoneLink.SYNC, PhoneLink.ACCOUNT, PhoneLink.CARELINK -> {
+                PhoneLink.SYNC, PhoneLink.ACCOUNT, PhoneLink.CARELINK, PhoneLink.FILES, PhoneLink.FILE_CHUNK -> {
                     val key = handler.keyFor(watchId) ?: throw LinkException("This phone does not know this watch. Pair them again.")
                     PhoneLink.answer(link, watchId, key, kind, request.readBlob()) { body ->
                         when (kind) {
                             PhoneLink.SYNC -> message { writeSnapshot(handler.snapshot(body.readInt())) }
                             PhoneLink.ACCOUNT -> message { writeAccount(handler.account()) }
+                            PhoneLink.FILES -> {
+                                val count = body.readInt()
+                                if (count !in 0..16) throw LinkException("The watch listed $count packages")
+                                val installed = (0 until count).associate { body.readText() to body.readLong() }
+                                val files = handler.files(watchId, installed).take(16)
+                                message { writeInt(files.size); files.forEach { writeText(it.name); writeLong(it.versionCode); writeLong(it.size); writeBlob(it.sha256) } }
+                            }
+                            PhoneLink.FILE_CHUNK -> {
+                                val name = body.readText(); val code = body.readLong(); val offset = body.readLong(); val length = body.readInt()
+                                if (offset < 0 || length !in 1..PhoneLink.FILE_CHUNK_MAX) throw LinkException("A wrong part was asked for")
+                                message { writeBlob(handler.fileChunk(name, code, offset, length)) }
+                            }
                             else -> message { writeText(handler.handOverCareLink().orEmpty()) }
                         }
                     }

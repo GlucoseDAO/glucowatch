@@ -207,6 +207,16 @@ class LinkService : Service() {
         override fun account() = settings.load().toLink()
 
         override fun handOverCareLink() = repository.handOverCareLink()
+
+        // The full build's extras offer files (the watch packages of a newer release); the free build has none.
+        private val appContext = context.applicationContext
+
+        override fun files(watchId: ByteArray, installed: Map<String, Long>) =
+            io.github.antonkulaga.glucowatch.extras.PhoneExtras.all.flatMap { runCatching { it.linkFiles(appContext, installed) }.getOrDefault(emptyList()) }
+
+        override fun fileChunk(name: String, versionCode: Long, offset: Long, length: Int): ByteArray =
+            io.github.antonkulaga.glucowatch.extras.PhoneExtras.all.firstNotNullOfOrNull { it.linkFileChunk(appContext, name, versionCode, offset, length) }
+                ?: throw glucowatch.core.link.LinkException("This phone does not offer $name $versionCode")
     }
 
     companion object {

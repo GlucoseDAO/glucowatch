@@ -336,7 +336,27 @@ class GlucoseRepository(context: Context) {
             putString(UPSTREAM, snapshot.upstream)
             putString(RELAYED_SOURCE, snapshot.sourceLabel)
         }
+        afterPhoneSync(pairing)
         return snapshot.error?.let { "Phone: $it" }
+    }
+
+    /**
+     * The full build's extras (D17) get the paired phone after a good sync, apart from it: installing the watch
+     * packages the phone offers. The free build has no extras, so this does nothing there.
+     */
+    private fun afterPhoneSync(pairing: PhonePairing?) {
+        val extras = io.github.antonkulaga.glucowatch.extras.WatchExtras.all
+        if (extras.isEmpty() || pairing == null || DebugPhoneSnapshot.read(appContext) != null) return
+        val watchId = PhonePairingStore(appContext).watchId
+        val phone = object : io.github.antonkulaga.glucowatch.extras.PhoneFiles {
+            override fun files(installed: Map<String, Long>) = PhoneConnection(appContext).open(pairing.address) { _, input, output ->
+                WatchLinkClient(watchId).files(input, output, pairing.key, installed)
+            }
+            override fun chunk(file: glucowatch.core.link.LinkFile, offset: Long, length: Int) = PhoneConnection(appContext).open(pairing.address) { _, input, output ->
+                WatchLinkClient(watchId).fileChunk(input, output, pairing.key, file, offset, length)
+            }
+        }
+        Thread { io.github.antonkulaga.glucowatch.extras.WatchExtras.afterSync(appContext, phone) }.start()
     }
 
     /** Android refuses plain http unless the network security config allows the host (debug builds: the emulator's host). */

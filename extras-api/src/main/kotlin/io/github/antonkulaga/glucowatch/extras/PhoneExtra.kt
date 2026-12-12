@@ -21,6 +21,15 @@ interface PhoneExtra {
     fun aboutEntries(activity: Activity): List<Entry> = emptyList()
 
     data class Entry(val title: String, val line: String, val open: (Activity) -> Unit)
+
+    /**
+     * The files this extra offers a paired watch that runs [installed] (package to versionCode), answered over the
+     * link while the phone app may be closed. Called on the link's thread; must not block for long.
+     */
+    fun linkFiles(context: android.content.Context, installed: Map<String, Long>): List<glucowatch.core.link.LinkFile> = emptyList()
+
+    /** [length] bytes of a file this extra offered, from [offset]; null when it is not one of this extra's. */
+    fun linkFileChunk(context: android.content.Context, name: String, versionCode: Long, offset: Long, length: Int): ByteArray? = null
 }
 
 /** The extras this build carries, each loaded on its own: one that fails is logged and left out, never the rest. */
