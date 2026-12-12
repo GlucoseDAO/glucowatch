@@ -377,3 +377,9 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   649569101, and the merge if it approves (D32). Worktree `.worktrees/pr28`, branch build/pr28: remove after the merge.
   D33 (light no-file forecasters: beat the linear trend and last value; amends D31) pushed 8d0a8ce, on Anton's
   word via the forecasting project's lead. So #32's merge waits only on reviews; close hd-pr32 once it is merged.
+- 2026-12-12 ~15:50 CET (seat retaken after /clear): #28 second fix 2947aa7 (an unreadable local.properties stops the
+  script; the file is replaced from a temp file in the same folder, keeping its permissions), gluco-astra asked again
+  (649569853); merge on approval (D32), then tell Dinu under 649569101 and remove `.worktrees/pr28`. D34 (bf7e897):
+  a light forecaster must be clearly better than the linear trend and within a few MARD points of the proper models.
+  #32 passes that bar on the forecasting project's figures; still to do: its reviews (D30), the ridge refit PR into
+  the author's branch, merge, then close hd-pr32 ✅.
