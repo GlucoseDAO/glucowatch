@@ -1,3 +1,3 @@
 # The full build's libraries (D17), fetched into extra/ by scripts/fetch_extra.py. Bump commit to take a new one.
 repo=https://github.com/GlucoseDAO/glucowatch-extra.git
-commit=adbe45a72bb020d4dda552ab0514e0af0b20c4fc
+commit=2f2a689ebee142b0233e3b96db7b3a604482db0d
