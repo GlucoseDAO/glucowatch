@@ -86,6 +86,21 @@ class MyViewTest {
         assertNull(MyViewCursor.glucose(emptyList(), forecast, true, t0))
     }
 
+    @Test fun `just outside either forecast end, glucose is held only up to now`() {
+        val now = t0 + 2 * min   // the latest reading is two minutes old
+        // Before the forecast's first point and before now: the latest reading, dated.
+        assertEquals(GlucoseAtCursor(100.0, false, heldFrom = t0), MyViewCursor.glucose(readings, forecast, true, now - 1, now = now))
+        assertEquals(GlucoseAtCursor(100.0, false, heldFrom = t0), MyViewCursor.glucose(readings, forecast, true, now, now = now))
+        // After now and before the forecast's first point: nothing, as every other lane after now (#44 review).
+        assertNull(MyViewCursor.glucose(readings, forecast, true, t0 + 5 * min - 1, now = now))
+        // On both ends the forecast itself.
+        assertEquals(true, MyViewCursor.glucose(readings, forecast, true, t0 + 5 * min, now = now)?.forecast)
+        assertEquals(true, MyViewCursor.glucose(readings, forecast, true, t0 + 30 * min, now = now)?.forecast)
+        // Just beyond its last point: nothing, never the old reading.
+        assertNull(MyViewCursor.glucose(readings, forecast, true, t0 + 30 * min + 1, now = now))
+        assertNull(MyViewCursor.read(MyViewChoice(), MyViewSeriesData(readings, forecast), t0 + 31 * min, now).glucose)
+    }
+
     @Test fun `glucose older than the drawn range is not held over`() {
         val now = t0 + 7 * 60 * min
         val since = now - 6 * 60 * min

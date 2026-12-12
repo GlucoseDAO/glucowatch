@@ -215,17 +215,16 @@ class MyViewChart(context: Context) : View(context) {
         val unit = data.unit
         return when (lane) {
             MyViewLane.GLUCOSE -> readout.glucose?.let {
-                val age = it.heldFrom?.let { from -> ((cursor - from) / 60_000L).coerceAtLeast(0) }
+                val heldFrom = it.heldFrom
                 (unit.format(it.mgdl) + " " + unit.label + when {
                     it.forecast -> " forecast"
-                    age == null -> ""
-                    age == 0L -> " · just now"
-                    else -> " · ${glucowatch.core.formatAge(age)} ago"
+                    heldFrom == null -> ""
+                    else -> " · " + heldLabel(heldFrom)
                 }) to (if (it.forecast) Brand.FORECAST else Brand.glucoseColor(it.mgdl.toInt()))
             } ?: none
             MyViewLane.HEART_RATE -> readout.heart?.let {
-                val age = (cursor - it.timeMillis) / 60_000L
-                "${it.bpm} bpm" + (if (age >= 2) " · ${glucowatch.core.formatAge(age)} ago" else "") to Brand.HEART
+                val held = cursor - it.timeMillis >= 2 * 60_000L
+                "${it.bpm} bpm" + (if (held) " · " + heldLabel(it.timeMillis) else "") to Brand.HEART
             } ?: none
             MyViewLane.STEPS -> {
                 val total = series.steps.filter { inRange(it.startMillis) }.sumOf { it.count }
@@ -238,6 +237,16 @@ class MyViewChart(context: Context) : View(context) {
                 if (parts.isEmpty()) none else parts.joinToString(" · ") to (if (readout.meal != null) Brand.CARBS else Brand.INSULIN)
             }
         }
+    }
+
+    /**
+     * When a value held over from [measured] was taken: its age at the clock's now while the cursor rests there,
+     * else its clock time, since an age counted from the cursor would grow as the cursor moves (#44 review).
+     */
+    private fun heldLabel(measured: Long): String {
+        if (abs(cursor - nowMillis) >= 60_000L) return "measured ${clock.format(Date(measured))}"
+        val age = ((nowMillis - measured) / 60_000L).coerceAtLeast(0)
+        return if (age == 0L) "just now" else "${glucowatch.core.formatAge(age)} ago"
     }
 
     private fun rangeLabel(): String {

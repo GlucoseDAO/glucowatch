@@ -93,7 +93,8 @@ data class CursorReadout(
  * - The cursor rests at the clock's now, whatever is ticked and in whatever order, and "Now" means that time.
  * - Glucose: at or before the latest reading it is measured (the nearest reading, if close enough). After it, the
  *   forecast where one covers the time, marked as forecast; where none does, the latest reading held over with
- *   its time ([GlucoseAtCursor.heldFrom]), so a reading four minutes old reads "4 min ago", never "now". A latest
+ *   its time ([GlucoseAtCursor.heldFrom]), so a reading four minutes old reads "4 min ago", never "now". It is held
+ *   over only up to the clock's now: after now with no forecast the lane is empty, as every other lane is. A latest
  *   reading before the visible range ([since]) is not held over: the lane has no data there.
  * - Every other lane is measured or logged up to the clock's now; after now none of them has a value. Heart rate
  *   after its latest sample shows that sample, which the screen dates, like glucose.
@@ -103,11 +104,11 @@ object MyViewCursor {
     const val EVENT_WINDOW_MS = 20 * 60_000L
 
     fun glucose(readings: List<GlucoseReading>, forecast: Prediction?, showForecast: Boolean, cursor: Long,
-                since: Long = Long.MIN_VALUE): GlucoseAtCursor? {
+                since: Long = Long.MIN_VALUE, now: Long = Long.MAX_VALUE): GlucoseAtCursor? {
         val last = readings.maxByOrNull { it.timeMillis } ?: return null
         if (cursor <= last.timeMillis) return MyViewSeries.glucoseAt(readings, cursor)?.let { GlucoseAtCursor(it.mgdl.toDouble(), false) }
         if (showForecast) MyViewSeries.forecastAt(forecast, cursor)?.let { return GlucoseAtCursor(it, true) }
-        if (last.timeMillis < since) return null
+        if (last.timeMillis < since || cursor > now) return null
         return GlucoseAtCursor(last.mgdl.toDouble(), false, heldFrom = last.timeMillis)
     }
 
@@ -115,7 +116,7 @@ object MyViewCursor {
         val past = cursor <= now
         val shown = choice.shown
         return CursorReadout(
-            glucose = if (MyViewTrack.GLUCOSE in shown) glucose(data.readings, data.forecast, MyViewTrack.FORECAST in shown, cursor, since) else null,
+            glucose = if (MyViewTrack.GLUCOSE in shown) glucose(data.readings, data.forecast, MyViewTrack.FORECAST in shown, cursor, since, now) else null,
             heart = if (past && MyViewTrack.HEART_RATE in shown) MyViewSeries.heartAt(data.heart, cursor)
                 // After the latest sample, that sample, dated by its own time (as glucose is): never blank at now.
                 ?: data.heart.maxByOrNull { it.timeMillis }?.takeIf { cursor > it.timeMillis && it.timeMillis >= since } else null,
