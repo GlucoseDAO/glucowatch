@@ -6,6 +6,7 @@ import glucowatch.core.HuggingFaceModel
 import glucowatch.core.GlucosePredictor
 import glucowatch.core.GlucoseDaoContract
 import glucowatch.core.DebugDefaults
+import glucowatch.core.LargeImportGate
 import glucowatch.core.ModelProgress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -90,10 +91,13 @@ class PhoneModelStore(context: Context) {
     }
 
     /**
-     * Asked before a model above [PhoneModelRuntime.ASK_ABOVE_BYTES] is copied in, with its size in bytes; false
+     * Asked before a model above [PhoneModelRuntime.ASK_ABOVE_BYTES] is copied in, with its size in bytes and
+     * whether that is its stated size (false: only the bytes read so far, the total is not known); false
      * leaves everything as it was. The screen sets it; with none set a large model is imported unasked.
      */
-    @Volatile var confirmLarge: ((Long) -> Boolean)? = null
+    @Volatile var confirmLarge: ((Long, Boolean) -> Boolean)? = null
+
+    private fun largeGate(ask: Boolean = true) = LargeImportGate(PhoneModelRuntime.ASK_ABOVE_BYTES, confirmLarge.takeIf { ask })
 
     /** The size a document says it has, or -1. */
     private fun sizeOf(uri: Uri): Long = runCatching {
@@ -104,10 +108,11 @@ class PhoneModelStore(context: Context) {
 
     suspend fun importFile(uri: Uri): String = withContext(Dispatchers.IO) {
         val size = sizeOf(uri)
+        val gate = largeGate()
         val stream = app.contentResolver.openInputStream(uri) ?: error("Could not open model file")
         try {
             stream.use { input -> install(uri.lastPathSegment?.substringAfterLast('/') ?: "local .onnx file") { temp ->
-                copyBounded(input, temp.resolve("model.onnx"), "the file", size.takeIf { it > 0 }, large = confirmLarge, report = ModelImportProgress::report)
+                copyBounded(input, temp.resolve("model.onnx"), "the file", size.takeIf { it > 0 }, gate = gate, report = ModelImportProgress::report)
             } }
         } finally { ModelImportProgress.report(null) }
     }
@@ -135,7 +140,7 @@ class PhoneModelStore(context: Context) {
     /** [ask] false for the app's own default model, which is installed without a question whatever its size. */
     suspend fun importHuggingFace(model: HuggingFaceModel, file: String, token: String = "",
         ask: Boolean = true, eligible: (() -> Boolean)? = null): String = withContext(Dispatchers.IO) {
-        val large = confirmLarge.takeIf { ask }
+        val gate = largeGate(ask)
         try {
         ModelImportProgress.report(ModelProgress(ModelProgress.Stage.LISTING))
         // Pin model and preprocessing files to one commit, even if main moves during the download.
@@ -158,10 +163,10 @@ class PhoneModelStore(context: Context) {
             metadata?.let { temp.resolve("onnx_meta.json").writeBytes(it) }
             scalers?.let { temp.resolve("scalers.json").writeBytes(it) }
             HuggingFaceDownload.model(URL(pinned.downloadUrl(graph)), token) { stream, length ->
-                copyBounded(stream, temp.resolve("model.onnx"), graph.substringAfterLast('/'), length, large = large, report = ModelImportProgress::report)
+                copyBounded(stream, temp.resolve("model.onnx"), graph.substringAfterLast('/'), length, gate = gate, report = ModelImportProgress::report)
             }
             if (contract?.stream != null) HuggingFaceDownload.model(URL(pinned.downloadUrl(directory + "history.onnx")), token) { stream, length ->
-                copyBounded(stream, temp.resolve("history.onnx"), "history.onnx", length, large = large, report = ModelImportProgress::report)
+                copyBounded(stream, temp.resolve("history.onnx"), "history.onnx", length, gate = gate, report = ModelImportProgress::report)
             }
         }
         } finally { ModelImportProgress.report(null) }

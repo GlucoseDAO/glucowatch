@@ -7,7 +7,8 @@ Installs APK (the installed app is removed first), puts MODEL.onnx in the emulat
 through Model, Import downloaded ONNX file, and the system file picker, twice:
 
 1. with a model above 50 MB the app asks "Large model ... Import anyway?"; **Cancel** must leave the status at
-   "Import cancelled. The model you had is unchanged.";
+   "Import cancelled. The model you had is unchanged.", and the automatic setup of the default model as it was
+   before the file was picked (read from the app's settings, which needs a debug build);
 2. **Import** must end in a message that says why the file was refused. With an image model (the reported case, a
    food photo model) it must say so and name Any model.
 
@@ -36,8 +37,16 @@ def shot(serial, out, name):
     (out / f'{name}.png').write_bytes(data)
 
 
+def automatic(serial):
+    """Whether the default model is still set up by itself once a token is there; None when it cannot be read."""
+    xml = p.adb(serial, 'shell', 'run-as', PKG, 'cat', 'shared_prefs/settings.xml', check=False)
+    found = re.search(r'<boolean name="automaticModel" value="(true|false)"', xml)
+    return None if found is None else found.group(1) == 'true'
+
+
 def open_picker(serial, name):
-    """Model tab, Import downloaded ONNX file, then the file called [name] in the system picker."""
+    """Model tab, Import downloaded ONNX file, then the file called [name] in the system picker. Returns
+    [automatic] as it was just before the file was picked."""
     # A running app keeps its tab whatever the intent asks for: the tab is tapped, as a person would.
     p.adb(serial, 'shell', 'am', 'start', '-W', '-n', f'{PKG}/.MainActivity')
     time.sleep(3)
@@ -54,8 +63,9 @@ def open_picker(serial, name):
     for _ in range(3):
         for label, x, y in p.screen(serial):
             if label == name:
+                before = automatic(serial)
                 p.adb(serial, 'shell', 'input', 'tap', str(x), str(y))
-                return
+                return before
         # Not among the recent files: the picker's own search finds it by name.
         for label, x, y in p.screen(serial):
             if label in ('Search', 'Search this phone'):
@@ -98,7 +108,7 @@ def main():
     time.sleep(8)
     try:
         if size > ASK_ABOVE:
-            open_picker(s, name)
+            before = open_picker(s, name)
             asked = wait_text(s, r'^This model is \d+ MB\. .*Import anyway\?$', 60)
             shot(s, args.out, '1-large-question')
             print('[import] question:', asked, flush=True)
@@ -112,6 +122,13 @@ def main():
                 print('[import] after Cancel:', cancelled, flush=True)
                 if not cancelled:
                     failures.append(f'Cancel did not say the model is unchanged; on screen: {labels(s)[-6:]}')
+                time.sleep(2)
+                after = automatic(s)
+                print(f'[import] automatic default setup: {before} before the file was picked, {after} after Cancel', flush=True)
+                if before is None or after is None:
+                    print('[import] automatic default setup not checked: the settings could not be read (not a debug build?)', flush=True)
+                elif before != after:
+                    failures.append(f'Cancel changed the automatic default setup from {before} to {after}')
         open_picker(s, name)
         if size > ASK_ABOVE:
             if not wait_text(s, r'Import anyway\?$', 60):

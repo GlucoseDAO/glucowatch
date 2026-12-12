@@ -108,15 +108,16 @@ open class MainActivity : Activity() {
 
     /**
      * Asks, from an import's own thread, whether a large model should be imported; no answer within ten minutes, a
-     * closed dialog and a closed screen all mean no, which leaves the model in use as it was.
+     * closed dialog and a closed screen all mean no, which leaves the model in use as it was. [known] false: the
+     * source stated no size, and [bytes] is only what was read when the model passed the threshold.
      */
-    private fun askLargeModel(bytes: Long): Boolean {
+    private fun askLargeModel(bytes: Long, known: Boolean): Boolean {
         val answer = java.util.concurrent.CompletableFuture<Boolean>()
         runOnUiThread {
             if (isFinishing || isDestroyed) { answer.complete(false); return@runOnUiThread }
             android.app.AlertDialog.Builder(this)
                 .setTitle("Large model")
-                .setMessage("This model is ${bytes / (1024 * 1024)} MB. It may be slow and use a lot of the phone's memory. Import anyway?")
+                .setMessage(LargeModelQuestion.size(bytes, known) + " It may be slow and use a lot of the phone's memory. Import anyway?")
                 .setPositiveButton("Import") { _, _ -> answer.complete(true) }
                 .setNegativeButton("Cancel") { _, _ -> answer.complete(false) }
                 .setOnCancelListener { answer.complete(false) }
@@ -2427,11 +2428,15 @@ open class MainActivity : Activity() {
 
     private suspend fun installModel(action: suspend () -> String) {
         if (modelInstalling) return
+        // Off while the person's own import runs, so the default's setup does not start beside it.
+        val automatic = store.load().automaticModel
         store.save(store.load().copy(automaticModel = false))
         modelInstalling = true
         val outcome = try {
             runCatching { action() }.onFailure { if (it is CancellationException) throw it }
         } finally { modelInstalling = false }
+        // A Cancel on the size question changed nothing, so a token added later still sets the default up.
+        if (automatic && outcome.exceptionOrNull() is ImportDeclined) store.save(store.load().copy(automaticModel = true))
         removeButton.visibility = if (modelStore.available) View.VISIBLE else View.GONE
         if (outcome.isSuccess) {
             for (i in 0 until predictor.childCount) {

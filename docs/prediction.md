@@ -21,7 +21,10 @@ from a file or URL, save credentials and automatically download/select the suppl
 The normal GlucoPhone release APK includes ONNX Runtime Android 1.28.0 (MIT licensed)
 from Maven Central. It runs the GlucoseDao exports below locally, including on x86_64
 emulators. Import your private configuration on Connect; no separate development APK
-is needed. Imports allow up to 128 MiB and fetch preprocessing sidecars automatically.
+is needed. A glucose model's graph has no size limit: above 50 MB (a streamed model's two graphs counted
+together) the phone asks first, since a large model may be slow and use much memory, and Cancel leaves the model
+in use as it was. Running out of memory while a model loads is reported, not a crash. Imports fetch
+preprocessing sidecars automatically.
 Graphs stream into private temporary files using a small buffer, including the 114 MB
 Timestral graph, rather than being duplicated in the Java heap during download.
 The shared adapter is in `onnx-inference/`; feature preparation and predictors are

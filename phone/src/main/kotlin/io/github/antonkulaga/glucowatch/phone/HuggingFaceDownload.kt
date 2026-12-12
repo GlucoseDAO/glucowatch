@@ -2,6 +2,7 @@ package io.github.antonkulaga.glucowatch.phone
 
 import glucowatch.core.DownloadMeter
 import glucowatch.core.HuggingFaceAuth
+import glucowatch.core.LargeImportGate
 import glucowatch.core.ModelProgress
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -66,22 +67,19 @@ internal object HuggingFaceDownload {
 
     /**
      * Copies a model file to [target], reporting how far it is as [part]; [total] is its size when known. A glucose
-     * forecast model has no size limit ([limit] is for callers with one of their own): above [PhoneModelRuntime.ASK_ABOVE_BYTES], [large] is asked with the size (the bytes so far when the
-     * size is not known) and the copy goes on only on a yes. Asked once per file, before the large part is written.
+     * forecast model has no size limit ([limit] is for callers with one of their own): its [gate] asks the person
+     * once per import, counting every graph of the model together, when the size passes
+     * [PhoneModelRuntime.ASK_ABOVE_BYTES], and the copy goes on only on a yes. The question comes before the
+     * bytes that cross the threshold are written.
      */
     fun copyBounded(
         stream: InputStream, target: File, part: String, total: Long?, limit: Long = Long.MAX_VALUE,
-        large: ((Long) -> Boolean)? = null,
+        gate: LargeImportGate? = null,
         report: (ModelProgress) -> Unit,
     ) {
         val meter = DownloadMeter(part, total, report = report)
         var bytes = 0L
-        var asked = false
-        fun ask(size: Long) {
-            asked = true
-            if (large != null && !large(size)) throw ImportDeclined()
-        }
-        if (total != null && total > PhoneModelRuntime.ASK_ABOVE_BYTES) ask(total)
+        if (gate != null && !gate.starting(total?.takeIf { it >= 0 })) throw ImportDeclined()
         target.outputStream().use { output ->
             val chunk = ByteArray(8192)
             while (true) {
@@ -89,12 +87,13 @@ internal object HuggingFaceDownload {
                 if (count < 0) break
                 bytes += count
                 require(bytes <= limit) { "Model exceeds the import size limit" }
-                if (!asked && bytes > PhoneModelRuntime.ASK_ABOVE_BYTES) ask(bytes)
+                if (gate != null && !gate.reading(bytes)) throw ImportDeclined()
                 output.write(chunk, 0, count)
                 meter.add(count)
             }
         }
         require(total == null || total < 0 || bytes == total) { "The model download ended early" }
+        gate?.finished(bytes)
         meter.done()
     }
 }
