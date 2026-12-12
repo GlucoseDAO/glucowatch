@@ -315,8 +315,8 @@ Garmin support is experimental and is not in a release yet.
 
 - **The phone side is only in the full build of GlucoPhone**, not in the F-Droid build that F-Droid
   compiles. Talking to a Garmin watch needs Garmin's closed Connect IQ Mobile SDK, and the F-Droid build
-  carries no closed libraries. The full build is the same app with such parts added ([Two builds](#install-or-update)); it is not
-  published yet.
+  carries no closed libraries. The full build is the same app with such parts added ([Two builds](#install-or-update)). The full
+  build is out since 0.1.27, but its Garmin part is not in it yet: it is being built now for the next release.
 - **What both builds share:** what a watch and the phone say to each other is open and in this repository,
   [the watch link](docs/watch-link.md), with reference code and test messages any watch app can run.
 
