@@ -270,3 +270,21 @@ builds, tests, signs and publishes it on GitHub. Anything the publish needs that
 comes back to him as a question. Only a step no seat may take (a gate that refuses, a key no seat holds) goes to him,
 at once, with the whole command. The release is said done only after `gh release view` shows it published.
 Rejected: a "your go needed" between a requested release and its publication.
+
+## D28. Every UI change is checked for regressions in the simple use, for clutter, and on simulated users, from a picture first (2026-12-12)
+
+The owner, while judging the meal-entry mockups: "obviosly when you think any of the ui update the core rule (add it
+to rules) must be checks if there are no regressions for users using simple use-cases, no clutter and that
+simulateed users are happy and not confused by new ui change", and earlier the same day: "uiwise if you cane out
+with idea please produce screenshot and put to chat for ke to judge". So a change to what a person sees goes like this:
+1. **A picture first:** a mockup or an emulator screenshot series, posted in `#glucowatch` for the owner's verdict
+   before it is built.
+2. **The simple use stays as fast:** the common path the change touches (log a meal from a photo, read the glucose,
+   pair a watch) is walked before and after, and takes no more taps or fields than before. New options fold away
+   (behind "More", a section, a long press) instead of joining the default screen.
+3. **Simulated users:** gluco-astra walks the screenshots as several users (at least a person in a hurry, a careful
+   person with diabetes, a first-time user and one with poor eyesight), says where each hesitates or goes wrong,
+   and the design changes on what they find.
+4. **After the build**, D24's checks apply as written, its before/after screenshot run included.
+Rejected: a UI change judged from a text description, or one reviewed only for the new feature and not for what it
+does to the simple use.
