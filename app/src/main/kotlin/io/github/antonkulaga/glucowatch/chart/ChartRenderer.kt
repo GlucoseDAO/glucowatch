@@ -110,18 +110,62 @@ object ChartRenderer {
      * the whole width, labels sit inside it, and nothing that matters (labels, the latest reading,
      * the forecast) comes closer than 7% to the sides, where the circle cuts the corners off.
      */
+    /** The in-range band for the face, in the same vertical scale as [render] with `overlay`. */
+    fun rangeWash(state: GlucoseState, width: Int, height: Int, now: Long = System.currentTimeMillis()): Bitmap =
+        render(state, width, height, labels = false, overlay = true, washOnly = true, now = now)
+
+    /**
+     * Where the face line goes on the 450 px face canvas, for each style of watchface.xml. [plot] is
+     * the plot area as fractions of the canvas; [wash] draws the in-range tint with the line, across
+     * [washLeft]..[washRight]; the forecast caption is centred on [captionX] at [captionY], [captionSize]
+     * px; bolus labels stay out of [textRows]. [CLASSIC] is the original face, value for value.
+     */
+    class FaceLayout(
+        val plot: RectF,
+        val wash: Boolean,
+        val washLeft: Float = 0f,
+        val washRight: Float = 1f,
+        val captionX: Float,
+        val captionY: Float,
+        val captionSize: Float,
+        val textRows: List<RectF>,
+    ) {
+        companion object {
+            val CLASSIC = FaceLayout(
+                RectF(0.09f, 0.06f, 0.91f, 0.94f), wash = false,
+                captionX = 225f, captionY = 378f, captionSize = 26f,
+                // Where watchface.xml writes text over the chart (slots 2 and 3, y 372 to 400), with a margin.
+            // A dose label there would run into it; the dot stays.
+            textRows = listOf(RectF(12f, 362f, 296f, 408f)),
+            )
+            /** Clean: the line in its own band through the wide middle, the caption in the row under it. */
+            val CLEAN = FaceLayout(
+                RectF(0.04f, 0.50f, 0.90f, 0.72f), wash = true,
+                captionX = 225f, captionY = 356f, captionSize = 22f,
+                textRows = listOf(RectF(12f, 332f, 438f, 436f)),
+            )
+            /** Bold: a short chart in the left half, under the reading; the caption under it. */
+            val BOLD = FaceLayout(
+                RectF(0.10f, 0.555f, 0.455f, 0.705f), wash = true, washLeft = 0.07f, washRight = 0.475f,
+                captionX = 124f, captionY = 350f, captionSize = 21f,
+                textRows = listOf(RectF(12f, 330f, 222f, 436f)),
+            )
+        }
+    }
+
     /**
      * [overlay]: the line the face paints on top of the clock. No grid or labels. Boluses are small
      * dots on the line, with the units beside a bolus the user gave. The right-hand side is always
-     * the forecast horizon, so the prediction has a place to land. The line keeps to its own band
-     * through the wide middle of the face ([FACE_PLOT_TOP] to [FACE_PLOT_BOTTOM]), with a faint
-     * in-range tint behind it, so it never crosses the time or the reading.
+     * the forecast horizon, so the prediction has a place to land.
+     * [washOnly]: the in-range band alone, which the face paints behind the type.
      */
     fun render(
         state: GlucoseState, width: Int, height: Int, labels: Boolean = true, edge: Boolean = false,
         palette: Palette = Palette.DARK, now: Long = System.currentTimeMillis(),
         overlay: Boolean = false,
+        washOnly: Boolean = false,
         amounts: Boolean = true,
+        face: FaceLayout = FaceLayout.CLASSIC,
     ): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -175,8 +219,8 @@ object ChartRenderer {
             edge -> width - inset
             else -> width - stroke * 2.5f
         }
-        // Rim to rim through the wide middle; inset on the right so the forecast ends inside the circle.
-        val plot = if (overlay) RectF(width * 0.04f, height * FACE_PLOT_TOP, width * 0.90f, height * FACE_PLOT_BOTTOM)
+        // Inset so the forecast ends inside the circle instead of on the rim.
+        val plot = if (overlay) RectF(width * face.plot.left, height * face.plot.top, width * face.plot.right, height * face.plot.bottom)
             else RectF(left, carbRow + stroke * 2, right, height - axisRow - bolusRow - basalRow - stroke)
 
         fun x(t: Long) = plot.left + (t - start).toFloat() / (end - start) * plot.width()
@@ -184,10 +228,16 @@ object ChartRenderer {
         val yHigh = y(s.highMgdl.toDouble())
         val yLow = y(s.lowMgdl.toDouble())
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        if (overlay) {
-            // The in-range band, a faint light-grey tint the line runs over.
+        if (washOnly) {
+            // Light gray, kept faint so the band is a tint and the type stays on top of it.
             paint.color = 0xFFD5D8DA.toInt() and 0x00FFFFFF or 0x28000000
             c.drawRect(0f, yHigh, width.toFloat(), yLow, paint)
+            return bmp
+        }
+        if (overlay && face.wash) {
+            // The same faint tint, drawn with the line when the face has no separate wash layer.
+            paint.color = 0xFFD5D8DA.toInt() and 0x00FFFFFF or 0x28000000
+            c.drawRect(width * face.washLeft, yHigh, width * face.washRight, yLow, paint)
         }
 
         // Hour grid and labels. The face overlay is only the line.
@@ -418,7 +468,7 @@ object ChartRenderer {
             c.drawText("No readings", plot.centerX(), plot.centerY() + textSize * 0.35f, label)
         }
         if (overlay) {
-            drawFaceBoluses(c, state.treatments.filter { it.isBolus && it.timeMillis in start..now }, ::x, ::y, ::readingAt, palette, width)
+            drawFaceBoluses(c, state.treatments.filter { it.isBolus && it.timeMillis in start..now }, ::x, ::y, ::readingAt, palette, width, face.textRows)
             val point = forecast.lastOrNull()
             if (point != null) {
                 val caption = "${s.unit.format(point.mgdl)} in ${s.horizonMinutes} min"
@@ -426,10 +476,10 @@ object ChartRenderer {
                     color = palette.forecast
                     textAlign = Paint.Align.CENTER
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                    this.textSize = 22f
+                    this.textSize = face.captionSize
                 }
-                // Centred in the row under the chart band, between the two optional side slots.
-                outlined(c, caption, width / 2f, height * FACE_CAPTION_BASELINE, captionPaint, palette.forecast, 0xFF000000.toInt())
+                // Classic: in the gap under the stacked time and above the battery.
+                outlined(c, caption, face.captionX, face.captionY, captionPaint, palette.forecast, 0xFF000000.toInt())
             }
         }
         return bmp
@@ -473,6 +523,7 @@ object ChartRenderer {
         readingAt: (Long) -> GlucoseReading?,
         palette: Palette,
         width: Int,
+        textRows: List<RectF>,
     ) {
         val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = palette.insulin }
         val markLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -490,7 +541,7 @@ object ChartRenderer {
             if (bolus.automatic) return@forEach
             val text = "${formatAmount(bolus.insulin, 1)}U"
             val bounds = RectF(cx + 10f, cy - 16f, cx + 10f + markLabel.measureText(text), cy + 4f)
-            if (bounds.right <= width - 8f && taken.none { RectF.intersects(it, bounds) } && FACE_TEXT_ROWS.none { RectF.intersects(it, bounds) }) {
+            if (bounds.right <= width - 8f && taken.none { RectF.intersects(it, bounds) } && textRows.none { RectF.intersects(it, bounds) }) {
                 outlined(c, text, bounds.left, cy + 6f, markLabel, palette.insulin, 0xFF000000.toInt())
                 taken += bounds
             }
@@ -583,17 +634,6 @@ object ChartRenderer {
 
     private const val TREATMENT_READING_WINDOW_MS = 10 * 60_000L
 
-    /**
-     * Where watchface.xml writes text over the face chart (slots 2 and 3: the forecast and the insulin and carbs, at
-     * y 372 to 400 on the 450-pixel face), with a margin. A dose label there would run into it; the dot stays.
-     */
-    // Face layout on the 450 px canvas, shared with watchface/src/main/res/raw/watchface.xml.
-    private const val FACE_PLOT_TOP = 0.50f
-    private const val FACE_PLOT_BOTTOM = 0.72f
-    private const val FACE_CAPTION_BASELINE = 0.79f
-
-    // The forecast caption row and the heart/battery row under it: bolus labels stay out of both.
-    private val FACE_TEXT_ROWS = listOf(RectF(12f, 332f, 438f, 404f))
 
     /**
      * The stored day as one strip. [width] is the whole day, wider than the watch, so the screen

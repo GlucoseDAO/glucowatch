@@ -43,6 +43,7 @@ import io.github.antonkulaga.glucowatch.R
 import io.github.antonkulaga.glucowatch.data.CareLinkTokenStore
 import io.github.antonkulaga.glucowatch.data.DataSource
 import io.github.antonkulaga.glucowatch.data.GlucoseRepository
+import io.github.antonkulaga.glucowatch.data.FaceStyle
 import io.github.antonkulaga.glucowatch.data.PhoneConnection
 import io.github.antonkulaga.glucowatch.data.PhonePairing
 import io.github.antonkulaga.glucowatch.data.PhonePairingStore
@@ -87,6 +88,7 @@ class SettingsActivity : Activity() {
     private lateinit var prediction: CheckBox
     private lateinit var predictor: RadioGroup
     private lateinit var staleAlert: RadioGroup
+    private lateinit var faceStyle: RadioGroup
     private lateinit var alertPermission: Button
     private lateinit var result: TextView
     private lateinit var shareFields: List<View>
@@ -171,6 +173,7 @@ class SettingsActivity : Activity() {
             s.predictorId,
         )
         staleAlert = radios(StaleAlert.entries.map { it.name to it.label }, s.staleAlert.name)
+        faceStyle = radios(FaceStyle.entries.map { it.name to it.label }, s.faceStyle.name)
         alertPermission = Button(this).apply {
             text = "Allow stale alerts"; Brand.style(this, primary = false)
             setOnClickListener { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS) }
@@ -275,7 +278,10 @@ class SettingsActivity : Activity() {
         }
         heartStatus = hint("On the \u201cGlucose, time and heart\u201d tile. Allowed; change it in the watch's app permissions.")
         listOf(
-            label("Units"), unit, forecastLabel, prediction, predictor, forecastHint,
+            label("Units"), unit,
+            label("Watch face style"), faceStyle,
+            hint("The look of the GlucoWatch face: Clean, Classic (the original face) or Bold. It changes as soon as you leave Settings."),
+            forecastLabel, prediction, predictor, forecastHint,
             label("Old reading alert (after 10 min)"), staleAlert, alertPermission,
             Button(this).apply {
                 text = "Current glucose warnings"; Brand.style(this, primary = false)
@@ -615,6 +621,8 @@ class SettingsActivity : Activity() {
         if (new != old) {
             if (new.accountKey != old.accountKey) GlucoseRepository(this).clearCache()
             store.save(new)
+            // The face reads its style from a complication, so a new style shows at once.
+            if (new.faceStyle != old.faceStyle) RefreshReceiver.updateComplications(this)
         }
         return new
     }
@@ -646,6 +654,7 @@ class SettingsActivity : Activity() {
             predictionEnabled = prediction.isChecked,
             predictorId = selected(predictor),
             staleAlert = StaleAlert.valueOf(selected(staleAlert)),
+            faceStyle = FaceStyle.valueOf(selected(faceStyle)),
         )
         return new to proxyProblem
     }
@@ -698,6 +707,7 @@ class SettingsActivity : Activity() {
      * Nightscout: --es source NIGHTSCOUT --es nightscoutUrl https://… --es nightscoutToken … --es nightscoutApi v1.
      * Extras: --es also CARELINK,NIGHTSCOUT (or --es also "" for none). CareLink: --es carelinkToken
      * with the JSON scripts/carelink_login.py saved (scripts/carelink_to_watch.py sends it).
+     * Face: --es faceStyle CLEAN, CLASSIC or BOLD.
      */
     private fun fromIntent(s: Settings): Settings {
         if (!isDebuggable) return s
@@ -720,6 +730,7 @@ class SettingsActivity : Activity() {
             unit = e.getString("unit")?.let(GlucoseUnit::parse) ?: s.unit,
             predictionEnabled = if (e.containsKey("prediction")) e.getBoolean("prediction") else s.predictionEnabled,
             predictorId = e.getString("predictor") ?: s.predictorId,
+            faceStyle = e.getString("faceStyle")?.let { FaceStyle.valueOf(it.uppercase()) } ?: s.faceStyle,
         )
     }
 

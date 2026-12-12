@@ -27,6 +27,16 @@ enum class StaleAlert(val label: String, val delivery: glucowatch.alerts.AlertDe
     VIBRATE("Vibration only", glucowatch.alerts.AlertDelivery.VIBRATE),
 }
 
+/**
+ * The look of the GlucoWatch face. The app draws the glucose images for it, and the face reads it
+ * from the hidden face-style complication (slot 5) to lay out its clock. See watchface.xml.
+ */
+enum class FaceStyle(val label: String) {
+    CLEAN("Clean"),
+    CLASSIC("Classic"),
+    BOLD("Bold"),
+}
+
 data class Settings(
     val source: DataSource = DataSource.DEMO,
     val username: String = "",
@@ -63,6 +73,7 @@ data class Settings(
      * readings, only how to connect; made-up numbers appear only after this choice, labelled DEMO.
      */
     val demoChosen: Boolean = false,
+    val faceStyle: FaceStyle = FaceStyle.CLEAN,
 ) {
     // Ask for the largest supported bundle; the phone/local engine limits this to its metadata.
     val forecastHorizonMinutes get() = if (predictorId in setOf("onnx", PhoneLink.MODEL_ID)) 600 else horizonMinutes
@@ -189,6 +200,7 @@ class SettingsStore(context: Context) {
             // VIBRATE cannot tell a choice from the default: only Off carries over, the rest starts at sound and vibration.
             staleAlert = enumOr(prefs.getString("staleAlertMode", null) ?: prefs.getString("staleAlert", null)?.takeIf { it == StaleAlert.OFF.name }, d.staleAlert),
             phoneId = prefs.getString("phoneId", d.phoneId)!!,
+            faceStyle = enumOr(prefs.getString("faceStyle", null), d.faceStyle),
         )
     }
 
@@ -216,6 +228,7 @@ class SettingsStore(context: Context) {
             .putInt("horizon", s.horizonMinutes)
             .putString("staleAlertMode", s.staleAlert.name)
             .putString("phoneId", s.phoneId)
+            .putString("faceStyle", s.faceStyle.name)
             .apply()
     }
 

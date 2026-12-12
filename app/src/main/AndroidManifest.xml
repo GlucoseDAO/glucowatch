@@ -115,6 +115,24 @@
                 android:value="300" />
         </service>
 
+        <!-- Tells the GlucoWatch face which style the app draws for (watchface.xml, slot 5). Updated on a style change. -->
+        <service
+            android:name=".complications.FaceStyleComplicationService"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher"
+            android:label="@string/complication_face_style"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="RANGED_VALUE" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="0" />
+        </service>
+
         <service
             android:name=".complications.GlucoseChartComplicationService"
             android:exported="true"

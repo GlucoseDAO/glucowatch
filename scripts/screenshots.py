@@ -341,6 +341,7 @@ def main():
     parser.add_argument('--watch', nargs='+', choices=[*WATCHES, 'all'], default=[DEFAULT_WATCH],
                         help=f'which watches to simulate (default: {DEFAULT_WATCH}, the one the app is tried on)')
     parser.add_argument('--unit', choices=['mmol', 'mgdl'], help='override GLUCOWATCH_UNIT')
+    parser.add_argument('--face-style', choices=['clean', 'classic', 'bold'], help='watch face style to set in the app before capturing')
     parser.add_argument('--reset-app',action='store_true',help='Reset this test emulator’s watch app settings and cache')
     parser.add_argument('--phone-snapshot',type=Path,help='Real phone forecast exported privately for emulator rendering; no Bluetooth claim')
     parser.add_argument('--model-bundle', type=Path, help='Private GlucoseDao ONNX bundle to run locally in debug builds')
@@ -361,6 +362,8 @@ def main():
     common = {'prediction': True}
     if args.unit:
         common['unit'] = args.unit
+    if args.face_style:
+        common['faceStyle'] = args.face_style.upper()
     plans = {}
     for scenario in wanted:
         if scenario == 'demo':

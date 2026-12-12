@@ -123,6 +123,7 @@ uv run scripts/screenshots.py                     # every scenario that is confi
 uv run scripts/screenshots.py dexcom nightscout   # only these
 uv run scripts/screenshots.py --no-build --keep   # reuse built APKs, leave the emulator running
 uv run scripts/screenshots.py --unit mmol         # override GLUCOWATCH_UNIT for this run
+uv run scripts/screenshots.py demo --face-style bold   # set the watch face style (clean, classic, bold) first
 ```
 
 A full run takes about 3 minutes: 1 to boot the emulator, 1 to build, and about 20 seconds per scenario.
