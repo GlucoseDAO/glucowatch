@@ -361,3 +361,13 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   `scripts/meal_forecast_check.py` run, then the builder releases; then tell Anton with `gh release view`. Garmin:
   watch→phone messages do not reach our code ("No forecast"), not run on a real watch. gluco-astra's walk of the
   meal mockups (649540076) never came back: chase it. Mockups live in the data folder beside the release files, `mockups/`.
+- 2026-12-12 afternoon: 0.1.32 published (meal fixes, Garmin flood fix, safer Install on watch). Decided: D30
+  PR process, D31 a forecaster must beat CITRAS/Kron LSTM/Timestral on held-out data, D32 seats merge reviewed PRs
+  themselves (merged #29, #33; #30 by the builder). Planned: RM28 meal logging (urgent, desk #179 answered), RM29
+  Kron LSTM one-tap default (urgent, builder building, ~17:30 CET), RM25 Models after RM28, RM26 after RM25, RM27
+  face_video. Builder order: RM29 → #41 (CareLink temp basal, Livia; gluco-astra's three causes on 649568326) → RM28
+  with #40 (weight rescales typed carbs, per 100 g). Open and mine: #32 Koopman decision with Anton (hd-pr32, default
+  close: MetaboNet MARD 12.7/21.7/27.0/29.8 vs Kron LSTM 10.1/16.5/20.4/22.7, beats linear trend); #39 fixes are
+  correspondence's 6bb49c4, merge on gluco-astra's verdict; gluco-astra's backup missed-message watcher asked of
+  desk-antonkulaga/tooling (649568200). Seats can't push to contributors' forks (classifier). Lessons: say "mockup,
+  not built" plainly; say "Taken:" before doing work others may also take (twice duplicated today).
