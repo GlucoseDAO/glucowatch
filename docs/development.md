@@ -30,6 +30,13 @@ winget install --id EclipseAdoptium.Temurin.21.JDK -e
 winget install --id astral-sh.uv -e
 ```
 
+On Debian, Ubuntu or Linux Mint (x86_64), `scripts/setup_linux.sh` does sections 1, 3 and 4
+from the command line, without Android Studio: it installs JDK 21, the SDK packages below and
+both AVDs, then builds the debug APKs. Run `bash scripts/setup_linux.sh` from the repository root
+after [cloning](#2-clone-the-repository), then continue at [5. First run](#5-build-and-open-the-app).
+It needs sudo and several GB of downloads, and it is safe to rerun after an interruption.
+The JDK alone is `sudo apt install openjdk-21-jdk`.
+
 Open a new terminal, then check `git --version`, `java -version`, `javac -version` and
 `uv --version`. Both Java commands should report 21. If another Java wins, set `JAVA_HOME`
 to the JDK 21 installation folder and put its `bin` first on `PATH`. In Android Studio,
@@ -137,6 +144,18 @@ disk space for the archive and extracted image. A phone image with Chrome alread
 avoids this download. The fallback browser APKs are **x86_64 only**: for an ARM phone AVD
 without Chrome, use the [manual install](#manual-emulator-install) below for demo testing
 and provide a compatible browser separately for portal tests.
+
+Without Android Studio, install the images and create both AVDs with the SDK's
+command-line tools (`cmdline-tools/latest/bin` on `PATH`). On Intel/AMD:
+
+```text
+sdkmanager "system-images;android-36;google_apis_playstore;x86_64" "system-images;android-36;android-wear-signed;x86_64"
+avdmanager create avd -n glucowatch_phone -k "system-images;android-36;google_apis_playstore;x86_64" -d pixel_7
+avdmanager create avd -n Wear_OS_Large_Round -k "system-images;android-36;android-wear-signed;x86_64" -d wearos_large_round
+```
+
+Answer `no` to the custom hardware profile question. The Play Store phone image includes
+Chrome, so the phone launcher skips the 1.9 GB browser download described above.
 
 Check the saved names:
 
@@ -248,6 +267,8 @@ Then [commit, push your branch and open a PR](../CONTRIBUTING.md#3-commit-push-a
 | Java 8/another Java selected, or no matching Java 21 toolchain | Set `JAVA_HOME`/`PATH` to JDK 21; check both `java` and `javac`; check Studio's Gradle JDK |
 | SDK location not found | Set `ANDROID_HOME` in this terminal or root `local.properties` |
 | Missing platform/build tools or license error | Install Platform 36 and Build-Tools 36.0.0 and accept licenses in SDK Manager |
+| `sdkmanager` progress stops for minutes, or a download was cut off | Check whether `~/Android/Sdk` still grows (`du -sh`); if not, stop it and rerun with `SDKMANAGER_OPTS="-Djava.net.preferIPv4Stack=true"`. A rerun restarts the interrupted package |
+| `Missing debug APK in …/apk/debug. Run again without --no-build.` | No APK was built yet, for example because an earlier Gradle run stopped at a failing test. Rerun the launcher without `--no-build`; it builds only `assembleDebug` |
 | No default AVD found | Create it first; inspect `emulator -list-avds`; use `--avd` |
 | Emulator is `offline` | Wait for boot; inspect startup logs; close a failed emulator before restarting |
 | `more than one device/emulator` | Pass the exact target with `adb -s SERIAL`; inspect `adb devices -l` |
