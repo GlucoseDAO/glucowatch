@@ -367,3 +367,5 @@ only on the depositor's approval. **Hugging Face content policy** (https://huggi
 (access after "accepting conditions in a click-through form or approval by the Repository maintainers"). Terms of
 Service effective 2022-09-15. Reading: Zenodo for anonymised results, a gated Hugging Face dataset for consented
 raw data; encryption lowers risk but leaves the key holder's GDPR duties in place.
+
+- **2026-12-12, issue #17**: alexia355 asked to "take" the workshop exercise. The reply text waits on desk #180 (default: nothing posted). v0.1.31 is checked for F-Droid as clean (cb38a2c), and the result was posted in stores.
