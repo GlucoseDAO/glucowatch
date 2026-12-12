@@ -52,7 +52,7 @@ object PhoneLink {
     internal const val FILES = 5
     internal const val FILE_CHUNK = 6
     const val FILE_CHUNK_MAX = 512 * 1024
-    const val FILE_MAX = 64L * 1024 * 1024
+    const val FILE_MAX = 256L * 1024 * 1024
     internal const val OK = 0
     internal const val ERROR = 1
     internal const val MAX_MESSAGE = 1 shl 20
