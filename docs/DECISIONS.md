@@ -339,3 +339,16 @@ that holds it, usually the lead or the builder. The merge message names the revi
 left unchecked. One that needs work is never merged to save time: its author gets the findings. The lead merged #29
 and #33 that way the same hour.
 Rejected: waiting for a maintainer to press merge on work the seats have already reviewed.
+
+## D33. A light built-in forecaster with no model file faces a lower bar (2026-12-12; amends D31)
+
+The owner, on the merge question of [PR #32](https://github.com/GlucoseDAO/glucowatch/pull/32) (the Koopman
+forecaster), in the forecasting project's lead session, forwarded to this lead: "i think we can make exception for
+cheap models that users can keep because they are light". So a forecaster that ships as code, with no model file to
+download and little cost on the device (Koopman, the linear trend), is merged when it beats the **linear trend and
+the last value** on the held-out MetaboNet windows, with D31's metrics, horizons and window split. A forecaster that
+needs a model file, or costs about as much as one, still has to beat CITRAS, Kron LSTM R.80 and Timestral R.81 (D31).
+The reviews and the merge of D30/D32 still apply. For #32: the shipped Koopman beats the linear trend and the last value
+on the held-out MetaboNet windows (the forecasting project's lead, same message), so it passes this bar. A ridge refit on real training people comes
+later as a PR into the author's branch.
+Rejected: one bar for every forecaster, which would keep out light models users can keep alongside the large ones.
