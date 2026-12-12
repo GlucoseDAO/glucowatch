@@ -571,14 +571,29 @@ three findings on step 1 (649589049): a typed weight is no longer sent (scaled o
 `MealAmounts.estimate`), a late answer is discarded (`revision` in `mealDialog`), a total the model leaves out is
 not scaled twice. Recheck and review asked (649591878, reply by about 20:30 CET): look at its pane if nothing came.
 The mockups are in the data folder's `mockups/`, not under `jobs/`.
-Next, in this order, each built, run on the emulator by a script in `scripts/` and shown as emulator pictures:
-3. GlucoseDao's food models (tag `food-from-photo`) listed in the dialog's model line and in Connect, Food photos,
-   with download and a progress bar;
-4. the meal's label on the chart, its rise, the last similar meals and a private comment.
-Done when `scripts/meal_forecast_check.py` covers both paths and the fast path has no more taps than today.
-Worktree `.worktrees/rm29`, branch `rm28`, level with main. Emulator command files: next is cmd-79 (cmd-78 is the comparison check, cmd-72 the
-pattern with a proxy; the build fits the CPU cap with `--cpus-per-task=4`); in a uiautomator
-dump an empty field carries its hint as its text.
+gluco-astra cleared step 1's three cases and held the comparison for three more (649592572): fixed in 1793001
+(Ask again goes through the "what goes where" lines; Use average advances `revision`; `FoodComparison.at(weight)`
+reads kept answers at the meal's present weight, exact scaling; a note changed after an online-made average marks it
+stale). Recheck asked (649598553, reply by about 21:45 CET).
+
+**RM28 step 3, GlucoseDao's food models in place: on `main`, not released** (1793001, 2026-12-12 about 20:10 CET).
+`FoodHub`, `HubFoodModel`, `FoodChoice` in core/food (`FoodHubTest`, 6 cases); `AnyModelStore.hubFood`, `addFromHub`,
+`foodChoice` (the remembered line), `foodOnPhone`; `MainActivity.foodModelList` / `downloadFood` / `refreshHubFoods`,
+used in the meal dialog ("Estimates from", behind the link, now always "Add weight, fat, protein or another model")
+and in `foodCard`; the Food photos lamp is green with a phone model and no key; debug start `debugNoFoodKey`.
+Life test `scripts/food_models_check.py APK PHOTO --proxy HOST:PORT` (16 checks, a real 84 MB download and a phone
+estimate; `jobs/rm28/models2.out`, `jobs/rm28/models-shots2`). Pictures for the owner in `carbs and food`
+(649598507): his judgement is open. The Hub lists three: `food-photo-nutrition-finetuned` (84 MB, Apache-2.0),
+`-dinov2-small` (84 MB, CC-BY-NC-4.0), `-dinov2` (331 MB, over the 200 MB limit, shown as too large).
+Not run: a phone, a stop mid-download on a screen, the list with no network, two phone models in the comparison.
+Learned: a line redrawn more often than about once a second keeps `uiautomator dump` empty (the progress line is
+redrawn every 1.5 s, the bar is two plain views); a clickable row's content description shows up in the dump as a
+label of its own. The compute build waited 10 to 25 minutes on the account's CPU cap each time this evening.
+Next: step 4, the meal's label on the chart, its rise, the last similar meals and a private comment (separate from
+the note the model reads), built, run on the emulator by a script in `scripts/` and shown as emulator pictures.
+RM28 is done when `scripts/meal_forecast_check.py` covers both paths and the fast path has no more taps than today.
+Worktree `.worktrees/rm29`, branch `rm28`, level with main. Emulator command files: next is cmd-82 (cmd-81 is the
+food model check, cmd-80 the comparison; remove `iow/ready` before submitting the runner).
 
 **After those, in this order:** the announced-meal route; the timing
 line in Any model; the Garmin watch-to-phone direction once gluco-garmin's lead answers; the Models library and the
