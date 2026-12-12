@@ -438,3 +438,26 @@ ships prebuilt binaries. So the detector is an ONNX face detector that the manif
 Runtime, in both builds. glucosuite-ml supplies it with the model.
 Done when glucosuite-ml's reference recording, played into the emulator's front camera, gives its recorded heart
 rate within the model's error, a covered face gives no reading, and gluco-astra's user reviews pass (D24).
+
+## RM28 — Logging a meal: the fast path kept, more photos and a hint when wanted, the meal's rise afterwards
+
+**State:** waits for the owner's verdict on the v3 mockups (posted 2026-12-12 in `#glucowatch > carbs and food`, D28)
+**Owner:** lead (the design), builder (the build), gluco-astra (reviews)
+
+The owner, 2026-12-12: "Do we have an option to add more photos, to give users estimates of weight or to give
+comments (for example: this food raises me a lot, probably sweet sauce). Please think how this things can be
+implemented without clutter and without making default use (fast add by photo without feeling extra stuff) harder";
+then "I like comparison. I think we can even choose which of them to report or have average estimate that we can
+further edit by hand". The v3 design, after a four-user walk by gluco-astra:
+1. **Before the estimate:** the photo (+ up to two more), one **Note** field the model also reads, and
+   **Estimate carbs**. Weight eaten (g), fat, protein and the model choice sit behind one short link.
+2. **After:** the editable carbs with the model's range beside them, then **Save meal** as the main button, with
+   *Estimate again* smaller. Changing a photo, the note or the weight after estimating marks the result as stale and
+   keeps any number typed by hand.
+3. **Several food models:** a screen of their own. Before anything is sent, it names where each photo and note go.
+   The person ticks which answers count; **Use average** applies the average, which is shown again when the meal is
+   reopened. Every raw answer is kept.
+4. **Afterwards:** the meal is labelled on the chart (*Cake 13:05*). Tapping it shows the rise, the last similar
+   meals and a private comment, which is separate from the hint the model reads.
+Accessibility: Save and the link are checked with 200 % text and the keyboard open. Done when the emulator run of
+`scripts/meal_forecast_check.py` covers both paths, and the tap count of the fast path is no higher than today.
