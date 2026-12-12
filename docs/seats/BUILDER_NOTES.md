@@ -425,3 +425,5 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
   thread; seen on the emulator reporting GCM_NOT_INSTALLED under R8. Not yet run against gluco-garmin's simulator: asked
   gluco-garmin/lead for the TETHERED route (debug: `files/garmin-tethered`), no answer yet.
 - Next: the face-age model check (glucosuite-ml/runner's request), the simulator test with gluco-garmin, worktree cleanup.
+- 2026-12-12 ~06:00: the org tooling seat says the gate has no sanctioned bypass; the fix is the kit's (#1161). The release command was
+  handed to the owner to run at his own terminal; until he does, 0.1.29 is tagged and not published.
