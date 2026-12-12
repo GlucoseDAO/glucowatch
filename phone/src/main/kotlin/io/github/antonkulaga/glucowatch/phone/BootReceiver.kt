@@ -9,5 +9,6 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         LinkService.update(context)
         PhoneAlertReceiver.schedule(context)
+        TrialRounds.schedule(context, fromBoot = true)
     }
 }

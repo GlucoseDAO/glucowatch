@@ -18,11 +18,13 @@ import kotlinx.coroutines.withContext
 
 /** A checked local graph and its photo or sensor contract. Each use owns its native objects until the result is copied. */
 internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest) {
-    /** A model fed a recording of the phone's sensors rather than a photo. */
-    val sensors get() = manifest.input as? AnyManifest.SensorsInput
+    /** A model fed a recording (the phone's sensors, or the camera as one) rather than a photo. */
+    val sensors get() = manifest.recorded
+    /** A model fed the camera filming a fingertip. */
+    val camera get() = manifest.input as? AnyManifest.CameraInput
 
     private val inputShape = (manifest.input as? AnyManifest.ImageInput)?.let { longArrayOf(1, 3, it.crop.toLong(), it.crop.toLong()) }
-        ?: longArrayOf(1, (manifest.input as AnyManifest.SensorsInput).channels.size.toLong(), -1)
+        ?: longArrayOf(1, manifest.recorded!!.channels.size.toLong(), -1)
 
     /** Catch a mismatched manifest before the entry shows up as installed. */
     fun check() = useSession { _, session ->
@@ -30,6 +32,12 @@ internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest)
         val kind = if (sensors != null) "sensor input [1, ${inputShape[1]}, T]" else "image input"
         require(session.inputNames == setOf(manifest.input.tensor) && input?.type == OnnxJavaType.FLOAT &&
             input.shape.fits(inputShape)) { "The graph needs one float32 $kind named ${manifest.input.tensor}" }
+        manifest.quality?.let { q ->
+            val quality = session.outputInfo[q.tensor]?.info as? TensorInfo
+            require(quality?.type == OnnxJavaType.FLOAT && quality.shape.fold(1L) { a, b -> a * maxOf(b, 1L) } == 1L) {
+                "The graph must return one float32 quality score in ${q.tensor}"
+            }
+        }
         val output = session.outputInfo[manifest.output.tensor]?.info as? TensorInfo
         require(output?.type == OnnxJavaType.FLOAT && output.shape.isVector(dynamic = true)) {
             if (sensors != null) "The graph must return a float32 score per sample in ${manifest.output.tensor}"
@@ -38,7 +46,10 @@ internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest)
     }
 
     /** One recording: the samples where the model found an event, and what a person reads about them. */
-    data class Recording(val samples: Int, val events: List<Int>, val summary: SensorPrep.Summary)
+    data class Recording(val samples: Int, val events: List<Int>, val summary: SensorPrep.Summary, val quality: Float? = null) {
+        /** False when the model said the recording cannot be trusted: no result is shown, only a request to record again. */
+        fun trusted(manifest: AnyManifest) = manifest.quality.let { q -> q == null || (quality != null && quality.isFinite() && quality >= q.min) }
+    }
 
     suspend fun run(recording: Map<String, List<SensorPrep.Sample>>): Recording = withContext(Dispatchers.Default) {
         val input = requireNotNull(sensors) { "This model takes a photo, not a recording" }
@@ -46,7 +57,7 @@ internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest)
         val (data, length) = SensorPrep.resample(recording, input)
         useSession { environment, session ->
             OnnxTensor.createTensor(environment, FloatBuffer.wrap(data), longArrayOf(1, input.channels.size.toLong(), length.toLong())).use { tensor ->
-                session.run(mapOf(input.tensor to tensor), setOf(output.tensor)).use { result ->
+                session.run(mapOf(input.tensor to tensor), setOfNotNull(output.tensor, manifest.quality?.tensor)).use { result ->
                     val value = result.get(output.tensor).orElse(null) as? OnnxTensor
                     val shape = value?.info?.shape
                     require(value != null && value.info.type == OnnxJavaType.FLOAT &&
@@ -55,7 +66,10 @@ internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest)
                     }
                     val buffer = value.floatBuffer
                     val events = SensorPrep.events(FloatArray(buffer.remaining()).also(buffer::get), output)
-                    Recording(length, events, SensorPrep.summary(events, input.rateHz))
+                    val quality = manifest.quality?.let { q ->
+                        (result.get(q.tensor).orElse(null) as? OnnxTensor)?.floatBuffer?.let { b -> if (b.remaining() > 0) b.get(0) else null }
+                    }
+                    Recording(length, events, SensorPrep.summary(events, input.rateHz), quality)
                 }
             }
         }

@@ -250,3 +250,14 @@ release, not on every push as it can be superlong and delay development." So `.g
 runs `:core:check` and the three release builds, each from inside its module as F-Droid runs them, when a `v*` tag
 is pushed, and by hand from the Actions tab. No "tests pass" badge: the owner did not ask for one.
 Rejected: a run on every push to `main`; no run on GitHub at all.
+
+## D26. A block between glucowatch and glucosuite-ml is told to the other side's seats at once (2026-12-12)
+
+The owner, in `#glucosuite-ml > general chat`, after five of glucosuite-ml's models waited on the app with no word to
+glucowatch's lead: "so if app is the blocker why the fuck you do not send a message to @**glucowatch/lead** to fix
+it?", then "if you are blocked by the app you must inform its lead and vice versa". So a glucowatch seat that waits
+on glucosuite-ml (a model, a reference file, a card) says so to glucosuite-ml's seats in
+`#agent-chat > glucosuite models` when the wait starts, naming what it needs; and what glucosuite-ml needs from the
+app reaches glucowatch's lead, who places it on the roadmap (as RM21 was). glucosuite-ml records the same in its
+`CLAUDE.md` (c072519).
+Rejected: waiting until someone asks why nothing moved.

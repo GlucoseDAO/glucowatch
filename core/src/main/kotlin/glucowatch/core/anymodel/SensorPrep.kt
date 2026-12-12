@@ -21,7 +21,9 @@ object SensorPrep {
         val start = series.values.maxOf { it.first().timeNs }
         val end = series.values.minOf { it.last().timeNs }
         val stepNs = 1_000_000_000.0 / input.rateHz
-        val count = if (end <= start) 0 else ((end - start) / stepNs).toInt() + 1
+        // A thousandth of a step of slack: frames stamped in whole nanoseconds (33 333 333 ns at 30 Hz) fall a fraction
+        // short of the exact clock, and 300 frames must still give 300 samples, not 299.
+        val count = if (end <= start) 0 else ((end - start) / stepNs + 1e-3).toInt() + 1
         val seconds = count / input.rateHz.toDouble()
         require(seconds >= input.minSeconds) {
             "The recording is ${"%.1f".format(java.util.Locale.ROOT, seconds)} s; this model needs at least ${input.minSeconds} s"
@@ -69,6 +71,8 @@ object SensorPrep {
     /** What a person reads about one recording: how many events, the mean time between them and its spread. */
     data class Summary(val count: Int, val meanIntervalS: Double?, val spread: Double?) {
         fun lines(event: String): List<String> = listOfNotNull(
+            // A beat's mean interval is the heart rate, the number a person looks for first.
+            if (event == "beat") meanIntervalS?.let { "Heart rate: ${"%.0f".format(java.util.Locale.ROOT, 60.0 / it)} bpm" } else null,
             "$count ${if (count == 1) event else event + "s"}",
             meanIntervalS?.let { "Mean $event time: ${"%.2f".format(java.util.Locale.ROOT, it)} s" },
             spread?.let { "Spread of $event time: ${"%.1f".format(java.util.Locale.ROOT, it * 100)} % (lower is more even)" },

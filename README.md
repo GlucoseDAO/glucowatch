@@ -66,7 +66,7 @@ compiles and carries no closed libraries and no self-updater. The **full build**
 the same app plus automatic updates of the phone and watch apps, and parts that need closed libraries, such as the
 phone side of [Garmin watches](#garmin-watches-experimental). Both are signed with the same key, so you can switch
 between them and keep your settings and readings. *As of 2026-12-12 every release is still the F-Droid build alone;
-the first full build comes with a coming release (roadmap RM20).*
+the first full build comes with a coming release.*
 
 <details>
 <summary><b>Install GlucoPhone on a phone, step by step</b> (and the warnings Android shows you)</summary>
@@ -219,6 +219,26 @@ Obtainium on a phone does not install the watch packages.
     <td><img src="docs/images/screenshots/report-daily.png" width="300" alt="PDF report daily page with the glucose trace, bolus and basal layers, daily totals and the recorded events"></td>
   </tr>
 </table>
+
+### GlucoSuite: our models to try
+
+**The collection: https://huggingface.co/collections/GlucoseDao/glucosuite-models-that-run-on-the-phone-or-watch**
+
+GlucoseDAO's own models for the phone and the watch. In the app, open **Any model → Add a model → On this phone**
+and pick one from GlucoseDao's list. Each model's page says what it does and how well it did.
+
+| Model | What it does |
+|---|---|
+| [food-photo-nutrition-dinov2-small](https://huggingface.co/GlucoseDao/food-photo-nutrition-dinov2-small) | Carbs, fat, protein, kcal and weight from a meal photo |
+| [food-photo-nutrition-finetuned](https://huggingface.co/GlucoseDao/food-photo-nutrition-finetuned) | The same from a meal photo, fine-tuned end to end |
+| [finger-heart-rate-camera](https://huggingface.co/GlucoseDao/finger-heart-rate-camera) | Heart rate from a fingertip on the phone's camera, or a video of one (in the app from 0.1.27) |
+| [kron-ppg-age](https://huggingface.co/GlucoseDao/kron-ppg-age) | Vascular age from a pulse wave (coming to the app) |
+| [gait-steps-phone-pocket](https://huggingface.co/GlucoseDao/gait-steps-phone-pocket) | Steps, and how even they are, with the phone in a pocket |
+| [watch-activity-wisdm](https://huggingface.co/GlucoseDao/watch-activity-wisdm) | Activity from the watch's motion sensors (coming to the app) |
+| [watch-exercise-mmfit](https://huggingface.co/GlucoseDao/watch-exercise-mmfit) | Which of ten gym exercises you are doing, from the watch (coming to the app) |
+| [face-expression-emotiefflib](https://huggingface.co/GlucoseDao/face-expression-emotiefflib) | Facial expression from a selfie (expressions, not feelings) |
+
+They are research models, not medical devices.
 
 ### Bring your own model
 
@@ -390,9 +410,9 @@ can join; the agreement and any withdrawal are recorded on the server. Without a
 with made-up participants, and `scripts/trial_stream_check.py` plays a streamed trial with several emulated
 phones. [Run a trial server](docs/trials.md#run-a-trial-server), [simulate a trial](docs/trials.md#simulate-a-trial).
 
-**Limits today:** trials have run on the Android emulator, not yet on a real phone or watch. Sharing runs
-while the Trials screen is open, not in the background; readings from the last six hours are sent when it is
-opened again. Heart rate reaches the phone in one-minute steps, through Health Connect. The host can administer the
+**Limits today:** trials have run on the Android emulator, not yet on a real phone or watch. A trial goes
+on with the screen closed, every 5 minutes by default (30 s to 1 h, or only while open, to choose); Android may
+stretch the intervals in deep sleep. Heart rate reaches the phone in one-minute steps, through Health Connect. The host can administer the
 server, so join trials of hosts you trust.
 
 The [trials guide](docs/trials.md) has the steps for each role, the scoring in detail, what is stored on

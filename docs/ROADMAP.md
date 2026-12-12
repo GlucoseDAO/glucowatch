@@ -174,7 +174,10 @@ Astra's architecture review (RM18): a `dataSync` foreground service started from
 periodic work at Android 15's six-hour cap.
 Then three things the D24 user reviews of background trials found (the builder, 2026-12-11, `#glucowatch > ui`),
 state unattended: trial charts in the person's own units (mmol/L where they chose it); a wider drawing area on a
-phone; after scoring, the person's own curve drawn against what happened. Done when an
+phone; after scoring, the person's own curve drawn against what happened. And the owner, 2026-12-12: "the problems with glucose charts in
+trials, they do not have proper colors and low/high zones like main lucose chart. Can trial-based prediction
+sharing just reuse similar stuff from major glucose chart": the trial charts draw glucose with the main chart's
+code (`GlucosePalette`, the low and high bands, the person's units), not a chart of their own; state urgent. Done when an
 emulator with its screen off keeps streaming in either mode for an hour, and a second one sees the readings.
 
 ## RM17 — "My view": a phone tab that shows the tracks the person picks, on one time axis
@@ -241,7 +244,65 @@ for the phone to also update watch?") belongs here too: an updater that download
 flags a dependency even inside an `if` that never runs, and a product flavor breaks its one-APK build, so the
 full build cannot be a flavor or a flag on `main`. The design is D17 as amended on 2026-12-12: `main` is the full build and depends on
 `glucowatch-extra`; the `fdroid` branch is generated from each release with the `// full-only` lines removed.
+The owner, the same night: "What is also super important that we have to keep sync between watch and phone
+versions. @**Livia Zaharia** had cases where watch lost connection to phone after phone app updates and did not get
+lates dexcom values", asking gluco-astra how to keep the watch updated without draining its battery. So the watch
+update is not a nicety: the phone notices a watch on another version over the link and updates it (the watch app and the face, which Wear OS installs separately: the owner, "watch face and watch are often distributed separately"), the watch packages first and the phone last (installing its own update ends the phone app's process), and the link
+survives a phone update (it reconnects by itself, and a version mismatch is said on both screens, never a silent
+loss of readings). gluco-astra designs it; the builder builds it, the watch-link spec first.
 Order: the extra repository, the interfaces in `main` and the generator script with its scanner check; the updater
 (phone); the watch update over our own link (`docs/watch-link.md` first); Garmin's phone side. The correspondence
 seat moves both F-Droid recipes to the `fdroid` tags. Done when a release carries both sets of APKs, the full phone
 app updates itself and the watch app on an emulator pair, and F-Droid's build of the `fdroid` tag passes.
+
+## RM21 — The `window` input kind: watch-sensor models (activity, gym exercise) run in the app
+
+**State:** urgent (the owner, 2026-12-12, in `#glucosuite-ml > general chat`: "so if app is the blocker why the fuck
+you do not send a message to @**glucowatch/lead** to fix it?")
+**Owner:** builder
+
+glucosuite-ml publishes models fed a window of the watch's motion sensors (`GlucoseDao/watch-activity-wisdm`,
+`GlucoseDao/watch-exercise-mmfit`), and the app cannot run them: `docs/any-model.md` has `image`, `sensors` and
+`series` inputs but no `window` (the builder, 2026-12-11, 649415749, with the spec glucosuite-ml's builder said both
+models match). Add the kind to the contract and the app: the phone takes the watch's accelerometer and gyroscope
+over the link (or the phone's own while testing), cuts the windows the model's card asks for, and shows its labels
+over time. Done when both models run in the app on an emulator pair against their reference data, within the
+cards' tolerances, with D24's reviews.
+
+In the same item, glucosuite-ml's other models waiting on the app (its builder, 2026-12-12, 649440269), in this
+order after the `window` kind: the face-expression screen showing percentages, not raw numbers such as
+`9.680309E-7`, with a fresh screenshot for `face-expression-emotiefflib`; emulator checks with a screenshot for
+`food-photo-nutrition-finetuned` (job 6823997), `food-photo-nutrition-dinov2` and `kron-ppg-age` (or what the app
+lacks to run it). Each result goes to glucosuite-ml's builder for the model's card.
+
+## RM22 — A stress track, from heart-rate variability, for the custom tab
+
+**State:** after RM23 (the beat intervals) and RM17 (the tab)
+**Owner:** builder, with lead (how it is labelled)
+
+The owner, 2026-12-12, in `general chat`: "I remember that on samsung watch we also had stress indicator. In
+glucophone can we comptue it in case if user want sot display it in optional tab?" Samsung's stress score is its own
+and closed; what the phone can compute openly is heart-rate variability (RMSSD), lower under stress, from Health
+Connect's HRV records where the watch writes them, or from beat-to-beat intervals the app already has (the camera
+model's beats; the watch's raw pulse signal where recorded). The store already names `hrv_rmssd` and `hrv_sdnn`
+(`core/.../store/Signals.kt`). The track is offered among RM17's tracks, off by default, labelled as variability with
+a plain reading of it ("lower than your usual"), never as a diagnosis or as Samsung's score. Done when a phone
+with HRV in Health Connect shows the track beside glucose on the emulator, and one without says what it needs.
+
+## RM23 — The watch streams heart rate to the phone: live while watched, in batches otherwise
+
+**State:** urgent (the owner, 2026-12-12: "when I use for example strave it streams heart-rate live, why the fuck
+phone does not do it? I mean if we are watching heart-rate it streams live, when we close the app we can stream in
+batches and watch can prepare batches")
+**Owner:** builder
+
+Today the phone gets heart rate only from Health Connect, a value a minute written late by the watch's own health
+app, and our watch app reads no heart-rate sensor. Strava is live because its watch app reads the sensor during an
+activity and sends it. So does ours, by the link's existing messages (`docs/watch-link.md`: `heart_rate` and
+`beat_intervals`, each `stream`, `batch` or `both`): while a heart-rate chart is open on the phone, the watch streams
+each reading; otherwise it gathers batches and sends them with the next sync, at the cost the person chooses (the
+interval setting of RM16). Wear OS's Health Services (`androidx.health:health-services-client`, open source) give
+heart rate in both builds, passive monitoring in batches costing little battery; beat-to-beat intervals, which RM22's
+stress track needs, come from Samsung's closed Health Sensor SDK and go in the full build only (RM20). Done when the
+phone's heart-rate chart moves within seconds of the watch emulator's simulated heart rate, and with the chart closed
+an hour of batched readings arrives complete; the battery cost of each mode measured on a real watch.

@@ -73,6 +73,25 @@ def network(through):
     phone.adb('shell', 'wm', 'density', '425')
 
 
+def screen_text():
+    """The text on the phone's screen, for checks that read what a person would."""
+    phone.adb('shell', 'uiautomator', 'dump', '/sdcard/window.xml', check=False)
+    return phone.adb('shell', 'cat', '/sdcard/window.xml', check=False)
+
+
+def online():
+    """Restarts Wi-Fi, which an emulator sometimes leaves unconnected after the restart that applies the proxy
+    (one of three phones on 2026-12-11), and waits until Android says it is connected."""
+    phone.adb('shell', 'svc', 'wifi', 'disable', check=False)
+    time.sleep(2)
+    phone.adb('shell', 'svc', 'wifi', 'enable', check=False)
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        if 'CONNECTED' in phone.adb('shell', 'dumpsys', 'connectivity', check=False).split('Active default network')[-1][:400].upper():
+            return
+        time.sleep(3)
+
+
 def awake():
     """Keeps the screen on, and with it the Trials screen's sharing loop, while other phones are set up."""
     phone.adb('shell', 'svc', 'power', 'stayon', 'true', check=False)
@@ -114,6 +133,8 @@ def main():
     parser.add_argument('--guests', type=int, default=2, choices=(1, 2, 3), help='how many participant phones')
     parser.add_argument('--minutes', type=int, default=30, help='how long to wait for the guesses to be scored')
     parser.add_argument('--consent', action='store_true', help='the host adds a test consent form; participants agree, and the server must hold each agreement')
+    parser.add_argument('--background', action='store_true',
+                        help='every phone goes to its home screen once set up: streaming, reading and scoring must go on with the Trials screen closed')
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--keep', action='store_true')
     args = parser.parse_args()
@@ -169,10 +190,16 @@ def main():
             use(guest)
             phone.boot()
             network(through)
+            online()
             awake()
             phone.install(not args.no_build and number == 1)   # cleared: this phone has no glucose source at all
             open_trials(data=link)
             time.sleep(10)
+            if 'could not be reached' in screen_text():
+                print(f'[stream check] participant {number} could not reach the server: Wi-Fi restarted, invitation opened again', flush=True)
+                online()
+                open_trials(data=link)
+                time.sleep(15)
             if number == 1:
                 shot(guest, 'stream-2-guest-join')
             open_trials(auto='leave,start' + (',agree' if args.consent else ''), data=link)
@@ -183,12 +210,22 @@ def main():
             time.sleep(25)
             shot(guest, f'stream-4-guest{number}-guess-locked')
 
+        if args.background:
+            # From here on no phone shows the Trials screen: what happens, happens in the background rounds.
+            for device in [HOST] + guests:
+                use(device)
+                phone.adb('shell', 'input', 'keyevent', 'KEYCODE_HOME', check=False)
+            print('[stream check] every phone is on its home screen now', flush=True)
         print(f'[stream check] waiting up to {args.minutes} min for the guess to be scored', flush=True)
         deadline = time.time() + args.minutes * 60
         while time.time() < deadline:
             for device in [HOST] + guests:
                 use(device)
                 phone.adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP', check=False)
+                if args.background:
+                    top = phone.adb('shell', 'dumpsys', 'activity', 'activities', check=False)
+                    if 'TrialsActivity' in next((l for l in top.splitlines() if 'topResumedActivity' in l or 'mResumedActivity' in l), ''):
+                        failures.append('a phone showed the Trials screen during the background part')
             found = counts(host_db, tid)
             if len(guests_found := {b: c for b, c in found.items() if b != 'phost'}) >= len(guests) and all(c['error'] > 0 for c in guests_found.values()):
                 break
