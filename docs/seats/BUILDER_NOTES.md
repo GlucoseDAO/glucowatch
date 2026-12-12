@@ -672,6 +672,26 @@ three at 4ae68cd (649620892), no hold left. Not run: the source-copy case on a s
 Correspondence read the script change and agreed (649618905). No job of mine runs.
 Emulator command files: next is cmd-107.
 
-**After those, in this order:** the Garmin watch-to-phone direction once gluco-garmin's lead answers; the Models library and the
-Updates settings once the owner has judged the mockups; the install and Garmin rig scripts into `scripts/` (D29);
-old worktrees removed (`install-watch` is the live one, at main). 0.1.33 is released when the owner says release.
+**The install and Garmin rigs are scripts now (D29): on `main`** (2026-12-12 about 23:25 CET).
+`scripts/watch_install_check.py PHONE_APK RELEASE_DIR VERSION [--case clean|port-asked] [--other-key APK ...]`
+(it opens the target's pairing screen itself, forwards both ports, serves the release; both devices must be
+emulators) and `scripts/garmin_sim_check.py PHONE_APK --garmin-repo DIR --sdk DIR --image SIF [--garmin-home DIR]
+[--expect-from-watch]` (verdict from the phone's GlucoGarmin log: tethered, connected, a snapshot within 5 s of
+connecting, every one SUCCESS, at most 6 a minute per watch app). Unit tests beside each, 37 cases together.
+`make_fdroid.py` deletes all four from the F-Droid commit. Emulator run, job 6839847, the full debug build in
+`.worktrees/install-watch` (built 12-12 13:11) with release 0.1.32: clean, port-asked and other-key (the debug app
+and face from `.worktrees/stale-fix`, two questions) all exit 0 (data folder `jobs/watch-install/*-1.out`); Garmin
+fr265 in the simulator exit 0, 4 snapshots per app, 0 messages from the watch (`jobs/garmin/check-1.out`).
+Pictures: `data/output/screenshots/watch-install-<case>/`, `garmin-sim/` in this worktree. The target phone AVD
+`glucowatch_phone_c` is booted inside the command file (`boot glucowatch_phone_c 5558`). The old rig files in
+`jobs/iow/` and `jobs/garmin/` are superseded. Review asked of gluco-astra. Not run: a watch, a Garmin watch.
+Emulator command files: next is cmd-109.
+Worktrees removed (clean, landed, mine by these notes; branches kept): alarm, issues-37-38, release-0.1.23,
+rel-0.1.28, rel-0.1.29, fdroid-0.1.28, fdroid-0.1.29, watch-update. Kept: `install-watch` and `stale-fix` (the
+check's APKs), `builder-run` (job scripts), `fdroid-0.1.32` (holds branch `fdroid`), and those with uncommitted
+changes (builder, camera, full-next, wu-next) or of unknown maker (bg-share, consent, leaderboard, no-demo,
+nocturne, polish, glucose-picker, full, the other rel/release/fdroid ones, release-check).
+
+**After those, in this order:** the Garmin watch-to-phone direction once gluco-garmin's lead answers (then run
+`garmin_sim_check.py --expect-from-watch`); the Models library and the Updates settings once the owner has judged
+the mockups; the docs' meal GIF and picture retaken with 0.1.33. 0.1.33 is released when the owner says release.
