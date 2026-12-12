@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from meal_forecast_check import (number, age_minutes, album_entry, exit_code, fallback, logged_grams, note_ready, outcome,
                                  pair_verdict, same_reading, settled, horizons, likeness, changes, shown_matches, snapshot_evidence, staged_name,
-                                 status_names)
+                                 status_names, note_minutes, shown_point)
 
 T = 1_800_000_000.0   # a read time in seconds
 MEAL = {'estimated': True, 'saved': True, 'photo_ok': True}
@@ -257,3 +257,26 @@ if __name__ == '__main__':
         if name.startswith('test_'):
             test()
     print('ok')
+
+
+def test_the_home_note_names_its_horizon():
+    assert note_minutes('in 30 min') == 30
+    assert note_minutes('in 1 h') == 60
+    assert note_minutes('in 1 h 30 min') == 90
+    assert note_minutes('in 10 h · end') is None   # the end: the last point
+    assert note_minutes('600 min') is None         # before #39: the chart length, and Home showed the last point
+    assert note_minutes(None) is None
+
+
+def test_home_is_matched_with_the_point_its_note_names():
+    latest = 1_000_000
+    snap = {'forecast': 'KronLSTM R.80 · 10 h|' + ';'.join(f'{latest + m * 60_000}:{100 + m}' for m in range(5, 605, 5))}
+    assert shown_point(snap, latest, 'in 30 min') == 130
+    assert shown_point(snap, latest, 'in 2 h') == 220
+    assert shown_point(snap, latest, 'in 10 h · end') == 700
+    assert shown_point(snap, latest, '600 min') == 700          # a build before #39
+    assert shown_point(snap, latest, 'in 12 h') == 700          # past the end: the last point, as the app does
+    assert shown_point(None, latest, 'in 30 min') is None
+    # The verdict's Home check compares with that point, not with the endpoint.
+    assert shown_matches('7.2', shown_point(snap, latest, 'in 30 min'), 'mmol/L')
+    assert not shown_matches('7.2', shown_point(snap, latest, 'in 10 h · end'), 'mmol/L')

@@ -36,9 +36,11 @@ What counts as evidence: only a debug build gives it. Started with exportDebugSn
 writes debug-phone-snapshot.json each time a forecast is shown, with the prediction's model id and the readings.
 The claim is only that the forecast was observed to move after Save with the latest reading unchanged; not that
 the model's inference used the meal. A pair is judged on those snapshot values: the snapshot must name the model, be written strictly after the switch
-or the Save, show the same latest reading (time and value) before and after, and match the number on Home. Then a
-changed forecast is "moved" (a pass for --expect moves). Besides the endpoint Home shows (up to +600 min),
-summary.json keeps the snapshot's forecast at +30, +60 and +120 min after the latest reading. A and an unchanged one "unchanged" (a fail). The snapshot's
+or the Save, show the same latest reading (time and value) before and after, and match the number on Home. Since
+#39 Home shows the point at the horizon its note names ("in 30 min" by default, "in 10 h · end" for the last
+point); before #39 it showed the last point, and the match follows the note either way. Then a changed forecast is
+"moved" (a pass for --expect moves) and an unchanged one "unchanged" (a fail). The endpoint and the snapshot's
+forecast at +30, +60 and +120 min after the latest reading are judged and reported separately. The snapshot's
 treatments cannot show the meal: they are the source's, and meals logged on the phone reach only the model
 (PhoneRepository.forecastTreatments); the meal is checked on Home's "N g logged" line instead. A release build
 writes no snapshot, so all its pairs are observations, labelled inconclusive.
@@ -186,7 +188,7 @@ def displayed(mgdl, unit):
 
 def horizons(snapshot, latest_time, minutes=(30, 60, 120)):
     """The snapshot's forecast (mg/dL) at +30, +60 and +120 min after the latest reading: the point nearest each
-    time, within 3 min. Home shows only the endpoint (up to +600 min), which can hide the near-term effect."""
+    time, within 3 min. Before #39 Home showed only the endpoint (up to +600 min), which hid the near-term effect."""
     prediction = (snapshot or {}).get('forecast') or ''
     if '|' not in prediction or latest_time is None:
         return {}
@@ -202,6 +204,43 @@ def horizons(snapshot, latest_time, minutes=(30, 60, 120)):
         if best and abs(best[0] - target) <= 3 * 60_000:
             found[m] = best[1]
     return found
+
+
+def note_minutes(note):
+    """The horizon the Home number is labelled with (core's ForecastReadout, from #39): "in 30 min", "in 1 h",
+    "in 1 h 30 min", "in 10 h · end". None for the end, or for a build before #39, whose note was the chart length
+    ("600 min") and whose number was the forecast's last point."""
+    note = (note or '').strip()
+    if not note.startswith('in ') or note.endswith('end'):
+        return None
+    hours = re.search(r'(\d+) h', note)
+    mins = re.search(r'(\d+) min', note)
+    if not hours and not mins:
+        return None
+    return (int(hours.group(1)) * 60 if hours else 0) + (int(mins.group(1)) if mins else 0)
+
+
+def shown_point(snapshot, latest_time, note):
+    """The snapshot forecast (mg/dL) the Home number shows: the point nearest the labelled horizon, or the last point
+    for the end and for builds before #39. None when the snapshot or the label gives no point."""
+    prediction = (snapshot or {}).get('forecast') or ''
+    if '|' not in prediction:
+        return None
+    points = []
+    for item in prediction.split('|', 1)[1].split(';'):
+        parts = item.split(':')
+        if len(parts) > 1 and parts[0].isdigit() and number(parts[1]) is not None:
+            points.append((int(parts[0]), number(parts[1])))
+    if not points:
+        return None
+    points.sort()
+    minutes = note_minutes(note)
+    if minutes is None or latest_time is None:
+        return points[-1][1]
+    target = latest_time + minutes * 60_000
+    if target >= points[-1][0]:
+        return points[-1][1]
+    return min(points, key=lambda p: abs(p[0] - target))[1]
 
 
 def likeness(shown, fixture, grid=12):
@@ -254,7 +293,8 @@ def pair_verdict(before, after, meal):
         if not reading.get('signal'):
             reasons.append(f'no signal from the app that the forecast finished {name} Save'
                            + (f" ({reading['signal_note']})" if reading.get('signal_note') else ''))
-        if reading.get('signal') and not shown_matches(reading.get('forecast'), reading.get('snapshot_mgdl'), reading.get('unit')):
+        home_mgdl = reading.get('shown_mgdl', reading.get('snapshot_mgdl'))
+        if reading.get('signal') and not shown_matches(reading.get('forecast'), home_mgdl, reading.get('unit')):
             reasons.append(f'the screen did not show the snapshot forecast {name} Save')
         if not reading.get('settled'):
             reasons.append(f'the forecast had not settled {name} Save')
@@ -426,7 +466,8 @@ def reading():
 
     def after(label):
         return shown[shown.index(label) + 1] if label in shown and shown.index(label) + 1 < len(shown) else None
-    found = {'forecast': after('Forecast'), 'glucose': after('Refresh now'), 'unit': after(after('Refresh now')),
+    found = {'forecast': after('Forecast'), 'forecast_note': after(after('Forecast')),
+             'glucose': after('Refresh now'), 'unit': after(after('Refresh now')),
              'age': next((t for t in shown if age_minutes(t) is not None), None), 'fallback': fallback(shown),
              'epoch': time.time()}
     # The line of meals logged on this phone sits below the fold.
@@ -679,7 +720,7 @@ def main():
             # A debug build writes a snapshot each time a forecast is shown; wait for one after the last step.
             ok, detail, latest = False, 'release build: no snapshot', None
             deadline = time.time() + 90
-            near = {}
+            near, taken = {}, (None, None)
             while debug and time.time() < deadline:
                 taken = snapshot()
                 ok, detail, latest = snapshot_evidence(*taken, current['since'], current['model'])
@@ -688,9 +729,12 @@ def main():
                     break
                 time.sleep(3)
             if ok:
-                # Home again, after the signal: the number shown now must be the snapshot's.
-                shown.update({k: v for k, v in reading().items() if k in ('forecast', 'glucose', 'unit', 'age', 'fallback', 'epoch')})
+                # Home again, after the signal: the number shown now must be the snapshot's, at the horizon its
+                # note names (+30 min by default since #39; the last point before it).
+                shown.update({k: v for k, v in reading().items()
+                              if k in ('forecast', 'forecast_note', 'glucose', 'unit', 'age', 'fallback', 'epoch')})
             shown.update({'signal': ok, 'signal_note': '' if ok else detail, 'snapshot_mgdl': detail if ok else None,
+                          'shown_mgdl': shown_point(taken[0], latest[0], shown.get('forecast_note')) if ok else None,
                           'latest_time': latest, 'horizons_mgdl': near})
             # The import status names the model; the home screen must not show a fallback forecast either.
             shown['model_ok'] = status_names(current['status'], current['model']) and not shown['fallback']
