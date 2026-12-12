@@ -195,29 +195,27 @@ abstract class GlucoseTile : TileService() {
 }
 
 /**
- * glucose-only: value and trend, change and age, the chart through the wide middle of the circle
- * (60% of the screen height), and the forecast if it is on. The class keeps its first name so a
+ * glucose-only: value and trend, change and age, then the chart through the wide middle of the
+ * circle, and the forecast if it is on. The class keeps its first name so a
  * tile added before the others existed stays in place.
  */
 open class GlucoseTileService : GlucoseTile() {
     override fun content(request: RequestBuilders.TileRequest, state: GlucoseState): LayoutElementBuilders.LayoutElement {
-        val chartAndReading = LayoutElementBuilders.Box.Builder()
-            .setWidth(expand())
-            .setHeight(dp(request.deviceConfiguration.screenHeightDp * 0.6f))
-            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_TOP)
-            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-            .addContent(chart(request, state, 0.6f))
-            .addContent(column()
-                .addContent(value(state, 40f))
-                .addContent(status(state))
-                .build())
-            .build()
+        // The reading sits above the chart, not on it, so the line never runs through the text.
         val column = column()
             .addContent(text("GlucoWatch", 12f, accent))
             .addContent(space(2f))
-            .addContent(chartAndReading)
-        forecast(state)?.let { column.addContent(space(4f)).addContent(it) }
+            .addContent(value(state, 36f))
+            .addContent(status(state, 12f))
+            .addContent(space(2f))
+            .addContent(chart(request, state, CHART_SHARE))
+        forecast(state)?.let { column.addContent(space(2f)).addContent(it) }
         return column.build()
+    }
+
+    private companion object {
+        /** What is left of the screen height once the text rows above and below are placed. */
+        const val CHART_SHARE = 0.42f
     }
 }
 
@@ -228,7 +226,7 @@ class GlucoseLightTileService : GlucoseAllTileService() {
 }
 
 /**
- * glucose-all and glucose-light: the clock on top, glucose over a large range chart, then
+ * glucose-all and glucose-light: the clock on top, glucose above a range chart, then
  * heart rate and the watch battery in one quiet row. Clock and heart rate update on the watch; heart rate
  * needs the permission the app asks for in Settings, and shows "--" until then.
  */
@@ -236,8 +234,6 @@ open class GlucoseAllTileService : GlucoseTile() {
     override val palette get() = ChartRenderer.Palette.GLUCOSE_ALL
 
     override fun content(request: RequestBuilders.TileRequest, state: GlucoseState): LayoutElementBuilders.LayoutElement {
-        val primary = if (light) 0xFF202624.toInt() else 0xFFF5F5F3.toInt()
-        val gray = if (light) 0xFF68716C.toInt() else 0xFFB8BAB9.toInt()
         val red = if (light) Brand.LIGHT_LOW else Brand.LOW
         val footer = LayoutElementBuilders.Row.Builder()
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
@@ -245,33 +241,22 @@ open class GlucoseAllTileService : GlucoseTile() {
             .addContent(gap(4f))
             .addContent(dynamicText(heartRate(), "--", "000", 14f, red))
             .addContent(gap(10f))
-            .addContent(icon(request, R.drawable.ic_battery, "battery", 14f, gray))
+            .addContent(icon(request, R.drawable.ic_battery, "battery", 14f, muted))
             .addContent(gap(4f))
-            .addContent(text("${battery()}%", 13f, primary))
-        val chartAndReading = LayoutElementBuilders.Box.Builder()
-            .setWidth(expand())
-            .setHeight(dp(request.deviceConfiguration.screenHeightDp * 0.55f))
-            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_TOP)
-            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-            .addContent(chart(request, state, 0.55f))
-            .addContent(column()
-                .addContent(glucoseValue(state, 36f))
-                .addContent(status(state, 11f))
-                .build())
-            .build()
-        val content = column()
-            .addContent(dynamicText(clock(), "--:--", "00:00", 36f, primary, bold = true))
-            .addContent(space(1f))
-            .addContent(chartAndReading)
-            .addContent(space(2f))
+            .addContent(text("${battery()}%", 13f, ink))
+        // Clock, reading, chart and footer each take their own row: nothing is drawn over the line.
+        return column()
+            .addContent(dynamicText(clock(), "--:--", "00:00", 28f, ink, bold = true))
+            .addContent(glucoseValue(state, 30f))
+            .addContent(status(state, 11f))
+            .addContent(chart(request, state, CHART_SHARE))
             .addContent(footer.build())
             .build()
-        return content
     }
 
     private fun glucoseValue(state: GlucoseState, size: Float): LayoutElementBuilders.LayoutElement {
-        val latest = state.latest ?: return text("---", size, if (light) Brand.LIGHT_MUTED else 0xFF858989.toInt(), bold = true)
-        val color = if (state.isStale()) if (light) Brand.LIGHT_MUTED else 0xFF858989.toInt()
+        val latest = state.latest ?: return text("---", size, muted, bold = true)
+        val color = if (state.isStale()) muted
             else ChartRenderer.glanceColorFor(latest.mgdl.toDouble(), state, latest.trend, palette)
         return text("${state.settings.unit.format(latest.mgdl.toDouble())} ${latest.trend.arrow}", size, color, bold = true)
     }
@@ -289,4 +274,8 @@ open class GlucoseAllTileService : GlucoseTile() {
     }
 
     private fun battery() = getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+
+    private companion object {
+        const val CHART_SHARE = 0.36f
+    }
 }
