@@ -70,6 +70,25 @@ object DemoData {
         }
     }
 
+    /**
+     * Synthetic steps, one count per 15 minutes (My view's bins): a few dozen while sitting, and a walk of about
+     * 1,000 to 1,500 steps a quarter hour from 60 to 105 minutes after each demo meal, so the walk lines up with
+     * the glucose falling back. Demo-only and deterministic, like [heartRate].
+     */
+    fun steps(nowMillis: Long, hours: Int = 24): List<StepBin> {
+        val bin = MyViewSeries.BIN_MS
+        val last = nowMillis - nowMillis % bin
+        return (hours * 4 - 1 downTo 0).map { i ->
+            val t = last - i * bin
+            val minutes = t / 60_000.0
+            val afterMeal = Math.floorMod(t - MEAL_OFFSET_MS, PERIOD_MS) / 60_000.0
+            val walking = afterMeal in 60.0..105.0
+            val count = if (walking) 1_250 + 250 * sin(2 * PI * minutes / 37)
+                else 60 + 50 * sin(2 * PI * minutes / 71 + 0.3) + 25 * sin(2 * PI * minutes / 17)
+            StepBin(t, count.toInt().coerceAtLeast(0))
+        }
+    }
+
     /** IOB and COB from [treatments], decaying linearly over 4 h and 3 h. No loop forecast. */
     fun loopStatus(nowMillis: Long): LoopStatus {
         val t = nowMillis - nowMillis % STEP_MS

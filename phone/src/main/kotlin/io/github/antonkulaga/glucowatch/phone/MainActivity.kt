@@ -172,6 +172,8 @@ open class MainActivity : Activity() {
     private lateinit var ownPanel: LinearLayout
     private lateinit var removeButton: Button
     private lateinit var sections: List<LinearLayout>
+    /** The My view tab (section 9): the tracks the person picked on one time axis. */
+    private lateinit var myView: MyViewPanel
     private lateinit var navigationBar: PhoneNavigationBar
     private lateinit var mainBack: ImageButton
     private var currentSection = 0
@@ -327,7 +329,9 @@ open class MainActivity : Activity() {
         val analysis = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val exports = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val about = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        sections = listOf(today, connect, model, watch, alarms, workouts, analysis, exports, about)
+        myView = MyViewPanel(this, repository)
+        val mine = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(myView) }
+        sections = listOf(today, connect, model, watch, alarms, workouts, analysis, exports, about, mine)
 
         buildToday(today)
         today.addView(Button(this).apply { text = "Refresh now"; Brand.style(this, false); setOnClickListener { scope.launch { render(repository.refresh()) } } }, 0)
@@ -1337,6 +1341,7 @@ open class MainActivity : Activity() {
         when (section) {
             2 -> if (modelPage != "menu" && !modelInstalling) showModelMenu()
             6 -> if (analysisPage != "menu") buildAnalysis(sections[6])
+            9 -> myView.back()
         }
     }
 
@@ -1345,6 +1350,7 @@ open class MainActivity : Activity() {
         if (target != 1 && currentSection == 1 && connectPage in setOf("sensor", "pump")) saveConnectionOnLeaving()
         currentSection = target
         if (target == 4) alarmsPanel.refresh()
+        if (target == 9) myView.shown()
         sections.forEachIndexed { i, section -> section.visibility = if (i == target) View.VISIBLE else View.GONE }
         navigationBar.select(PhoneDestination.forSection(target))
         mainBack.visibility = if (target == 0) View.GONE else View.VISIBLE
@@ -1365,6 +1371,7 @@ open class MainActivity : Activity() {
         if (navigateModelBack()) return true
         if (currentSection == 3 || currentSection == 1 && connectPage != "menu") { showConnectPage("menu"); return true }
         if (currentSection == 6 && analysisPage != "menu") { buildAnalysis(sections[6]); scroller.scrollTo(0, 0); return true }
+        if (currentSection == 9 && myView.back()) { scroller.scrollTo(0, 0); return true }
         if (currentSection != 0) { showSection(0); return true }
         return false
     }
@@ -2662,6 +2669,7 @@ open class MainActivity : Activity() {
     private fun showHeart(samples: List<HeartSample>) {
         heartSamples = samples
         chart.heart = samples
+        myView.homeHeart = samples
         val summary = HeartRateSource.summarize(samples)
         // A value more than 30 minutes old is not "current"; show it greyed rather than as now.
         val fresh = summary != null && summary.ageMinutes <= 30
@@ -2679,6 +2687,7 @@ open class MainActivity : Activity() {
         val now = System.currentTimeMillis()
         chart.readings = state.readings
         chart.unit = u
+        myView.state = state
         val forecastMinutes = repository.defaultForecastMinutes(state)
         val logged = foodLog.all()
         chart.food = logged.filter { it.isMeal }
@@ -2827,6 +2836,7 @@ open class MainActivity : Activity() {
         val latest = state.latest
         val now = System.currentTimeMillis()
         chart.forecast = prediction
+        myView.homeForecast = prediction
         if (latest != null) showForecastNumber(state, prediction) else clearForecastNumber()
         if (BuildConfig.DEBUG && intent.getBooleanExtra("exportDebugSnapshot", false) && latest != null) {
             val json = org.json.JSONObject()
