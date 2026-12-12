@@ -399,3 +399,4 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
 - **Last seen** (2026-12-12 11:30): #30 at 40bd724 (posted), #28 and #21 reviews only, #29 unchanged.
   were posted in 649543758.
 - **Unattended at about 13:00 UTC, 2026-12-12.** Making the two repositories public is on desk #181 as a Your move, because the classifier refused it (kit #1179). PR merges are the lead's relay (D30). The 0.1.32 gate is job 6831905 (debug, then signed release, KronLSTM, one cake meal); the builder publishes once I post that the forecast moved.
+- **Meal gate for 0.1.32 done (2026-12-12):** on the debug build, KronLSTM moved after a 93 g cake with the same reading. The script is on main as 2540779 and was reviewed by Astra in 8 rounds. Leftover work files are in the large-file area under tmp/meal-repro/ (delete after 0.1.32 ships). 0.1.32 is now held only for the builder's install-confirmation fix. COB ignoring phone-logged meals was handed to the builder.
