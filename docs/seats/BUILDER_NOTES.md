@@ -639,7 +639,31 @@ which still show the old dialog. Not run anywhere: a phone.
 Worktree `.worktrees/rm29`, branch `rm28`, level with main. Emulator command files: next is cmd-101 (remove
 `iow/ready` before submitting the runner; submit with `CMD_TIMEOUT=4500` for the forecast check).
 
-**After those, in this order:** the announced-meal route; the timing
-line in Any model; the Garmin watch-to-phone direction once gluco-garmin's lead answers; the Models library and the
+gluco-astra cleared af0b64e whole (649616316): no hold left on RM28's code. Its limits: Ask again not run on an
+Android screen, no hardware.
+
+**The announced-meal route: on `main`, not released** (2f6858c, 2026-12-12 about 23:00 CET).
+`LoggedTreatments.forForecast` (core, `ForecastLog`; 4 new cases) splits the phone's log at the latest reading: a
+meal logged since then is a `ForecastAnnouncement` at its own time for a model with future `carbs` (R.80, R.81),
+history at the latest reading otherwise; a dose is never announced. `PhoneRepository.forecastLog` replaces
+`forecastTreatments`, the watch forecast's key included. Emulator, demo, R.80, 110 g: +26/+56/+62 mg/dL at
+30/60/120 min (`jobs/rm28/forecast5.out`); the earlier history-route run gave +5/+26/+27 on other demo glucose, not
+like for like. Host, the bundle's own example: 110 g in slot 0 gives +10/+37/+57 against all-NaN.
+Learned: the demo has its own 45 g meal every 210 min (157 min past a multiple of 210 since 1970; 22:07 CET
+tonight, next 01:37, 05:07); a meal logged within 15 min of it is counted as the same meal and the forecast stays
+(`forecast4.out`). `meal_forecast_check.py` now calls that pair inconclusive (`demo_meal_near`, 29 tests); told to
+correspondence (649618825). Not run: a phone, Timestral, the watch's forecast path.
+
+**The timing line in Any model: on `main`, not released** (75ae49c). My reading of the item, from the roadmap's
+"the phone figures come from a real phone before the minute is fixed": `ModelTiming` in core/anymodel,
+`AnyPhoneModel.lastTiming` (set by `timed`), a grey line under the result in `AnyModelActivity.showPhoneModel`.
+Emulator, `any_phone_check.py` on `food-photo-nutrition-finetuned` with the reference pair in the data folder's
+`food-finetuned/`: 0.08 s, 0.39 s, 0.19 s, values in tolerance (`jobs/anytiming/any1.out`; that run ended 1 only
+for a stale whole-gram expectation of the meal dialog, fixed in the script after the run and not run again).
+Picture for the owner in `carbs and food` (649618801): his judgement is open. Not run: a phone, a sensor model.
+Review of both asked of gluco-astra (649618819, reply by about 00:15 CET: look at its pane if nothing came).
+Emulator command files: next is cmd-104.
+
+**After those, in this order:** the Garmin watch-to-phone direction once gluco-garmin's lead answers; the Models library and the
 Updates settings once the owner has judged the mockups; the install and Garmin rig scripts into `scripts/` (D29);
 old worktrees removed (`install-watch` is the live one, at main). 0.1.33 is released when the owner says release.
