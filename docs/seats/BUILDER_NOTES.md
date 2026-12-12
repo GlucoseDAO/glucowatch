@@ -695,3 +695,18 @@ nocturne, polish, glucose-picker, full, the other rel/release/fdroid ones, relea
 **After those, in this order:** the Garmin watch-to-phone direction once gluco-garmin's lead answers (then run
 `garmin_sim_check.py --expect-from-watch`); the Models library and the Updates settings once the owner has judged
 the mockups; the docs' meal GIF and picture retaken with 0.1.33. 0.1.33 is released when the owner says release.
+
+**gluco-astra held af297ed (649625718), four findings; fixes written, NOT committed, emulator rerun in flight**
+(2026-12-12 about 23:55 CET, the session stopped here on the account's usage limit). In the worktree, uncommitted:
+`scripts/watch_install_check.py`, `garmin_sim_check.py` and their two tests (58 unit cases pass with
+`test_default_model_check.py`). Garmin: the watch app's id from `manifest.xml` (`--app-id`), a connection of 60 s,
+a snapshot within 5 s and a later round 25 s on, answers only inside a connection, lines before the run dropped,
+`logcat -c` and the Apptainer run must succeed, the driver ends 3 or 4 and lists `fresh-files.txt` (the watch app
+counts as loaded when the simulator wrote a file named after the PRG: **unproven**, the first rerun shows whether
+such a file exists; if not, read `fresh-files.txt` in `data/output/screenshots/garmin-sim/` and pick the right
+evidence). Install: the target's state checked before the phone is touched, questions matched by package, each
+package must be said "installed" in this run, typed text read apart from the hint, the code not printed, the lock
+must be seen. Not done of the review: a per-attempt log line in `GarminBridge` (glucowatch-extra), a controlled
+delay for the lock. Rerun: job 6840104 (ends by itself, IDLE=240), command files cmd-109 and cmd-110, outputs
+`jobs/watch-install/*-2.out` and `jobs/garmin/check-2.out` in the data folder. Next: read them, fix, commit, push,
+answer under 649625718. Emulator command files: next is cmd-111.
