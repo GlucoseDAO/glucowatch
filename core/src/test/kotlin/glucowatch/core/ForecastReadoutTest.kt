@@ -49,4 +49,48 @@ class ForecastReadoutTest {
         assertNull(ForecastReadout.pick(null, origin, 30))
         assertNull(ForecastReadout.pick(Prediction("test", emptyList()), origin, 30))
     }
+
+    private fun at(vararg seconds: Long) = Prediction("test", seconds.map { PredictedPoint(origin + it * 1000L, it.toDouble()) })
+
+    @Test fun `the exact point wins over a later one that rounds to the same minute`() {
+        // Points at +30:00 and +30:20: the second rounds to 30 min too, but +30 asks for 1,800 s.
+        val readout = ForecastReadout.pick(at(1_500, 1_800, 1_820), origin, 30)!!
+        assertEquals(1_800.0, readout.point.mgdl)
+        assertEquals("in 30 min", readout.label)
+    }
+
+    @Test fun `irregular timestamps pick the nearest point and label it with its own minutes`() {
+        val p = at(290, 1_710, 3_670, 7_250, 36_000)
+        assertEquals(1_710.0, ForecastReadout.pick(p, origin, 30)!!.point.mgdl)
+        assertEquals("in 29 min", ForecastReadout.pick(p, origin, 30)!!.label)
+        assertEquals(3_670.0, ForecastReadout.pick(p, origin, 60)!!.point.mgdl)
+        assertEquals(7_250.0, ForecastReadout.pick(p, origin, 120)!!.point.mgdl)
+    }
+
+    @Test fun `steps that land on the same point across a gap are offered once`() {
+        // Nothing between +10 and +3 h: +30, +60 and +120 would all pick the +10 or the +3 h point.
+        val p = at(300, 600, 10_800, 36_000)
+        val options = ForecastReadout.available(p, origin)
+        assertEquals(options.size, options.map { ForecastReadout.pick(p, origin, it)!!.point.timeMillis }.toSet().size)
+        assertEquals(ForecastReadout.END, options.last())
+    }
+
+    @Test fun `a forecast with one distinct point cannot cycle and keeps the remembered choice`() {
+        val short = forecast(30)
+        assertEquals(listOf(ForecastReadout.END), ForecastReadout.available(short, origin))
+        assertEquals(false, ForecastReadout.cyclable(short, origin))
+        // A remembered +120 survives a tap during a short forecast and applies again to a long one.
+        assertEquals(120, ForecastReadout.next(short, origin, 120))
+        val long = forecast(600)
+        assertEquals(true, ForecastReadout.cyclable(long, origin))
+        assertEquals("in 2 h", ForecastReadout.pick(long, origin, 120)!!.label)
+    }
+
+    @Test fun `a stored choice is restored on a long forecast`() {
+        val long = forecast(600)
+        for (stored in ForecastReadout.choices) {
+            val readout = ForecastReadout.pick(long, origin, stored)!!
+            assertEquals(stored == ForecastReadout.END, readout.end)
+        }
+    }
 }
