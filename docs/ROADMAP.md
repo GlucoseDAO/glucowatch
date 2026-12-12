@@ -325,3 +325,31 @@ when no paired watch app answers. It walks the person through turning on Wireles
 code, installs the watch app and the face from the same release as the phone, then opens the app's pairing.
 Done when, on an emulator pair with no watch app installed, the button installs both packages and the link pairs,
 and once on a real Galaxy watch.
+
+## RM25 — One model library: every model by what it reads and what it gives, active or only downloaded
+
+**State:** unattended, after RM20's 0.1.30 (the owner, 2026-12-12, with a screenshot of the Any model tab: "we should have a model library and being able to select on which inputs and outputs which models work and which models are on device and active and which models are just downloaded but not active ... Current anymodel ui is unnecessary mess")
+**Owner:** lead (the design and the tab bar), builder (the build), gluco-astra (the review and the user reviews, D24)
+
+The phone keeps models in two places that do not know of each other. The **Model** tab picks the glucose forecast,
+from the bundled models or Hugging Face. The **Any model** tab mixes OpenRouter chats, ready-made food examples and
+"Add a model". The glucose picker also listed models that do not forecast glucose (fixed for 0.1.30 by the
+`glucose-forecasting` tag). The two tabs become one **Models** tab:
+
+- **By what a model gives.** One section per output: glucose forecast, food from a photo, age from a face, heart rate,
+  activity, text answers. Each section shows the **active** model, the one the app uses for that output, first. Below
+  it come the other models in the library that give the same output.
+- **Each model's row** shows what it reads (glucose history, a photo, the camera, watch sensors, text), where it runs
+  (on this phone, or a named endpoint: OpenRouter, the person's own), its state (active, downloaded but not active,
+  or not downloaded), and its size. Tapping a row makes it active for that output, removes its download, or opens its
+  card.
+- **Adding** goes through one button per section, "Add a model for <output>". It searches GlucoseDao's models on
+  Hugging Face with that output's tag (`glucose-forecasting` first; glucosuite-ml tags the rest the same way, D26),
+  or takes any Hugging Face address or endpoint. A model whose manifest gives a different output is refused with
+  the reason.
+- **Tags and manifests are the contract:** the output comes from the Hugging Face tag and from `anymodel.json`'s
+  `task`, the inputs from its `input.kind`. The bundled forecast models carry the same fields in code.
+
+The tab bar loses one tab. Done when the emulator shows every model the phone has, in the right section, with its
+state; switching the active glucose model changes the forecast on Today; a food model cannot be made the glucose
+forecast; and gluco-astra's user reviews pass on screenshots (D24).
