@@ -17,7 +17,11 @@ internal object VideoFrames {
     /** At most this many frames are read: a camera model takes up to a minute, and 60 s at 60 fps is 3600. */
     private const val MAX_FRAMES = 3600
 
-    fun read(context: Context, uri: Uri): Map<String, List<SensorPrep.Sample>> {
+    /**
+     * [active] is asked before every frame: once it says no, the import was cancelled (a live recording started, the
+     * screen closed), and reading stops with a [kotlinx.coroutines.CancellationException] instead of decoding the rest.
+     */
+    fun read(context: Context, uri: Uri, active: () -> Boolean = { true }): Map<String, List<SensorPrep.Sample>> {
         val times = presentationTimesUs(context, uri)
         val retriever = MediaMetadataRetriever()
         try {
@@ -33,6 +37,7 @@ internal object VideoFrames {
             val samples = ArrayList<SensorPrep.Sample>(count)
             // One frame at a time, recycled at once: a batch of full-size frames would not fit in memory.
             for (index in 0 until count) {
+                if (!active()) throw kotlinx.coroutines.CancellationException("The video import was cancelled")
                 val bitmap = retriever.getFrameAtIndex(index)
                     ?: throw IllegalArgumentException("The video could not be decoded after frame $index of $frames")
                 try {

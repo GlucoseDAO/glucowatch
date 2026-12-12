@@ -21,7 +21,10 @@ from a file or URL, save credentials and automatically download/select the suppl
 The normal GlucoPhone release APK includes ONNX Runtime Android 1.28.0 (MIT licensed)
 from Maven Central. It runs the GlucoseDao exports below locally, including on x86_64
 emulators. Import your private configuration on Connect; no separate development APK
-is needed. Imports allow up to 128 MiB and fetch preprocessing sidecars automatically.
+is needed. A glucose model's graph has no size limit: above 50 MB (a streamed model's two graphs counted
+together) the phone asks first, since a large model may be slow and use much memory, and Cancel leaves the model
+in use as it was. Running out of memory while a model loads is reported, not a crash. Imports fetch
+preprocessing sidecars automatically.
 Graphs stream into private temporary files using a small buffer, including the 114 MB
 Timestral graph, rather than being duplicated in the Java heap during download.
 The shared adapter is in `onnx-inference/`; feature preparation and predictors are
@@ -60,6 +63,7 @@ has been made. Developer screenshot/configuration extras stay out of release bui
 | Export | Past context | Inputs |
 |---|---|---|
 | Linear trend | 20 min | Glucose only. Built in; no download |
+| Koopman (EDMD) | 60 min | Glucose only. Built in; no download; up to 120 minutes |
 | KronLSTM R.80 (default with a key) | Current stretch, up to retained history | Glucose, basal, bolus and carbs in physical units; recurrent memory; 10 h forecast |
 | Timestral R.81 | 72 h | Glucose, basal, bolus and carbs in physical units; 2 h forecast |
 | CITRAS upper bound | 72 h | Glucose, basal, bolus, carbs, persisted scalers |
@@ -78,7 +82,19 @@ first 120 minutes; its scores do not establish accuracy at 240 minutes.
 
 ## Accessible models
 
-With no key or imported model, the watch and phone use **Linear trend** (`linear`).
+With no key or imported model, the watch and phone use **Linear trend** (`linear`), which the phone's
+chart and Model tab label **Linear trend (simple)**.
+
+**One tap on the phone.** While the forecast is Linear trend, or the imported model is missing, Today and the
+Model tab show the card **Use our forecast model**: KronLSTM R.80, about 41 MB. **Download and use** downloads its
+two graphs with a progress bar, checks them on the phone and makes the model the forecast; no key is needed, and
+nothing is fetched before the tap. **Cancel** stops it at any point, during the check too, and what was fetched
+stays: **Resume download** (or **Check and use**) goes on from there, also after the app was closed. A download
+that was stopped, or overtaken by another choice of model, never changes the forecast. Each graph is compared
+with the SHA-256 the Hub lists for it. **Not now** puts the card on Today aside; the Model tab keeps it. With
+another model imported and Linear trend chosen, the card is not shown. `scripts/default_model_check.py` runs
+the whole path on the emulator with demo data.
+
 Supplying a GlucoseDao key enables automatic download, validation and selection of **KronLSTM R.80**
 when there is no installed model or explicit previous forecast choice. KronLSTM R.80 itself is
 public: without a key it is not selected automatically, but it can be chosen by hand from
@@ -94,6 +110,7 @@ keeps that commit. W38.2 and W34.2 use the same ten-channel contract as W38.7, s
 GlucoseDao list offers all three.
 
 - **Linear trend** — id `linear`. Least-squares line through the last 20 minutes. This is the forecast that runs with no imported model.
+- **Koopman (EDMD)** — id `koopman`. A fixed linear operator on a lifted state of the last hour (twelve 5-minute readings plus quadratic terms of level, velocity and acceleration), applied once per 5-minute step. Its coefficients are Kotlin source in `KoopmanCoefficients.kt`, fitted offline by ridge regression on the 1,356 training people of MetaboNet 1.1 (the operator was first fitted on 30 simulated patients; the real-data refit lowered MARD on 165 held-out people from 12.7 / 21.7 / 29.8 % to 12.1 / 20.9 / 29.4 % at 30 / 60 / 120 min, against 16.3 / 31.5 / 55.6 % for the linear trend). Only the coefficients come from that data. It returns no forecast when a reading is missing in the last hour, forecasts at most 120 minutes, and drifts towards a typical level over hours. It shows no uncertainty band until one is calibrated on real data.
 - **KronLSTM R.80** — `GlucoseDao/WHAT_IF_FORECAST-KronLSTM-R.80-10h-planned_bolus-physio_consistency`, verified revision `dce2aea195aedd6cd750d813ca3506a1e35ecdc6` on 2026-11-04. The version 3 bundle imports `history.onnx` and `decode.onnx` together, with metadata from the same commit. All memory outputs are read in one history call. New readings append to memory; corrected inputs or a different history stretch replay it from zero. `config.example.yaml` selects this model.
 - **Timestral R.81** — `GlucoseDao/WHAT_IF_FORECAST-Timestral_28M-R.81-2h-announced_meals-physio_consistency`, verified revision `13bded1cc868e8e64009c36c0340fd1dd851ce8f` on 2026-11-04. Its `history`/`future` tensors and `glucose_mgdl` output use physical units. Persisted scalers must not be applied a second time.
 - **CITRAS** — `GlucoseDao/CITRAS-full-1e-4-cov-lossmard-ctx864-futureallchannels-fdrop0-upperbound-mv1-s42`, revision `267db866277860b81d9f53229de7547c9557d0eb`. Published 2026-09-19, files last updated 2026-10-03. Forecast export with persisted scalers. The live app withholds future glucose, insulin and carbs. Shortcut name: CITRAS.
@@ -199,7 +216,7 @@ watch ONNX inference can also be captured with `--model-bundle` using its own so
 
 ## Phone model navigation and credentials
 
-The Model tab has Linear trend and Imported ONNX. Imported ONNX opens a source menu: **GlucoseDao organization** or **Import another model**. GlucoseDao lists names without requiring an address. Its token is the existing `HF_TOKEN`; a blank token accesses public repositories. Refresh persists an edited organization token. **Back to model sources** and Android Back return to the source menu.
+The Model tab has Linear trend, Koopman (EDMD) and Imported ONNX. Imported ONNX opens a source menu: **GlucoseDao organization** or **Import another model**. GlucoseDao lists names without requiring an address. Its token is the existing `HF_TOKEN`; a blank token accesses public repositories. Refresh persists an edited organization token. **Back to model sources** and Android Back return to the source menu.
 
 The other-model page has an address and a separate optional access token. Debug builds initially fill both model token fields from `HF_TOKEN` or `HUGGINGFACE_TOKEN` in `.env`; each field can then be edited independently. **Find ONNX model** lists repositories/files and **Download & import** validates the selected bundle before replacing the previous model. **Import downloaded ONNX file** works without a token. There is one source-menu control per page and one download/import action per file.
 

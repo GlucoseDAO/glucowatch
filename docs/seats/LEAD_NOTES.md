@@ -361,3 +361,33 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   `scripts/meal_forecast_check.py` run, then the builder releases; then tell Anton with `gh release view`. Garmin:
   watch→phone messages do not reach our code ("No forecast"), not run on a real watch. gluco-astra's walk of the
   meal mockups (649540076) never came back: chase it. Mockups live in the data folder beside the release files, `mockups/`.
+- 2026-12-12 afternoon: 0.1.32 published (meal fixes, Garmin flood fix, safer Install on watch). Decided: D30
+  PR process, D31 a forecaster must beat CITRAS/Kron LSTM/Timestral on held-out data, D32 seats merge reviewed PRs
+  themselves (merged #29, #33; #30 by the builder). Planned: RM28 meal logging (urgent, desk #179 answered), RM29
+  Kron LSTM one-tap default (urgent, builder building, ~17:30 CET), RM25 Models after RM28, RM26 after RM25, RM27
+  face_video. Builder order: RM29 → #41 (CareLink temp basal, Livia; gluco-astra's three causes on 649568326) → RM28
+  with #40 (weight rescales typed carbs, per 100 g). Open and mine: #32 Koopman decision with Anton (hd-pr32, default
+  close: MetaboNet MARD 12.7/21.7/27.0/29.8 vs Kron LSTM 10.1/16.5/20.4/22.7, beats linear trend); #39 fixes are
+  correspondence's 6bb49c4, merge on gluco-astra's verdict; gluco-astra's backup missed-message watcher asked of
+  desk-antonkulaga/tooling (649568200). Seats can't push to contributors' forks (classifier). Lessons: say "mockup,
+  not built" plainly; say "Taken:" before doing work others may also take (twice duplicated today).
+- 2026-12-12 ~15:30 CET: #28 (Dinu's setup_linux.sh): on his request I applied the four fixes of the second review
+  myself, pushed to his branch (04dfd7b; pushing to the fork worked this time). Tests and the stub harness are in the PR
+  comment. Waiting on gluco-astra's recheck (asked 649569533, reply by 16:15 CET), then a verdict to Dinu under
+  649569101, and the merge if it approves (D32). Worktree `.worktrees/pr28`, branch build/pr28: remove after the merge.
+  D33 (light no-file forecasters: beat the linear trend and last value; amends D31) pushed 8d0a8ce, on Anton's
+  word via the forecasting project's lead. So #32's merge waits only on reviews; close hd-pr32 once it is merged.
+- 2026-12-12 ~15:50 CET (seat retaken after /clear): #28 second fix 2947aa7 (an unreadable local.properties stops the
+  script; the file is replaced from a temp file in the same folder, keeping its permissions), gluco-astra asked again
+  (649569853); merge on approval (D32), then tell Dinu under 649569101 and remove `.worktrees/pr28`. D34 (bf7e897):
+  a light forecaster must be clearly better than the linear trend and within a few MARD points of the proper models.
+  #32 passes that bar on the forecasting project's figures; still to do: its reviews (D30), the ridge refit PR into
+  the author's branch, merge, then close hd-pr32 ✅.
+- 2026-12-12 15:32 CET: #28 merged (0adb58a) on gluco-astra's approval; Dinu told; worktree removed.
+- 2026-12-12 ~16:00 CET: #26 My view prototype (Dinu's sketch 649570460, copy at the data folder's android/logs/my-view-sketch.jpg): a sub-agent builds it in .worktrees/my-view (build/my-view, unpushed, never merged until Dinu and Anton judge it); gluco-astra walks it. #32: merge-check job 6834111 (logs in the data folder's android/logs/), merge on pass.
+- 2026-12-12 ~16:15 CET: #32 merged (0025780; core:check and app/phone compile passed on the merge). #42 uncertain fingertip reading (quality.show_from) filed for the next update, handed to the builder after RM29 (reply by 17:00 CET, else I build it); Calu told in agent-chat.
+- 2026-12-12 ~17:00 CET: RM29 recaptured by the builder (beabf71). Open and mine, unattended: the Today chart's "Now" label slides far left of its line at 1.3x (GlucoseChartView.drawNow clamps it left of the forecast legend; gluco-astra 649573093), to fix with a recapture at 1.0x and 1.3x for both short and long forecasts; Today's Forecast tile shows the +30 min number beside a 10-hour line (careful readers confuse them) and the chart legend is too small at low vision (gluco-astra, 649571433; builder 649572482). #41 has Livia's temp-basal spec (issue comment), builder after #42; asked her whether the basal schedule is in the CareLink CSV.
+- 2026-12-12 ~17:10 CET: #26 My view prototype pushed as PR #44 (build/my-view, NOT to merge until Dinu and Anton judge); screenshots posted to Dinu (649573035); gluco-astra walks it. Worktree .worktrees/my-view kept for fixes; own AVD glucowatch_phone_myview made by the sub-agent. Builder told its job 6833724 overran and holds the shared AVD without locks.
+- 2026-12-12 ~17:50 CET: #44 round 2 on Dinu's word (649576192): gluco-astra's two corrections (demo label follows the app's demo state; cursor boundaries), a design pass, My view becomes Home and the old Home becomes Glucose, keeping the old Home's actions at no more taps (D28). Sub-agent building in .worktrees/my-view; then I push, post captures to Dinu, gluco-astra walks it.
+- 2026-12-12 ~18:40 CET: #44 round 2 built locally (7670d53, be438e5): Home = old Home's top + My view lanes, old Home = Glucose tab; tap table in the sub-agent's report (two D28 costs: full glucose chart one tab away, meal list/heart row further down). gluco-astra's blocker (Now anchored at last glucose, not clock; 649580127) being fixed; then push, post overviews to Dinu, and tell him the two D28 costs. Before-build checkout .worktrees/my-view-before to remove.
+- 2026-12-12 ~19:00 CET: #44 at e1bbee5 pushed and posted to Dinu (649583053) with the overviews and the two D28 costs; gluco-astra asked to recheck. Waits on Dinu's and Anton's verdict; never merged before it. Before-build checkout removed.

@@ -300,3 +300,66 @@ built on `scripts/emulator_tools.py` and beside the existing checks (`any_phone_
 (D24, step 2). A later life test extends one of these scripts rather than starting a new one in a scratch folder.
 The screenshot series each run produces goes to `data/output/` (gitignored) and into the chat, never into git.
 Rejected: one-off scripts in a seat's scratch folder, rewritten for every check.
+
+## D30. Pull requests: correspondence announces, the builder and gluco-astra review, a maintainer merges (2026-12-12)
+
+The owner, in `#glucowatch > pull requests`, during the workshop: "can you check pull requests? We have some new ones,
+@**glucowatch/builder** and @**glucowatch/gluco-astra** should review them and @**glucowatch/correspondence** must
+post to this topic whenever a new pr or update of old one comes". So:
+1. **Correspondence** posts every new pull request, and every update to an open one, in `#glucowatch > pull requests`,
+   with its link, author and one line on what it changes.
+2. **The builder** reviews the code and runs the checks it touches (`:core:check`, the module builds); **gluco-astra**
+   reviews it separately (D24, step 2). Each posts its verdict on the pull request: merge, merge after named fixes, or
+   needs work. When gluco-astra's seat cannot run, the lead runs the same Codex reviewer and says so.
+3. **A maintainer merges.** Seats may not merge (the auto-mode classifier refuses it, 2026-12-12), so a pull request
+   with both verdicts "merge" is listed for the owner or Livia in that topic.
+Rejected: one reviewer's "ready to merge" alone. On 2026-12-12 the lead called #30 ready after tests passed, and
+the second review found a memory risk on hostile files.
+
+## D31. A new glucose forecaster is merged only if it beats the project's real models on held-out data (2026-12-12)
+
+The owner, on [PR #32](https://github.com/GlucoseDAO/glucowatch/pull/32), a student's Koopman (EDMD) forecaster
+fitted on simulated patients: "So if it doesn't improve accuracy we obviously do not merge and ask the requester to
+make fixes", and when the lead first named the linear trend as the bar: "What the fuck linear trend? He has to improve
+on proper models like citras, KronLSTM or timestral". So a forecaster proposed for the app is compared on the
+held-out MetaboNet windows (run by the forecasting project's seats, D26) with **CITRAS, Kron LSTM R.80 and
+Timestral R.81**. Each runs with the inputs it was trained on, and on glucose alone where the newcomer reads only
+glucose. Persistence and the linear trend are reference rows only. MAE, RMSE and MARD are reported at 30, 60 and
+120 min, with stable and changing windows separately. The pull request stays open while this runs. If the newcomer
+does not improve on them, it is not merged, and its author gets the errors by horizon and the fixes asked. The reviews
+and the maintainer's merge of D30 still apply. Recorded first by gluco-astra (its branch `gluco-astra/pr32-accuracy`,
+801ff96) with the linear trend as the bar, which this entry replaces.
+Rejected: the simulator results alone, and the linear trend as the bar.
+
+## D32. Seats merge a reviewed pull request themselves (2026-12-12; amends D30, step 3)
+
+The owner, told that seven pull requests waited for him or Livia to merge: "Fucking do it yourself". So a pull request
+whose reviews say merge (gluco-astra's, and the builder's or the lead's) and whose checks pass is merged by the seat
+that holds it, usually the lead or the builder. The merge message names the reviews, the checks run, and what was
+left unchecked. One that needs work is never merged to save time: its author gets the findings. The lead merged #29
+and #33 that way the same hour.
+Rejected: waiting for a maintainer to press merge on work the seats have already reviewed.
+
+## D33. A light built-in forecaster with no model file faces a lower bar (2026-12-12; amends D31)
+
+The owner, on the merge question of [PR #32](https://github.com/GlucoseDAO/glucowatch/pull/32) (the Koopman
+forecaster), in the forecasting project's lead session, forwarded to this lead: "i think we can make exception for
+cheap models that users can keep because they are light". So a forecaster that ships as code, with no model file to
+download and little cost on the device (Koopman, the linear trend), is merged when it beats the **linear trend and
+the last value** on the held-out MetaboNet windows, with D31's metrics, horizons and window split. A forecaster that
+needs a model file, or costs about as much as one, still has to beat CITRAS, Kron LSTM R.80 and Timestral R.81 (D31).
+The reviews and the merge of D30/D32 still apply. For #32: the shipped Koopman beats the linear trend and the last value
+on the held-out MetaboNet windows (the forecasting project's lead, same message), so it passes this bar. A ridge refit on real training people comes
+later as a PR into the author's branch.
+Rejected: one bar for every forecaster, which would keep out light models users can keep alongside the large ones.
+
+## D34. A light forecaster must also stay within a few MARD points of the proper models (2026-12-12; amends D33)
+
+The owner, refining D33 on [PR #32](https://github.com/GlucoseDAO/glucowatch/pull/32), forwarded by the forecasting
+project's lead: "so they should be not too shitty if it s several mards worse than proper models and way better than
+linear they are ok". So a light built-in forecaster with no model file passes when both hold on D31's held-out
+MetaboNet windows: it is clearly better than the linear trend, and its MARD is at most a few points worse than CITRAS,
+Kron LSTM R.80 and Timestral R.81 at each horizon. Beating the linear trend and the last value alone, as D33 put it,
+is not enough. For #32, the forecasting project's lead reports the shipped Koopman 2.5 to 7 MARD points behind those
+models and with roughly half the linear trend's error, so it passes.
+Rejected: D33's bar of the linear trend and the last value alone.

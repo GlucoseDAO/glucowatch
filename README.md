@@ -178,9 +178,9 @@ Obtainium on a phone does not install the watch packages.
 - **Meals and insulin:** take or pick a photo of food, record carbs, and log insulin doses on the chart.
   Meals, doses and photos stay on the phone.
 - **Food estimates from a photo:** a model fills a meal's carbohydrates, fat, protein and weight for you
-  to correct. It runs on the phone once you add a food model, or on a model service you
+  to correct. It runs on the phone once you download one of [GlucoseDao's food models](https://huggingface.co/GlucoseDao) (a tap in the meal dialog or in Connect, Food photos), or on a model service you
   choose, open-source models included: OpenRouter by default, or your own server (Ollama, llama.cpp, vLLM),
-  set up with its address, model and key; only then does the photo leave the phone, and only when you tap Estimate.
+  set up with its address, model and key; only then do a meal's photos and your note on it leave the phone, and only when you tap Estimate carbs, or ask several models to compare that meal.
   Tap a meal on the chart to see its photo and numbers. See the [guide](docs/any-model.md).
 - **Any model:** try a model on a photo or text, health or not: a recipe from a photo, a food label read
   out, a chat. Add your own from an online service. See the [guide](docs/any-model.md).
@@ -230,7 +230,8 @@ Obtainium on a phone does not install the watch packages.
 
 **The collection: https://huggingface.co/collections/GlucoseDao/glucosuite-models-that-run-on-the-phone-or-watch**
 
-GlucoseDAO's own models for the phone and the watch. In the app, open **Any model → Add a model → On this phone**
+GlucoseDAO's own models for the phone and the watch, trained in the open in
+[GlucoseDAO/glucosuite-ml](https://github.com/GlucoseDAO/glucosuite-ml). In the app, open **Any model → Add a model → On this phone**
 and pick one from GlucoseDao's list. Each model's page says what it does and how well it did.
 
 | Model | What it does |
@@ -276,7 +277,7 @@ short description file, type its name in the app, and run it.
   name; the app fetches the model file next to it and pins it by its checksum. Your Hub token is only ever
   sent to huggingface.co.
 - **A food model fills meals:** one whose task is `food-estimate` fills a meal's carbohydrates, fat,
-  protein and weight when you tap Estimate.
+  protein and weight when you tap Estimate carbs.
 - **Glucose forecasts** have their own format: import an ONNX forecast model from a file or Hugging Face under
   **Model**, as the [prediction guide](docs/prediction.md) describes.
 - **Online models too:** under **Any model** a model can also run on a service you choose, as described above.

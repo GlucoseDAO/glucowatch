@@ -1,0 +1,1 @@
+The glucose tiles' text no longer overlaps the chart on round Galaxy watch sizes.

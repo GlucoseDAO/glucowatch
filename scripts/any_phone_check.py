@@ -173,6 +173,9 @@ def main():
                 if any(t.startswith('⚠') for t in seen):
                     break
                 time.sleep(2)
+            # Fat, protein and weight stand behind one link (RM28): opened, so the fields can be read.
+            tap_containing('Add weight, fat', swipes=1)
+            seen = texts()
             phone.shot('any-phone-4-meal')
             print('[any phone] the meal dialog says: ' + ' | '.join(seen)[:500].replace('\n', ' / '), flush=True)
             on_phone = any('made on this phone' in t for t in seen)

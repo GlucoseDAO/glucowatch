@@ -35,6 +35,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -67,7 +68,9 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     private var phoneProblem = ""
     /** A sensor model's recording in progress, the finished one waiting to run, and its last result. */
     private var recorder: Recorder? = null
-    private var phoneRecording: Map<String, List<glucowatch.core.anymodel.SensorPrep.Sample>>? = null
+    /** Only the latest start, live or a video, may leave its recording here (issue #38). */
+    private val take = glucowatch.core.anymodel.RecordingSlot<Map<String, List<glucowatch.core.anymodel.SensorPrep.Sample>>>()
+    private var liveTicket = 0
     private var phoneWalk: AnyPhoneModel.Recording? = null
     private var recordingTicker: Job? = null
     /** An example the form starts from, when the person chose one to change. */
@@ -111,7 +114,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         // The camera and torch are never held behind another app: a recording in progress ends unused.
         if (recorder is CameraRecorder) {
             recordingTicker?.cancel(); recordingTicker = null
-            recorder?.stop(); recorder = null; phoneRecording = null
+            recorder?.stop(); recorder = null; take.clear()
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             phoneProblem = "The recording stopped when the app went to the background. Start again."
             stoppedInBackground = true
@@ -205,9 +208,13 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
                 isEnabled = kind.built; if (!kind.built) setTextColor(Brand.MUTED); tag = "input:${kind.name}"
             }
         }
+        // Only the inputs an online service can take today are offered. Glucose and heart-rate models exist, on
+        // their own pages, so they are pointed to rather than shown here as "not built yet" (the owner, 2026-12-12).
         val serviceInputs = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            boxes.values.forEach(::addView)
+            boxes.filterKeys { it.built }.values.forEach(::addView)
+            addView(note("Glucose forecast models are on the Model tab. Heart rate from the camera and other " +
+                "on-phone models: choose On this phone below."))
         }
         val phoneInput = note("Photo")
         body.addView(serviceInputs); body.addView(phoneInput)
@@ -506,21 +513,11 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         val earlier = walks.getString(model.id, "").orEmpty().lines().filter { it.isNotBlank() }
         results.text = buildString {
             phoneWalk?.let { walk ->
-                if (!walk.trusted(installed.manifest)) append("The recording was not clear enough to count (quality ${"%.2f".format(java.util.Locale.ROOT, walk.quality ?: 0f)}). " +
-                    if (camera != null) "Hold still, cover the lens and the light fully with your fingertip, and try again." else "Record again.")
-                else {
-                    val lines = walk.summary.lines(event)
-                    // The heart rate is the answer: it comes first, large; what says how far to trust it comes next.
-                    append(lines.first())
-                    walk.quality?.let { q ->
-                        val min = installed.manifest.quality?.min
-                        append("\nQuality: ${"%.2f".format(java.util.Locale.ROOT, q)} of 1 · clear enough to count" +
-                            (min?.let { " (this model needs ${"%.2f".format(java.util.Locale.ROOT, it)})" } ?: ""))
-                    }
-                    if (camera != null) append("\nFrom ${phoneSource.ifEmpty { "a recording" }} of ${walk.samples / input.rateHz} s, at $phoneMeasuredAt. " +
-                        "An estimate for a game or a study, not a medical measurement.")
-                    if (lines.size > 1) append("\n\n" + lines.drop(1).joinToString("\n"))
-                }
+                val trusted = walk.trusted(installed.manifest)
+                append(glucowatch.core.anymodel.SensorReading.text(installed.manifest.quality, walk.quality, event, walk.summary,
+                    retry = if (camera != null) "Hold still, cover the lens and the light fully with your fingertip, and try again." else "Record again.",
+                    from = if (camera != null && trusted) "From ${phoneSource.ifEmpty { "a recording" }} of ${walk.samples / input.rateHz} s, at $phoneMeasuredAt. " +
+                        "An estimate for a game or a study, not a medical measurement." else null))
             }
             val past = earlier.dropLast(if (phoneWalk?.trusted(installed.manifest) == true) 1 else 0).takeLast(3).reversed()
             if (past.isNotEmpty()) {
@@ -563,33 +560,30 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             })
             return
         }
-        val recording = phoneRecording
+        val recording = take.recording
         if (recording != null) {
             actions.addView(note("Recording ready"))
             actions.addView(button("Run model", primary = true) {
                 run("Running…") {
+                    // The result is said with the source of the recording it was run on, and only that one is used up.
+                    val from = take.source
                     val result = installed.run(recording)
-                    phoneRecording = null
+                    phoneSource = from
+                    if (take.recording === recording) take.clear()
                     phoneWalk = result
                     phoneMeasuredAt = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date())
                     val at = System.currentTimeMillis()
-                    // A recording the model did not trust keeps only its quality: its count would read as a real result,
-                    // here under "Earlier" and in the saved tracks (D23).
-                    val trusted = result.trusted(installed.manifest)
-                    if (trusted) {
-                        val line = listOf(at, result.summary.count, result.summary.meanIntervalS ?: "", result.summary.spread ?: "").joinToString(",")
-                        walks.edit().putString(model.id, (earlier + line).takeLast(50).joinToString("\n")).apply()
-                    }
-                    withContext(Dispatchers.IO) {
-                        PhoneTracks(this@AnyModelActivity).keepModelResult(model.id, at, values = listOfNotNull(
-                            ("${event}s" to result.summary.count.toDouble()).takeIf { trusted },
-                            result.summary.meanIntervalS?.takeIf { trusted }?.let { "${event}_time_s" to it },
-                            result.summary.meanIntervalS?.takeIf { trusted && event == "beat" }?.let { "heart_rate_bpm" to 60.0 / it },
-                            result.summary.spread?.takeIf { trusted }?.let { "${event}_time_spread" to it },
-                            result.quality?.let { "quality" to it.toDouble() }),
-                            details = org.json.JSONObject().put("samples", result.samples).apply {
-                                if (trusted) put("events", org.json.JSONArray(result.events)) else put("trusted", false)
-                            }.toString())
+                    // An uncertain recording keeps nothing, an unclear one only its quality: a count would read as a real
+                    // result, here under "Earlier" and in the saved tracks (D23, #42).
+                    val kept = glucowatch.core.anymodel.SensorReading.keep(installed.manifest.quality, result.quality, event, result.summary, result.events, at)
+                    if (kept != null) {
+                        kept.earlier?.let { walks.edit().putString(model.id, (earlier + it).takeLast(50).joinToString("\n")).apply() }
+                        withContext(Dispatchers.IO) {
+                            PhoneTracks(this@AnyModelActivity).keepModelResult(model.id, at, values = kept.values,
+                                details = org.json.JSONObject().put("samples", result.samples).apply {
+                                    kept.events?.let { put("events", org.json.JSONArray(it)) } ?: put("trusted", false)
+                                }.toString())
+                        }
                     }
                 }
             })
@@ -602,7 +596,9 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             val fresh: Recorder = if (camera != null) CameraRecorder(this, camera) else SensorRecorder(this, input.sensors, input.rateHz)
             val missing = fresh.missing()
             if (missing.isNotEmpty()) { phoneProblem = "⚠ This phone has no ${missing.joinToString(" or ")}"; show(); return@button }
-            phoneProblem = ""; phoneWalk = null; phoneRecording = null
+            // A video still being read is outdated from here on: it must not replace this recording when it ends.
+            videoJob?.cancel(); videoJob = null
+            phoneProblem = ""; phoneWalk = null; liveTicket = take.begin()
             try { fresh.start() } catch (e: Exception) {
                 fresh.stop(); phoneProblem = "⚠ The recording could not start: ${e.message ?: e.javaClass.simpleName}"; show(); return@button
             }
@@ -635,23 +631,27 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     private fun finish(active: Recorder) {
         val taken = active.stop(); recorder = null
         val failed = (active as? CameraRecorder)?.problem
-        if (failed != null) { phoneRecording = null; phoneProblem = "⚠ $failed. Nothing was measured; try again." }
-        else { phoneRecording = taken; phoneSource = "a camera recording" }
+        if (failed != null) { if (take.current(liveTicket)) take.clear(); phoneProblem = "⚠ $failed. Nothing was measured; try again." }
+        else take.put(liveTicket, taken, "a camera recording")
     }
 
     private var videoJob: kotlinx.coroutines.Job? = null
-    /** Where the recording being run came from, and when its result was measured, said with the result. */
+    /** Where the recording the result was run on came from, and when it was measured, said with the result. */
     private var phoneSource = ""
     private var phoneMeasuredAt = ""
 
     /** Reads a video's frames as a camera recording; the frames themselves are not kept. */
     private fun readVideo(uri: android.net.Uri) {
-        phoneProblem = ""; phoneWalk = null; phoneRecording = null
+        phoneProblem = ""; phoneWalk = null
+        val ticket = take.begin()
         show()
         videoJob?.cancel()
         videoJob = scope.launch {
-            val read = withContext(Dispatchers.IO) { runCatching { VideoFrames.read(this@AnyModelActivity, uri) } }
-            read.onSuccess { phoneRecording = it; phoneSource = "a video" }.onFailure { phoneProblem = "⚠ The video could not be read: ${it.message ?: it.javaClass.simpleName}" }
+            val read = withContext(Dispatchers.IO) { runCatching { VideoFrames.read(this@AnyModelActivity, uri) { isActive } } }
+            read.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            // A recording or another video started meanwhile: this one is outdated, and says nothing.
+            if (!take.current(ticket)) return@launch
+            read.onSuccess { take.put(ticket, it, "a video") }.onFailure { phoneProblem = "⚠ The video could not be read: ${it.message ?: it.javaClass.simpleName}" }
             show()
         }
     }
@@ -672,7 +672,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         recordingTicker?.cancel(); recordingTicker = null
         recorder?.stop(); recorder = null
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        phoneRecording = null
+        take.clear()
         phoneWalk = null
         phoneJob?.cancel()
         phoneJob = null
@@ -830,7 +830,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             }
             // A saved recording (CSV: timestamp_ns,sensor,x,y,z) for a sensor model, as a model author's reference walk is.
             intent.getStringExtra("anySensors")?.let { name ->
-                filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { phoneRecording = SensorRecorder.read(it); show() }
+                filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { take.put(take.begin(), SensorRecorder.read(it), ""); show() }
             }
             // A video of a fingertip for a camera model, read as the Use a video button reads one.
             intent.getStringExtra("anyVideo")?.let { name ->
@@ -838,7 +838,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             }
             // A saved camera recording (CSV: t_ns,red_mean,green_mean,blue_mean) for a camera model: the emulator has no fingertip.
             intent.getStringExtra("anyCamera")?.let { name ->
-                filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { phoneRecording = CameraRecorder.read(it); show() }
+                filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { take.put(take.begin(), CameraRecorder.read(it), ""); show() }
             }
             return
         }

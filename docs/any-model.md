@@ -5,32 +5,66 @@ when you tap. An installed ONNX model runs with the photo on the phone.
 
 ## Food estimates from a photo
 
-When you log a meal with a photo, taken then or chosen from the phone's images, **Estimate** (beside the photo) asks a model what is on the plate.
-The answer can fill carbohydrates, fat, protein and the weight of the meal. You correct the numbers and
-save. A saved meal can be corrected later by tapping it on the glucose chart or in the meal list, then
-tapping **Correct**.
+When you log a meal with a photo, taken then or chosen from the phone's images, **Estimate carbs** asks a
+model what is on the plate. The answer fills the carbohydrates, with the range of the model's readings beside
+them and the model's name for the meal beside the photo. You correct the number and tap **Save meal**;
+**Estimate again** asks once more. The carbohydrates can also be typed without any estimate.
+
+**Note** holds your own words about the meal ("only half", "sweet sauce"). The line under it says who reads
+it: an online model gets the note with the photo, and a model on the phone reads the photo only, so the note
+is then for you only. With an online model, **+ photo** adds up to two more pictures of the same meal. If
+you change the note, a photo or the weight after an estimate, the dialog says the estimate is from before the
+change and keeps your numbers.
+
+Weight, fat, protein, the values per 100 g of a label and the model that estimates stand behind one link,
+**Add weight, fat, protein or another model**. A weight you typed stays, and stays on the phone: no model is told it, and the
+model's amounts are scaled to it. If you change something while an estimate is on its way, the answer that comes
+back is not used, and the dialog says so. A saved meal
+can be corrected later by tapping it on the glucose chart or in the meal list, then tapping **Correct**.
+
+**Which model estimates.** Behind the same link, **Estimates from** lists the food models on this phone and,
+once its key is in, the online service; the ticked one estimates, and the phone remembers your choice. Under them
+stand [GlucoseDao's food models](https://huggingface.co/GlucoseDao) on Hugging Face (the ones tagged
+`food-from-photo`) that are not on the phone yet, each with its size and licence. Tap one to download it: its line
+shows how far the download is, and a second tap stops it. Once the phone has checked the model it is ticked and
+estimates this meal at once, with no other screen to visit. A model larger than the app can run (200 MB) is listed
+as too large and cannot be tapped. With no key for an online service, a downloaded model is what estimates. The
+same list stands in Connect, **Food photos**. Opening the list asks huggingface.co which models there are; nothing
+about you or your meals is sent with that question.
+
+**Several models on one meal.** With two or more food models (models on the phone, or several online model
+names in Connect, **Food photos**, separated by commas), the dialog shows one more line under Save meal,
+**Compare … models**. It opens a screen of its own. First it says, for each model, what that model gets and
+where it goes: a model on the phone reads the first photo and sends nothing, an online one gets the photos and
+your note. Nothing is sent until you tap **Ask … models**. Each answer then stands with a tick; untick the ones
+you do not trust. **Use average** puts the average of the ticked answers into the meal, where you can still
+correct it; until then the number in the meal stays as it was. Every answer is kept with the meal, ticked or
+not, and the meal says which models made its number when you open it again. If you typed a weight, it stays on the phone and
+each answer is scaled to it and marked *scaled*. With one food model
+the dialog has no such line.
 
 | Logging a meal | Adding a model from GlucoseDao's list |
 |---|---|
 | <img src="images/gifs/meal.gif" width="260" alt="Animation of logging a meal with an estimate made on the phone"> | <img src="images/gifs/model.gif" width="260" alt="Animation of adding the food model from GlucoseDao's list and running it"> |
 
-The animation shows a model on the phone. With an online service the dialog looks the same, plus the range
-of its two readings and what it was unsure of:
+The animation and the picture below show the dialog as it was before this layout. With an online service
+the dialog also gives the range of its two readings and what it was unsure of:
 
 <img src="images/anymodel/meal-estimate.png" width="230" alt="The meal dialog filled by an online model, with the range of its two readings">
 
-When a `food-estimate` ONNX model is installed in Any model, **Estimate** uses the first installed match
+When a `food-estimate` ONNX model is installed in Any model, **Estimate carbs** uses the first installed match
 in the model list. It reads the photo once, fills the numbers it can, and keeps the photo on the phone.
-Otherwise **Estimate** uses the configured service.
+Otherwise **Estimate carbs** uses the configured service. With both, the link's last rows let you choose.
 
-- The online service puts the foods it saw in the note.
+- The online service's name for the meal stands beside the photo; the note stays yours.
 - The photo is read twice. When the two readings differ, the range stands beside the carbohydrates
   ("⚠ 60–73"), and the field holds the middle. For one breakfast photo, repeated readings gave 48 to 102 g,
   so treat the number as a starting point.
 - One short line says what the model was unsure of ("whether the coffee has sugar").
 - A meal whose numbers came from a photo keeps a "⚠ Photo estimate" mark.
 
-**Setting it up:** Connect tab, **Food photos** (its lamp turns green once the key is tested). Paste a key: it is saved and tested on its own a moment later. The
+**Setting it up:** Connect tab, **Food photos**. For a model on the phone, tap one of GlucoseDao's in the list at
+the top; no key is needed and the photo stays on the phone. For an online service (its lamp turns green once the key is tested), paste a key: it is saved and tested on its own a moment later. The
 default service is [OpenRouter](https://openrouter.ai) with the model `qwen/qwen4-35b-a3b`; any service that
 speaks the common chat format works (the chat-completions format that open-source servers such as Ollama,
 llama.cpp and vLLM also use; it does not mean ChatGPT), with any model that takes pictures. One estimate cost about
@@ -144,6 +178,15 @@ the earliest last one, each axis interpolated linearly between its own readings.
 is a float32 score per sample, `[1, T]` or `[T]`. An event is a local maximum above `threshold`; of two closer
 than `min_gap_samples`, the higher is kept (the rule of scipy's `find_peaks` with `height` and `distance`).
 A photo model must answer with `values` and a sensor model with `events`.
+
+A sensor or camera model may score its own recording: `"quality": {"tensor": "quality", "min": 0.7}` names a
+second output of one number. A recording that scores below `min` is not counted: no line under Earlier, and in the
+tracks only its quality score, with no count, rate or event times. With an optional `"show_from": 0.4` (a finite
+number no greater than `min`), a recording between the two is still shown, as *Uncertain: about N bpm* with its
+quality and how to record again, and nothing of it is kept, not even the score. A score that would round to `min`
+is written with more decimals (*0.699 … below the 0.700*). With no interval to estimate from (a lone beat), with a
+missing score, below `show_from`, or with no `show_from`, the screen only says the recording was not clear enough.
+The words and what is kept are decided in one place, `SensorReading` in `core`.
 
 `uv run scripts/any_sensor_check.py OWNER/NAME EVENTS.csv REFERENCE.json` checks a sensor model on the emulator
 against its author's reference walk: raw events (`timestamp_ns,sensor,x,y,z`) through the app's resampling, the

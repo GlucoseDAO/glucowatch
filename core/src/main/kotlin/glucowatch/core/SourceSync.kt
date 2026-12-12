@@ -124,7 +124,15 @@ class SourceSync(
             }
             val covered = now - DAY_MS
             val oldTreatments = CacheFormat.decodeTreatments(cache.get(TREATMENTS).orEmpty())
-            val treatments = oldTreatments.filter { it.timeMillis in (now - retainMs) until covered } + data.treatments.filter { it.timeMillis >= covered }
+            // The day is replaced, except a temporary basal CareLink showed only while it ran: a later answer without
+            // it must not erase it, and a suspend in this answer ends it (issue #41).
+            // A suspend is remembered for the day by itself: the temporary basal it ended may arrive in a later answer
+            // that no longer shows the suspend.
+            val suspends = (cache.get(CARELINK_SUSPENDS).orEmpty().split(',').mapNotNull { it.toLongOrNull() } +
+                data.exportRows.filter { it.kind == ExportRow.KIND_SUSPEND }.map { it.timeMillis }).filter { it >= covered }.distinct().sorted()
+            values[CARELINK_SUSPENDS] = suspends.joinToString(",").ifEmpty { null }
+            val replaced = TempBasals.replaceDay(oldTreatments.filter { it.timeMillis >= covered }, data.treatments.filter { it.timeMillis >= covered }, suspends)
+            val treatments = oldTreatments.filter { it.timeMillis in (now - retainMs) until covered } + replaced
             values[TREATMENTS] = CacheFormat.encodeTreatments(treatments.sortedBy { it.timeMillis })
             data.lastUploadMillis?.let { end -> values[THERAPY_COVERAGE] = coverage(end - DAY_MS, minOf(end, now)) }
             val loop = data.loop?.mergedOnto(CacheFormat.decodeLoop(cache.get(LOOP).orEmpty())) ?: CacheFormat.decodeLoop(cache.get(LOOP).orEmpty())
@@ -170,6 +178,7 @@ class SourceSync(
         const val BASAL_PROFILES = "therapy:profiles"
         const val CARELINK_EXPORT = "carelink:export"
         const val CARELINK_DEVICE = "carelink:device"
+        const val CARELINK_SUSPENDS = "carelink:suspends"
         private const val CARELINK_CONFIG = "carelink:config"
         private const val CARELINK_SESSION = "carelink:session"
         const val DAY_MS = 24 * 3_600_000L

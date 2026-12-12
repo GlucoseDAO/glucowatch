@@ -97,7 +97,12 @@ class PhoneRepository(context: Context) {
     private fun freshForExtras() {
         val extras = io.github.antonkulaga.glucowatch.extras.PhoneExtras.all
         if (extras.isEmpty()) return
-        Thread { extras.forEach { extra -> runCatching { extra.onFreshData(appContext, ::snapshot) } } }.start()
+        // One telling at a time: a refresh that lands while the extras still work on the last one is not queued.
+        if (!tellingExtras.compareAndSet(false, true)) return
+        Thread {
+            try { extras.forEach { extra -> runCatching { extra.onFreshData(appContext, ::snapshot) } } }
+            finally { tellingExtras.set(false) }
+        }.start()
     }
 
     private suspend fun fetch(maxAgeMs: Long): PhoneState = lock.withLock {
@@ -283,7 +288,9 @@ class PhoneRepository(context: Context) {
 
     /** For a watch's sync: fresh data (at most [FRESH_MS] old) and, if asked, a forecast from the phone's model. */
     fun snapshot(horizonMinutes: Int): LinkSnapshot {
-        val state = runBlocking { refresh(maxAgeMs = FRESH_MS) }
+        // fetch, not refresh: an extra builds its message from this snapshot, so telling the extras of fresh data
+        // from here would have them ask for a snapshot again, without end (seen with the Garmin simulator, 2026-12-12).
+        val state = runBlocking { fetch(FRESH_MS) }
         val settings = state.settings
         // The watch asks for as much as it can draw; the person's chosen length on the phone caps it, so the
         // watch shows the same window as the phone's chart.
@@ -514,6 +521,7 @@ class PhoneRepository(context: Context) {
 
         /** A watch that polls every minute while a reading is late still costs at most two fetches a minute. */
         private const val FRESH_MS = 30_000L
+        private val tellingExtras = java.util.concurrent.atomic.AtomicBoolean(false)
         @Volatile private var lastWatchForecast: Pair<String, Prediction?>? = null
         private val lock = Mutex()
     }
@@ -564,6 +572,9 @@ data class PhoneExport(
                     basalPercent = row.basalPercent, durationMinutes = row.durationMin, percentOfProfile = row.percentOfProfile == true)
                 else -> null
             }
+        }.let { list ->
+            // A suspend in the history ends a temporary basal that was running then (issue #41).
+            with(glucowatch.core.TempBasals) { list.sortedBy { it.timeMillis }.ended((care + dex).filter { it.kind == ExportRow.KIND_SUSPEND }.map { it.timeMillis }) }
         }
         return copy(carelinkRows = care, dexcomRows = dex, glucose = readings, pump = treatments,
             glucoseSource = if (dexReadings.isNotEmpty()) dex.filter {it.toReading()!=null}.map {sourceName(it.source)}.distinct().joinToString(" + ")

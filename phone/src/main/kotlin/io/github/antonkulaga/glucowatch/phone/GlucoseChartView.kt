@@ -14,6 +14,7 @@ import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.OverScroller
 import glucowatch.core.GlucoseReading
+import glucowatch.core.tempBasals
 import glucowatch.core.GlucoseHistory
 import glucowatch.core.GlucoseUnit
 import glucowatch.core.HeartSample
@@ -45,7 +46,13 @@ class GlucoseChartView(context: Context) : View(context) {
         set(value) { field = value; invalidate() }
     var forecast: Prediction? = null
         set(value) { field = value; invalidate() }
+    /** Which model drew [forecast], written before its length so the simple line is never taken for a model. */
+    var forecastName: String? = null
+        set(value) { field = value; invalidate() }
     var treatments: List<Treatment> = emptyList()
+        set(value) { field = value; invalidate() }
+    /** The basal schedule, when a source gives one: it turns a temporary basal's percentage into U/h. */
+    var basalProfiles: List<glucowatch.core.BasalProfile> = emptyList()
         set(value) { field = value; invalidate() }
     var heart: List<HeartSample> = emptyList()
         set(value) { field = value; invalidate() }
@@ -256,7 +263,9 @@ class GlucoseChartView(context: Context) : View(context) {
         val now = System.currentTimeMillis()
         val start = drawnEnd(now) - windowMs
         val end = plotEnd(now)
-        val hasBasal = treatments.any { it.isBasal && it.timeMillis in start..end }
+        // A temporary basal set before the window and still running inside it has no event in view, and still gets its row.
+        val hasBasal = treatments.any { it.isBasal && it.timeMillis in start..end } ||
+            treatments.tempBasals().any { it.start <= end && it.end >= start }
         val top = dp(if (hasBasal) 40f else 22f)
         // Meals get a row of their own under the time axis, so a picture never lies on the curve. The row is
         // there only while a meal is in the window.
@@ -288,7 +297,7 @@ class GlucoseChartView(context: Context) : View(context) {
             paint.textSize = dp(10f)
             val minutes = (points.last().timeMillis - origin) / 60_000L
             // The forecast is a narrow strip at the right edge: its label ends at the edge, and "Now" keeps clear of it.
-            val text = "+$minutes min"
+            val text = listOfNotNull(forecastName, "+$minutes min").joinToString(" · ")
             val at = (right - paint.measureText(text)).coerceAtLeast(left)
             canvas.drawText(text, at, top - dp(7f), paint)
             forecastLabelLeft = at
@@ -571,9 +580,30 @@ class GlucoseChartView(context: Context) : View(context) {
         var free = left
         var said: String? = null
         val row = dp(18f)
+        paint.textSize = dp(10f)
+        // A temporary basal is a bar from its start to the end it really had, with its setting written out (#41).
+        with(glucowatch.core.TempBasals) { treatments.bars(basalProfiles) }.filter { it.first.start <= end && it.first.end >= start }.forEach { (temp, text) ->
+            val from = x(temp.start.coerceAtLeast(start)).coerceIn(left, right)
+            val to = x(temp.end.coerceAtMost(end)).coerceIn(left, right)
+            paint.style = Paint.Style.FILL
+            paint.color = Brand.MUTED
+            canvas.drawRect(from, row - dp(1.5f), to.coerceAtLeast(from + dp(2f)), row + dp(1.5f), paint)
+            canvas.drawRect(from - dp(1f), row - dp(4f), from + dp(1f), row + dp(4f), paint)
+            // Written where the setting changes: one temporary basal after another at the same setting is one label.
+            val label = "Temp $text"
+            if (label == said) return@forEach
+            val labelX = (from + dp(5f)).coerceAtMost(right - paint.measureText(label))
+            if (labelX >= free && labelX + paint.measureText(label) <= right) {
+                canvas.drawText(label, labelX, row - dp(5f), paint)
+                free = labelX + paint.measureText(label) + dp(5f)
+                said = label
+            }
+        }
         treatments.filter { it.isBasal && it.timeMillis in start..end }.forEach { basal ->
             val at = x(basal.timeMillis)
             if (at < left || at > right) return@forEach
+            // The bar already says a temporary basal and where it ended.
+            if (basal.durationMinutes != null) return@forEach
             paint.style = Paint.Style.FILL
             paint.color = Brand.MUTED
             canvas.drawRect(at - dp(2f), row - dp(2f), at + dp(2f), row + dp(2f), paint)
