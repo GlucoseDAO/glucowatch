@@ -17,9 +17,10 @@ import android.widget.*
 
 /** One route table for the dashboard and every internal phone screen. */
 enum class PhoneDestination(val label: String, val section: Int, val icon: Int) {
+    /** The landing screen: glucose now, the quick actions, then My view, the tracks the person picked (issue #26). */
     HOME("Home", 0, R.drawable.ic_today),
-    /** The tracks the person picked, on one time axis (issue #26): right after Home. */
-    MY_VIEW("My view", 9, R.drawable.ic_myview),
+    /** The glucose dashboard that was Home until My view took its place: the same content, right after Home. */
+    GLUCOSE("Glucose", 9, R.drawable.ic_glucose),
     CONNECT("Connect", 1, R.drawable.ic_connect),
     MODEL("Model", 2, R.drawable.ic_model), ANALYSIS("Analysis", 6, R.drawable.ic_analysis),
     ALARMS("Alarms", 4, R.drawable.ic_alarms), WORKOUTS("Workouts", 5, R.drawable.ic_workouts),

@@ -8,25 +8,25 @@ import kotlin.math.abs
  * the glucose line.
  */
 enum class MyViewTrack(val key: String, val title: String, val subtitle: String) {
-    GLUCOSE("glucose", "Glucose", "Sensor or demo, in your unit"),
-    HEART_RATE("heart", "Heart rate", "bpm"),
-    STEPS("steps", "Steps", "per 15 minutes"),
-    MEALS("meals", "Meals", "photos and carbs"),
-    INSULIN("insulin", "Insulin doses", "units"),
-    FORECAST("forecast", "Model forecast", "dashed line on glucose"),
+    GLUCOSE("glucose", "Glucose", "From your source, in your unit"),
+    HEART_RATE("heart", "Heart rate", "Beats per minute"),
+    STEPS("steps", "Steps", "Per 15 minutes, from saved history"),
+    MEALS("meals", "Meals", "Logged meals and carbs, g"),
+    INSULIN("insulin", "Insulin doses", "Boluses, U"),
+    FORECAST("forecast", "Model forecast", "Dashed line after the latest reading"),
 }
 
 /** One drawn lane. [EVENTS] holds the meals, the insulin doses, or both. */
 enum class MyViewLane { GLUCOSE, HEART_RATE, STEPS, EVENTS }
 
 /**
- * What the person chose: the order of every track, which are ticked, and whether My view draws demo data.
+ * What the person chose: the order of every track and which are ticked. Whether the data is the demo is the app's
+ * own choice (Connect), never this one's, so demo values are always labelled as Home labels them.
  * Unticked tracks keep their place in [order], so ticking one again puts it back where it was.
  */
 data class MyViewChoice(
     val order: List<MyViewTrack> = MyViewTrack.entries,
     val shown: Set<MyViewTrack> = DEFAULT_SHOWN,
-    val demo: Boolean = true,
 ) {
     /** The lanes to draw, top to bottom. The events lane sits where the first ticked of meals and insulin is. */
     fun lanes(): List<MyViewLane> = order.filter { it in shown }.mapNotNull {
@@ -72,6 +72,70 @@ data class MyViewChoice(
             else text.split(',').mapNotNull { key -> MyViewTrack.entries.firstOrNull { it.key == key.trim() } }.toSet()
     }
 }
+
+/** Glucose at the cursor: measured, or the model's forecast. */
+data class GlucoseAtCursor(val mgdl: Double, val forecast: Boolean)
+
+/** What each lane reads at the cursor; null where a lane has nothing there. */
+data class CursorReadout(
+    val glucose: GlucoseAtCursor? = null,
+    val heart: HeartSample? = null,
+    val steps: StepBin? = null,
+    val meal: Pair<Long, Double>? = null,
+    val dose: Treatment? = null,
+)
+
+/**
+ * The cursor's rules, one per boundary (issue #26 review):
+ * - Glucose: at or before the latest reading it is measured (the nearest reading, if close enough); after it,
+ *   only the forecast, and only when the forecast is ticked. One rule at the boundary: the latest reading's own
+ *   time is measured, anything later is forecast.
+ * - Every other lane is measured or logged up to the clock's "now", however old the latest glucose is; after
+ *   now none of them has a value.
+ */
+object MyViewCursor {
+    /** How far from the cursor a meal or a dose still counts as "at" it. */
+    const val EVENT_WINDOW_MS = 20 * 60_000L
+
+    fun glucose(readings: List<GlucoseReading>, forecast: Prediction?, showForecast: Boolean, cursor: Long): GlucoseAtCursor? {
+        val last = readings.maxByOrNull { it.timeMillis } ?: return null
+        if (cursor <= last.timeMillis) return MyViewSeries.glucoseAt(readings, cursor)?.let { GlucoseAtCursor(it.mgdl.toDouble(), false) }
+        if (!showForecast) return null
+        return MyViewSeries.forecastAt(forecast, cursor)?.let { GlucoseAtCursor(it, true) }
+    }
+
+    fun read(choice: MyViewChoice, data: MyViewSeriesData, cursor: Long, now: Long): CursorReadout {
+        val past = cursor <= now
+        val shown = choice.shown
+        return CursorReadout(
+            glucose = if (MyViewTrack.GLUCOSE in shown) glucose(data.readings, data.forecast, MyViewTrack.FORECAST in shown, cursor) else null,
+            heart = if (past && MyViewTrack.HEART_RATE in shown) MyViewSeries.heartAt(data.heart, cursor) else null,
+            steps = if (past && MyViewTrack.STEPS in shown) MyViewSeries.stepsAt(data.steps, cursor) else null,
+            meal = if (past && MyViewTrack.MEALS in shown) data.meals.filter { abs(it.first - cursor) <= EVENT_WINDOW_MS }.minByOrNull { abs(it.first - cursor) } else null,
+            dose = if (past && MyViewTrack.INSULIN in shown) data.doses.filter { !it.automatic && abs(it.timeMillis - cursor) <= EVENT_WINDOW_MS }
+                .minByOrNull { abs(it.timeMillis - cursor) } else null,
+        )
+    }
+
+    /** The lane whose value leads the screen: the first ticked lane, so glucose when it is ticked first. */
+    fun primary(choice: MyViewChoice): MyViewLane? = choice.lanes().firstOrNull()
+
+    /** Where the cursor rests until it is moved: the latest reading when glucose is drawn, else now. */
+    fun resting(choice: MyViewChoice, readings: List<GlucoseReading>, now: Long): Long =
+        readings.maxOfOrNull { it.timeMillis }?.takeIf { MyViewLane.GLUCOSE in choice.lanes() && it <= now } ?: now
+}
+
+/** The series My view reads, with no Android types: what the phone's chart draws. */
+data class MyViewSeriesData(
+    val readings: List<GlucoseReading> = emptyList(),
+    val forecast: Prediction? = null,
+    val heart: List<HeartSample> = emptyList(),
+    val steps: List<StepBin> = emptyList(),
+    /** Meals as time and carbs in grams (0 when a meal has a photo but no carbs). */
+    val meals: List<Pair<Long, Double>> = emptyList(),
+    /** Bolus doses; basal settings are not drawn. */
+    val doses: List<Treatment> = emptyList(),
+)
 
 /** Steps counted over [startMillis] until [endMillis]. */
 data class StepInterval(val startMillis: Long, val endMillis: Long, val count: Double)

@@ -11,42 +11,39 @@ import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
-import android.widget.Switch
 import android.widget.TextView
 import glucowatch.core.DemoData
+import glucowatch.core.HeartSample
 import glucowatch.core.InsulinKind
 import glucowatch.core.MyViewChoice
+import glucowatch.core.MyViewCursor
 import glucowatch.core.MyViewSeries
+import glucowatch.core.MyViewSeriesData
 import glucowatch.core.MyViewTrack
 import glucowatch.core.Prediction
-import glucowatch.core.HeartSample
 import glucowatch.core.StepInterval
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** My view's choices, kept apart from the source settings: order, ticks, demo, and the range. */
+/** My view's choices, kept apart from the source settings: order, ticks and the range. */
 internal class MyViewStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("my-view", Context.MODE_PRIVATE)
 
-    /** Demo data is on by default only while the app has no source of its own: a real source is not replaced unasked. */
-    fun load(settings: PhoneSettings) = MyViewChoice(
+    fun load() = MyViewChoice(
         order = MyViewChoice.decodeOrder(prefs.getString("order", null)),
         shown = MyViewChoice.decodeShown(prefs.getString("shown", null)),
-        demo = prefs.getBoolean("demo", settings.demo || !settings.connected),
     )
 
     fun save(choice: MyViewChoice) {
         prefs.edit().putString("order", MyViewChoice.encodeOrder(choice.order))
-            .putString("shown", MyViewChoice.encodeShown(choice.shown))
-            .putBoolean("demo", choice.demo).apply()
+            .putString("shown", MyViewChoice.encodeShown(choice.shown)).apply()
     }
 
     var hours: Int
@@ -57,39 +54,50 @@ internal class MyViewStore(context: Context) {
 }
 
 /**
- * The My view tab (issue #26): the tracks a person picked, stacked on one time axis with one cursor, and the
- * settings page where they are ticked and ordered. MainActivity hands it the dashboard's state, forecast and
- * heart rate; with "Use demo data" on it draws the demo's own, which needs no account and no network.
+ * My view (issue #26), the lower part of Home: the tracks a person picked, stacked on one time axis with one
+ * cursor, and the settings page where they are ticked and ordered. It draws what the dashboard has: the app's
+ * own source, and the demo only when the app is on demo (D23), labelled DEMO as Home labels it. MainActivity
+ * hands it the state, the forecast and the heart rate that Home's readout uses.
  */
-@SuppressLint("UseSwitchCompatOrMaterialCode", "ViewConstructor")
+@SuppressLint("ViewConstructor")
 internal class MyViewPanel(context: Context, private val repository: PhoneRepository) : LinearLayout(context) {
     private val scope = MainScope()
     private val store = MyViewStore(context)
-    private val settingsStore = PhoneSettingsStore(context)
-    private var choice = store.load(settingsStore.load())
+    private var choice = store.load()
 
-    /** What the dashboard last read; null until its first render. */
+    /** What the dashboard last read. A new reading puts the cursor back on now; a refresh with none leaves it. */
     var state: PhoneState? = null
-        set(value) { field = value; if (isShown && page == "main") refresh() }
+        set(value) {
+            if (value?.latest?.timeMillis != field?.latest?.timeMillis || value?.settings?.configurationKey != field?.settings?.configurationKey) cursorLive = true
+            field = value
+            if (isShown && page == "main") refresh()
+        }
     var homeForecast: Prediction? = null
-        set(value) { field = value; if (isShown && page == "main" && !choice.demo) refresh() }
+        set(value) { field = value; if (isShown && page == "main") refresh() }
     var homeHeart: List<HeartSample> = emptyList()
-        set(value) { field = value; if (isShown && page == "main" && !choice.demo) refresh() }
+        set(value) { field = value; if (isShown && page == "main") refresh() }
+
+    /** Told when the page inside changes, so the activity can hide its own back arrow on the settings page. */
+    var onPageChanged: (settings: Boolean) -> Unit = {}
 
     private var page = "main"
     private val main = LinearLayout(context).apply { orientation = VERTICAL }
     private val settingsPage = LinearLayout(context).apply { orientation = VERTICAL; visibility = GONE }
     private val chart = MyViewChart(context)
-    private val value = TextView(context).apply { textSize = 40f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT) }
-    private val valueUnit = TextView(context).apply { textSize = 14f; setTextColor(Brand.MUTED); setPadding(dp(6), 0, dp(8), dp(8)) }
-    private val valueState = TextView(context).apply { textSize = 13f; typeface = Typeface.DEFAULT_BOLD; letterSpacing = 0.06f; setPadding(0, 0, 0, dp(8)) }
-    private val cursorLabel = TextView(context).apply { textSize = 13f; setTextColor(Brand.MUTED); gravity = Gravity.END; setPadding(0, 0, 0, dp(9)) }
-    private val demoLabel = TextView(context).apply { text = "Demo data"; textSize = 13f; setTextColor(Brand.MUTED); gravity = Gravity.END or Gravity.CENTER_VERTICAL }
-    private val rangeRow = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+    private val demoPill = TextView(context).apply {
+        text = "DEMO"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD; letterSpacing = 0.08f; setTextColor(Brand.MUTED)
+        setPadding(dp(9), dp(4), dp(9), dp(4))
+        background = GradientDrawable().apply { setColor(0); cornerRadius = dp(6).toFloat(); setStroke(dp(1).coerceAtLeast(1), Brand.MUTED) }
+        contentDescription = "Demo data: made-up numbers"
+    }
+    private val readoutTime = TextView(context).apply { textSize = 13f; setTextColor(Brand.MUTED) }
+    private val readoutValue = TextView(context).apply { textSize = 20f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT) }
+    private val nowChip = chip("Now ›") { cursorLive = true; refresh() }.apply { contentDescription = "Back to now" }
+    private val rangeRow = LinearLayout(context).apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) }
     private val trackRows = LinearLayout(context).apply { orientation = VERTICAL }
     private val clock = SimpleDateFormat("HH:mm", Locale.getDefault())
     private var loading: Job? = null
-    /** Whether the cursor follows "now" (it does until the person moves it). */
+    /** Whether the cursor rests on now (the latest reading). It does until the person moves it. */
     private var cursorLive = true
 
     init {
@@ -102,77 +110,81 @@ internal class MyViewPanel(context: Context, private val repository: PhoneReposi
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
 
+    /** Home's small chip ("Now ›" over its chart): 12 sp bold white on a row-grey pill. */
+    private fun chip(label: String, action: () -> Unit) = TextView(context).apply {
+        text = label; textSize = 12f; setTextColor(Brand.TEXT); typeface = Typeface.DEFAULT_BOLD
+        background = rounded(Brand.ROW, 12); setPadding(dp(11), dp(5), dp(11), dp(5))
+        isClickable = true; isFocusable = true; setOnClickListener { action() }
+    }
+
     // ---------------------------------------------------------------- main page
 
     private fun buildMain() {
+        // Header as Home's "Glucose history": a 17 sp bold title, its chips on the right.
         main.addView(LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4))
-            addView(TextView(context).apply { text = "My view"; textSize = 24f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT) },
-                LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            addView(Button(context).apply {
-                text = "Edit tracks"; Brand.style(this, true); minHeight = dp(40); minimumHeight = dp(40)
-                setOnClickListener { showSettings() }
-            })
+            gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(12), 0, dp(2))
+            addView(TextView(context).apply { text = "My view"; textSize = 17f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT) })
+            addView(demoPill, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
+            addView(View(context), LayoutParams(0, 1, 1f))
+            addView(chip("Edit tracks") { showSettings() })
         })
+        // Range as Home's period picker: plain words, the chosen one white and bold.
         MyViewStore.RANGES.forEach { hours ->
             rangeRow.addView(TextView(context).apply {
                 text = "${hours}h"; tag = hours; textSize = 13f; gravity = Gravity.CENTER
-                setPadding(dp(14), dp(7), dp(14), dp(7)); isClickable = true; contentDescription = "Show $hours hours"
+                isClickable = true; contentDescription = "Show $hours hours"
                 setOnClickListener { store.hours = hours; cursorLive = true; highlightRange(); refresh() }
-            }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+            }, LayoutParams(0, dp(36), 1f))
         }
-        rangeRow.addView(demoLabel, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         main.addView(rangeRow)
         highlightRange()
+        // What the cursor reads: the first ticked lane's value, and when the cursor is away from now, at which
+        // time, in grey, with one tap back to now.
         main.addView(LinearLayout(context).apply {
-            gravity = Gravity.BOTTOM; setPadding(0, dp(6), 0, dp(6))
-            addView(value); addView(valueUnit); addView(valueState)
-            addView(cursorLabel, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(2), 0, dp(8))
+            addView(LinearLayout(context).apply {
+                orientation = VERTICAL
+                addView(readoutTime); addView(readoutValue)
+            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(nowChip)
         })
-        chart.onCursor = { at -> showCursor(at) }
+        chart.onCursor = { showCursor() }
         main.addView(chart, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         main.addView(TextView(context).apply {
-            text = "Touch or drag sideways to move the cursor through every lane. For information only; not a medical device."
-            textSize = 12f; setTextColor(Brand.MUTED); setPadding(0, dp(10), 0, 0)
+            text = "Touch or drag sideways to read every lane at one time."
+            textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(6), 0, 0)
         })
     }
 
     private fun highlightRange() {
         for (i in 0 until rangeRow.childCount) {
-            val chip = rangeRow.getChildAt(i)
-            if (chip !is TextView || chip.tag !is Int) continue
-            val on = chip.tag == store.hours
-            chip.background = rounded(if (on) Brand.ROW else Brand.SURFACE, 16)
-            chip.setTextColor(if (on) Brand.TEXT else Brand.MUTED)
-            chip.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            chip.isSelected = on
+            val child = rangeRow.getChildAt(i) as TextView
+            val on = child.tag == store.hours
+            child.setTextColor(if (on) Brand.TEXT else Brand.MUTED)
+            child.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            child.isSelected = on
         }
     }
 
-    private fun showCursor(at: Long) {
-        cursorLive = at >= chart.nowMillis - 60_000L && at <= chart.nowMillis + 60_000L
-        cursorLabel.text = "cursor ${clock.format(Date(at))}"
-        val glucose = chart.glucoseAtCursor()
-        val unit = chart.data.unit
-        if (glucose == null) {
-            value.text = "—"; value.setTextColor(Brand.MUTED); valueUnit.text = unit.label; valueState.text = ""
-            return
-        }
-        val (mgdl, predicted) = glucose
-        val color = if (predicted) Brand.FORECAST else Brand.glucoseColor(mgdl.toInt())
-        value.text = unit.format(mgdl); value.setTextColor(color)
-        valueUnit.text = unit.label
-        valueState.text = when {
-            predicted -> "FORECAST"
-            mgdl < Brand.TARGET_LOW -> "LOW"
-            mgdl > Brand.TARGET_HIGH -> "HIGH"
-            else -> "IN RANGE"
-        }
-        valueState.setTextColor(color)
+    private fun showCursor() {
+        val at = chart.cursor
+        val resting = MyViewCursor.resting(choice, chart.data.series.readings, chart.nowMillis)
+        cursorLive = kotlin.math.abs(at - resting) < 60_000L
+        val lane = MyViewCursor.primary(choice)
+        val (text, color) = lane?.let { chart.value(it) } ?: ("—" to Brand.MUTED)
+        readoutTime.text = (if (cursorLive) "Now · " else "Earlier, at ${clock.format(Date(at))} · ".takeIf { at <= chart.nowMillis }
+            ?: "Later, at ${clock.format(Date(at))} · ") + (lane?.let(chart::laneTitle) ?: "No tracks")
+        readoutTime.setTextColor(Brand.MUTED)
+        readoutValue.text = text
+        readoutValue.setTextColor(color)
+        nowChip.visibility = if (cursorLive) INVISIBLE else VISIBLE
     }
 
-    /** Called when the tab opens. */
-    fun shown() { if (page == "main") refresh() }
+    /** Called when Home is shown again (a tab switch, a return to the app): the cursor goes back to now. */
+    fun shown() {
+        cursorLive = true
+        if (page == "main") refresh()
+    }
 
     /** Back from the settings page; false when already on the main page. */
     fun back(): Boolean {
@@ -181,114 +193,100 @@ internal class MyViewPanel(context: Context, private val repository: PhoneReposi
     }
 
     fun showMain() {
+        val wasSettings = page == "settings"
         page = "main"
         main.visibility = VISIBLE; settingsPage.visibility = GONE
+        if (wasSettings) onPageChanged(false)
         refresh()
     }
 
     /** Reads what the lanes need (off the main thread for stored steps) and redraws. */
     fun refresh() {
-        choice = store.load(settingsStore.load())
-        demoLabel.visibility = if (choice.demo) VISIBLE else INVISIBLE
+        choice = store.load()
         val current = state ?: repository.state()
+        demoPill.visibility = if (current.settings.demo) VISIBLE else GONE
         val now = System.currentTimeMillis()
         val hours = store.hours
-        val ahead = if (MyViewTrack.FORECAST in choice.shown && MyViewTrack.GLUCOSE in choice.shown) hours * 3_600_000L / 5 else 0L
         val start = now - hours * 3_600_000L
-        val end = now + ahead
-        val demo = choice.demo
         val shown = choice.shown
+        val forecast = homeForecast
+        val heart = homeHeart
         loading?.cancel()
         loading = scope.launch {
-            val data = try {
-                withContext(Dispatchers.Default) { read(current, demo, shown, start, end, now) }
+            val series = try {
+                withContext(Dispatchers.Default) { read(current, forecast, heart, shown, start, now) }
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                android.util.Log.w("GlucoPhone", "My view could not read its tracks", e); MyViewData(unit = current.settings.unit)
+                android.util.Log.w("GlucoPhone", "My view could not read its tracks", e); MyViewSeriesData()
             }
             chart.choice = choice
-            // The axis runs past now only as far as the forecast does (at most a fifth of the range), so the
-            // cursor can be dragged from history into forecast time and never into an empty stretch.
-            val forecastEnd = data.forecast?.points?.maxOfOrNull { it.timeMillis }
+            // The axis runs past now only as far as the forecast does (at most a fifth of the range).
+            val forecastEnd = series.forecast?.points?.maxOfOrNull { it.timeMillis }
+            val ahead = if (MyViewTrack.FORECAST in shown && MyViewTrack.GLUCOSE in shown && forecastEnd != null && forecastEnd > now)
+                minOf(forecastEnd + 2 * 60_000L - now, hours * 3_600_000L / 5) else 0L
             chart.startMillis = start
-            chart.endMillis = if (ahead > 0 && forecastEnd != null && forecastEnd > now) minOf(end, forecastEnd + 2 * 60_000L) else now
-            chart.nowMillis = data.readings.lastOrNull()?.timeMillis?.coerceAtMost(now) ?: now
-            chart.data = data
-            chart.cursor = if (cursorLive) chart.nowMillis else chart.cursor
+            chart.endMillis = now + ahead
+            chart.nowMillis = now
+            chart.data = MyViewData(series, current.settings.unit)
+            chart.cursor = if (cursorLive) MyViewCursor.resting(choice, series.readings, now) else chart.cursor
+            showCursor()
         }
     }
 
-    private suspend fun read(state: PhoneState, demo: Boolean, shown: Set<MyViewTrack>, start: Long, end: Long, now: Long): MyViewData {
-        val unit = state.settings.unit
-        if (demo) {
-            val readings = DemoData.readings(now, 26)
-            val treatments = DemoData.treatments(now, 26)
-            val forecast = if (MyViewTrack.FORECAST !in shown) null
-                else if (state.settings.demo) homeForecast ?: repository.forecast(state, repository.defaultForecastMinutes(state))
-                else repository.forecast(state.copy(readings = readings, treatments = treatments, therapy = glucowatch.core.ForecastTherapy()), repository.defaultForecastMinutes(state))
-            return MyViewData(readings, forecast, DemoData.heartRate(now, 26), DemoData.steps(now, 26),
-                treatments.filter { it.carbs > 0 }.map { it.timeMillis to it.carbs },
-                treatments.filter { it.insulin > 0 && it.insulinKind == InsulinKind.BOLUS }, unit)
-        }
+    /** The app's own data, as Home has it: the demo's only when the app is on demo, which Home labels. */
+    private suspend fun read(state: PhoneState, forecast: Prediction?, heart: List<HeartSample>, shown: Set<MyViewTrack>,
+                             start: Long, now: Long): MyViewSeriesData {
         val logged = FoodLog(context).all()
-        val steps = if (MyViewTrack.STEPS !in shown) emptyList() else withContext(Dispatchers.IO) {
-            val read = PhoneTracks(context).source(state.settings, start, end).read("steps", start, end)
-            MyViewSeries.stepBins(read.rows.mapNotNull { row -> row.value?.let { StepInterval(row.time, row.end ?: row.time, it) } }, start, end)
+        val steps = when {
+            MyViewTrack.STEPS !in shown -> emptyList()
+            state.settings.demo -> DemoData.steps(now, 26)
+            !state.settings.connected -> emptyList()
+            else -> withContext(Dispatchers.IO) {
+                val read = PhoneTracks(context).source(state.settings, start, now).read("steps", start, now)
+                MyViewSeries.stepBins(read.rows.mapNotNull { row -> row.value?.let { StepInterval(row.time, row.end ?: row.time, it) } }, start, now)
+            }
         }
-        return MyViewData(
+        return MyViewSeriesData(
             readings = state.readings,
-            forecast = homeForecast,
-            heart = homeHeart,
+            forecast = forecast,
+            heart = heart,
             steps = steps,
             meals = (state.treatments.filter { it.carbs > 0 }.map { it.timeMillis to it.carbs } +
                 logged.filter { it.isMeal }.map { it.timeMillis to it.carbs }).sortedBy { it.first },
             doses = (state.treatments.filter { it.insulin > 0 && it.insulinKind == InsulinKind.BOLUS } +
                 logged.filter { it.insulin > 0 && it.insulinKind == InsulinKind.BOLUS }
                     .map { glucowatch.core.Treatment(it.timeMillis, insulin = it.insulin, insulinKind = it.insulinKind) }).sortedBy { it.timeMillis },
-            unit = unit,
         )
     }
 
     // ---------------------------------------------------------------- settings page
 
-    private lateinit var demoSwitch: Switch
-
     private fun buildSettings() {
         settingsPage.addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(PhoneChrome.back(context) { showMain() }, LayoutParams(dp(44), dp(44)))
+            addView(PhoneChrome.back(context) { showMain() }, LayoutParams(dp(48), dp(48)))
             addView(TextView(context).apply { text = "My view settings"; textSize = 20f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT) })
         })
         settingsPage.addView(TextView(context).apply {
             text = "Tick the tracks to stack on one time axis. Drag ≡ to reorder."
-            textSize = 13f; setTextColor(Brand.MUTED); setPadding(dp(4), dp(4), 0, dp(10))
+            textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(6), 0, dp(10))
         })
         settingsPage.addView(trackRows)
-        demoSwitch = Switch(context).apply {
-            setOnCheckedChangeListener { _, on -> if (on != choice.demo) { choice = choice.copy(demo = on); store.save(choice) } }
-        }
-        settingsPage.addView(LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL; background = rounded(Brand.ROW, 14)
-            setPadding(dp(14), dp(10), dp(10), dp(10))
-            addView(LinearLayout(context).apply {
-                orientation = VERTICAL
-                addView(TextView(context).apply { text = "Use demo data"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT) })
-                addView(TextView(context).apply { text = "Works offline, no account. Made-up numbers."; textSize = 12f; setTextColor(Brand.MUTED) })
-            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            addView(demoSwitch)
-        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        settingsPage.addView(TextView(context).apply {
+            text = "The tracks show your own data from Connect. With demo data chosen there, they show made-up numbers, marked DEMO."
+            textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(6), 0, 0)
+        })
         settingsPage.addView(Button(context).apply {
-            text = "Show in My view"; Brand.style(this, true); setTextColor(Brand.GREEN); typeface = Typeface.DEFAULT_BOLD
+            text = "Show in My view"; Brand.style(this, true)
             setOnClickListener { showMain() }
-        }, LayoutParams(LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(16) })
+        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
     }
 
     private fun showSettings() {
         page = "settings"
-        choice = store.load(settingsStore.load())
+        choice = store.load()
         fillTrackRows()
-        demoSwitch.isChecked = choice.demo
         main.visibility = GONE; settingsPage.visibility = VISIBLE
-        (parent?.parent?.parent as? android.widget.ScrollView)?.scrollTo(0, 0)
+        onPageChanged(true)
     }
 
     private fun color(track: MyViewTrack) = when (track) {
@@ -300,35 +298,36 @@ internal class MyViewPanel(context: Context, private val repository: PhoneReposi
         MyViewTrack.FORECAST -> Brand.FORECAST
     }
 
-    private val rowGap get() = dp(6)
+    private val rowGap get() = dp(8)
 
     private fun fillTrackRows() {
         trackRows.removeAllViews()
         choice.order.forEach { track -> trackRows.addView(trackRow(track), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = rowGap }) }
     }
 
-    @SuppressLint("ClickableViewAccessibility", "SetTextI18n")
+    /** A row as Home's action rows: row grey, 14 dp corners, 15 sp text. */
+    @SuppressLint("ClickableViewAccessibility")
     private fun trackRow(track: MyViewTrack): View = LinearLayout(context).apply {
         tag = track
         gravity = Gravity.CENTER_VERTICAL; background = rounded(Brand.ROW, 14)
-        setPadding(dp(4), dp(8), dp(8), dp(8))
+        setPadding(dp(2), dp(6), dp(8), dp(6))
         val row = this
         val handle = TextView(context).apply {
             text = "≡"; textSize = 24f; setTextColor(Brand.MUTED); gravity = Gravity.CENTER
             contentDescription = "Drag to reorder ${track.title}"
         }
-        addView(handle, LayoutParams(dp(44), dp(44)))
+        addView(handle, LayoutParams(dp(48), dp(48)))
         addView(View(context).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color(track)) } },
             LayoutParams(dp(10), dp(10)).apply { rightMargin = dp(12) })
         addView(LinearLayout(context).apply {
             orientation = VERTICAL
-            addView(TextView(context).apply { text = track.title; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT) })
-            addView(TextView(context).apply { text = track.subtitle; textSize = 12f; setTextColor(Brand.MUTED) })
+            addView(TextView(context).apply { text = track.title; textSize = 15f; setTextColor(Brand.TEXT) })
+            addView(TextView(context).apply { text = track.subtitle; textSize = 13f; setTextColor(Brand.MUTED) })
         }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         addView(CheckBox(context).apply {
             isChecked = track in choice.shown
             contentDescription = "Show ${track.title}"
-            buttonTintList = android.content.res.ColorStateList.valueOf(Brand.GREEN)
+            buttonTintList = android.content.res.ColorStateList.valueOf(Brand.TEXT)
             setOnCheckedChangeListener { _, on ->
                 choice = choice.copy(shown = if (on) choice.shown + track else choice.shown - track); store.save(choice)
             }
@@ -365,6 +364,4 @@ internal class MyViewPanel(context: Context, private val repository: PhoneReposi
             true
         }
     }
-
-    override fun onDetachedFromWindow() { scope.cancel(); super.onDetachedFromWindow() }
 }

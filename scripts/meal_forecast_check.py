@@ -479,8 +479,8 @@ def reading():
     found = {**home_fields(shown),
              'age': next((t for t in shown if age_minutes(t) is not None), None), 'fallback': fallback(shown),
              'epoch': time.time()}
-    # The line of meals logged on this phone sits below the fold.
-    for _ in range(3):
+    # The line of meals logged on this phone sits below the fold (on Home, below My view's lanes).
+    for _ in range(6):
         found['logged'] = next((t for t in shown if 'logged in the last' in t or t.startswith('Nothing logged')), None)
         if found['logged']:
             break

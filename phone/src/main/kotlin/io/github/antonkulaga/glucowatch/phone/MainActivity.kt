@@ -172,8 +172,25 @@ open class MainActivity : Activity() {
     private lateinit var ownPanel: LinearLayout
     private lateinit var removeButton: Button
     private lateinit var sections: List<LinearLayout>
-    /** The My view tab (section 9): the tracks the person picked on one time axis. */
+    /** My view: the tracks the person picked on one time axis, the lower part of Home (section 0). */
     private lateinit var myView: MyViewPanel
+
+    /**
+     * Home and the Glucose tab share the readout and the quick actions: one set of views, moved to whichever of the
+     * two is shown ([arrange]), so every update, test script and tap target stays the same. The Glucose tab is the
+     * old Home, in its old order ([glucoseParts]); Home is [homeParts].
+     */
+    private lateinit var glucoseParts: List<View>
+    private lateinit var homeParts: List<View>
+    private lateinit var homeShared: List<View>
+    private lateinit var homeTail: List<View>
+
+    private fun arrange(box: LinearLayout, parts: List<View>) {
+        if (box.childCount == parts.size && parts.indices.all { box.getChildAt(it) === parts[it] }) return
+        parts.forEach { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        box.removeAllViews()
+        parts.forEach(box::addView)
+    }
     private lateinit var navigationBar: PhoneNavigationBar
     private lateinit var mainBack: ImageButton
     private var currentSection = 0
@@ -329,12 +346,16 @@ open class MainActivity : Activity() {
         val analysis = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val exports = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val about = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        myView = MyViewPanel(this, repository)
-        val mine = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(myView) }
-        sections = listOf(today, connect, model, watch, alarms, workouts, analysis, exports, about, mine)
+        myView = MyViewPanel(this, repository).apply { onPageChanged = { scroller.scrollTo(0, 0) } }
+        // Home is My view under the old Home's readout and quick actions; the old Home is the Glucose tab (section 9).
+        val home = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sections = listOf(home, connect, model, watch, alarms, workouts, analysis, exports, about, today)
 
         buildToday(today)
-        today.addView(Button(this).apply { text = "Refresh now"; Brand.style(this, false); setOnClickListener { scope.launch { render(repository.refresh()) } } }, 0)
+        val refresh = Button(this).apply { text = "Refresh now"; Brand.style(this, false); setOnClickListener { scope.launch { render(repository.refresh()) } } }
+        today.addView(refresh, 0)
+        glucoseParts = (0 until today.childCount).map(today::getChildAt)
+        homeParts = listOf(refresh) + homeShared + myView + homeTail
         buildAnalysis(analysis)
         buildExportHub(exports)
         buildAbout(about)
@@ -1343,7 +1364,7 @@ open class MainActivity : Activity() {
         when (section) {
             2 -> if (modelPage != "menu" && !modelInstalling) showModelMenu()
             6 -> if (analysisPage != "menu") buildAnalysis(sections[6])
-            9 -> myView.back()
+            0 -> myView.back()
         }
     }
 
@@ -1352,7 +1373,8 @@ open class MainActivity : Activity() {
         if (target != 1 && currentSection == 1 && connectPage in setOf("sensor", "pump")) saveConnectionOnLeaving()
         currentSection = target
         if (target == 4) alarmsPanel.refresh()
-        if (target == 9) myView.shown()
+        if (target == 0) { arrange(sections[0], homeParts); myView.shown() }
+        if (target == 9) arrange(sections[9], glucoseParts)
         sections.forEachIndexed { i, section -> section.visibility = if (i == target) View.VISIBLE else View.GONE }
         navigationBar.select(PhoneDestination.forSection(target))
         mainBack.visibility = if (target == 0) View.GONE else View.VISIBLE
@@ -1373,7 +1395,7 @@ open class MainActivity : Activity() {
         if (navigateModelBack()) return true
         if (currentSection == 3 || currentSection == 1 && connectPage != "menu") { showConnectPage("menu"); return true }
         if (currentSection == 6 && analysisPage != "menu") { buildAnalysis(sections[6]); scroller.scrollTo(0, 0); return true }
-        if (currentSection == 9 && myView.back()) { scroller.scrollTo(0, 0); return true }
+        if (currentSection == 0 && myView.back()) { scroller.scrollTo(0, 0); return true }
         if (currentSection != 0) { showSection(0); return true }
         return false
     }
@@ -1495,12 +1517,16 @@ open class MainActivity : Activity() {
         }
         mealSummary.setOnClickListener { showMeals() }
 
-        listOf(hero, chartHeader, chart, periodPicker(), insulinLine, metrics, defaultCard(today = true),
-            actionRow(R.drawable.ic_camera, "Log a meal: photo or image", Brand.TEXT) { logMeal() },
-            actionRow(R.drawable.ic_plus, "Log insulin", Brand.TEXT) { askInsulin() },
-            mealSummary, heartRow,
-            hint("For information only. ${getString(R.string.app_name)} is not a medical device; keep using your CGM's official alerts."))
+        val offer = defaultCard(today = true)
+        val mealAction = actionRow(R.drawable.ic_camera, "Log a meal: photo or image", Brand.TEXT) { logMeal() }
+        val insulinAction = actionRow(R.drawable.ic_plus, "Log insulin", Brand.TEXT) { askInsulin() }
+        val disclaimer = hint("For information only. ${getString(R.string.app_name)} is not a medical device; keep using your CGM's official alerts.")
+        listOf(hero, chartHeader, chart, periodPicker(), insulinLine, metrics, offer, mealAction, insulinAction,
+            mealSummary, heartRow, disclaimer)
             .forEach(today::addView)
+        // On Home: the readout and the quick actions above My view; the meal list, heart row and disclaimer below.
+        homeShared = listOf(hero, insulinLine, metrics, offer, mealAction, insulinAction)
+        homeTail = listOf(mealSummary, heartRow, disclaimer)
     }
 
     private fun periodPicker(): View {
@@ -2627,6 +2653,8 @@ open class MainActivity : Activity() {
         alarmsPanel.refresh()
         PhoneAlertReceiver.schedule(this)
         updateVisibility()
+        // Back on Home after leaving the app: the cursor is on now again, so the readout is the latest.
+        if (currentSection == 0) myView.shown()
         foregroundRefresh = scope.launch {
             while (isActive) {
                 render(repository.refresh(maxAgeMs = 60_000))

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Capture the phone's My view tab (issue #26) on the Galaxy S22-sized emulator, demo data only.
+"""Capture Home with My view (issue #26) and the Glucose tab on the Galaxy S22-sized emulator.
 
-    uv run scripts/my_view_captures.py            # boots the phone AVD, installs the built debug APK
-    uv run scripts/my_view_captures.py --keep     # leaves the emulator running
+    uv run scripts/my_view_captures.py                         # after: this tree's debug APK
+    uv run scripts/my_view_captures.py --before OLD.apk        # also the old Home, from another build's APK
+    uv run scripts/my_view_captures.py --keep                  # leaves the emulator running
 
-Build `:phone:assembleDebug` first. Writes PNGs, an overview and a GIF of the cursor dragged from history into
-forecast time to gitignored data/output/screenshots/my-view/. Also captures Home, Connect, Model and Analysis,
-to show the other tabs still open.
+Build `:phone:assembleDebug` first. Demo data only, except the "fresh install" and "real source after demo"
+cases, which show no data. Writes PNGs, overviews and a GIF of the cursor dragged from history into forecast
+time to gitignored data/output/screenshots/my-view/.
 """
 import argparse
 import re
@@ -20,17 +21,18 @@ import phone_screenshots as ps
 from emulator_tools import wait_until_closed
 
 # Its own AVD and port: the shared phone AVDs may be in use by another seat's emulator.
-ps.AVD = "glucowatch_phone_myview"
+ps.AVD = 'glucowatch_phone_myview'
 ps.PORT = 5560
-ps.SERIAL = f"emulator-{ps.PORT}"
+ps.SERIAL = f'emulator-{ps.PORT}'
 OUT = ps.ROOT / 'data/output/screenshots/my-view'
 ps.OUT = OUT
 adb = ps.adb
+APK = ps.ROOT / 'phone/build/outputs/apk/debug'
 
 
 def nodes():
-    ps.adb('shell', 'uiautomator', 'dump', '/sdcard/window.xml')
-    tree = ET.fromstring(ps.adb('shell', 'cat', '/sdcard/window.xml'))
+    adb('shell', 'uiautomator', 'dump', '/sdcard/window.xml')
+    tree = ET.fromstring(adb('shell', 'cat', '/sdcard/window.xml'))
     found = []
     for node in tree.iter('node'):
         b = list(map(int, re.findall(r'\d+', node.attrib.get('bounds', '[0,0][0,0]'))))
@@ -38,37 +40,78 @@ def nodes():
     return found
 
 
-def find(text=None, desc=None, cls=None, prefix=False):
-    for t, d, c, b in nodes():
-        if text is not None and (t.startswith(text) if prefix else t == text) or \
-                desc is not None and d == desc or cls is not None and c == cls:
+def find(text=None, desc=None, prefix=False, required=True):
+    for t, d, _, b in nodes():
+        if text is not None and (t.startswith(text) if prefix else t == text) or desc is not None and d == desc:
             return b
-    raise RuntimeError(f'Not on screen: {text or desc or cls}')
+    if required:
+        raise RuntimeError(f'Not on screen: {text or desc}')
+    return None
 
 
-def tap(bounds):
+def tap(bounds, wait=1.2):
     adb('shell', 'input', 'tap', str((bounds[0] + bounds[2]) // 2), str((bounds[1] + bounds[3]) // 2))
+    time.sleep(wait)
+
+
+def swipe_up(pixels=900):
+    adb('shell', 'input', 'swipe', '1040', '1700', '1040', str(1700 - pixels), '700')
     time.sleep(1.2)
 
 
-def open_my_view(restart=False):
-    if restart:
-        adb('shell', 'am', 'force-stop', ps.PKG)
-    adb('shell', 'am', 'start', '-W', '-n', f'{ps.PKG}/.MainActivity', '--es', 'phoneDestination', 'MY_VIEW')
-    time.sleep(3)
+def top():
+    for _ in range(5):
+        adb('shell', 'input', 'swipe', '1040', '500', '1040', '2000', '200')
+    time.sleep(1.2)
 
 
-def chart_band():
-    """The y of the glucose lane and the x span of the shared time axis, from the texts around the chart."""
-    top = find(text='cursor ', prefix=True)[3]
-    return top + 260, 60, 1000
+def bring_up(text, y=330, prefix=False):
+    """Scrolls the page until [text] sits near the top of the screen."""
+    for _ in range(8):
+        b = find(text=text, prefix=prefix, required=False)
+        if b and b[1] < y + 120:
+            return b
+        if b:
+            adb('shell', 'input', 'swipe', '1040', str(b[1]), '1040', str(y), '900')
+            time.sleep(1.2)
+        else:
+            swipe_up()
+    return find(text=text, prefix=prefix)
+
+
+def install(apk_dir_or_file, reset=True):
+    apk = Path(apk_dir_or_file)
+    if apk.is_dir():
+        apk = next(p for p in (apk / 'phone-debug.apk', apk / 'glucowatch-phone-debug.apk') if p.is_file())
+    adb('uninstall', ps.PKG, check=False)
+    adb('install', '-r', str(apk))
+    if reset:
+        adb('shell', 'pm', 'clear', ps.PKG)
+
+
+def launch(*extra, stop=True):
+    adb('shell', 'am', 'start', *(['-S'] if stop else []), '-W', '-n', f'{ps.PKG}/.MainActivity', *extra)
+    time.sleep(4)
+
+
+def chart_y():
+    """The middle of the glucose lane: under the cursor readout ("Now ·", "Earlier, at" ...)."""
+    for t, _, _, b in nodes():
+        if t.startswith(('Now ·', 'Earlier, at', 'Later, at')):
+            return b[3] + 260
+    raise RuntimeError('No cursor readout on screen')
+
+
+def drag(x0, x1, y, ms='300'):
+    adb('shell', 'input', 'swipe', str(x0), str(y), str(x1), str(y), ms)
+    time.sleep(0.8)
 
 
 def gif(frames, name):
     images = [Image.open(OUT / f'{f}.png').convert('RGB') for f in frames]
     small = [im.resize((432, round(im.height * 432 / im.width)), Image.Resampling.LANCZOS) for im in images]
     small[0].save(OUT / f'{name}.gif', save_all=True, append_images=small[1:], duration=350, loop=0, optimize=True)
-    print(f'[my view] {(OUT / name).relative_to(ps.ROOT)}.gif', flush=True)
+    print(f'[my view] {name}.gif', flush=True)
 
 
 def overview(names, title):
@@ -77,8 +120,8 @@ def overview(names, title):
     gap = 20
     canvas = Image.new('RGB', (gap + len(names) * (width + gap), height + 90), (0, 0, 0))
     draw = ImageDraw.Draw(canvas)
-    font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 18) \
-        if Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf').exists() else ImageFont.load_default()
+    path = Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')
+    font = ImageFont.truetype(str(path), 16) if path.exists() else ImageFont.load_default()
     for i, name in enumerate(names):
         image = Image.open(OUT / f'{name}.png').convert('RGB').resize((width, height), Image.Resampling.LANCZOS)
         x = gap + i * (width + gap)
@@ -87,75 +130,142 @@ def overview(names, title):
     canvas.save(OUT / f'{title}.png', optimize=True)
 
 
+def before(apk):
+    """The old Home, from a build of the main branch: the tap paths' starting screens."""
+    install(apk)
+    launch()
+    ps.shot('before-fresh-install')
+    launch('--es', 'source', 'DEMO')
+    time.sleep(3)
+    ps.shot('before-launch')
+    swipe_up(); ps.shot('before-scroll-1')
+    swipe_up(); ps.shot('before-scroll-2')
+    swipe_up(); ps.shot('before-scroll-3')
+    adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3')
+    launch('--es', 'source', 'DEMO')
+    ps.shot('before-launch-font-1.3')
+    adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0')
+    overview(['before-fresh-install', 'before-launch', 'before-scroll-1', 'before-scroll-2', 'before-scroll-3',
+              'before-launch-font-1.3'], 'overview-before')
+
+
+def after():
+    install(APK)
+    # A1, case 1: a fresh offline install. No source, no demo: nothing made up, nothing labelled.
+    launch()
+    ps.shot('after-fresh-install')
+    bring_up('My view')
+    ps.shot('after-fresh-install-lanes')
+    # A1, case 2: demo chosen (as from Connect): every value labelled DEMO.
+    launch('--es', 'source', 'DEMO')
+    time.sleep(3)
+    ps.shot('after-launch')
+    swipe_up(); ps.shot('after-scroll-1')
+    swipe_up(); ps.shot('after-scroll-2')
+    swipe_up(); ps.shot('after-scroll-3')
+    top()
+    bring_up('My view')
+    ps.shot('after-lanes-insulin-off')
+    # The cursor from history into forecast time.
+    y = chart_y()
+    left, right = 60, 1015
+    xs = [left + (right - left) * i // 13 for i in range(14)]
+    frames = []
+    tap([xs[0], y, xs[0], y], wait=0.8)
+    ps.shot('drag-00'); frames.append('drag-00')
+    for i in range(1, len(xs)):
+        drag(xs[i - 1], xs[i], y)
+        ps.shot(f'drag-{i:02d}'); frames.append(f'drag-{i:02d}')
+    gif(frames, 'cursor-drag')
+    # Review addition 1: a history cursor, then Glucose, then Home: back on now.
+    drag(xs[-1], left + (right - left) * 35 // 100, y, '600')
+    ps.shot('after-cursor-history')
+    ps.select_tab('Glucose'); time.sleep(1)
+    ps.shot('after-glucose-tab')
+    ps.select_tab('Home'); time.sleep(1.5)
+    bring_up('My view')
+    ps.shot('after-history-glucose-home')
+    # ...and a forecast cursor, then Trials (a screen of its own), then Home.
+    y = chart_y()
+    drag(left + (right - left) // 2, right - 20, y, '600')
+    ps.shot('after-cursor-forecast')
+    ps.select_tab('Trials'); time.sleep(2)
+    ps.shot('after-trials')
+    ps.select_tab('Home'); time.sleep(2)
+    bring_up('My view')
+    ps.shot('after-forecast-trials-home')
+    # Settings, a reorder, and one Back to Home.
+    tap(find(text='Edit tracks'))
+    ps.shot('after-settings')
+    steps = find(desc='Drag to reorder Steps')
+    heart = find(desc='Drag to reorder Heart rate')
+    cx = (steps[0] + steps[2]) // 2
+    adb('shell', 'input', 'swipe', str(cx), str((steps[1] + steps[3]) // 2), str(cx), str(heart[1] + 10), '1500')
+    time.sleep(1)
+    ps.shot('after-settings-reordered')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1.5)
+    ps.shot('after-settings-one-back')
+    # Heart rate only.
+    bring_up('My view')
+    tap(find(text='Edit tracks'))
+    for name in ('Glucose', 'Steps', 'Meals', 'Model forecast'):
+        tap(find(desc=f'Show {name}'), wait=0.5)
+    ps.shot('after-settings-heart-only')
+    tap(bring_up('Show in My view', y=1200))
+    bring_up('My view')
+    ps.shot('after-heart-only')
+    # Back to the defaults, with the reorder kept: the order survives a restart.
+    tap(find(text='Edit tracks'))
+    for name in ('Glucose', 'Steps', 'Meals', 'Model forecast'):
+        tap(find(desc=f'Show {name}'), wait=0.5)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
+    launch()
+    bring_up('My view')
+    ps.shot('after-restart-order-kept')
+    # Large text: the DEMO label at the top, the time axis pinned at the bottom of the screen.
+    adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3')
+    launch()
+    ps.shot('after-launch-font-1.3')
+    bring_up('My view')
+    ps.shot('after-lanes-font-1.3')
+    adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0')
+    # A1, case 3: a real source after the demo (Nightscout, no address yet): no demo values, no DEMO label.
+    launch('--es', 'source', 'NIGHTSCOUT')
+    time.sleep(3)
+    ps.shot('after-real-source-after-demo')
+    bring_up('My view')
+    ps.shot('after-real-source-after-demo-lanes')
+    # The other tabs still open.
+    launch('--es', 'source', 'DEMO')
+    for tab in ('Glucose', 'Connect', 'Model', 'Analysis', 'Alarms'):
+        ps.select_tab(tab)
+        time.sleep(1)
+        ps.shot(f'tab-{tab.lower()}')
+    overview(['after-fresh-install', 'after-launch', 'after-scroll-1', 'after-scroll-2', 'after-scroll-3',
+              'after-launch-font-1.3'], 'overview-after')
+    overview(['after-lanes-insulin-off', 'after-cursor-history', 'after-history-glucose-home', 'after-cursor-forecast',
+              'after-forecast-trials-home', 'after-heart-only', 'after-lanes-font-1.3'], 'overview-lanes')
+    overview(['after-settings', 'after-settings-reordered', 'after-settings-one-back', 'after-settings-heart-only',
+              'after-restart-order-kept'], 'overview-settings')
+    overview(['after-fresh-install', 'after-fresh-install-lanes', 'after-launch', 'after-real-source-after-demo',
+              'after-real-source-after-demo-lanes'], 'overview-demo-states')
+    overview(['after-glucose-tab', 'tab-glucose', 'tab-connect', 'tab-model', 'tab-analysis', 'tab-alarms'], 'overview-tabs')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--keep', action='store_true')
+    parser.add_argument('--before', type=Path, help='The old Home: a debug APK built from the main branch')
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
+    for old in OUT.glob('*'):
+        old.unlink()
     ps.boot()
     try:
         adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0', check=False)
-        ps.install(False, reset=True)
-        ps.start_source('demo')
-        ps.shot('home')
-        # 1. My view with its defaults: every track but insulin doses ticked; meals drawn, no insulin ticks.
-        ps.select_tab('My view')
-        time.sleep(2)
-        ps.shot('my-view-insulin-off')
-        # 2. The cursor dragged across the lanes, from history into forecast time.
-        y, left, right = chart_band()
-        xs = [left + (right - left) * i // 13 for i in range(14)]
-        frames = []
-        adb('shell', 'input', 'tap', str(xs[0]), str(y)); time.sleep(0.8)
-        ps.shot('drag-00'); frames.append('drag-00')
-        for i in range(1, len(xs)):
-            adb('shell', 'input', 'swipe', str(xs[i - 1]), str(y), str(xs[i]), str(y), '250')
-            time.sleep(0.6)
-            ps.shot(f'drag-{i:02d}'); frames.append(f'drag-{i:02d}')
-        gif(frames, 'my-view-cursor-drag')
-        adb('shell', 'input', 'swipe', str(xs[-1]), str(y), str(left + (right - left) * 35 // 100), str(y), '600'); time.sleep(1)
-        ps.shot('my-view-cursor-history')
-        adb('shell', 'input', 'swipe', str(left + (right - left) * 35 // 100), str(y), str(right - 25), str(y), '600'); time.sleep(1)
-        ps.shot('my-view-cursor-forecast')
-        # 3. Settings, and a drag that puts Steps above Heart rate.
-        tap(find(text='Edit tracks'))
-        ps.shot('my-view-settings')
-        steps = find(desc='Drag to reorder Steps')
-        heart = find(desc='Drag to reorder Heart rate')
-        cx = (steps[0] + steps[2]) // 2
-        adb('shell', 'input', 'swipe', str(cx), str((steps[1] + steps[3]) // 2), str(cx), str(heart[1] + 10), '1500')
-        time.sleep(1)
-        ps.shot('my-view-settings-reordered')
-        tap(find(text='Show in My view'))
-        time.sleep(1.5)
-        ps.shot('my-view-reordered')
-        # 4. The order survives closing and reopening the app.
-        open_my_view(restart=True)
-        ps.shot('my-view-after-restart')
-        # 5. Demo off for My view (the app's own source is still demo): no saved steps, so that lane says so.
-        #    Insulin doses ticked here, so the doses appear beside the meals.
-        tap(find(text='Edit tracks'))
-        tap(find(cls='android.widget.Switch'))
-        tap(find(desc='Show Insulin doses'))
-        ps.shot('my-view-settings-demo-off')
-        tap(find(text='Show in My view'))
-        time.sleep(2)
-        ps.shot('my-view-no-steps-data')
-        # 6. Large text.
-        adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3')
-        open_my_view(restart=True)
-        time.sleep(1)
-        ps.shot('my-view-font-1.3')
-        adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0')
-        # 7. The other tabs still open.
-        open_my_view(restart=True)
-        for tab in ('Home', 'Connect', 'Model', 'Analysis'):
-            ps.select_tab(tab)
-            time.sleep(1)
-            ps.shot(f'tab-{tab.lower()}')
-        overview(['my-view-insulin-off', 'my-view-cursor-history', 'my-view-cursor-forecast', 'my-view-settings',
-                  'my-view-settings-reordered', 'my-view-after-restart', 'my-view-no-steps-data', 'my-view-font-1.3'], 'overview')
-        overview(['home', 'tab-home', 'tab-connect', 'tab-model', 'tab-analysis'], 'overview-other-tabs')
+        if args.before:
+            before(args.before)
+        after()
     finally:
         adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0', check=False)
         if not args.keep:
