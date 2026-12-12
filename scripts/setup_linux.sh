@@ -7,8 +7,17 @@
 #   bash scripts/setup_linux.sh --with-studio   # also install Android Studio (Flatpak)
 #
 # Safe to rerun: finished steps are skipped and an interrupted SDK download starts again.
+# An existing SDK, cmdline-tools folder and local.properties are kept; nothing is deleted.
 # Environment: ANDROID_HOME (default ~/Android/Sdk). Needs sudo for apt.
 set -euo pipefail
+
+# Pinned downloads, each checked against its SHA-256 before use. To update, take the new
+# file name from https://developer.android.com/studio#command-line-tools-only and the uv
+# release from https://github.com/astral-sh/uv/releases, with the SHA-256 each page lists.
+CLT_ZIP="commandlinetools-linux-17093898_latest.zip"
+CLT_SHA256="c71a5ad028f8cd0ed744b0876beb0007f93d082a7ba3e215685bb2b6420da9d3"
+UV_VERSION="0.13.15"
+UV_SHA256="0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab"
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
@@ -19,6 +28,25 @@ export SDKMANAGER_OPTS="${SDKMANAGER_OPTS:--Djava.net.preferIPv4Stack=true}"
 
 step() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m!! %s\033[0m\n' "$*"; }
+
+# check_sha256 FILE SHA256: stop the script if the download is not the pinned file.
+check_sha256() {
+  echo "$2  $1" | sha256sum -c --quiet - ||
+    { warn "Checksum mismatch for $(basename "$1"): the download is damaged or not the pinned file."; exit 1; }
+}
+
+# accept_licenses: answer yes to every licence; on a failure show sdkmanager's output and stop.
+# (pipefail is off inside so that `yes` ending on SIGPIPE is not mistaken for a failure.)
+accept_licenses() {
+  local log; log="$(mktemp)"
+  if ! (set +o pipefail; yes | sdkmanager --licenses >"$log" 2>&1); then
+    tail -n 20 "$log"
+    warn "sdkmanager --licenses failed (output above)."
+    rm -f "$log"
+    exit 1
+  fi
+  rm -f "$log"
+}
 
 [[ "$(uname -m)" == "x86_64" ]] || { warn "This script uses x86_64 system images; on ARM follow docs/development.md."; exit 1; }
 command -v apt-get >/dev/null || { warn "apt-get not found; this script covers Debian, Ubuntu and Mint."; exit 1; }
@@ -45,13 +73,16 @@ fi
 step "3/8 Android command-line tools in $SDK"
 mkdir -p "$SDK/cmdline-tools"
 if [[ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]]; then
-  ZIP="$(curl -fsSL https://dl.google.com/android/repository/repository2-3.xml \
-        | grep -o 'commandlinetools-linux-[0-9]*_latest.zip' | sort -t- -k3 -n | tail -1)"
-  [[ -n "$ZIP" ]] || { warn "Could not find the command-line tools download."; exit 1; }
   TMP="$(mktemp -d)"
-  curl -fL --progress-bar -o "$TMP/clt.zip" "https://dl.google.com/android/repository/$ZIP"
+  curl -fL --progress-bar -o "$TMP/clt.zip" "https://dl.google.com/android/repository/$CLT_ZIP"
+  check_sha256 "$TMP/clt.zip" "$CLT_SHA256"
   unzip -q "$TMP/clt.zip" -d "$TMP"
-  rm -rf "$SDK/cmdline-tools/latest"
+  if [[ -e "$SDK/cmdline-tools/latest" ]]; then
+    # An unusable folder (an interrupted run, a hand install) is moved aside, never deleted.
+    OLD="$SDK/cmdline-tools/latest.old-$(date +%Y%m%d-%H%M%S)"
+    mv "$SDK/cmdline-tools/latest" "$OLD"
+    warn "$SDK/cmdline-tools/latest had no working sdkmanager; moved it to $OLD."
+  fi
   mv "$TMP/cmdline-tools" "$SDK/cmdline-tools/latest"
   rm -rf "$TMP"
 fi
@@ -59,8 +90,9 @@ export ANDROID_HOME="$SDK"
 export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
 
 step "4/8 SDK packages and system images (several GB)"
-yes | sdkmanager --licenses >/dev/null || true
-AVAIL="$(sdkmanager --list 2>/dev/null)"
+accept_licenses
+AVAIL="$(sdkmanager --list 2>&1)" ||
+  { tail -n 20 <<<"$AVAIL"; warn "sdkmanager --list failed (output above); check the network or a proxy."; exit 1; }
 PHONE_IMG="system-images;android-36;google_apis_playstore;x86_64"   # includes Chrome
 grep -qF "$PHONE_IMG" <<<"$AVAIL" || PHONE_IMG="system-images;android-36;google_apis;x86_64"
 WATCH_IMG="system-images;android-36;android-wear-signed;x86_64"     # as in docs/screenshots.md
@@ -69,7 +101,7 @@ echo "Phone image: $PHONE_IMG"
 echo "Watch image: $WATCH_IMG"
 sdkmanager --install "platform-tools" "emulator" "platforms;android-36" "build-tools;36.0.0" \
   "$PHONE_IMG" "$WATCH_IMG"
-yes | sdkmanager --licenses >/dev/null || true
+accept_licenses
 
 step "5/8 Virtual devices"
 AVDS="$(emulator -list-avds 2>/dev/null || true)"
@@ -81,10 +113,18 @@ emulator -list-avds
 emulator -accel-check || warn "Acceleration check failed; see step 2."
 
 step "6/8 uv"
-if ! command -v uv >/dev/null; then
-  curl -LsSf https://astral.sh/uv/install.sh | sh
-  export PATH="$HOME/.local/bin:$PATH"
+if ! command -v uv >/dev/null && [[ ! -x "$HOME/.local/bin/uv" ]]; then
+  TMP="$(mktemp -d)"
+  UV_TGZ="uv-x86_64-unknown-linux-gnu.tar.gz"
+  curl -fL --progress-bar -o "$TMP/$UV_TGZ" \
+    "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/$UV_TGZ"
+  check_sha256 "$TMP/$UV_TGZ" "$UV_SHA256"
+  tar -xzf "$TMP/$UV_TGZ" -C "$TMP"
+  mkdir -p "$HOME/.local/bin"
+  install -m 755 "$TMP/uv-x86_64-unknown-linux-gnu/uv" "$TMP/uv-x86_64-unknown-linux-gnu/uvx" "$HOME/.local/bin/"
+  rm -rf "$TMP"
 fi
+export PATH="$HOME/.local/bin:$PATH"
 uv --version
 
 step "7/8 JAVA_HOME and ANDROID_HOME in ~/.bashrc; sdk.dir in local.properties"
@@ -99,7 +139,14 @@ export PATH="\$JAVA_HOME/bin:\$ANDROID_HOME/cmdline-tools/latest/bin:\$ANDROID_H
 # <<< glucowatch <<<
 EOF
 fi
-echo "sdk.dir=$SDK" > "$REPO/local.properties"
+# Set sdk.dir and keep every other line of an existing local.properties.
+PROPS="$REPO/local.properties"
+touch "$PROPS"
+PROPS_TMP="$(mktemp)"
+grep -v '^[[:space:]]*sdk\.dir[[:space:]]*[=:]' "$PROPS" >"$PROPS_TMP" || true
+echo "sdk.dir=$SDK" >>"$PROPS_TMP"
+cat "$PROPS_TMP" >"$PROPS"
+rm -f "$PROPS_TMP"
 
 if [[ $WITH_STUDIO -eq 1 ]]; then
   step "Android Studio (Flatpak)"
