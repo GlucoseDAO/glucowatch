@@ -57,6 +57,22 @@ class KoopmanPredictorTest {
     }
 
     @Test
+    fun aReadingBetweenTwoSlotsFillsNeither() {
+        val start = 1_000_000_000L
+        val times = (0..40 step 5).map { it * minute } + listOf(47 * minute + 30_000L, 55 * minute)
+        val history = times.map { GlucoseReading(start + it, 120, Trend.Flat) }
+        assertNull(KoopmanPredictor().predict(history, 30))
+    }
+
+    @Test
+    fun aSteadyLowOrHighHourDriftsTowardsTheMiddle() {
+        val low = assertNotNull(KoopmanPredictor().predict(readings(List(12) { 70 }), 120))
+        assertEquals(126.92, low.points.last().mgdl, 0.05)
+        val high = assertNotNull(KoopmanPredictor().predict(readings(List(12) { 220 }), 120))
+        assertEquals(152.84, high.points.last().mgdl, 0.05)
+    }
+
+    @Test
     fun forecastsAtMostTwoHours() {
         val prediction = assertNotNull(KoopmanPredictor().predict(readings(golden.first().first), 240))
         assertEquals(24, prediction.points.size)

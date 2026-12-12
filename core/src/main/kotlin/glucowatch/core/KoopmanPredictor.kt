@@ -9,7 +9,8 @@ import kotlin.math.abs
  * before the latest one, normalised as (mg/dL - 120) / 50, and q are the quadratic monomials of
  * (level, velocity, acceleration). Each forecast step multiplies psi by the fixed operator K, fitted offline
  * on simulated patients ([KoopmanCoefficients]); over hours a forecast drifts towards that population's level.
- * Needs a reading every 5 minutes (within 2.5) for the last hour; forecasts at most two hours.
+ * Needs one distinct reading per 5-minute slot of the last hour (each less than 2.5 minutes off its slot);
+ * forecasts at most two hours. Its band comes from simulated patients' errors, not real data.
  */
 class KoopmanPredictor(
     private val k: DoubleArray = KoopmanCoefficients.K,
@@ -25,11 +26,13 @@ class KoopmanPredictor(
 
         val recent = history.filter { last.timeMillis - it.timeMillis <= SPAN_MS + TOLERANCE_MS }
         val z = DoubleArray(LAGS)
+        var before = Long.MAX_VALUE
         for (i in 0 until LAGS) {
             val wanted = last.timeMillis - i * STEP_MS
-            val near = recent.minByOrNull { abs(it.timeMillis - wanted) } ?: return null
-            if (abs(near.timeMillis - wanted) > TOLERANCE_MS) return null
+            val near = recent.filter { it.timeMillis < before }.minByOrNull { abs(it.timeMillis - wanted) } ?: return null
+            if (abs(near.timeMillis - wanted) >= TOLERANCE_MS) return null
             z[i] = (near.mgdl - MEAN) / SCALE
+            before = near.timeMillis
         }
 
         var psi = lift(z)
