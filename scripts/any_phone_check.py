@@ -65,7 +65,8 @@ def choose_from_list(repo):
     phone.adb('shell', 'am', 'start', '-S', '-W', '-n', f'{phone.PKG}/.MainActivity', '--es', 'source', 'DEMO',
               '--es', 'phoneDestination', 'ANY_MODEL', '--es', 'anyAuto', 'form')
     time.sleep(3)
-    if not tap_containing('On this phone') or not tap_containing('Choose one of'):
+    # The exact label: the note above the form also says "choose On this phone below".
+    if not tap_text('On this phone', wait=2) or not tap_containing('Choose one of'):
         print('[any phone] the list button was not found: ' + ' | '.join(texts())[:300], flush=True)
         return False
     name = repo.split('/')[1]

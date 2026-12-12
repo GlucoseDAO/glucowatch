@@ -659,10 +659,10 @@ correspondence (649618825). Not run: a phone, Timestral, the watch's forecast pa
 `AnyPhoneModel.lastTiming` (set by `timed`), a grey line under the result in `AnyModelActivity.showPhoneModel`.
 Emulator, `any_phone_check.py` on `food-photo-nutrition-finetuned` with the reference pair in the data folder's
 `food-finetuned/`: 0.08 s, 0.39 s, 0.19 s, values in tolerance (`jobs/anytiming/any1.out`; that run ended 1 only
-for a stale whole-gram expectation of the meal dialog, fixed in the script after the run and not run again).
+for two stale lines of the script, fixed; the run after, `any3.out`, exit 0).
 Picture for the owner in `carbs and food` (649618801): his judgement is open. Not run: a phone, a sensor model.
 Review of both asked of gluco-astra (649618819, reply by about 00:15 CET: look at its pane if nothing came).
-Emulator command files: next is cmd-104.
+Emulator command files: next is cmd-106.
 
 **After those, in this order:** the Garmin watch-to-phone direction once gluco-garmin's lead answers; the Models library and the
 Updates settings once the owner has judged the mockups; the install and Garmin rig scripts into `scripts/` (D29);
