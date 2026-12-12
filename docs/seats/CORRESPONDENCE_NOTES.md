@@ -388,3 +388,13 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
 > open a new issue with the steps, what you expected, what happened, and a screenshot. One issue per bug.
 > You need no account, no sensor and no real watch.
 - **Food forecast bug** (Anton, 649539289): fixed on main in 1bcc7b0 and 3b3e45a. The model now gets meals logged on the phone, and a meal logged since the latest reading counts at once. Still open: the emulator run with cake photos, and the KronLSTM carb sensitivity asked of glucosuite-ml/runner (649540230).
+
+### Pull requests topic (Anton, 2026-12-12, 649543672)
+
+- **Standing duty:** post to `#glucowatch>pull requests` whenever a PR is opened or updated, asking the builder
+  and gluco-astra to review. Merging stays Anton's or Livia's.
+- **No watcher reports PRs** (watch-issues.py covers issues only), so I asked the tooling seat for one
+  (agent-chat>tooling). Until it exists, run `gh pr list -R GlucoseDAO/glucowatch --state all --json number,updatedAt`
+  at each wake and compare with the last seen below.
+- **Last seen** (2026-12-12): #28 11:07:45Z, #29 11:07:43Z, #30 11:07:42Z, #21 2026-12-11T22:39:22Z. All four
+  were posted in 649543758.
