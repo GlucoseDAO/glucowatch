@@ -156,15 +156,30 @@ def start_source(scenario, model_bundle=None, also=None):
         raise RuntimeError('No live forecast appeared: check glucose freshness and model compatibility. No prediction screenshot was accepted.')
 
 
+BAR_LABELS = {'Home', 'Glucose', 'Connect', 'Model', 'Analysis', 'Alarms', 'Workouts', 'Trials', 'Any model', 'Export', 'About'}
+
+
 def select_tab(name):
-    adb('shell', 'uiautomator', 'dump', '/sdcard/window.xml')
-    tree = ET.fromstring(adb('shell', 'cat', '/sdcard/window.xml'))
-    for node in tree.iter('node'):
-        if node.attrib.get('text') == name:
-            nums = list(map(int, re.findall(r'\d+', node.attrib['bounds'])))
-            adb('shell', 'input', 'tap', str((nums[0] + nums[2]) // 2), str((nums[1] + nums[3]) // 2))
-            time.sleep(1)
-            return
+    # The bottom bar scrolls sideways; an entry off screen is reached by swiping the bar, toward its start, then its end.
+    bar_y = None
+    for attempt in range(8):
+        adb('shell', 'uiautomator', 'dump', '/sdcard/window.xml')
+        tree = ET.fromstring(adb('shell', 'cat', '/sdcard/window.xml'))
+        for node in tree.iter('node'):
+            nums = list(map(int, re.findall(r'\d+', node.attrib.get('bounds', '[0,0][0,0]'))))
+            if node.attrib.get('text') == name and nums[1] > 1800 and 40 < (nums[0] + nums[2]) // 2 < 1040:
+                adb('shell', 'input', 'tap', str((nums[0] + nums[2]) // 2), str((nums[1] + nums[3]) // 2))
+                time.sleep(1)
+                return
+            if node.attrib.get('text') in BAR_LABELS and bar_y is None:
+                nums = list(map(int, re.findall(r'\d+', node.attrib['bounds'])))
+                if nums[1] > 1800:   # the bar, not a page's own text of the same name
+                    bar_y = (nums[1] + nums[3]) // 2
+        if bar_y is None:
+            break
+        start, end = ('150', '900') if attempt < 3 else ('900', '150')   # toward the start first, then the end
+        adb('shell', 'input', 'swipe', start, str(bar_y), end, str(bar_y), '300')
+        time.sleep(1)
     raise RuntimeError(f'Could not find {name} tab')
 
 
@@ -232,8 +247,8 @@ def main():
                 adb('shell', 'input', 'swipe', '540', '600', '540', '2030', '350')
                 adb('shell', 'input', 'swipe', '540', '600', '540', '2030', '350')
                 time.sleep(1)
-                # The bottom bar since 0.1.20.01: Home, Connect, Model, Analysis, Alarms.
-                for tab in ('Connect', 'Model', 'Analysis', 'Alarms'):
+                # The bottom bar: Home (My view under the readout), Glucose (the old Home), Connect, Model, Analysis, Alarms.
+                for tab in ('Glucose', 'Connect', 'Model', 'Analysis', 'Alarms'):
                     select_tab(tab)
                     shot(f'demo-{tab.lower()}')
         overview(captured)
