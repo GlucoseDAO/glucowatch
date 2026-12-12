@@ -10,7 +10,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 private const val IMAGE_MODEL_MESSAGE =
-    "This is not a glucose forecast model (it reads an image). Add it under Any model → Add a model."
+    "This looks like an image model, not a glucose forecast model. Add it under Any model → Add a model."
 
 class OnnxPredictorTest {
     @Test fun `runs a small dense ONNX model with the documented glucose contract`() {
@@ -52,6 +52,36 @@ class OnnxPredictorTest {
         val model = model("MatMul", padding = 11 * 1024 * 1024)
         val error = assertFailsWith<IllegalArgumentException> { OnnxPredictor.load(model) }
         assertEquals("Model must be an ONNX file under 10 MB", error.message)
+    }
+
+    @Test fun `refuses an empty file`() {
+        val error = assertFailsWith<IllegalArgumentException> { OnnxPredictor.load(ByteArray(0)) }
+        assertEquals("Model file is empty", error.message)
+    }
+
+    @Test fun `refuses a truncated nested message`() {
+        // The graph (field 7) holds a field tag and the first byte of a length that never ends.
+        val graph = byteArrayOf(0x0A, 0x80.toByte())
+        val error = assertFailsWith<IllegalArgumentException> {
+            OnnxPredictor.load(message { varint(1, 8); bytes(7, graph) })
+        }
+        assertEquals("Truncated ONNX file", error.message)
+    }
+
+    @Test fun `refuses a length that runs past the file or overflows`() {
+        // Field 7, length-delimited, claiming 2^40 bytes; then a ten-byte length with the sign bit set.
+        val huge = byteArrayOf(0x3A, 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x20)
+        val negative = byteArrayOf(0x3A) + ByteArray(9) { 0xFF.toByte() } + byteArrayOf(0x01)
+        for (file in listOf(huge, negative)) {
+            val error = assertFailsWith<IllegalArgumentException> { OnnxPredictor.load(file) }
+            assertEquals("Invalid ONNX field length", error.message)
+        }
+    }
+
+    @Test fun `refuses a file of too many fields before it fills memory`() {
+        val file = message { repeat(OnnxPredictor.MAX_FIELDS + 1) { varint(1, 8) } }
+        val error = assertFailsWith<IllegalArgumentException> { OnnxPredictor.load(file) }
+        assertEquals("ONNX file has too many fields", error.message)
     }
 
     private fun imageModel(filters: Int, kernel: Int = 3): ByteArray {

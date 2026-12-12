@@ -34,10 +34,15 @@ class OnnxPredictor private constructor(private val graph: Graph) : GlucosePredi
     companion object {
         const val ID = "onnx"
         private const val MAX_BYTES = 10 * 1024 * 1024
+        /** Bound on the first inspection, which reads the input before [MAX_BYTES] applies; the phone's import cap. */
+        private const val MAX_INSPECTED_BYTES = 128 * 1024 * 1024
+        /** Bound on the fields read from one file, so a file of millions of tiny fields is refused early. */
+        internal const val MAX_FIELDS = 200_000
 
         fun load(bytes: ByteArray): OnnxPredictor {
             require(bytes.isNotEmpty()) { "Model file is empty" }
-            val model = Proto(bytes)
+            require(bytes.size <= MAX_INSPECTED_BYTES) { "Model file is larger than 128 MB" }
+            val model = Proto(bytes, FieldBudget(MAX_FIELDS))
             val graphMessage = model.messages(7).singleOrNull() ?: error("ONNX graph is missing")
             val tensorMessages = graphMessage.messages(5)
             val weightNames = tensorMessages.mapNotNull { it.string(8) }.toSet()
@@ -70,7 +75,7 @@ class OnnxPredictor private constructor(private val graph: Graph) : GlucosePredi
         private fun checkGlucoseInput(shape: IntArray) {
             val found = shape.joinToString(", ", "[", "]") { if (it < 0) "batch" else it.toString() }
             require(!(shape.size == 4 && shape[1] == 3)) {
-                "This is not a glucose forecast model (it reads an image). Add it under Any model → Add a model."
+                "This looks like an image model, not a glucose forecast model. Add it under Any model → Add a model."
             }
             require(shape.size == 2 && shape[0] in listOf(-1, 1) && shape[1] in listOf(12, 24)) {
                 "Input shape $found is not supported. Expected [batch, 12] or [batch, 24] glucose values."
@@ -116,8 +121,15 @@ class OnnxPredictor private constructor(private val graph: Graph) : GlucosePredi
             }
             val outputs = p.strings(2)
             require(outputs.size == 1) { "$op must have one output" }
-            val attrs = p.messages(5).associateBy { it.string(1).orEmpty() }
-            return Node(op, p.strings(1), outputs.single(), attrs)
+            // Copy the attribute values out: a kept protobuf view would keep the whole model file in memory.
+            val integers = mutableMapOf<String, Long>()
+            val floats = mutableMapOf<String, Float>()
+            p.messages(5).forEach { attribute ->
+                val name = attribute.string(1).orEmpty()
+                attribute.number(3)?.let { integers[name] = it }
+                attribute.fixedFloat(2)?.let { floats[name] = it }
+            }
+            return Node(op, p.strings(1), outputs.single(), integers, floats)
         }
     }
 }
@@ -128,9 +140,15 @@ private data class Tensor(val dims: IntArray, val data: FloatArray) {
     fun at(r: Int, c: Int) = data[r * cols + c]
 }
 
-private data class Node(val op: String, val inputs: List<String>, val output: String, val attrs: Map<String, Proto>) {
-    fun integer(name: String, default: Long) = attrs[name]?.number(3) ?: default
-    fun float(name: String, default: Float) = attrs[name]?.fixedFloat(2) ?: default
+private data class Node(
+    val op: String,
+    val inputs: List<String>,
+    val output: String,
+    private val integers: Map<String, Long>,
+    private val floats: Map<String, Float>,
+) {
+    fun integer(name: String, default: Long) = integers[name] ?: default
+    fun float(name: String, default: Float) = floats[name] ?: default
 }
 
 private class Graph(
@@ -222,10 +240,22 @@ private class Graph(
  * of the same array, and bytes are copied only when a field is read: a model of many megabytes can be
  * inspected (its input shape, its weights' names) without holding several copies of it.
  */
-private class Proto(private val content: ByteArray, private val start: Int = 0, private val end: Int = content.size) {
+private class FieldBudget(var left: Int)
+
+/** Views are for reading during [OnnxPredictor.load] only: keep copied values, never a [Proto], afterwards. */
+private class Proto(
+    private val content: ByteArray,
+    private val budget: FieldBudget,
+    private val start: Int = 0,
+    private val end: Int = content.size,
+) {
     /** For wire type 2, [value] is the offset of the field's bytes in [content] and [length] their count. */
     private data class Field(val number: Int, val wire: Int, val value: Long, val length: Int = 0)
     private val fields: List<Field> = buildList {
+        fun keep(field: Field) {
+            require(budget.left-- > 0) { "ONNX file has too many fields" }
+            this.add(field)
+        }
         var pos = start
         fun varint(): Long {
             var result = 0L
@@ -243,19 +273,19 @@ private class Proto(private val content: ByteArray, private val start: Int = 0, 
             val wire = tag and 7
             require(field > 0) { "Invalid ONNX field" }
             when (wire) {
-                0 -> add(Field(field, wire, varint()))
+                0 -> keep(Field(field, wire, varint()))
                 1, 5 -> {
                     val size = if (wire == 1) 8 else 4
                     require(end - pos >= size) { "Truncated ONNX field" }
                     var bits = 0L
                     for (i in 0 until size) bits = bits or ((content[pos + i].toLong() and 255L) shl (i * 8))
                     pos += size
-                    add(Field(field, wire, bits))
+                    keep(Field(field, wire, bits))
                 }
                 2 -> {
                     val size = varint()
                     require(size >= 0 && size <= end - pos) { "Invalid ONNX field length" }
-                    add(Field(field, wire, pos.toLong(), size.toInt()))
+                    keep(Field(field, wire, pos.toLong(), size.toInt()))
                     pos += size.toInt()
                 }
                 else -> error("Unsupported ONNX wire type")
@@ -267,7 +297,7 @@ private class Proto(private val content: ByteArray, private val start: Int = 0, 
     private fun delimited(n: Int) = fields.filter { it.number == n && it.wire == 2 }
 
     fun bytes(n: Int) = delimited(n).map { it.read() }
-    fun messages(n: Int) = delimited(n).map { Proto(content, it.value.toInt(), it.value.toInt() + it.length) }
+    fun messages(n: Int) = delimited(n).map { Proto(content, budget, it.value.toInt(), it.value.toInt() + it.length) }
     fun string(n: Int) = bytes(n).firstOrNull()?.toString(Charsets.UTF_8)
     fun strings(n: Int) = bytes(n).map { it.toString(Charsets.UTF_8) }
     fun number(n: Int) = fields.firstOrNull { it.number == n && it.wire == 0 }?.value
