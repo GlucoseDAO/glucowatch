@@ -387,3 +387,4 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
 > emulator, pairs them and shows demo data on both. Use the apps as a person would. For each thing that breaks,
 > open a new issue with the steps, what you expected, what happened, and a screenshot. One issue per bug.
 > You need no account, no sensor and no real watch.
+- **Food forecast bug** (Anton, 649539289): fixed on main in 1bcc7b0 and 3b3e45a. The model now gets meals logged on the phone, and a meal logged since the latest reading counts at once. Still open: the emulator run with cake photos, and the KronLSTM carb sensitivity asked of glucosuite-ml/runner (649540230).
