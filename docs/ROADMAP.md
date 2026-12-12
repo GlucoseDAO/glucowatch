@@ -371,8 +371,8 @@ from the bundled models or Hugging Face. The **Any model** tab mixes OpenRouter 
   (`glucose-forecasting`, `food-from-photo`, `age-from-face`, `expression-from-face`, `heart-rate`,
   `activity-recognition`, `gait`, `age-from-heart`) and one input tag (`input-glucose-history`, `input-photo`,
   `input-camera`, `input-watch-sensors`, `input-phone-sensors`, `input-watch-ppg`), plus `glucosuite`, `glucosedao`
-  and a valid `pipeline_tag`. The row's title is the card's first `# ` heading, and its short line is the first
-  sentence of the card's first paragraph. The size comes from the `.onnx` file.
+  and a valid `pipeline_tag`. The row's title is the card's first `# ` heading. Its short line is the card's front-matter field
+  `summary:` (at most 100 characters, read from the Hub's `cardData`). The size comes from the `.onnx` file.
 - **Tags and manifests are the contract:** the output comes from the Hugging Face tag and from `anymodel.json`'s
   `task`, the inputs from its `input.kind`. The bundled forecast models carry the same fields in code.
 
