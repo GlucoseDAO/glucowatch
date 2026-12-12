@@ -384,3 +384,4 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   #32 passes that bar on the forecasting project's figures; still to do: its reviews (D30), the ridge refit PR into
   the author's branch, merge, then close hd-pr32 ✅.
 - 2026-12-12 15:32 CET: #28 merged (0adb58a) on gluco-astra's approval; Dinu told; worktree removed.
+- 2026-12-12 ~16:00 CET: #26 My view prototype (Dinu's sketch 649570460, copy at the data folder's android/logs/my-view-sketch.jpg): a sub-agent builds it in .worktrees/my-view (build/my-view, unpushed, never merged until Dinu and Anton judge it); gluco-astra walks it. #32: merge-check job 6834111 (logs in the data folder's android/logs/), merge on pass.
