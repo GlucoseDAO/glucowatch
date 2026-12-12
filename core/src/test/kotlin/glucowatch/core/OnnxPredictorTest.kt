@@ -40,7 +40,7 @@ class OnnxPredictorTest {
         assertEquals(IMAGE_MODEL_MESSAGE, error.message)
     }
 
-    @Test fun `names an image model larger than the 10 MB glucose limit`() {
+    @Test fun `names a large image model, of tens of megabytes`() {
         // Real photo models are tens of MB: the size limit must not hide what kind of model it is.
         val model = imageModel(filters = 1024, kernel = 30)
         assertTrue(model.size > 10 * 1024 * 1024)
@@ -48,10 +48,11 @@ class OnnxPredictorTest {
         assertEquals(IMAGE_MODEL_MESSAGE, error.message)
     }
 
-    @Test fun `still refuses a glucose model larger than 10 MB`() {
-        val model = model("MatMul", padding = 11 * 1024 * 1024)
-        val error = assertFailsWith<IllegalArgumentException> { OnnxPredictor.load(model) }
-        assertEquals("Model must be an ONNX file under 10 MB", error.message)
+    @Test fun `runs a glucose model larger than 10 MB, since there is no size limit`() {
+        val predictor = OnnxPredictor.load(model("MatMul", padding = 11 * 1024 * 1024))
+        val now = System.currentTimeMillis() / 300_000L * 300_000L
+        val history = (11 downTo 0).map { GlucoseReading(now - it * 300_000L, 100 + it, Trend.Flat) }
+        assertEquals(6, assertNotNull(predictor.predict(history, 30)).points.size)
     }
 
     @Test fun `refuses an empty file`() {

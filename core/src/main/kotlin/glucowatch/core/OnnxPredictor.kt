@@ -33,15 +33,15 @@ class OnnxPredictor private constructor(private val graph: Graph) : GlucosePredi
 
     companion object {
         const val ID = "onnx"
-        private const val MAX_BYTES = 10 * 1024 * 1024
-        /** Bound on the first inspection, which reads the input before [MAX_BYTES] applies; the phone's import cap. */
-        private const val MAX_INSPECTED_BYTES = 128 * 1024 * 1024
-        /** Bound on the fields read from one file, so a file of millions of tiny fields is refused early. */
+        /**
+         * Bound on the fields read from one file, so a file of millions of tiny fields is refused early. There is no
+         * limit on the file's size (the owner, 2026-12-12: "We should not give a limit we should just warn for large
+         * models"): the phone asks before it imports a large one.
+         */
         internal const val MAX_FIELDS = 200_000
 
         fun load(bytes: ByteArray): OnnxPredictor {
             require(bytes.isNotEmpty()) { "Model file is empty" }
-            require(bytes.size <= MAX_INSPECTED_BYTES) { "Model file is larger than 128 MB" }
             val model = Proto(bytes, FieldBudget(MAX_FIELDS))
             val graphMessage = model.messages(7).singleOrNull() ?: error("ONNX graph is missing")
             val tensorMessages = graphMessage.messages(5)
@@ -52,8 +52,6 @@ class OnnxPredictor private constructor(private val graph: Graph) : GlucosePredi
             require(inputInfos.size == 1) { "Use a model with one glucose input" }
             val (input, shape) = inputInfos.single()
             checkGlucoseInput(shape)
-            // After the input check, so a large model of another kind is named rather than only called too big.
-            require(bytes.size <= MAX_BYTES) { "Model must be an ONNX file under 10 MB" }
             val initializers = tensorMessages.associate { tensorMessage ->
                 val name = tensorMessage.string(8) ?: error("Unnamed ONNX tensor")
                 name to parseTensor(tensorMessage)

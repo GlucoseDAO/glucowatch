@@ -20,6 +20,9 @@ internal object HuggingFaceDownload {
         download(start, token, limit) { stream, _ -> readBounded(stream, limit) }
 
     /** [consume] gets the body and its length as the server stated it, or -1 when it did not. */
+    /** A model's graph, of any size: [consume] decides about a large one (see [copyBounded]). */
+    fun <T> model(start: URL, token: String, consume: (InputStream, Long) -> T): T = download(start, token, Long.MAX_VALUE, consume)
+
     fun <T> download(start: URL, token: String, limit: Long = PhoneModelRuntime.MAX_BYTES, consume: (InputStream, Long) -> T): T {
         var url = start
         var redirects = 0
@@ -61,13 +64,24 @@ internal object HuggingFaceDownload {
         return bytes.toByteArray()
     }
 
-    /** Copies a model file to [target], reporting how far it is as [part]; [total] is its size when known. */
+    /**
+     * Copies a model file to [target], reporting how far it is as [part]; [total] is its size when known. A glucose
+     * forecast model has no size limit ([limit] is for callers with one of their own): above [PhoneModelRuntime.ASK_ABOVE_BYTES], [large] is asked with the size (the bytes so far when the
+     * size is not known) and the copy goes on only on a yes. Asked once per file, before the large part is written.
+     */
     fun copyBounded(
-        stream: InputStream, target: File, part: String, total: Long?, limit: Long = PhoneModelRuntime.MAX_BYTES,
+        stream: InputStream, target: File, part: String, total: Long?, limit: Long = Long.MAX_VALUE,
+        large: ((Long) -> Boolean)? = null,
         report: (ModelProgress) -> Unit,
     ) {
         val meter = DownloadMeter(part, total, report = report)
         var bytes = 0L
+        var asked = false
+        fun ask(size: Long) {
+            asked = true
+            if (large != null && !large(size)) throw ImportDeclined()
+        }
+        if (total != null && total > PhoneModelRuntime.ASK_ABOVE_BYTES) ask(total)
         target.outputStream().use { output ->
             val chunk = ByteArray(8192)
             while (true) {
@@ -75,6 +89,7 @@ internal object HuggingFaceDownload {
                 if (count < 0) break
                 bytes += count
                 require(bytes <= limit) { "Model exceeds the import size limit" }
+                if (!asked && bytes > PhoneModelRuntime.ASK_ABOVE_BYTES) ask(bytes)
                 output.write(chunk, 0, count)
                 meter.add(count)
             }
@@ -83,3 +98,6 @@ internal object HuggingFaceDownload {
         meter.done()
     }
 }
+
+/** The person said no to a large model; nothing was changed. */
+class ImportDeclined : IllegalStateException("Import cancelled. The model you had is unchanged.")
