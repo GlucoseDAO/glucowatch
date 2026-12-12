@@ -459,6 +459,11 @@ further edit by hand". The v3 design, after a four-user walk by gluco-astra:
    reopened. Every raw answer is kept.
 4. **Afterwards:** the meal is labelled on the chart (*Cake 13:05*). Tapping it shows the rise, the last similar
    meals and a private comment, which is separate from the hint the model reads.
+GlucoseDao's food models by default (the owner, 2026-12-12: "Can we provide glucosedao organization models (with
+icons downloaded or not) with food detection by default as alternatives to openrouter?"): the meal dialog's model
+line, and Connect → Food photos, list GlucoseDao's food models (by the `food-from-photo` tag) beside the online
+service, each marked downloaded or not. Tapping one that isn't downloaded downloads it with a progress bar and makes it
+available at once, with no trip to Any model. With no online key set, a downloaded GlucoseDao model is the default.
 What each model can read (gluco-astra, 2026-12-12): the on-phone food models (DINOv2 small, the fine-tuned one)
 take one photo and nothing else. So the Note reaches only an online model (OpenRouter or the person's own), and the
 field says so (*read by Qwen*; with a phone model, *for you only*). Extra photos are offered only for a model that
@@ -466,3 +471,15 @@ takes several. A weight the person types scales a phone model's carbs by their w
 estimated weight, in the app, and the result says that it was scaled.
 Accessibility: Save and the link are checked with 200 % text and the keyboard open. Done when the emulator run of
 `scripts/meal_forecast_check.py` covers both paths, and the tap count of the fast path is no higher than today.
+
+## RM29 — Kron LSTM is the suggested glucose forecast, set up in one tap
+
+**State:** urgent, before RM28 (the owner, 2026-12-12: "for the glucose prediction i think we should suggest our best model (KronLSTM) by default and if user clicks it will do both download and setup with corresponding progress bar. Having linear trend by default just confuses users and they say our model is shit without understanding they forgot to switch from linear to ours")
+**Owner:** builder (the build), lead (this item)
+
+A new install, or one still on Linear trend, shows on Today and on the Model tab one card: *Use our forecast model,
+Kron LSTM R.80 (n MB)*, with **Download and use**. One tap downloads the bundle (history and decode) with a progress
+bar, checks it, and makes it the forecast. Linear trend stays as a fallback, used only while the model is missing or
+can't run, and the chart's label says *Linear trend (simple)* so it's never mistaken for ours. Done when, on a fresh
+emulator with demo data, one tap leads to a Kron LSTM forecast on Today with a visible progress bar, and the download
+can be cancelled and resumed.
