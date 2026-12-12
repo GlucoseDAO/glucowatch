@@ -441,7 +441,7 @@ rate within the model's error, a covered face gives no reading, and gluco-astra'
 
 ## RM28 — Logging a meal: the fast path kept, more photos and a hint when wanted, the meal's rise afterwards
 
-**State:** waits for the owner's verdict on the v3 mockups (posted 2026-12-12 in `#glucowatch > carbs and food`, D28)
+**State:** blocked: desk #179 (the owner's verdict on the v3 meal mockups, posted 2026-12-12 in `#glucowatch > carbs and food`, D28)
 **Owner:** lead (the design), builder (the build), gluco-astra (reviews)
 
 The owner, 2026-12-12: "Do we have an option to add more photos, to give users estimates of weight or to give
