@@ -77,8 +77,9 @@ class PhoneConnection(context: Context) {
      * ends the search; a device without the app is skipped.
      */
     fun <T> open(address: String?, timeoutMs: Long = TIMEOUT_MS, totalTimeoutMs: Long? = null,
-                 block: (BluetoothDevice, InputStream, OutputStream) -> T): T {
+                 block: (String, InputStream, OutputStream) -> T): T {
         if (cancelled) throw IOException("Pairing cancelled")
+        debugTcp()?.let { return tcp(it, timeoutMs, block) }
         val deadline = totalTimeoutMs?.let { SystemClock.elapsedRealtime() + it }
         val adapter = appContext.getSystemService(BluetoothManager::class.java)?.adapter ?: throw IOException("This watch has no Bluetooth")
         if (!hasPermission()) throw IOException("Allow Nearby devices for GlucoWatch in Settings")
@@ -115,7 +116,27 @@ class PhoneConnection(context: Context) {
         throw IOException("GlucoPhone did not answer. On the phone, open GlucoPhone: ${PhoneLink.PHONE_PAIR_PATH}, and allow Nearby devices.", last)
     }
 
-    private fun <T> connect(device: BluetoothDevice, timeoutMs: Long, block: (BluetoothDevice, InputStream, OutputStream) -> T): T {
+    /**
+     * Debug builds only: the phone link over TCP instead of RFCOMM, the same sealed requests, for two emulators whose
+     * Bluetooth will not bond (a Wear OS 6 image under emulator 37.3, 2026-12-12). `files/link-tcp` holds the phone's
+     * `host:port` (10.0.2.2 and a port the host forwards to the phone emulator); only `adb shell run-as` writes it.
+     */
+    private fun debugTcp(): Pair<String, Int>? {
+        if (!io.github.antonkulaga.glucowatch.BuildConfig.DEBUG) return null
+        val text = appContext.filesDir.resolve("link-tcp").takeIf { it.isFile }?.readText()?.trim() ?: return null
+        val port = text.substringAfterLast(':').toIntOrNull() ?: return null
+        return text.substringBeforeLast(':') to port
+    }
+
+    private fun <T> tcp(at: Pair<String, Int>, timeoutMs: Long, block: (String, InputStream, OutputStream) -> T): T {
+        java.net.Socket().use { socket ->
+            socket.connect(java.net.InetSocketAddress(at.first, at.second), timeoutMs.toInt())
+            socket.soTimeout = timeoutMs.toInt()
+            return block("tcp:${at.first}:${at.second}", socket.getInputStream(), socket.getOutputStream())
+        }
+    }
+
+    private fun <T> connect(device: BluetoothDevice, timeoutMs: Long, block: (String, InputStream, OutputStream) -> T): T {
         val socket = try {
             device.createRfcommSocketToServiceRecord(PhoneLink.SERVICE_UUID)
         } catch (e: SecurityException) {
@@ -127,7 +148,7 @@ class PhoneConnection(context: Context) {
         try {
             if (cancelled) throw IOException("Pairing cancelled")
             socket.connect()
-            return block(device, socket.inputStream, socket.outputStream)
+            return block(device.address, socket.inputStream, socket.outputStream)
         } catch (e: SecurityException) {
             throw IOException("Allow Nearby devices for GlucoWatch in Settings")
         } finally {

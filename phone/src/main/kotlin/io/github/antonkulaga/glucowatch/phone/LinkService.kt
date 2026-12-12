@@ -108,6 +108,7 @@ class LinkService : Service() {
             return
         }
         thread(name = "phone-link-server", isDaemon = true) { listen() }
+        debugTcpPort()?.let { port -> thread(name = "phone-link-tcp", isDaemon = true) { listenTcp(port) } }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
@@ -119,6 +120,30 @@ class LinkService : Service() {
     }
 
     /** Accepts connections until the service stops; waits and listens again when Bluetooth is off. */
+    /**
+     * Debug builds only: the same link on a TCP port, for two emulators whose Bluetooth will not bond (a Wear OS 6
+     * image under emulator 37.3, 2026-12-12). `files/link-tcp-port` holds the port; only `adb shell run-as` writes it.
+     */
+    private fun debugTcpPort(): Int? = if (!BuildConfig.DEBUG) null
+        else filesDir.resolve("link-tcp-port").takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull()
+
+    private fun listenTcp(port: Int) {
+        runCatching {
+            java.net.ServerSocket(port).use { server ->
+                while (running) {
+                    val client = server.accept()
+                    thread(name = "phone-link-tcp-client", isDaemon = true) {
+                        client.use {
+                            it.soTimeout = TIMEOUT_MS.toInt()
+                            PhoneLinkServer.serve(it.getInputStream(), it.getOutputStream(), Link(this, "Emulator watch"))
+                            runCatching { while (it.getInputStream().read() >= 0) Unit }
+                        }
+                    }
+                }
+            }
+        }.onFailure { Log.w(TAG, "The debug TCP link stopped", it) }
+    }
+
     private fun listen() {
         while (running) {
             try {
