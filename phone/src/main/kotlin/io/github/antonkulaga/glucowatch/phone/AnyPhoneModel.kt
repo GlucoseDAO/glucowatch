@@ -60,6 +60,7 @@ internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest)
     }
 
     suspend fun run(recording: Map<String, List<SensorPrep.Sample>>): Recording = withContext(Dispatchers.Default) {
+        lastTiming = null
         val input = requireNotNull(sensors) { "This model takes a photo, not a recording" }
         val output = manifest.output as AnyManifest.EventsOutput
         val started = SystemClock.elapsedRealtime()
@@ -85,6 +86,7 @@ internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest)
     }
 
     suspend fun run(source: ImageDecoder.Source): List<AnyValues.NamedValue> = withContext(Dispatchers.IO) {
+        lastTiming = null
         require(sensors == null) { "This model takes a recording of the phone's sensors, not a photo" }
         val started = SystemClock.elapsedRealtime()
         val data = prepare(source)
@@ -120,7 +122,6 @@ internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest)
 
     /** [useSession] for a run whose input was made ready since [started]: keeps what each part took. */
     private fun <T> timed(started: Long, block: (OrtEnvironment, OrtSession) -> T): T {
-        lastTiming = null
         val ready = SystemClock.elapsedRealtime()
         var opened = ready
         val result = useSession { environment, session -> opened = SystemClock.elapsedRealtime(); block(environment, session) }

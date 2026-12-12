@@ -230,8 +230,9 @@ class PhoneRepository(context: Context) {
             else Predictors.byId(state.settings.predictorId)
         return predictor?.let { runCatching {
             val minutes = if (state.settings.predictorId == OnnxPredictor.ID) minOf(horizonMinutes, it.defaultHorizonMinutes) else horizonMinutes
-            if (it is GlucoseDaoPredictor) forecastLog(state, "carbs" in it.contract.futureChannels).let { log ->
-                it.predict(state.readings, log.treatments, minutes, state.therapy, log.plan) }
+            if (it is GlucoseDaoPredictor) System.currentTimeMillis().let { now ->
+                val log = forecastLog(state, "carbs" in it.contract.futureChannels, now)
+                it.predict(state.readings, log.treatments, minutes, state.therapy, log.plan, madeAt = now) }
                 else it.predict(state.readings, minutes)
         }
             .onFailure { Log.w(TAG, "Predictor ${state.settings.predictorId} failed", it) }
@@ -247,10 +248,10 @@ class PhoneRepository(context: Context) {
      * announced to a model that takes announced meals ([announceCarbs]), and count at the latest reading otherwise
      * ([LoggedTreatments.forForecast]).
      */
-    private fun forecastLog(state: PhoneState, announceCarbs: Boolean): ForecastLog =
+    private fun forecastLog(state: PhoneState, announceCarbs: Boolean, now: Long = System.currentTimeMillis()): ForecastLog =
         LoggedTreatments.forForecast(state.treatments,
             FoodLog(appContext).all().map { Treatment(it.timeMillis, insulin = it.insulin, carbs = it.carbs, insulinKind = it.insulinKind) },
-            state.latest?.timeMillis, System.currentTimeMillis(), announceCarbs)
+            state.latest?.timeMillis, now, announceCarbs)
 
     /** The name a stored forecast should keep: the GlucoseDao label when one was imported. */
     fun present(prediction: Prediction): Prediction {

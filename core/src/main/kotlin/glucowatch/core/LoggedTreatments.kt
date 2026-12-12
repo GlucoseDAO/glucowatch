@@ -23,25 +23,33 @@ object LoggedTreatments {
 
     /**
      * [merge] for a forecast made at [now] from the reading at [origin]. A model reads history only up to its
-     * latest reading, so an entry logged since then (a meal logged "now", between two readings) would wait up to
-     * five minutes for the next one. Its carbohydrates go to the model as an announced meal at their own time
-     * when the model takes announced meals ([announceCarbs]), which is how such a model was trained to meet a
-     * meal that has not yet shown in the glucose. Otherwise they count at the latest reading, at most five
-     * minutes early. A logged dose always counts at the latest reading: it was given, and an announced bolus
-     * means a planned one. Entries timed after [now] are left as they are, and the model does not read them.
+     * latest reading, so an event since then (a meal logged "now", between two readings) would wait up to five
+     * minutes for the next one. Its carbohydrates go to the model as an announced meal at their own time when the
+     * model takes announced meals ([announceCarbs]), which is how such a model was trained to meet a meal that has
+     * not yet shown in the glucose. Otherwise they count at the latest reading, at most five minutes early. A
+     * given dose always counts at the latest reading: it was delivered, and an announced bolus means a planned one.
+     *
+     * The source's own events since the reading go the same way, so a meal that arrives from the source while its
+     * logged copy waits is counted once and not dropped with the copy. A source entry timed after [now] is not an
+     * event yet: it hides no logged entry and the model does not read it. An announcement is known from the
+     * event's own time ([ForecastAnnouncement.knownAt]); the caller gives the predictor [now] as the time the
+     * forecast is made.
      */
     fun forForecast(source: List<Treatment>, logged: List<Treatment>, origin: Long?, now: Long, announceCarbs: Boolean): ForecastLog {
-        if (origin == null) return ForecastLog(merge(source, logged), emptyList())
+        val added = added(source.filter { it.timeMillis <= now }, logged)
+        val all = if (added.isEmpty()) source else (source + added).sortedBy { it.timeMillis }
+        if (origin == null) return ForecastLog(all, emptyList())
         val plan = mutableListOf<ForecastAnnouncement>()
-        val added = added(source, logged).mapNotNull { entry ->
-            if (entry.timeMillis !in (origin + 1)..now) return@mapNotNull entry
+        var moved = false
+        val routed = all.mapNotNull { entry ->
+            val since = entry.timeMillis in (origin + 1)..now && entry.durationMinutes == null && (entry.carbs > 0 || entry.isBolus)
+            if (!since) return@mapNotNull entry
+            moved = true
             val announced = announceCarbs && entry.carbs > 0
-            // The meal is known now, when the forecast is made; the plan's own guard compares with the origin.
-            if (announced) plan += ForecastAnnouncement(entry.timeMillis, origin, carbs = entry.carbs.toFloat())
-            val kept = entry.copy(timeMillis = origin, carbs = if (announced) 0.0 else entry.carbs)
-            kept.takeIf { it.carbs > 0 || it.insulin > 0 }
+            if (announced) plan += ForecastAnnouncement(entry.timeMillis, entry.timeMillis, carbs = entry.carbs.toFloat())
+            entry.copy(timeMillis = origin, carbs = if (announced) 0.0 else entry.carbs).takeIf { it.carbs > 0 || it.isBolus }
         }
-        return ForecastLog(if (added.isEmpty()) source else (source + added).sortedBy { it.timeMillis }, plan)
+        return ForecastLog(if (moved) routed.sortedBy { it.timeMillis } else all, plan)
     }
 
     private fun added(source: List<Treatment>, logged: List<Treatment>) = logged.mapNotNull { entry ->

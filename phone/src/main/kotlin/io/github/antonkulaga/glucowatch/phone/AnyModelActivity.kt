@@ -606,7 +606,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             if (missing.isNotEmpty()) { phoneProblem = "⚠ This phone has no ${missing.joinToString(" or ")}"; show(); return@button }
             // A video still being read is outdated from here on: it must not replace this recording when it ends.
             videoJob?.cancel(); videoJob = null
-            phoneProblem = ""; phoneWalk = null; liveTicket = take.begin()
+            phoneProblem = ""; phoneWalk = null; phoneTiming = ""; liveTicket = take.begin()
             try { fresh.start() } catch (e: Exception) {
                 fresh.stop(); phoneProblem = "⚠ The recording could not start: ${e.message ?: e.javaClass.simpleName}"; show(); return@button
             }
@@ -650,7 +650,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
 
     /** Reads a video's frames as a camera recording; the frames themselves are not kept. */
     private fun readVideo(uri: android.net.Uri) {
-        phoneProblem = ""; phoneWalk = null
+        phoneProblem = ""; phoneWalk = null; phoneTiming = ""
         val ticket = take.begin()
         show()
         videoJob?.cancel()
