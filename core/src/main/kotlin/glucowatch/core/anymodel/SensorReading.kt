@@ -71,7 +71,8 @@ object SensorReading {
             val pair = fixed(score, digits) to fixed(min, digits)
             if (pair.first != pair.second) return pair
         }
-        return fixed(score, 6) to fixed(min, 6)
+        // Neighbouring floats tie at any fixed width: their shortest exact forms differ.
+        return score.toString() to min.toString()
     }
 
     private fun fixed(value: Float, digits: Int) = "%.${digits}f".format(Locale.ROOT, value)

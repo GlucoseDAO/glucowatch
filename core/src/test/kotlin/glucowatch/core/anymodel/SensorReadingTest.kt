@@ -63,6 +63,8 @@ class SensorReadingTest {
         assertEquals("0.699" to "0.700", SensorReading.apart(0.699f, 0.7f))
         assertTrue("Quality: 0.699 of 1 · below the 0.700 this model needs" in text(0.699f))
         assertEquals("0.69" to "0.70", SensorReading.apart(0.69f, 0.7f))
+        val (got, needed) = SensorReading.apart(Math.nextDown(0.7f), 0.7f)
+        assertTrue(got != needed && needed == "0.7", "$got $needed")
     }
 
     @Test fun `below show_from only the quality is kept and no result is shown`() {
