@@ -1,0 +1,1 @@
+Full build, Garmin watches: with a Garmin watch connected the phone sent its data without pause. It now sends when the data is new, when the watch connects, and when the watch asks.
