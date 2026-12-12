@@ -132,6 +132,24 @@ def watch_avd():
     return adb(WATCH, 'emu', 'avd', 'name', check=False).splitlines()[0].strip() or 'glucowatch_gw6c'
 
 
+def finish_watch_setup():
+    """A watch AVD that never finished its first-boot setup shows "Ready to go!" over everything, Settings included
+    (a fresh AVD on another machine, 2026-12-12). Marks setup as done and leaves that screen."""
+    adb(WATCH, 'shell', 'settings', 'put', 'secure', 'user_setup_complete', '1', check=False)
+    adb(WATCH, 'shell', 'settings', 'put', 'global', 'device_provisioned', '1', check=False)
+    for _ in range(6):
+        labels = [label for label, _, _ in screen(WATCH)]
+        if not any('ready to go' in label.lower() for label in labels):
+            return
+        size = adb(WATCH, 'shell', 'wm', 'size', check=False).split()[-1]
+        width, height = (int(v) for v in size.split('x')) if 'x' in size else (450, 450)
+        adb(WATCH, 'shell', 'input', 'tap', str(width // 2), str(height // 2), check=False)
+        time.sleep(2)
+        adb(WATCH, 'shell', 'input', 'keyevent', 'KEYCODE_HOME', check=False)
+        time.sleep(2)
+    log('The watch still shows its setup screen; bonding may fail')
+
+
 def bond():
     phone_name = adb(PHONE, 'shell', 'settings', 'get', 'secure', 'bluetooth_name').strip()
     watch_name = adb(WATCH, 'shell', 'settings', 'get', 'secure', 'bluetooth_name').strip()
@@ -147,6 +165,7 @@ def bond():
                            'Reset the watch emulator once, then run this again: close it and start '
                            f'"emulator -avd {watch_avd()} -wipe-data", or Settings → System → Reset on the watch.')
     log(f'Bluetooth: bonding {watch_name} with {phone_name}')
+    finish_watch_setup()
     # The phone's pairing screen makes it discoverable; the watch scans from its own.
     adb(PHONE, 'shell', 'am', 'start', '-W', '-a', 'android.settings.BLUETOOTH_PAIRING_SETTINGS')
     adb(WATCH, 'shell', 'am', 'start', '-W', '-a', 'android.settings.BLUETOOTH_SETTINGS')
