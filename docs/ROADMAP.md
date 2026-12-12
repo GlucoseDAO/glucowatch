@@ -347,6 +347,12 @@ from the bundled models or Hugging Face. The **Any model** tab mixes OpenRouter 
   Hugging Face with that output's tag (`glucose-forecasting` first; glucosuite-ml tags the rest the same way, D26),
   or takes any Hugging Face address or endpoint. A model whose manifest gives a different output is refused with
   the reason.
+- **Nothing hard-coded** (the owner, 2026-12-12: "i do not like that you hardcoded some, maybe in model library we
+  should be able to browse by name and read short and full description? But think with gluco-astra how to arrange it
+  to avoid clutter"). The ready-made food examples and the OpenRouter chats leave the code and become library
+  entries. The library can be browsed and searched by name. Each model has a short description (one line, from its
+  card's summary) and a full one (its model card), read in the app. gluco-astra designs how the screen is arranged
+  so it stays uncluttered, and the lead takes that design into this item.
 - **Tags and manifests are the contract:** the output comes from the Hugging Face tag and from `anymodel.json`'s
   `task`, the inputs from its `input.kind`. The bundled forecast models carry the same fields in code.
 
