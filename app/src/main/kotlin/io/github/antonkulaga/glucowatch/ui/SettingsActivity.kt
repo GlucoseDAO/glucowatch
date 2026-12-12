@@ -451,9 +451,9 @@ class SettingsActivity : Activity() {
                     search.await(onRetry = { error -> runOnUiThread {
                         if (pairingSearch === search) phoneResult.text = "Retrying automatically…\n${error.message}"
                     } }) { budget ->
-                        connection.open(null, timeoutMs = budget, totalTimeoutMs = budget) { device, input, output ->
+                        connection.open(null, timeoutMs = budget, totalTimeoutMs = budget) { address, input, output ->
                             val offer = WatchLinkClient(pairings.watchId).pair(input, output)
-                            PhonePairing(offer.phoneId.toHex(), offer.phoneName, device.address, offer.keys.key) to offer.keys.displayCode
+                            PhonePairing(offer.phoneId.toHex(), offer.phoneName, address, offer.keys.key) to offer.keys.displayCode
                         }
                     }
                 }

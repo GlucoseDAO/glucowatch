@@ -87,7 +87,19 @@ class PhoneRepository(context: Context) {
     }
 
     /** Fetches unless the last fetch for this account is younger than [maxAgeMs]. Never throws. */
-    suspend fun refresh(maxAgeMs: Long = 0): PhoneState = lock.withLock {
+    suspend fun refresh(maxAgeMs: Long = 0): PhoneState = fetch(maxAgeMs).also { freshForExtras() }
+
+    /**
+     * The full build's extras (D17) hear of each refresh, off this call: a bridge to another watch (Garmin) sends
+     * what the phone link would. The free build has none.
+     */
+    private fun freshForExtras() {
+        val extras = io.github.antonkulaga.glucowatch.extras.PhoneExtras.all
+        if (extras.isEmpty()) return
+        Thread { extras.forEach { extra -> runCatching { extra.onFreshData(appContext, ::snapshot) } } }.start()
+    }
+
+    private suspend fun fetch(maxAgeMs: Long): PhoneState = lock.withLock {
         withContext(Dispatchers.IO) {
             modelStore.prepareDefault()
             val settings = settingsStore.load()

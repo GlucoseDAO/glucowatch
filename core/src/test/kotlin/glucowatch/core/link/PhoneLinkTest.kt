@@ -260,4 +260,46 @@ class PhoneLinkTest {
         assertTrue("does not match" in e.message!!)
         assertNull(phone.offered)
     }
+
+    private class FilePhone(val bytes: ByteArray) : PhoneLinkHandler by FakePhone() {
+        val phone = FakePhone()
+        var seen: Map<String, Long>? = null
+        val file = LinkFile("io.example.watch", 32, bytes.size.toLong(), LinkCrypto.sha256(bytes))
+        override fun keyFor(watchId: ByteArray) = phone.keyFor(watchId)
+        override fun pairingOpen() = phone.pairingOpen()
+        override fun offerPairing(watchId: ByteArray, keys: PairingKeys) = phone.offerPairing(watchId, keys)
+        override fun files(watchId: ByteArray, installed: Map<String, Long>): List<LinkFile> { seen = installed; return listOf(file) }
+        override fun fileChunk(name: String, versionCode: Long, offset: Long, length: Int): ByteArray {
+            require(name == file.name && versionCode == file.versionCode)
+            return bytes.copyOfRange(offset.toInt(), minOf(bytes.size, offset.toInt() + length))
+        }
+    }
+
+    @Test
+    fun `a watch reads an offered file in sealed chunks and gets every byte`() {
+        val bytes = ByteArray(PhoneLink.FILE_CHUNK_MAX * 2 + 123) { (it * 31).toByte() }
+        val phone = FilePhone(bytes)
+        val key = connect(phone) { i, o -> WatchLinkClient(watchId).pair(i, o) }.keys.key
+        val files = connect(phone) { i, o -> WatchLinkClient(watchId).files(i, o, key, mapOf("io.example.watch" to 31L)) }
+        assertEquals(mapOf("io.example.watch" to 31L), phone.seen)
+        val file = files.single()
+        assertEquals(32, file.versionCode)
+        val got = java.io.ByteArrayOutputStream()
+        var offset = 0L
+        while (offset < file.size) {
+            val part = connect(phone) { i, o -> WatchLinkClient(watchId).fileChunk(i, o, key, file, offset, PhoneLink.FILE_CHUNK_MAX) }
+            got.write(part); offset += part.size
+        }
+        assertContentEquals(file.sha256, LinkCrypto.sha256(got.toByteArray()))
+    }
+
+    @Test
+    fun `a phone with nothing to offer lists no files`() {
+        val phone = FakePhone()
+        val key = paired(phone)
+        assertTrue(connect(phone) { i, o -> WatchLinkClient(watchId).files(i, o, key, emptyMap()) }.isEmpty())
+        val file = LinkFile("io.example.watch", 1, 10, ByteArray(32))
+        val refused = assertFailsWith<LinkException> { connect(phone) { i, o -> WatchLinkClient(watchId).fileChunk(i, o, key, file, 0, 10) } }
+        assertTrue("offers no files" in refused.message.orEmpty())
+    }
 }
