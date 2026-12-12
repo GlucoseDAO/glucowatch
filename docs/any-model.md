@@ -17,8 +17,21 @@ you change the note, a photo or the weight after an estimate, the dialog says th
 change and keeps your numbers.
 
 Weight, fat, protein, the values per 100 g of a label and the model that estimates stand behind one link,
-**Add weight, fat or protein**. A weight you typed stays: the model's amounts are scaled to it. A saved meal
+**Add weight, fat or protein**. A weight you typed stays, and stays on the phone: no model is told it, and the
+model's amounts are scaled to it. If you change something while an estimate is on its way, the answer that comes
+back is not used, and the dialog says so. A saved meal
 can be corrected later by tapping it on the glucose chart or in the meal list, then tapping **Correct**.
+
+**Several models on one meal.** With two or more food models (models on the phone, or several online model
+names in Connect, **Food photos**, separated by commas), the dialog shows one more line under Save meal,
+**Compare … models**. It opens a screen of its own. First it says, for each model, what that model gets and
+where it goes: a model on the phone reads the first photo and sends nothing, an online one gets the photos and
+your note. Nothing is sent until you tap **Ask … models**. Each answer then stands with a tick; untick the ones
+you do not trust. **Use average** puts the average of the ticked answers into the meal, where you can still
+correct it; until then the number in the meal stays as it was. Every answer is kept with the meal, ticked or
+not, and the meal says which models made its number when you open it again. If you typed a weight, it stays on the phone and
+each answer is scaled to it and marked *scaled*. With one food model
+the dialog has no such line.
 
 | Logging a meal | Adding a model from GlucoseDao's list |
 |---|---|

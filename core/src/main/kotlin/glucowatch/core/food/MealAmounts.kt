@@ -44,6 +44,25 @@ class MealAmounts {
         settle()
     }
 
+    /**
+     * A photo estimate: the model saw a plate of [seen] grams with these totals. A weight the person typed
+     * ([own]) stays, and the totals the model gave are scaled from the weight it saw to theirs. A total the
+     * model left out stays as it stands: it already belongs to the weight in the field, so it is not scaled
+     * again (an estimate repeated with the fat left out once halved a fat that had been scaled already).
+     * Returns true when the given totals were scaled by more than a twentieth.
+     */
+    fun estimate(seen: Double?, carbs: Double?, fat: Double?, protein: Double?, kcal: Double?, own: Double?): Boolean {
+        val modelMass = usable(seen)
+        val kept = usable(own)
+        val factor = if (kept != null && modelMass != null) kept / modelMass else 1.0
+        val given = mapOf(Nutrient.CARBS to carbs, Nutrient.FAT to fat, Nutrient.PROTEIN to protein, Nutrient.KCAL to kcal)
+        for ((nutrient, value) in given) if (value != null && value.isFinite() && value >= 0) amounts.getValue(nutrient).total = value * factor
+        (kept ?: modelMass)?.let { mass = it }
+        amounts.values.forEach { it.perGram = null }
+        settle()
+        return Math.abs(factor - 1.0) > 0.05
+    }
+
     /** The person typed a total; an empty field (null) forgets the nutrient. */
     fun typeTotal(nutrient: Nutrient, value: Double?) {
         val amount = amounts.getValue(nutrient)

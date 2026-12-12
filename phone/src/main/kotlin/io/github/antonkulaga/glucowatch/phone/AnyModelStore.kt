@@ -60,7 +60,10 @@ class AnyModelStore(context: Context) {
     internal fun foodModel(): AnyPhoneModel? = foodModelNamed()?.second
 
     /** The food model on this phone with the name the person knows it by. */
-    internal fun foodModelNamed(): Pair<String, AnyPhoneModel>? = all().firstNotNullOfOrNull { model ->
+    internal fun foodModelNamed(): Pair<String, AnyPhoneModel>? = foodModelsNamed().firstOrNull()
+
+    /** Every food model on this phone, in the library's order: the meal dialog can compare them (RM28). */
+    internal fun foodModelsNamed(): List<Pair<String, AnyPhoneModel>> = all().mapNotNull { model ->
         installed(model)?.takeIf { it.manifest.task == "food-estimate" }?.let { model.name to it }
     }
 

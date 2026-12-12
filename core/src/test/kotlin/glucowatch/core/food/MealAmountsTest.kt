@@ -20,6 +20,38 @@ class MealAmountsTest {
         settle()
     }
 
+    /** gluco-astra's case: 150 g typed, 300 g with 18 g fat estimated, then estimated again with the fat left out. */
+    @Test
+    fun `a total an estimate leaves out is not scaled a second time`() {
+        val meal = MealAmounts()
+        meal.typeWeight("150")
+        assertEquals(true, meal.estimate(300.0, 60.0, 18.0, null, null, own = 150.0))
+        meal.near(CARBS, 30.0); meal.near(FAT, 9.0)
+        meal.estimate(300.0, 64.0, null, null, null, own = 150.0)
+        meal.near(CARBS, 32.0); meal.near(FAT, 9.0)
+        // A nutrient typed by hand and left out by the model stays too.
+        meal.typeTotal(PROTEIN, 7.0)
+        meal.estimate(300.0, 60.0, null, null, null, own = 150.0)
+        meal.near(PROTEIN, 7.0); meal.near(FAT, 9.0)
+        assertEquals(150.0, meal.mass)
+        // A later weight still carries every total.
+        meal.typeMass(300.0)
+        meal.near(CARBS, 60.0); meal.near(FAT, 18.0); meal.near(PROTEIN, 14.0)
+    }
+
+    @Test
+    fun `an estimate with no typed weight takes the model's weight and scales nothing`() {
+        val meal = MealAmounts()
+        assertEquals(false, meal.estimate(300.0, 60.0, 18.0, null, null, own = null))
+        meal.near(CARBS, 60.0)
+        assertEquals(300.0, meal.mass)
+        meal.estimate(250.0, 50.0, null, null, null, own = null)
+        meal.near(FAT, 18.0)
+        assertEquals(250.0, meal.mass)
+        assertEquals(false, meal.estimate(null, 40.0, null, null, null, own = 150.0), "no weight seen: nothing to scale from")
+        meal.near(CARBS, 40.0)
+    }
+
     /** The case of issue #40: a juice bottle with no label on the photo. */
     @Test
     fun `a typed total is scaled by a later weight like an estimated one`() {

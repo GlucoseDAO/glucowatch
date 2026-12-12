@@ -180,7 +180,7 @@ Obtainium on a phone does not install the watch packages.
 - **Food estimates from a photo:** a model fills a meal's carbohydrates, fat, protein and weight for you
   to correct. It runs on the phone once you add a food model, or on a model service you
   choose, open-source models included: OpenRouter by default, or your own server (Ollama, llama.cpp, vLLM),
-  set up with its address, model and key; only then do a meal's photos and your note on it leave the phone, and only when you tap Estimate carbs.
+  set up with its address, model and key; only then do a meal's photos and your note on it leave the phone, and only when you tap Estimate carbs, or ask several models to compare that meal.
   Tap a meal on the chart to see its photo and numbers. See the [guide](docs/any-model.md).
 - **Any model:** try a model on a photo or text, health or not: a recipe from a photo, a food label read
   out, a chat. Add your own from an online service. See the [guide](docs/any-model.md).

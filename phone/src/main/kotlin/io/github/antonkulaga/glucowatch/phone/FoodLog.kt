@@ -29,6 +29,8 @@ data class FoodEntry(
     val estimated: Boolean = false,
     val morePhotos: List<String> = emptyList(),
     val label: String = "",
+    /** Every food model's raw answer about this meal, as [glucowatch.core.food.FoodComparison.encode] writes them; empty with none. */
+    val answers: String = "",
 ) {
     val isMeal get() = carbs > 0 || photo != null || mass != null
 }
@@ -57,10 +59,10 @@ class FoodLog(context: Context) {
 
     fun add(carbs: Double, note: String, photo: File?, insulin: Double = 0.0, insulinKind: InsulinKind = InsulinKind.BOLUS,
             fat: Double? = null, protein: Double? = null, mass: Double? = null, kcal: Double? = null, estimated: Boolean = false,
-            more: List<File> = emptyList(), label: String = ""): FoodEntry = synchronized(lock) {
+            more: List<File> = emptyList(), label: String = "", answers: String = ""): FoodEntry = synchronized(lock) {
         val shrunk = photo?.takeIf { it.isFile }?.let(::shrink)
         val entry = FoodEntry(System.currentTimeMillis(), carbs, shrunk?.name, note.trim(), insulin, insulinKind, fat, protein, mass, kcal, estimated,
-            more.filter { it.isFile }.mapNotNull(::shrink).map { it.name }, label.trim())
+            more.filter { it.isFile }.mapNotNull(::shrink).map { it.name }, label.trim(), answers)
         write(all() + entry)
         entry
     }
@@ -127,21 +129,22 @@ class FoodLog(context: Context) {
     }
 
     /**
-     * `time,carbs,photo,note,insulin,kind,fat,protein,mass,kcal,estimated,morePhotos,label` per row, each field
+     * `time,carbs,photo,note,insulin,kind,fat,protein,mass,kcal,estimated,morePhotos,label,answers` per row, each field
      * percent-encoded, rows joined with `;`; further photos are joined with `|`. An unknown number is an empty
      * field. Rows written before insulin was added have four fields, those from before the meal's other numbers
-     * six, and those from before the further photos eleven; all read back with the rest empty.
+     * six, those from before the further photos eleven, and those from before the models' answers thirteen; all
+     * read back with the rest empty.
      */
     private fun encode(entries: List<FoodEntry>) = entries.joinToString(";") {
         listOf(it.timeMillis.toString(), it.carbs.toString(), it.photo.orEmpty(), it.note, it.insulin.toString(), it.insulinKind.name,
             it.fat?.toString().orEmpty(), it.protein?.toString().orEmpty(), it.mass?.toString().orEmpty(), it.kcal?.toString().orEmpty(),
-            if (it.estimated) "1" else "", it.morePhotos.joinToString("|"), it.label)
+            if (it.estimated) "1" else "", it.morePhotos.joinToString("|"), it.label, it.answers)
             .joinToString(",") { field -> Uri.encode(field) }
     }
 
     private fun decode(text: String): List<FoodEntry> = text.split(';').mapNotNull { row ->
         val parts = row.split(',').map(Uri::decode)
-        if (parts.size !in 4..13) return@mapNotNull null
+        if (parts.size !in 4..14) return@mapNotNull null
         fun amount(index: Int) = parts.getOrNull(index)?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
         FoodEntry(
             timeMillis = parts[0].toLongOrNull() ?: return@mapNotNull null,
@@ -152,7 +155,7 @@ class FoodLog(context: Context) {
             insulinKind = if (parts.size < 6) InsulinKind.BOLUS else
                 InsulinKind.entries.firstOrNull { it.name == parts[5] } ?: return@mapNotNull null,
             fat = amount(6), protein = amount(7), mass = amount(8), kcal = amount(9), estimated = parts.getOrNull(10) == "1",
-            morePhotos = parts.getOrNull(11).orEmpty().split('|').filter(String::isNotEmpty), label = parts.getOrNull(12).orEmpty(),
+            morePhotos = parts.getOrNull(11).orEmpty().split('|').filter(String::isNotEmpty), label = parts.getOrNull(12).orEmpty(), answers = parts.getOrNull(13).orEmpty(),
         )
     }
 
