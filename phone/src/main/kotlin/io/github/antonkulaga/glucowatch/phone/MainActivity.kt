@@ -1567,7 +1567,7 @@ open class MainActivity : Activity() {
         val pick = if (picker.resolveActivity(packageManager) != null) picker
             else Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
         @Suppress("DEPRECATION")
-        runCatching { startActivityForResult(pick, REQUEST_MEAL_IMAGE) }.onFailure { askCarbs(null) }
+        runCatching { startActivityForResult(pick, REQUEST_MEAL_IMAGE) }.onFailure { mealPhotoReady(null) }
     }
 
     /** Copies the chosen image into the meal photos, so the meal keeps it after the picker's grant ends. */
@@ -1593,7 +1593,7 @@ open class MainActivity : Activity() {
                     require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Not an image" }
                 }.isSuccess
             }
-            if (copied) askCarbs(photo) else { photo.delete(); android.widget.Toast.makeText(this@MainActivity, "That image could not be opened", android.widget.Toast.LENGTH_LONG).show() }
+            if (copied) mealPhotoReady(photo) else { photo.delete(); android.widget.Toast.makeText(this@MainActivity, "That image could not be opened", android.widget.Toast.LENGTH_LONG).show() }
         }
     }
 
@@ -1607,7 +1607,7 @@ open class MainActivity : Activity() {
         val uri = runCatching { FileProvider.getUriForFile(this, "$packageName.photos", photo) }.getOrNull()
         if (uri == null || capture.resolveActivity(packageManager) == null) {
             // No camera app, or the photo file could not be prepared: carbs alone are still useful.
-            askCarbs(null)
+            mealPhotoReady(null)
             return
         }
         capture.putExtra(MediaStore.EXTRA_OUTPUT, uri)
@@ -1620,10 +1620,20 @@ open class MainActivity : Activity() {
     /** Asks for what goes with a new meal, and only then keeps the photo. */
     private fun askCarbs(photo: File?) = mealDialog(photo, null)
 
+    /** While a meal dialog waits for one more photo, the next photo taken or chosen goes to it and opens no dialog. */
+    private var mealPhotoSink: ((File) -> Unit)? = null
+
+    private fun mealPhotoReady(photo: File?) {
+        val sink = mealPhotoSink
+        if (sink == null) askCarbs(photo) else if (photo != null) sink(photo)
+    }
+
     /**
-     * The meal dialog, for a new meal or for one being corrected: carbohydrates, fat, protein and weight, a
-     * note, and the photo. Estimate fills editable fields from a local food model or the configured service.
-     * A service gets the photo only after the person agrees, and the meal is kept only when they tap Save.
+     * The meal dialog (RM28), for a new meal or for one being corrected. Before an estimate: the photo, a note
+     * and Estimate carbs. After it: the carbohydrates with the model's range, and Save meal. Weight, fat, protein,
+     * the values per 100 g and the choice of model stand behind one link. Estimate fills editable fields from a
+     * food model on this phone or from the configured service. A service gets the photos and the note only after
+     * the person agrees, and the meal is kept only when they tap Save meal.
      */
     private fun mealDialog(photo: File?, existing: FoodEntry?) {
         fun number(hint: String, value: Double?) = EditText(this).apply {
@@ -1637,21 +1647,41 @@ open class MainActivity : Activity() {
         val mass = number("optional", existing?.mass)
         // A filled field shows no hint, so each number keeps its name beside it: four bare numbers in a
         // column cannot be told apart.
-        // Beside the carbohydrates: how far apart the readings of the photo were ("⚠ 60–102").
-        val spread = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(dp(8), 0, 0, 0); tag = "carbRange" }
+        // Beside the carbohydrates: how far apart the readings of the photo were ("read as 60–102").
+        val spread = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(dp(8), 0, 0, 0); tag = "carbRange"; minWidth = dp(74) }
         fun named(name: String, field: EditText, extra: View? = null) = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(TextView(this@MainActivity).apply { text = name; textSize = 15f; setTextColor(Brand.TEXT) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f))
             addView(field, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(TextView(this@MainActivity).apply { text = "g"; textSize = 15f; setTextColor(Brand.MUTED); setPadding(dp(6), 0, 0, 0) })
             // Every row keeps the same room at its end, so the number fields line up whether or not a range stands there.
-            addView(extra ?: View(this@MainActivity), LinearLayout.LayoutParams(dp(74), LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(extra ?: View(this@MainActivity), LinearLayout.LayoutParams(if (extra == null) dp(74) else LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
-        val note = EditText(this).apply { hint = "Note (optional)"; maxLines = 3; setText(existing?.note.orEmpty()) }
-        val status = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(6), 0, dp(2)) }
-        // The estimate gets a panel of its own. It reaches the fields only when the person taps to use it.
-        val guess = TextView(this).apply { textSize = 14f; setTextColor(Brand.TEXT); setPadding(dp(10), dp(8), dp(10), dp(8)); setBackgroundColor(Brand.ROW); visibility = View.GONE }
+        // Who estimates: a food model on this phone when there is one, else the online service. With both, the
+        // person chooses behind the link.
+        val service = store.load().foodService
+        val localFood = anyModels.foodModelNamed()
+        var useLocal = localFood != null
+        val onlineName = service.model.substringAfterLast('/').substringBefore(':')
+        fun online() = !useLocal && service.ready
+        val note = EditText(this).apply { maxLines = 3; setText(existing?.note.orEmpty()); tag = "mealNote" }
+        // Under the word Note: who reads it. A model on the phone takes the photo and nothing else.
+        val noteReader = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); tag = "noteReader" }
+        val status = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(6), 0, dp(2)); tag = "mealStatus" }
         var estimated = existing?.estimated ?: false
+        // What the model called the meal. It stands beside the photo, apart from the person's note.
+        var label = existing?.label.orEmpty()
+        // An estimate was made while this dialog was open, and whether something it read changed since.
+        var fresh = false
+        var stale = false
+        // The weight in its field is the person's own, not a model's reading.
+        var massTyped = existing?.mass != null
+        fun changed(what: String) {
+            if (!fresh || stale) return
+            stale = true
+            spread.text = "from before"
+            status.text = "This estimate is from before you changed $what. Estimate again, or save it as it is."
+        }
         // Issue #40: the amounts are kept per gram of the meal (MealAmounts, in core), so a corrected weight
         // carries every amount with it, typed or estimated, and a value per 100 g from a label gives the total.
         val meal = glucowatch.core.food.MealAmounts()
@@ -1692,48 +1722,163 @@ open class MainActivity : Activity() {
         }
         watch(mass) { typedMass ->
             meal.typeMass(typedMass)
+            massTyped = typedMass != null && typedMass > 0
             val oldMass = basisMass?.takeIf { it > 0 }
             val newMass = typedMass?.takeIf { it > 0 }
             if (oldMass != null && newMass != null && basisNote.isNotEmpty()) {
                 val oldWords = formatAmount(oldMass, 0)
+                writing = true
                 note.setText(basisNote.replace(Regex("(?<![0-9.,])${Regex.escape(oldWords)}(\\s?g\\b)"), "${formatAmount(newMass, 0)}$1"))
+                writing = false
             }
+            changed("the weight")
         }
+        note.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            // Only an online model read the note, so only its estimate grows old with it.
+            override fun afterTextChanged(s: android.text.Editable?) { if (!writing && online()) changed("the note") }
+        })
         show(null)
-        val picture = photo ?: existing?.photo?.let(foodLog::photoFile)
+
+        // The photos: the meal's own, any kept with it earlier, and those added in this dialog.
+        val first = photo ?: existing?.photo?.let(foodLog::photoFile)
+        val keptMore = existing?.morePhotos.orEmpty().mapNotNull(foodLog::photoFile)
+        val added = mutableListOf<File>()
+        fun pictures() = listOfNotNull(first) + keptMore + added
+        fun canEstimate() = pictures().isNotEmpty() && (useLocal || service.ready)
+        var saved = false
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(8), dp(22), 0)
+            setPadding(dp(22), dp(18), dp(22), dp(14))
         }
-        // The photo and, beside it, the one action on it. For a new meal the estimate is the quick way in; on a
-        // saved meal it is quieter: the person came to change a number, not to have theirs replaced.
-        val estimate = Button(this).apply {
-            text = if (existing == null) "Estimate" else "Estimate again"; tag = "estimateMeal"; Brand.style(this, existing == null)
-        }
-        picture?.let { file ->
-            BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = if (photo != null) 4 else 1 })?.let { bitmap ->
-                body.addView(LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                    addView(ImageView(this@MainActivity).apply { setImageBitmap(bitmap); adjustViewBounds = true; contentDescription = "The photo of this meal" },
-                        LinearLayout.LayoutParams(0, dp(120), 1f))
-                    addView(estimate, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(10) })
-                })
+        val dialog = AlertDialog.Builder(this).setView(ScrollView(this).apply { addView(body) }).create()
+        // The main button of the moment is a white pill, the other an outline (the v3 mockup).
+        fun pill(button: Button, primary: Boolean) {
+            button.isAllCaps = false; button.stateListAnimator = null; button.backgroundTintList = null
+            button.textSize = if (primary) 17f else 15f
+            button.setTypeface(null, if (primary) Typeface.BOLD else Typeface.NORMAL)
+            button.setTextColor(if (primary) Brand.BACKGROUND else Brand.TEXT)
+            button.minHeight = dp(if (primary) 52 else 44); button.minimumHeight = button.minHeight
+            val shape = GradientDrawable().apply {
+                cornerRadius = dp(26).toFloat()
+                if (primary) setColor(Brand.TEXT) else { setColor(android.graphics.Color.TRANSPARENT); setStroke(dp(1), Brand.MUTED) }
             }
+            button.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40808080), shape, shape)
         }
-        body.addView(status); body.addView(guess)
-        body.addView(named("Carbohydrates", grams, spread))
-        body.addView(named("Fat", fat))
-        body.addView(named("Protein", protein))
-        body.addView(named("Weight of the meal", mass))
+        val estimate = Button(this).apply { tag = "estimateMeal" }
+        val save = Button(this).apply { text = "Save meal"; tag = "saveMeal" }
+        val summary = TextView(this).apply { textSize = 14f; setTextColor(Brand.MUTED); maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END; tag = "mealLabel" }
+        val photoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(4)) }
+        val summaryBelow = android.widget.FrameLayout(this)
+        val carbsRow = named("Carbohydrates", grams, spread)
+        val carbsTop = android.widget.FrameLayout(this)
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun arrange() {
+            // "Before": a new meal with a photo a model can read, and no estimate yet. The estimate is the main
+            // button then, and the carbohydrates can still be typed under it without one more tap.
+            val before = existing == null && !fresh && canEstimate()
+            (carbsRow.parent as? android.view.ViewGroup)?.removeView(carbsRow)
+            actions.removeAllViews()
+            estimate.text = if (before) "Estimate carbs" else "Estimate again"
+            estimate.visibility = if (canEstimate()) View.VISIBLE else View.GONE
+            pill(estimate, before); pill(save, !before)
+            grams.hint = if (before) "or type" else "needed"
+            grams.textSize = if (fresh) 22f else 18f
+            grams.setTypeface(null, if (fresh) Typeface.BOLD else Typeface.NORMAL)
+            fun spaced() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+            if (before) { actions.addView(estimate, spaced()); actions.addView(carbsRow, spaced()); actions.addView(save, spaced()) }
+            else { carbsTop.addView(carbsRow); actions.addView(save, spaced()); actions.addView(estimate, spaced()) }
+            noteReader.text = if (online()) "read by $onlineName: “only half”, “sweet sauce”" else "for you only"
+        }
+        fun small(file: File): android.graphics.Bitmap? {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, bounds)
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 800) sample *= 2
+            return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+        fun showPhotos() {
+            (summary.parent as? android.view.ViewGroup)?.removeView(summary)
+            photoRow.removeAllViews()
+            val all = pictures()
+            val single = all.size == 1
+            val height = dp(if (single) 100 else 76)
+            all.forEach { file ->
+                val bitmap = small(file) ?: return@forEach
+                photoRow.addView(ImageView(this).apply {
+                    setImageBitmap(bitmap); scaleType = ImageView.ScaleType.CENTER_CROP
+                    if (file in added) {
+                        contentDescription = "A photo you added. Tap to take it away"
+                        setOnClickListener { added.remove(file); file.delete(); showPhotos(); arrange(); changed("the photos") }
+                    } else contentDescription = "The photo of this meal"
+                }, LinearLayout.LayoutParams(dp(if (single) 124 else 76), height).apply { marginEnd = dp(8) })
+            }
+            // More photos only for a model that takes several: the online one.
+            if (all.isNotEmpty() && online() && all.size < glucowatch.core.food.FoodEstimator.MAX_PHOTOS) {
+                photoRow.addView(TextView(this).apply {
+                    // One line at any text size: at twice the size the words broke in the middle.
+                    text = "+ photo"; textSize = 13f; setTextColor(Brand.TEXT); gravity = Gravity.CENTER; tag = "addMealPhoto"
+                    maxLines = 1; minWidth = dp(60); setPadding(dp(8), 0, dp(8), 0)
+                    contentDescription = "Add another photo of this meal"; isClickable = true; isFocusable = true
+                    background = GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setColor(android.graphics.Color.TRANSPARENT); setStroke(dp(1), Brand.MUTED, dp(4).toFloat(), dp(3).toFloat()) }
+                    setOnClickListener {
+                        mealPhotoSink = { file -> mealPhotoSink = null; added += file; showPhotos(); arrange(); changed("the photos") }
+                        AlertDialog.Builder(this@MainActivity).setTitle("Another photo of this meal")
+                            .setItems(arrayOf("Take a photo", "Choose an image")) { _, which -> if (which == 0) takeMealPhoto() else chooseMealImage() }
+                            .setNegativeButton("Cancel") { _, _ -> mealPhotoSink = null }
+                            .setOnCancelListener { mealPhotoSink = null }
+                            .show()
+                    }
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, height).apply { marginEnd = dp(8) })
+            }
+            summary.text = label
+            summary.visibility = if (label.isEmpty()) View.GONE else View.VISIBLE
+            if (single) photoRow.addView(summary, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)) else summaryBelow.addView(summary)
+            photoRow.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
+        }
+
+        body.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(this@MainActivity).apply {
+                text = when { existing != null -> "Correct this meal"; else -> "Log a meal" }; textSize = 20f; setTextColor(Brand.TEXT)
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(TextView(this@MainActivity).apply {
+                text = "Cancel"; textSize = 14f; setTextColor(Brand.MUTED); tag = "cancelMeal"; isClickable = true; isFocusable = true
+                setPadding(dp(12), dp(10), 0, dp(10)); setOnClickListener { dialog.cancel() }
+            })
+        })
+        body.addView(photoRow); body.addView(summaryBelow); body.addView(carbsTop)
+        body.addView(TextView(this).apply { text = "Note"; textSize = 15f; setTextColor(Brand.TEXT); setPadding(0, dp(10), 0, 0) })
+        body.addView(noteReader); body.addView(note); body.addView(status); body.addView(actions)
+
+        // Behind one link: the weight, fat and protein, the values per 100 g of a label, and which model estimates.
+        val more = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; tag = "mealMore"
+            visibility = if (existing?.fat != null || existing?.protein != null || existing?.mass != null) View.VISIBLE else View.GONE
+        }
+        val choice = localFood != null && service.ready
+        val moreWords = if (choice) "Add weight, fat, protein or another model" else "Add weight, fat or protein"
+        body.addView(TextView(this).apply {
+            fun words() { val open = more.visibility == View.VISIBLE; text = "$moreWords ${if (open) "▾" else "▸"}"; contentDescription = if (open) "Hide weight, fat and protein" else moreWords }
+            textSize = 14f; setTextColor(Brand.MUTED); tag = "mealMoreLink"; paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+            setPadding(0, dp(14), 0, dp(10)); isClickable = true; isFocusable = true
+            words()
+            setOnClickListener { more.visibility = if (more.visibility == View.VISIBLE) View.GONE else View.VISIBLE; words() }
+        })
+        body.addView(more)
+        more.addView(named("Weight of the meal", mass))
+        more.addView(named("Fat", fat))
+        more.addView(named("Protein", protein))
         // Values per 100 g, as a label prints them: folded away until asked for, so the quick way stays as short.
         val labelRows = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; visibility = View.GONE; tag = "per100"
             // "100 g" stays on one line: at large text the "g" stood alone on a line of its own.
-            addView(named("Carbohydrates per 100\u00A0g", per100.getValue(Nutrient.CARBS)))
-            addView(named("Fat per 100\u00A0g", per100.getValue(Nutrient.FAT)))
-            addView(named("Protein per 100\u00A0g", per100.getValue(Nutrient.PROTEIN)))
+            addView(named("Carbohydrates per 100 g", per100.getValue(Nutrient.CARBS)))
+            addView(named("Fat per 100 g", per100.getValue(Nutrient.FAT)))
+            addView(named("Protein per 100 g", per100.getValue(Nutrient.PROTEIN)))
         }
-        body.addView(TextView(this).apply {
+        more.addView(TextView(this).apply {
             text = "Per 100 g, from a label ▾"; textSize = 14f; setTextColor(Brand.MUTED); tag = "per100Link"
             setPadding(0, dp(10), 0, dp(10)); isClickable = true; isFocusable = true
             contentDescription = "Show the values per 100 grams"
@@ -1744,47 +1889,77 @@ open class MainActivity : Activity() {
                 contentDescription = if (open) "Hide the values per 100 grams" else "Show the values per 100 grams"
             }
         })
-        body.addView(labelRows)
-        body.addView(note)
+        more.addView(labelRows)
+        if (choice) {
+            more.addView(TextView(this).apply { text = "Estimates from"; textSize = 15f; setTextColor(Brand.TEXT); setPadding(0, dp(8), 0, 0) })
+            more.addView(RadioGroup(this).apply {
+                tag = "mealModel"
+                val phone = RadioButton(this@MainActivity).apply { id = View.generateViewId(); text = "${localFood!!.first} · on this phone"; setTextColor(Brand.TEXT) }
+                val web = RadioButton(this@MainActivity).apply { id = View.generateViewId(); text = "$onlineName · online, ${service.host}"; setTextColor(Brand.TEXT) }
+                addView(phone); addView(web); check(phone.id)
+                setOnCheckedChangeListener { _, checked -> useLocal = checked == phone.id; showPhotos(); arrange(); changed("the model") }
+            })
+        } else more.addView(TextView(this).apply {
+            textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(8), 0, dp(4)); tag = "mealModel"
+            text = when {
+                localFood != null -> "Estimates are made on this phone, by ${localFood.first}."
+                service.ready -> "Estimates come from $onlineName, online at ${service.host}."
+                else -> "No food model yet: Connect → Food photos sets one up."
+            }
+        })
 
+        fun busy(on: Boolean) { estimate.isEnabled = !on; estimate.alpha = if (on) 0.5f else 1f }
+        // The model's numbers go into the fields at once, for the person to correct. A weight the person typed
+        // stays: the model's amounts are scaled from the weight it saw to theirs. Returns that weight when it did.
+        fun take(modelMass: Double?, carbs: Double?, fatG: Double?, proteinG: Double?, kcal: Double?): Double? {
+            val own = read(mass)?.takeIf { massTyped && it > 0 }
+            meal.set(modelMass, carbs, fatG, proteinG, kcal)
+            val seen = modelMass?.takeIf { it > 0 }
+            if (own != null && seen != null) { meal.typeMass(own); meal.settle() }
+            show(null, weight = true)
+            return own?.takeIf { seen != null && Math.abs(it - seen) > 0.05 * seen }
+        }
+        fun estimateShown(name: String?, range: String, caveat: String, scaledTo: Double?) {
+            fresh = true; stale = false; estimated = true
+            name?.trim()?.takeIf { it.isNotEmpty() }?.let { label = it.take(80) }
+            spread.text = range
+            status.text = listOfNotNull(caveat.trim().takeIf { it.isNotEmpty() },
+                scaledTo?.let { "Scaled to your ${formatAmount(it, 0)} g." }).joinToString(" ")
+            showPhotos(); arrange()
+        }
         fun run(service: glucowatch.core.food.FoodService) {
-            estimate.isEnabled = false
-            guess.visibility = View.GONE
+            busy(true)
             status.text = "Estimating from the photo… a few seconds."
+            // The person's words about the meal, and a weight they typed, go to the model with the photos.
+            val ownMass = read(mass)?.takeIf { massTyped && it > 0 }
+            val hint = listOfNotNull(note.text.toString().trim().takeIf { it.isNotEmpty() },
+                ownMass?.let { "the part eaten weighs ${formatAmount(it, 0)} g" }).joinToString("; ")
+            val files = pictures()
             scope.launch {
-                // The same photo is read twice, side by side: the two answers together show how far to trust them.
+                // The same photos are read twice, side by side: the two answers together show how far to trust them.
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        val jpeg = picture?.let(foodLog::jpegForEstimate) ?: throw glucowatch.core.food.FoodEstimateFailure("The photo could not be read")
+                        val jpegs = files.mapNotNull(foodLog::jpegForEstimate).ifEmpty { throw glucowatch.core.food.FoodEstimateFailure("The photo could not be read") }
                         val estimator = glucowatch.core.food.FoodEstimator(service)
-                        val both = kotlinx.coroutines.coroutineScope { List(2) { async { runCatching { estimator.estimate(jpeg) } } }.map { it.await() } }
+                        val both = kotlinx.coroutines.coroutineScope { List(2) { async { runCatching { estimator.estimate(jpegs, hint) } } }.map { it.await() } }
                         both.mapNotNull { it.getOrNull() }.ifEmpty { throw both.first().exceptionOrNull()!! }
                     }
                 }
-                estimate.isEnabled = true
+                busy(false)
                 val readings = result.getOrNull()?.let { glucowatch.core.food.FoodReadings(it) }
                 if (readings == null) { status.text = "⚠ ${result.exceptionOrNull()?.message ?: "No estimate came"}"; return@launch }
                 val best = readings.fullest
                 if (!readings.sawFood) { status.text = "The model saw no food on this photo. ${best?.note.orEmpty()}".trim(); return@launch }
-                // The fields are filled at once, for the person to correct. One short line says how far the
-                // two readings were apart, and one what the model was unsure of.
-                meal.set(readings.mass?.middle, readings.carbs?.middle, readings.fat?.middle, readings.protein?.middle, readings.kcal?.middle)
-                show(null, weight = true)
-                best?.summary?.takeIf { it.isNotEmpty() }?.let { note.setText(it.take(160)) }
-                estimated = true
-                status.text = ""
-                spread.text = readings.carbs?.takeIf { it.low.toLong() != it.high.toLong() }?.let { "⚠ ${it.low.toLong()}–${it.high.toLong()}" }.orEmpty()
-                guess.text = "⚠ Photo estimate. " + best?.note?.take(120).orEmpty()
-                guess.visibility = View.VISIBLE
-                // The fields are now the thing to look at; asking again is a small second choice.
-                estimate.text = "Again"; Brand.style(estimate, false)
+                val scaledTo = take(readings.mass?.middle, readings.carbs?.middle, readings.fat?.middle, readings.protein?.middle, readings.kcal?.middle)
+                estimateShown(best?.summary, readings.carbs?.takeIf { it.low.toLong() != it.high.toLong() }?.let { "read as ${it.low.toLong()}–${it.high.toLong()}" }.orEmpty(),
+                    "⚠ Photo estimate. " + best?.note?.take(120).orEmpty(), scaledTo)
             }
         }
         estimate.setOnClickListener {
-            val local = anyModels.foodModel()
+            val local = localFood?.second?.takeIf { useLocal }
+            val picture = pictures().firstOrNull()
             if (local != null && picture != null) {
-                estimate.isEnabled = false
-                guess.visibility = View.GONE
+                busy(true)
                 status.text = "Estimating on this phone…"
                 scope.launch {
                     try {
@@ -1796,66 +1971,71 @@ open class MainActivity : Activity() {
                             status.text = "⚠ No usable values"
                             return@launch
                         }
-                        meal.set(nutrition[3], nutrition[0], nutrition[1], nutrition[2], energy)
-                        show(null, weight = true)
-                        estimated = true
-                        spread.text = ""
-                        status.text = ""
-                        guess.text = "⚠ Photo estimate, made on this phone"
-                        guess.visibility = View.VISIBLE
-                        estimate.text = "Again"
-                        Brand.style(estimate, false)
+                        val scaledTo = take(nutrition[3], nutrition[0], nutrition[1], nutrition[2], energy)
+                        estimateShown(null, "", "⚠ Photo estimate, made on this phone.", scaledTo)
                     } catch (e: CancellationException) { throw e }
                     catch (e: Exception) { status.text = "⚠ ${e.message ?: "No estimate came"}" }
-                    finally { estimate.isEnabled = true }
+                    finally { busy(false) }
                 }
                 return@setOnClickListener
             }
-            val settings = store.load()
-            val service = settings.foodService
+            // The agreement names what is sent. One given for a photo alone does not cover the note.
+            val words = note.text.toString().isNotBlank() || (massTyped && read(mass) != null)
+            val agreed = store.load().foodAgreedHost
+            val count = pictures().size
+            val what = (if (count > 1) "These $count photos" else "This photo") + (if (words) " and your note" else "")
             when {
                 !service.ready -> status.text = "Put a key for the food service in first: Connect → Food photos."
-                settings.foodAgreedHost == service.host -> run(service)
+                agreed == "${service.host} +note" || (!words && agreed == service.host) -> run(service)
                 else -> AlertDialog.Builder(this)
-                    .setTitle("Send this photo to ${service.host}?")
-                    .setMessage("This photo goes to ${service.host} (model ${service.model}). Nothing else is sent.")
-                    .setPositiveButton("Send") { _, _ -> store.save(store.load().copy(foodAgreedHost = service.host)); run(service) }
+                    .setTitle("Send ${what.replaceFirstChar { it.lowercase() }} to ${service.host}?")
+                    .setMessage("$what ${if (count > 1 || words) "go" else "goes"} to ${service.host} (model ${service.model}). Nothing else is sent.")
+                    .setPositiveButton("Send") { _, _ ->
+                        store.save(store.load().copy(foodAgreedHost = if (words || agreed == "${service.host} +note") "${service.host} +note" else service.host))
+                        run(service)
+                    }
                     .setNegativeButton("Cancel", null)
                     .show()
             }
         }
-        AlertDialog.Builder(this)
-            .setTitle(when { existing != null -> "Correct this meal"; photo != null -> "Log this meal"; else -> "Log a meal" })
-            .setView(ScrollView(this).apply { addView(body) })
-            .setPositiveButton("Save") { _, _ ->
-                fun read(field: EditText, most: Double): Double? = field.text.toString().trim().replace(',', '.').takeIf { it.isNotEmpty() }
-                    ?.let { it.toDoubleOrNull()?.takeIf { v -> v.isFinite() && v >= 0 && v <= most } ?: Double.NaN }
-                // A field shows a rounded number ("11" for 10.8 from a label). Where it still shows the kept amount,
-                // the kept amount is saved, so a later weight scales from 10.8 and not from 11.
-                fun kept(nutrient: Nutrient, field: EditText): Double? {
-                    val exact = meal.total(nutrient)
-                    return if (exact != null && exact <= 1000.0 && field.text.toString().trim() == shownAs(exact, true)) exact else read(field, 1000.0)
-                }
-                val carbs = kept(Nutrient.CARBS, grams)
-                // A weight of nothing is no weight.
-                val others = listOf(kept(Nutrient.FAT, fat), kept(Nutrient.PROTEIN, protein), read(mass, 5000.0)?.takeIf { it != 0.0 })
-                if (carbs == null || carbs.isNaN() || others.any { it != null && it.isNaN() }) {
-                    if (existing == null) photo?.delete()
-                    mealSummary.text = "Enter the carbohydrates as a number of grams, up to 1000. Fat, protein and weight are optional numbers."
-                    mealSummary.visibility = View.VISIBLE
-                    return@setPositiveButton
-                }
-                if (existing != null) foodLog.update(existing.copy(carbs = carbs, note = note.text.toString(), fat = others[0], protein = others[1], mass = others[2],
-                    kcal = meal.total(Nutrient.KCAL), estimated = estimated))
-                else foodLog.add(carbs, note.text.toString(), photo, fat = others[0], protein = others[1], mass = others[2], kcal = meal.total(Nutrient.KCAL), estimated = estimated)
-                render(repository.state())
+        save.setOnClickListener {
+            fun read(field: EditText, most: Double): Double? = field.text.toString().trim().replace(',', '.').takeIf { it.isNotEmpty() }
+                ?.let { it.toDoubleOrNull()?.takeIf { v -> v.isFinite() && v >= 0 && v <= most } ?: Double.NaN }
+            // A field shows a rounded number ("11" for 10.8 from a label, "10.3" for a saved 10.325). Where it
+            // still shows the kept amount, by the same rule that leaves a field unwritten, the kept amount is
+            // saved, so a later weight scales from 10.8 and not from 11, and a Save without edits changes nothing.
+            fun kept(nutrient: Nutrient, field: EditText): Double? {
+                val exact = meal.total(nutrient)
+                val shown = read(field, 1000.0)
+                return if (exact != null && exact <= 1000.0 && shown != null && !shown.isNaN() &&
+                    (Math.abs(shown - exact) < 0.05 || field.text.toString().trim() == shownAs(exact, true))) exact else shown
             }
-            .setNegativeButton("Cancel") { _, _ -> if (existing == null) photo?.delete() }
-            .setOnCancelListener { if (existing == null) photo?.delete() }
-            .show()
-        if (BuildConfig.DEBUG && intent.getBooleanExtra("debugMealEstimate", false) && picture != null) {
+            val carbs = kept(Nutrient.CARBS, grams)
+            // A weight of nothing is no weight.
+            val others = listOf(kept(Nutrient.FAT, fat), kept(Nutrient.PROTEIN, protein), read(mass, 5000.0)?.takeIf { it != 0.0 })
+            if (carbs == null || carbs.isNaN() || others.any { it != null && it.isNaN() }) {
+                // The dialog stays open, with the photo and what was typed.
+                status.text = "Enter the carbohydrates as a number of grams, up to 1000. Fat, protein and weight are optional numbers."
+                return@setOnClickListener
+            }
+            if (existing != null) foodLog.update(existing.copy(carbs = carbs, note = note.text.toString(), fat = others[0], protein = others[1], mass = others[2],
+                kcal = meal.total(Nutrient.KCAL), estimated = estimated, label = label), added.toList())
+            else foodLog.add(carbs, note.text.toString(), photo, fat = others[0], protein = others[1], mass = others[2], kcal = meal.total(Nutrient.KCAL),
+                estimated = estimated, more = added.toList(), label = label)
+            saved = true
+            dialog.dismiss()
+            render(repository.state())
+        }
+        dialog.setOnDismissListener {
+            mealPhotoSink = null
+            // A meal that was not saved keeps no photo: the new one, and any added here.
+            if (!saved) { if (existing == null) photo?.delete(); added.forEach { it.delete() } }
+        }
+        showPhotos(); arrange()
+        dialog.show()
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("debugMealEstimate", false) && first != null) {
             intent.removeExtra("debugMealEstimate")
-            store.save(store.load().copy(foodAgreedHost = store.load().foodService.host))
+            store.save(store.load().copy(foodAgreedHost = "${store.load().foodService.host} +note"))
             estimate.performClick()
         }
     }
@@ -1879,7 +2059,7 @@ open class MainActivity : Activity() {
         }
         val lines = mealLines(entry) +
             listOfNotNull(entry.insulin.takeIf { it > 0 }?.let { "${if (entry.insulinKind == InsulinKind.BASAL) "Basal" else "Bolus"} ${formatAmount(it, 1)} U" },
-                entry.note.takeIf { it.isNotEmpty() },
+                entry.label.takeIf { it.isNotEmpty() }, entry.note.takeIf { it.isNotEmpty() },
                 "⚠ Photo estimate".takeIf { entry.estimated })
         body.addView(TextView(this).apply { text = lines.joinToString("\n"); textSize = 16f; setTextColor(Brand.TEXT); setPadding(0, dp(10), 0, 0); setLineSpacing(dp(4).toFloat(), 1f) })
         AlertDialog.Builder(this)
@@ -2740,7 +2920,7 @@ open class MainActivity : Activity() {
             REQUEST_FOOD_PHOTO -> {
                 val photo = pendingPhoto
                 pendingPhoto = null
-                if (resultCode == RESULT_OK && photo != null && photo.isFile) askCarbs(photo)
+                if (resultCode == RESULT_OK && photo != null && photo.isFile) mealPhotoReady(photo)
                 else photo?.delete()
             }
             REQUEST_EXPORT -> {

@@ -57,8 +57,11 @@ class AnyModelStore(context: Context) {
         }.getOrNull()
     }
 
-    internal fun foodModel(): AnyPhoneModel? = all().firstNotNullOfOrNull { model ->
-        installed(model)?.takeIf { it.manifest.task == "food-estimate" }
+    internal fun foodModel(): AnyPhoneModel? = foodModelNamed()?.second
+
+    /** The food model on this phone with the name the person knows it by. */
+    internal fun foodModelNamed(): Pair<String, AnyPhoneModel>? = all().firstNotNullOfOrNull { model ->
+        installed(model)?.takeIf { it.manifest.task == "food-estimate" }?.let { model.name to it }
     }
 
     /** Stage both files together, so leaving the screen or losing a connection cannot leave half an install. */

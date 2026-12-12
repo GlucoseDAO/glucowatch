@@ -10,7 +10,9 @@ Log a meal without a picture. Then, by taps and typed digits only:
 4. carbohydrates per 100 g are typed: the total must follow; a total is typed: the value per 100 g must follow;
 5. the meal is saved, and opened again through Correct: the saved numbers must be the ones shown before;
 6. a value per 100 g with a decimal (10.8 for 100 g) is saved and corrected: a tenfold weight must give 108, not 110;
-7. the weight is deleted one digit at a time and the meal saved: the amounts of the last whole weight must be kept.
+7. the weight is deleted one digit at a time and the meal saved: the amounts of the last whole weight must be kept;
+8. an amount with more decimals than a field shows is saved twice, the second time without edits: it must not change;
+9. a first weight after a value per 100 g is deleted before its field is left: the total it gave must go with it.
 
 A screenshot is kept at each step, and one of the open dialog at 1.3 times the text size. Exit 0 when every
 number on screen was the expected one, 1 otherwise.
@@ -162,6 +164,8 @@ def open_dialog(serial):
     if any('without estimates' in label.lower() for label, _, _ in p.screen(serial)):
         tap(serial, 'without estimates')
     tap(serial, 'Without a picture')
+    # Weight, fat and protein stand behind one link (RM28).
+    tap(serial, 'Add weight, fat')
     p.wait_for(serial, 'Weight of the meal', timeout=20)
 
 
@@ -212,7 +216,7 @@ def main():
         expect('6-total-typed', {'Carbohydrates per 100 g': 15, 'Carbohydrates': 25})
         type_into(s, 'Weight of the meal', '334')
         expect('7-weight-doubled', {'Carbohydrates': 50, 'Carbohydrates per 100 g': 15, 'Fat': 1.3})
-        tap(s, 'Save')
+        tap(s, 'Save meal')
         time.sleep(3)
         shot(s, args.out, '8-saved')
         # What was saved is read back from the meal itself, opened for correction.
@@ -223,7 +227,7 @@ def main():
         type_into(s, 'Weight of the meal', '100')
         type_into(s, 'Carbohydrates per 100 g', '10.8')
         expect('10-decimal-label', {'Carbohydrates': 11, 'Weight of the meal': 100})
-        tap(s, 'Save')
+        tap(s, 'Save meal')
         time.sleep(3)
         reopen(s)
         expect('11-decimal-reopened', {'Carbohydrates': 10.8, 'Weight of the meal': 100})
@@ -234,10 +238,38 @@ def main():
         type_into(s, 'Weight of the meal', '')
         type_into(s, 'Fat', '3')
         expect('13-weight-deleted', {'Carbohydrates': 11, 'Weight of the meal': None})
-        tap(s, 'Save')
+        tap(s, 'Save meal')
         time.sleep(3)
         reopen(s)
         expect('14-deleted-reopened', {'Carbohydrates': 10.8, 'Fat': 3, 'Weight of the meal': None})
+        # A saved amount with more decimals than a field shows (25 g at 41.3 per 100 g is 10.325 g): a Save
+        # without edits must keep it, so a weight of 1000 g gives 413 and not 412.
+        type_into(s, 'Weight of the meal', '25')
+        tap(s, 'Per 100 g, from a label')
+        type_into(s, 'Carbohydrates per 100 g', '41.3')
+        expect('15-fine-decimal', {'Carbohydrates': 10})
+        tap(s, 'Save meal')
+        time.sleep(3)
+        reopen(s)
+        tap(s, 'Save meal')
+        time.sleep(3)
+        reopen(s)
+        type_into(s, 'Weight of the meal', '1000')
+        expect('16-saved-twice-tenfold', {'Carbohydrates': 413})
+        p.adb(s, 'shell', 'input', 'keyevent', '4')
+
+        # A value per 100 g, then a first weight deleted one digit at a time without leaving its field: the
+        # total that only the label and the weight gave must be gone, not that of the last keystroke (0.36).
+        open_dialog(s)
+        tap(s, 'Per 100 g, from a label')
+        type_into(s, 'Carbohydrates per 100 g', '12')
+        type_into(s, 'Weight of the meal', '300')
+        expect('17-label-first-weight', {'Carbohydrates': 36})
+        text, x, y = field(s, 'Weight of the meal')
+        p.adb(s, 'shell', 'input', 'tap', str(x), str(y))
+        p.adb(s, 'shell', 'input', 'keyevent', '123')
+        p.adb(s, 'shell', 'input', 'keyevent', '67', '67', '67')
+        expect('18-first-weight-deleted', {'Carbohydrates': None, 'Carbohydrates per 100 g': 12, 'Weight of the meal': None})
         p.adb(s, 'shell', 'input', 'keyevent', '4')
 
         p.adb(s, 'shell', 'settings', 'put', 'system', 'font_scale', '1.3')

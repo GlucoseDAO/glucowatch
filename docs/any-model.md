@@ -5,25 +5,35 @@ when you tap. An installed ONNX model runs with the photo on the phone.
 
 ## Food estimates from a photo
 
-When you log a meal with a photo, taken then or chosen from the phone's images, **Estimate** (beside the photo) asks a model what is on the plate.
-The answer can fill carbohydrates, fat, protein and the weight of the meal. You correct the numbers and
-save. A saved meal can be corrected later by tapping it on the glucose chart or in the meal list, then
-tapping **Correct**.
+When you log a meal with a photo, taken then or chosen from the phone's images, **Estimate carbs** asks a
+model what is on the plate. The answer fills the carbohydrates, with the range of the model's readings beside
+them and the model's name for the meal beside the photo. You correct the number and tap **Save meal**;
+**Estimate again** asks once more. The carbohydrates can also be typed without any estimate.
+
+**Note** holds your own words about the meal ("only half", "sweet sauce"). The line under it says who reads
+it: an online model gets the note with the photo, and a model on the phone reads the photo only, so the note
+is then for you only. With an online model, **+ photo** adds up to two more pictures of the same meal. If
+you change the note, a photo or the weight after an estimate, the dialog says the estimate is from before the
+change and keeps your numbers.
+
+Weight, fat, protein, the values per 100 g of a label and the model that estimates stand behind one link,
+**Add weight, fat or protein**. A weight you typed stays: the model's amounts are scaled to it. A saved meal
+can be corrected later by tapping it on the glucose chart or in the meal list, then tapping **Correct**.
 
 | Logging a meal | Adding a model from GlucoseDao's list |
 |---|---|
 | <img src="images/gifs/meal.gif" width="260" alt="Animation of logging a meal with an estimate made on the phone"> | <img src="images/gifs/model.gif" width="260" alt="Animation of adding the food model from GlucoseDao's list and running it"> |
 
-The animation shows a model on the phone. With an online service the dialog looks the same, plus the range
-of its two readings and what it was unsure of:
+The animation and the picture below show the dialog as it was before this layout. With an online service
+the dialog also gives the range of its two readings and what it was unsure of:
 
 <img src="images/anymodel/meal-estimate.png" width="230" alt="The meal dialog filled by an online model, with the range of its two readings">
 
-When a `food-estimate` ONNX model is installed in Any model, **Estimate** uses the first installed match
+When a `food-estimate` ONNX model is installed in Any model, **Estimate carbs** uses the first installed match
 in the model list. It reads the photo once, fills the numbers it can, and keeps the photo on the phone.
-Otherwise **Estimate** uses the configured service.
+Otherwise **Estimate carbs** uses the configured service. With both, the link's last rows let you choose.
 
-- The online service puts the foods it saw in the note.
+- The online service's name for the meal stands beside the photo; the note stays yours.
 - The photo is read twice. When the two readings differ, the range stands beside the carbohydrates
   ("⚠ 60–73"), and the field holds the middle. For one breakfast photo, repeated readings gave 48 to 102 g,
   so treat the number as a starting point.

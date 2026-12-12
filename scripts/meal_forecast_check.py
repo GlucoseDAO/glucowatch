@@ -3,7 +3,7 @@
 
 Installs the APK given (a release or a debug build; the installed app is removed first, since the two are signed
 differently), chooses Demo data, imports the first GlucoseDao forecast model named with --model, adds an on-phone
-food model under Any model, and logs each photo as a meal (Log a meal, Choose an image, Estimate, Save). For each
+food model under Any model, and logs each photo as a meal (Log a meal, Choose an image, Estimate carbs, Save meal). For each
 meal it reads the home screen's Forecast number under every model before Save, then under every model again after
 Save (the first reading about --wait seconds after it), with a screenshot at each step. Nothing goes through debug
 hooks, so a release APK runs the same path a person's taps do. Needs an emulator that reaches huggingface.co.
@@ -645,10 +645,10 @@ def log_meal(fixture):
         raise RuntimeError('The picker shows no photo: ' + ' | '.join(texts())[:300])
     tap_node(tile, 4)
     alike = dialog_photo(fixture)
-    tap('Estimate', swipes=0, wait=2)
+    tap('Estimate carbs', swipes=0, wait=2)
     seen = wait_for(lambda s: any(t.startswith(('⚠', 'The model saw')) for t in s), 240)
     line = next((t for t in seen if t.startswith(('⚠', 'The model saw'))), 'no estimate line')
-    # The carbohydrates field is the dialog's first number field.
+    # The carbohydrates field is the dialog's first field after an estimate (RM28): the note comes under it.
     fields = [n.attrib.get('text', '') for n in nodes() if n.attrib.get('class') == 'android.widget.EditText']
     carbs = number(fields[0]) if fields else None
     return line, carbs, alike
@@ -825,7 +825,7 @@ def main():
             record(f'{meal}: estimate', home=False,
                    note=f'{estimate}; carbs {carbs}; picked {PICKED["how"]}; likeness to the fixture {alike}')
             current['since'] = device_now()
-            tap('Save', swipes=0, wait=1.5)   # at least a second: the after snapshot must be strictly later
+            tap('Save meal', swipes=0, wait=1.5)   # at least a second: the after snapshot must be strictly later
             time.sleep(args.wait)
             after = {}
             for model in reversed(order):

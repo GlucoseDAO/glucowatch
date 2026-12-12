@@ -210,9 +210,9 @@ def meal(rec):
     rec.frame(1500)
     if not tap_description('Photo', wait=4):
         raise RuntimeError('No photo in the picker: ' + ' | '.join(n.attrib.get('content-desc', '') for n in nodes())[:400])
-    wait_for(lambda found: 'Estimate' in found, 30)
+    wait_for(lambda found: 'Estimate carbs' in found, 30)
     rec.frame(1500)
-    if not tap_text('Estimate', wait=1):
+    if not tap_text('Estimate carbs', wait=1):
         raise RuntimeError('No Estimate: ' + ' | '.join(texts())[:300])
     wait_for(lambda found: any(t.startswith('⚠') for t in found), 120)
     rec.frame(2500)
@@ -229,8 +229,8 @@ def meal(rec):
         rec.frame(2000)
         rec._adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')   # closes the keyboard, not the dialog
         time.sleep(1)
-    if not tap_text('Save', wait=3):
-        raise RuntimeError('No Save in the meal dialog')
+    if not tap_text('Save meal', wait=3):
+        raise RuntimeError('No Save meal in the meal dialog')
     rec.frame(1500)
     shot = FRAMES / 'chart.png'
     shot.write_bytes(rec._adb('exec-out', 'screencap', '-p', binary=True))
