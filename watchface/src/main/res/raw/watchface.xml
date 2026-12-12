@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   GlucoWatch face (Watch Face Format v1, 450x450 design canvas, laid out for a round screen).
-  Back to front: a light gray in-range tint, then the type, then a thin glucose line.
-  The hour and minute are translucent white Modak digits, stacked in the middle of the face.
-  The forecast words sit between that pair and the battery. Date, heart rate and battery sit on the rim.
+  One element per horizontal band, nothing overlaps, top to bottom:
+     50-  78  weekday and day, grey
+     72- 148  hour:minute, white
+    158- 216  the reading, colour coded, with its change and age (slot 0 image)
+    225- 324  the glucose line and forecast, rim to rim through the wide middle (slot 1 image)
+    336- 364  forecast caption in the middle; insulin/carbs and last bolus beside it (slots 2-4)
+    376- 404  heart rate and battery, grey
+  The band edges are shared with ChartRenderer (FACE_PLOT_* constants) and with the glucose image
+  drawn by GlucoseValueComplicationService; move them together.
   All glucose data comes from the GlucoWatch app through complications:
     slot 0  value + trend      (GlucoseValueComplicationService, SMALL_IMAGE)
     slot 1  glucose chart      (GlucoseChartComplicationService, SMALL_IMAGE or PHOTO_IMAGE)
@@ -23,7 +29,7 @@
 
     <Scene backgroundColor="#FF000000">
 
-        <!-- Wash behind the type, and the reading on the left of the middle band. -->
+        <!-- The reading row. The image is the whole canvas so it lines up with the chart. -->
         <ComplicationSlot slotId="0" displayName="Glucose" x="0" y="0" width="450" height="450"
             supportedTypes="SMALL_IMAGE SHORT_TEXT RANGED_VALUE" isCustomizable="TRUE">
             <DefaultProviderPolicy
@@ -38,32 +44,32 @@
                 </PartImage>
             </Complication>
             <Complication type="SHORT_TEXT">
-                <PartText x="0" y="0" width="150" height="64">
+                <PartText x="75" y="158" width="300" height="44">
                     <Text align="CENTER" ellipsis="TRUE">
-                        <Font family="baloo2" size="34" weight="EXTRA_BOLD" color="#FFFFFFFF">
+                        <Font family="baloo2" size="40" weight="EXTRA_BOLD" color="#FFFFFFFF">
                             <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
                         </Font>
                     </Text>
                 </PartText>
-                <PartText x="0" y="64" width="150" height="28">
+                <PartText x="75" y="200" width="300" height="22">
                     <Text align="CENTER" ellipsis="TRUE">
-                        <Font family="SYNC_TO_DEVICE" size="13" color="#FF9AA3A8">
+                        <Font family="SYNC_TO_DEVICE" size="18" color="#FF9AA3A8">
                             <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
                         </Font>
                     </Text>
                 </PartText>
             </Complication>
             <Complication type="RANGED_VALUE">
-                <PartText x="0" y="0" width="150" height="64">
+                <PartText x="75" y="158" width="300" height="44">
                     <Text align="CENTER" ellipsis="TRUE">
-                        <Font family="baloo2" size="34" weight="EXTRA_BOLD" color="#FFFFFFFF">
+                        <Font family="baloo2" size="40" weight="EXTRA_BOLD" color="#FFFFFFFF">
                             <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
                         </Font>
                     </Text>
                 </PartText>
-                <PartText x="0" y="64" width="150" height="28">
+                <PartText x="75" y="200" width="300" height="22">
                     <Text align="CENTER" ellipsis="TRUE">
-                        <Font family="SYNC_TO_DEVICE" size="20" color="#FF9AA3A8">
+                        <Font family="SYNC_TO_DEVICE" size="18" color="#FF9AA3A8">
                             <Template>%s<Parameter expression="[COMPLICATION.TITLE]" /></Template>
                         </Font>
                     </Text>
@@ -72,79 +78,70 @@
             <Complication type="EMPTY" />
         </ComplicationSlot>
 
-        <!-- Hour over minute, translucent, centered on the face. -->
-        <PartText x="98" y="78" width="310" height="156" pivotX="0.5" pivotY="1" scaleX="1" scaleY="0.92" alpha="160">
-            <Variant mode="AMBIENT" target="alpha" value="100" />
+        <!-- Weekday and day, upright at 12 o'clock. -->
+        <PartText x="125" y="50" width="200" height="28">
             <Text align="CENTER">
-                <Font family="modak" size="160" weight="NORMAL" color="#FFFFFFFF">
-                    <Template>%02d<Parameter expression="[HOUR_0_23]" /></Template>
-                </Font>
-            </Text>
-        </PartText>
-        <PartText x="98" y="190" width="310" height="156" pivotX="0.5" pivotY="0" scaleX="1" scaleY="0.92" alpha="160">
-            <Variant mode="AMBIENT" target="alpha" value="100" />
-            <Text align="CENTER">
-                <Font family="modak" size="160" weight="NORMAL" color="#FFFFFFFF">
-                    <Template>%02d<Parameter expression="[MINUTE]" /></Template>
+                <Font family="SYNC_TO_DEVICE" size="20" weight="MEDIUM" color="#FF9AA3A8">
+                    <Template>%s %d<Parameter expression="[DAY_OF_WEEK_S]" /><Parameter expression="[DAY]" /></Template>
                 </Font>
             </Text>
         </PartText>
 
-        <!-- 2 o'clock, rotated so dd.MM follows the rim. -->
-        <PartText x="338" y="96" width="100" height="32" pivotX="0.5" pivotY="0.5" angle="52">
+        <!-- Hour and minute on one line. -->
+        <PartText x="75" y="72" width="300" height="76">
+            <Variant mode="AMBIENT" target="alpha" value="200" />
             <Text align="CENTER">
-                <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#FFFFFFFF">
-                    <Template><![CDATA[%02d.%02d]]><Parameter expression="[DAY]" /><Parameter expression="[MONTH]" /></Template>
+                <Font family="SYNC_TO_DEVICE" size="66" weight="MEDIUM" color="#FFFFFFFF">
+                    <Template><![CDATA[%02d:%02d]]><Parameter expression="[HOUR_0_23]" /><Parameter expression="[MINUTE]" /></Template>
                 </Font>
             </Text>
         </PartText>
 
-        <!-- 10 o'clock, rotated so the heart rate follows the rim. A missing sensor is a dash. -->
-        <Group name="heart" x="8" y="96" width="100" height="32" pivotX="0.5" pivotY="0.5" angle="-52">
-            <PartText x="0" y="0" width="28" height="32">
-                <Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="22" color="#FFF0525A"><Template>♥</Template></Font></Text>
+        <!-- Heart rate and battery share the bottom row. A missing heart-rate sensor is a dash. -->
+        <Group name="heart" x="138" y="376" width="88" height="28">
+            <PartText x="0" y="0" width="28" height="28">
+                <Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="20" color="#FFF0525A"><Template>♥</Template></Font></Text>
             </PartText>
             <Condition>
                 <Expressions>
                     <Expression name="hasHeartRate"><![CDATA[[HEART_RATE] > 0]]></Expression>
                 </Expressions>
                 <Compare expression="hasHeartRate">
-                    <PartText x="28" y="0" width="72" height="32">
+                    <PartText x="30" y="0" width="58" height="28">
                         <Text align="START" ellipsis="TRUE">
-                            <Font family="SYNC_TO_DEVICE" size="22" weight="MEDIUM" color="#FFF0525A">
+                            <Font family="SYNC_TO_DEVICE" size="20" weight="MEDIUM" color="#FF9AA3A8">
                                 <Template>%d<Parameter expression="round([HEART_RATE])" /></Template>
                             </Font>
                         </Text>
                     </PartText>
                 </Compare>
                 <Default>
-                    <PartText x="28" y="0" width="72" height="32">
-                        <Text align="START"><Font family="SYNC_TO_DEVICE" size="22" color="#FFF0525A"><Template>--</Template></Font></Text>
+                    <PartText x="30" y="0" width="58" height="28">
+                        <Text align="START"><Font family="SYNC_TO_DEVICE" size="20" color="#FF9AA3A8"><Template>--</Template></Font></Text>
                     </PartText>
                 </Default>
             </Condition>
         </Group>
 
-        <!-- 6 o'clock, on the rim. Upright so the percent stays readable. -->
-        <Group name="battery" x="145" y="404" width="160" height="32">
-            <PartDraw x="0" y="4" width="28" height="22">
-                <RoundRectangle x="0" y="3" width="20" height="14" cornerRadiusX="2" cornerRadiusY="2">
-                    <Stroke color="#FFFFFFFF" thickness="2" />
+        <Group name="battery" x="230" y="376" width="104" height="28">
+            <PartDraw x="0" y="4" width="28" height="20">
+                <RoundRectangle x="0" y="3" width="19" height="13" cornerRadiusX="2" cornerRadiusY="2">
+                    <Stroke color="#FF9AA3A8" thickness="2" />
                 </RoundRectangle>
-                <Rectangle x="21" y="7" width="3" height="6">
-                    <Fill color="#FFFFFFFF" />
+                <Rectangle x="20" y="7" width="3" height="5">
+                    <Fill color="#FF9AA3A8" />
                 </Rectangle>
             </PartDraw>
-            <PartText x="32" y="0" width="120" height="32">
+            <PartText x="30" y="0" width="58" height="28">
                 <Text align="START" ellipsis="TRUE">
-                    <Font family="SYNC_TO_DEVICE" size="22" weight="MEDIUM" color="#FFFFFFFF">
+                    <Font family="SYNC_TO_DEVICE" size="20" weight="MEDIUM" color="#FF9AA3A8">
                         <Template>%d%%<Parameter expression="[BATTERY_PERCENT]" /></Template>
                     </Font>
                 </Text>
             </PartText>
         </Group>
 
-        <!-- The line and the forecast, painted last so they cross the type. -->
+        <!-- The glucose line and its forecast, in their own band. -->
         <ComplicationSlot slotId="1" displayName="Chart" x="0" y="0" width="450" height="450"
             supportedTypes="SMALL_IMAGE PHOTO_IMAGE" isCustomizable="TRUE">
             <DefaultProviderPolicy
@@ -168,8 +165,9 @@
         </ComplicationSlot>
 
         <!-- Optional slots stay in their original XML order and remain editable. Their defaults
-             are empty to keep the new face as quiet as the Glucose-all tile. -->
-        <ComplicationSlot slotId="2" displayName="Forecast" x="165" y="372" width="120" height="28"
+             are empty to keep the face quiet. They share the row under the chart: the forecast in
+             the middle (where the chart's own forecast caption sits), the other two beside it. -->
+        <ComplicationSlot slotId="2" displayName="Forecast" x="165" y="336" width="120" height="28"
             supportedTypes="SHORT_TEXT" isCustomizable="TRUE">
             <DefaultProviderPolicy
                 defaultSystemProvider="EMPTY" defaultSystemProviderType="SHORT_TEXT" />
@@ -186,13 +184,13 @@
             <Complication type="EMPTY" />
         </ComplicationSlot>
 
-        <ComplicationSlot slotId="3" displayName="Insulin and carbs" x="20" y="372" width="96" height="28"
+        <ComplicationSlot slotId="3" displayName="Insulin and carbs" x="52" y="336" width="104" height="28"
             supportedTypes="SHORT_TEXT" isCustomizable="TRUE">
             <DefaultProviderPolicy
                 defaultSystemProvider="EMPTY" defaultSystemProviderType="SHORT_TEXT" />
-            <BoundingBox x="0" y="0" width="96" height="28" />
+            <BoundingBox x="0" y="0" width="104" height="28" />
             <Complication type="SHORT_TEXT">
-                <PartText x="0" y="0" width="96" height="28">
+                <PartText x="0" y="0" width="104" height="28">
                     <Text align="CENTER" ellipsis="TRUE">
                         <Font family="SYNC_TO_DEVICE" size="18" weight="MEDIUM" color="#FF9AA3A8">
                             <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
@@ -203,13 +201,13 @@
             <Complication type="EMPTY" />
         </ComplicationSlot>
 
-        <ComplicationSlot slotId="4" displayName="Last bolus" x="334" y="372" width="96" height="28"
+        <ComplicationSlot slotId="4" displayName="Last bolus" x="294" y="336" width="104" height="28"
             supportedTypes="SHORT_TEXT" isCustomizable="TRUE">
             <DefaultProviderPolicy
                 defaultSystemProvider="EMPTY" defaultSystemProviderType="SHORT_TEXT" />
-            <BoundingBox x="0" y="0" width="96" height="28" />
+            <BoundingBox x="0" y="0" width="104" height="28" />
             <Complication type="SHORT_TEXT">
-                <PartText x="0" y="0" width="96" height="28">
+                <PartText x="0" y="0" width="104" height="28">
                     <Text align="CENTER" ellipsis="TRUE">
                         <Font family="SYNC_TO_DEVICE" size="18" weight="MEDIUM" color="#FF9AA3A8">
                             <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>

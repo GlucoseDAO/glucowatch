@@ -25,6 +25,7 @@ import androidx.wear.watchface.complications.data.TimeDifferenceStyle
 import androidx.wear.watchface.complications.datasource.ComplicationRequest
 import androidx.wear.watchface.complications.datasource.SuspendingComplicationDataSourceService
 import glucowatch.core.DemoData
+import glucowatch.core.GlucosePalette
 import glucowatch.core.LoopStatus
 import glucowatch.core.Treatment
 import glucowatch.core.formatAge
@@ -99,7 +100,7 @@ class GlucoseValueComplicationService : GlucoseComplicationService() {
 
         return when (type) {
             ComplicationType.SMALL_IMAGE -> SmallImageComplicationData.Builder(
-                SmallImage.Builder(pngIcon(glucoseImage(state, value, latest.trend.arrow, if (demo) "DEMO" else delta, stale)), SmallImageType.PHOTO).build(),
+                SmallImage.Builder(pngIcon(glucoseImage(state, value, latest.trend.arrow, delta, stale, demo)), SmallImageType.PHOTO).build(),
                 description,
             ).setTapAction(tapAction()).build()
             ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(plain(text), description)
@@ -121,112 +122,80 @@ class GlucoseValueComplicationService : GlucoseComplicationService() {
     }
 
     /**
-     * The reading on the left of the middle band, between the big hour and the big minute.
-     * The trend arrow sits just to the right of the number, drawn a little narrower.
+     * The reading row of the face, centred under the time and above the chart band: the number and
+     * its trend arrow in the glucose colour, with the change and the age stacked to their right.
+     * The rest of the 450 px canvas stays transparent; the face draws the time and the chart.
      */
-    private fun glucoseImage(state: GlucoseState, number: String, arrow: String, delta: String?, stale: Boolean): Bitmap {
-        // Full face: the in-range wash behind, the reading in the left of the middle band on top of it.
-        val width = 450
-        val height = 450
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    private fun glucoseImage(state: GlucoseState, number: String, arrow: String, delta: String?, stale: Boolean, demo: Boolean): Bitmap {
+        val size = 450
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawBitmap(ChartRenderer.rangeWash(state, width, height), 0f, 0f, null)
-        canvas.save()
-        canvas.translate(22f, 178f)
-        canvas.scale(0.5f, 0.5f)
-        drawGlucoseDigits(canvas, 300f, 192f, state, number, arrow, stale)
-        canvas.restore()
-        drawGlucoseCaption(canvas, state, delta, stale)
-        return bitmap
-    }
-
-    /**
-     * Change and age under the reading, one line each. Drawn on the full face so the type
-     * stays large enough to read; the digit box above is scaled down.
-     */
-    private fun drawGlucoseCaption(canvas: Canvas, state: GlucoseState, delta: String?, stale: Boolean) {
+        val latest = state.latest ?: return bitmap
         val minutes = state.ageMinutes() ?: 0
-        val age = if (minutes < 1) "now" else "${formatAge(minutes)} ago"
         val change = when {
             stale -> "OLD DATA"
+            demo -> "DEMO"
             delta != null -> "$delta ${state.settings.unit.label}"
             else -> null
         }
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (stale) 0xFFF0B000.toInt() else 0xFFD5D8DA.toInt()
-            textAlign = Paint.Align.LEFT
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textSize = 26f
-        }
-        val left = 26f
-        val maxWidth = 148f
-        while (paint.textSize > 18f && (
-            (change != null && paint.measureText(change) > maxWidth) || paint.measureText(age) > maxWidth
-        )) {
-            paint.textSize -= 1f
-        }
-        var baseline = 268f
-        if (change != null) {
-            canvas.drawText(change, left, baseline, paint)
-            baseline += paint.textSize + 8f
-        }
-        paint.color = 0xFFD5D8DA.toInt()
-        canvas.drawText(age, left, baseline, paint)
-    }
+        val age = if (minutes < 1) "now" else "${formatAge(minutes)} ago"
 
-    /** Digits in a 300 by 192 box. The face scales that box into the left of the middle band. */
-    private fun drawGlucoseDigits(
-        canvas: Canvas, width: Float, height: Float, state: GlucoseState,
-        number: String, arrow: String, stale: Boolean,
-    ) {
-        val latest = state.latest ?: return
-        val color = if (stale) 0xFF858989.toInt()
-            else ChartRenderer.glanceColorFor(latest.mgdl.toDouble(), state, latest.trend)
         val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color
+            color = if (stale) 0xFF858989.toInt()
+                else ChartRenderer.glanceColorFor(latest.mgdl.toDouble(), state, latest.trend)
             textAlign = Paint.Align.LEFT
             typeface = roundedDigits()
-            textSize = 128f
+            textSize = 84f
+        }
+        // The rounded face has no arrow glyphs, so the trend mark stays in the system font, narrowed.
+        val arrowPaint = Paint(valuePaint).apply { typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
+        val captionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = GlucosePalette.GREY
+            textAlign = Paint.Align.LEFT
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = 21f
         }
         val squash = 0.62f
-        val gap = 4f
-        // The rounded face has no arrow glyphs, so the trend mark stays in the system font.
-        val arrowPaint = Paint(valuePaint).apply {
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val arrowGap = 4f
+        val captionGap = 14f
+        val maxWidth = 360f
+
+        fun arrowWidth(): Float {
+            if (arrow.isEmpty()) return 0f
+            arrowPaint.textSize = valuePaint.textSize * 0.8f
+            return arrowGap + arrowPaint.measureText(arrow) * squash
         }
-        var size = valuePaint.textSize
-        var valueWidth = valuePaint.measureText(number)
-        var rawArrow = 0f
-        var arrowVisual = 0f
-        fun measureArrow() {
-            if (arrow.isEmpty()) {
-                rawArrow = 0f
-                arrowVisual = 0f
-            } else {
-                arrowPaint.textSize = size * 0.72f
-                rawArrow = arrowPaint.measureText(arrow)
-                arrowVisual = rawArrow * squash
-            }
+        fun captionWidth() = maxOf(change?.let(captionPaint::measureText) ?: 0f, captionPaint.measureText(age))
+        fun total() = valuePaint.measureText(number) + arrowWidth() + captionGap + captionWidth()
+        while (valuePaint.textSize > 56f && total() > maxWidth) {
+            valuePaint.textSize -= 2f
+            captionPaint.textSize = maxOf(17f, captionPaint.textSize - 0.5f)
         }
-        measureArrow()
-        while (size > 64f && valueWidth + (if (arrow.isEmpty()) 0f else gap + arrowVisual) > width - 8f) {
-            size -= 4f
-            valuePaint.textSize = size
-            valueWidth = valuePaint.measureText(number)
-            measureArrow()
-        }
-        val extras = if (arrow.isEmpty()) 0f else gap + arrowVisual
-        val left = ((width - valueWidth - extras) / 2f).coerceAtLeast(0f)
-        val baseline = height * 0.62f
-        canvas.drawText(number, left, baseline, valuePaint)
+
+        val baseline = 210f
+        var x = (size - total()) / 2f
+        canvas.drawText(number, x, baseline, valuePaint)
+        x += valuePaint.measureText(number)
         if (arrow.isNotEmpty()) {
-            val center = left + valueWidth + gap + arrowVisual / 2f
-            val arrowBaseline = baseline - (size - arrowPaint.textSize) * 0.22f
+            val raw = arrowPaint.measureText(arrow)
+            val center = x + arrowGap + raw * squash / 2f
+            val arrowBaseline = baseline - (valuePaint.textSize - arrowPaint.textSize) * 0.22f
             canvas.save()
             canvas.scale(squash, 1f, center, arrowBaseline)
-            canvas.drawText(arrow, center - rawArrow / 2f, arrowBaseline, arrowPaint)
+            canvas.drawText(arrow, center - raw / 2f, arrowBaseline, arrowPaint)
             canvas.restore()
+            x += arrowWidth()
         }
+        x += captionGap
+        // Two short lines: what changed (or why the number is not live), then how old it is.
+        val lineGap = captionPaint.textSize + 4f
+        if (change != null) {
+            captionPaint.color = if (stale) 0xFFF0B000.toInt() else GlucosePalette.GREY
+            canvas.drawText(change, x, baseline - lineGap, captionPaint)
+        }
+        captionPaint.color = GlucosePalette.GREY
+        canvas.drawText(age, x, if (change != null) baseline else baseline - lineGap / 2f, captionPaint)
+        return bitmap
     }
 
     /** Baloo 2 ExtraBold, the open rounded face used for the reading. */
