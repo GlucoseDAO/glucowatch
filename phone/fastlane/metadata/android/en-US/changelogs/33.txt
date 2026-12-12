@@ -1,0 +1,1 @@
+Fix: after a reinstall, GlucoPhone no longer shows a "Could not prepare Downloads/GlucoPhone" error when it starts. The watch app no longer stops when a reading turns old.

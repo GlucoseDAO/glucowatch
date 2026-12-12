@@ -16,9 +16,11 @@ import io.github.antonkulaga.glucowatch.ui.MainActivity
 /** Warns once per reading when it becomes old, even if the next network fetch is delayed. */
 class StaleAlertReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        android.util.Log.i("GlucoStale", "Stale alarm fired")
         val state = GlucoseRepository(context).state()
         RefreshReceiver.updateComplications(context)
         schedule(context, state)
+        android.util.Log.i("GlucoStale", "Stale alarm handled: complications updated, alarm rescheduled or alert shown")
     }
 
     companion object {

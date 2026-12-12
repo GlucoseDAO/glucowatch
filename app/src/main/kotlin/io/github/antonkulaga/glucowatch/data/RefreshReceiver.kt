@@ -93,7 +93,10 @@ class RefreshReceiver : BroadcastReceiver() {
             kick(context)
         }
 
-        fun updateComplications(context: Context) {
+        fun updateComplications(receiverContext: Context) {
+            // A receiver's own context may not bind to services (ReceiverCallNotAllowedException, the stale alarm's
+            // crash in 0.1.27); the requesters bind, so they get the application's.
+            val context = receiverContext.applicationContext
             listOf(
                 GlucoseValueComplicationService::class.java,
                 GlucoseChartComplicationService::class.java,

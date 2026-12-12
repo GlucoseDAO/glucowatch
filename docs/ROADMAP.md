@@ -251,7 +251,11 @@ update is not a nicety: the phone notices a watch on another version over the li
 survives a phone update (it reconnects by itself, and a version mismatch is said on both screens, never a silent
 loss of readings). gluco-astra designs it; the builder builds it, the watch-link spec first.
 Order: the extra repository, the interfaces in `main` and the generator script with its scanner check; the updater
-(phone); the watch update over our own link (`docs/watch-link.md` first); Garmin's phone side. The correspondence
+(phone); the watch update over our own link (`docs/watch-link.md` first); Garmin's phone side. The first two
+shipped in 0.1.27 without Garmin; the owner, 2026-12-12: "I wanted many times to have stuff released and I asked
+bulder to include stuff to full release, what the fuck is hapnging". So Garmin's phone side is now: a module in
+`glucowatch-extra` with Garmin's Connect IQ Mobile SDK, wired to the phone's watch session, tested against
+gluco-garmin's simulator build (its lead runs the simulator on this machine), in the next full release. The correspondence
 seat moves both F-Droid recipes to the `fdroid` tags. Done when a release carries both sets of APKs, the full phone
 app updates itself and the watch app on an emulator pair, and F-Droid's build of the `fdroid` tag passes.
 
