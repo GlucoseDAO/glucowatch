@@ -205,9 +205,13 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
                 isEnabled = kind.built; if (!kind.built) setTextColor(Brand.MUTED); tag = "input:${kind.name}"
             }
         }
+        // Only the inputs an online service can take today are offered. Glucose and heart-rate models exist, on
+        // their own pages, so they are pointed to rather than shown here as "not built yet" (the owner, 2026-12-12).
         val serviceInputs = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            boxes.values.forEach(::addView)
+            boxes.filterKeys { it.built }.values.forEach(::addView)
+            addView(note("Glucose forecast models are on the Model tab. Heart rate from the camera and other " +
+                "on-phone models: choose On this phone below."))
         }
         val phoneInput = note("Photo")
         body.addView(serviceInputs); body.addView(phoneInput)
