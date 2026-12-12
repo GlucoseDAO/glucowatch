@@ -5,7 +5,7 @@
     uv run scripts/make_fdroid.py SHA --dry-run      # only checks, and shows what would change
 
 In a fresh checkout of SHA it deletes every line marked `// full-only`, but only in the files listed below, and
-the two files that only the full build uses (extra.lock, scripts/fetch_extra.py). It refuses when a marker sits in
+the files that only the full build uses (extra.lock, scripts/fetch_extra.py and the checks of its features). It refuses when a marker sits in
 another file, when a listed file has lost its markers, or when anything that names the full build's libraries or
 an installer permission is left in a build file. The result is committed onto `fdroid` with two parents, the
 previous `fdroid` commit and SHA, so the branch only moves forward. Nothing is pushed or tagged here: build the
@@ -24,7 +24,9 @@ MARK = '// full-only'
 # Where the full build is wired in, and how many marked lines each must have: a change elsewhere is refused.
 MARKED = {'settings.gradle.kts': 5, 'phone/settings.gradle.kts': 4, 'phone/build.gradle.kts': 2,
           'app/settings.gradle.kts': 3, 'app/build.gradle.kts': 1}
-DELETED = ['extra.lock', 'scripts/fetch_extra.py', 'scripts/check_builds.py']
+DELETED = ['extra.lock', 'scripts/fetch_extra.py', 'scripts/check_builds.py',
+           'scripts/watch_install_check.py', 'scripts/test_watch_install_check.py',
+           'scripts/garmin_sim_check.py', 'scripts/test_garmin_sim_check.py']
 # Build scripts and manifests: code comments may name the extra repository, these may not.
 BUILD_FILES = re.compile(r'(\.gradle\.kts|\.gradle|\.xml|\.pro|\.properties|\.toml)$')
 FORBIDDEN = ['extra-updater', 'extra-watch-updater', 'watch-updater', 'extra-garmin', 'connectiq', 'com.garmin', 'glucowatch-extra', 'extra/updater', 'REQUEST_INSTALL_PACKAGES', 'INSTALL_PACKAGES', MARK]
