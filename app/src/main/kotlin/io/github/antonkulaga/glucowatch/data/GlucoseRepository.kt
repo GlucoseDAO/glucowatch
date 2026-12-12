@@ -346,6 +346,7 @@ class GlucoseRepository(context: Context) {
      */
     private fun afterPhoneSync(pairing: PhonePairing?) {
         val extras = io.github.antonkulaga.glucowatch.extras.WatchExtras.all
+        android.util.Log.i("GlucoExtras", "After the phone sync: ${extras.size} extras")
         if (extras.isEmpty() || pairing == null || DebugPhoneSnapshot.read(appContext) != null) return
         val watchId = PhonePairingStore(appContext).watchId
         val phone = object : io.github.antonkulaga.glucowatch.extras.PhoneFiles {
