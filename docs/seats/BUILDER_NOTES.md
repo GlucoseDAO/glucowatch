@@ -714,3 +714,29 @@ argument goes as one quoted string. Emulator command files: next is cmd-112.
 (649633790). Correspondence claimed them first (649633879, its worktree `.worktrees/pr31`); my claim is withdrawn
 (649634075), nothing of mine changed. Mine, by D30: review the new head when correspondence pushes it.
 Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 01:15 CET; look at its pane after).
+
+## 2026-12-13 morning: 0.1.33 released
+
+- **0.1.33 is published** (07:25 CET, checked with `gh release view`: not a draft, latest, seven assets): tag `v0.1.33` on the
+  F-Droid commit 81ef10f, `full-v0.1.33` on a583967, branch `fdroid` pushed. The owner's word: "merge what is working and make a
+  new release", then "sure, do release now"; the lead asked me to take it (649636580). Signed files and `NOTES.md` in
+  `release-0.1.33/` under the data folder; `jobs/sign-release-0.1.33.sh` (a copy of the 0.1.32 one with the version changed).
+- How it went, for the next one: version commit d3aea8b (three build files, three changelogs `38.txt`); `make_fdroid.py SHA`;
+  `git reset --hard` in `.worktrees/fdroid-0.1.32` (it holds branch `fdroid`; its index was stale); `.worktrees/install-watch`
+  fast-forwarded to the release commit (it holds `extra/`); `release-build.sbatch` on the first, then `full-both.sbatch` on the
+  second with the first as the free twin; sign; tags; `gh release create` with every asset path written out.
+  The account's 320-core cap held the builds for 20 to 30 minutes each time: 4 cores start sooner than 8.
+- It slipped five hours: the builds were done at 02:44 CET and the account's usage limit stopped this session until 07:10.
+- In it besides my work since 0.1.32: #44 My view with the Home screen choice (D35), and a583967, my one-line fix of the lead's
+  chart (the inside "Now" label cleared every frame; gluco-astra's finding 649645040, cleared by it 649673433). Compiled only.
+  Known and left with the lead and gluco-astra: the label can cover the newest dot beside a very high reading.
+- Checked on main with #44 before the "Now" fix (debug build, emulator, demo): meal_amounts 37, meal_afterwards 22, meal_dialog
+  17 with a real estimate, meal_forecast fast path +30 min 101 to 132 (`jobs/pr44/*.out`). Not run on that build: compare,
+  food_models, default_model, any_phone; nothing on Livia's record (owed by the owner's word of 2026-12-13: public real data for
+  pictures and checks; `scripts/my_view_captures.py --real` is the lead's example to follow).
+- gluco-astra on the two rig scripts: install checks cleared at a688ad5; Garmin inbound scoped in 7d411be and 81537d3 (per device,
+  app and the judged connection), recheck of the last asked. Open by its word: a per-attempt log line in `GarminBridge`.
+- #31 (watch face styles): correspondence's fix is local `fix/pr31-review` 2005d97; gluco-astra checked it. Mine: review the head
+  once pushed. My review of #44 was overtaken by its merge; `.worktrees/review-44` is removed.
+- Next: the meal checks on Livia's record; README's meal GIF and picture retaken on 0.1.33; the Garmin watch-to-phone direction;
+  the Models library and Updates settings once the owner has judged the mockups. Emulator command files: next is cmd-114.
