@@ -19,7 +19,8 @@
     slot 4  last bolus / carbs (TreatmentComplicationService, Nightscout only)
     slot 5  face style         (FaceStyleComplicationService, hidden; draws the clock)
   Slot 1 is the only chart: clearing or replacing it in the editor removes the line. Slot 5 comes
-  after it in this file, so the translucent Classic clock now lies over the line instead of under it.
+  after it in this file, so the translucent Classic clock lies over the line; its digits are fainter
+  than before (alpha 100, ambient 70) so the line shows through them.
   Slots 3 and 4 stay empty with Dexcom Share; demo data fills both.
   Slots 0 to 4 can be re-assigned to any other data source from the watch face editor.
   Keep the ComplicationSlot elements in slotId order: the Wear runtime keeps a user's providers
@@ -320,16 +321,16 @@
                     <Default>
                         <Group name="classic" x="0" y="0" width="450" height="450">
                             <!-- Hour over minute, translucent, centered on the face. -->
-                            <PartText x="98" y="78" width="310" height="156" pivotX="0.5" pivotY="1" scaleX="1" scaleY="0.92" alpha="160">
-                                <Variant mode="AMBIENT" target="alpha" value="100" />
+                            <PartText x="98" y="78" width="310" height="156" pivotX="0.5" pivotY="1" scaleX="1" scaleY="0.92" alpha="100">
+                                <Variant mode="AMBIENT" target="alpha" value="70" />
                                 <Text align="CENTER">
                                     <Font family="modak" size="160" weight="NORMAL" color="#FFFFFFFF">
                                         <Template>%02d<Parameter expression="[HOUR_0_23]" /></Template>
                                     </Font>
                                 </Text>
                             </PartText>
-                            <PartText x="98" y="190" width="310" height="156" pivotX="0.5" pivotY="0" scaleX="1" scaleY="0.92" alpha="160">
-                                <Variant mode="AMBIENT" target="alpha" value="100" />
+                            <PartText x="98" y="190" width="310" height="156" pivotX="0.5" pivotY="0" scaleX="1" scaleY="0.92" alpha="100">
+                                <Variant mode="AMBIENT" target="alpha" value="70" />
                                 <Text align="CENTER">
                                     <Font family="modak" size="160" weight="NORMAL" color="#FFFFFFFF">
                                         <Template>%02d<Parameter expression="[MINUTE]" /></Template>
@@ -397,16 +398,16 @@
             <Complication type="EMPTY">
                 <Group name="classic" x="0" y="0" width="450" height="450">
                     <!-- Hour over minute, translucent, centered on the face. -->
-                    <PartText x="98" y="78" width="310" height="156" pivotX="0.5" pivotY="1" scaleX="1" scaleY="0.92" alpha="160">
-                        <Variant mode="AMBIENT" target="alpha" value="100" />
+                    <PartText x="98" y="78" width="310" height="156" pivotX="0.5" pivotY="1" scaleX="1" scaleY="0.92" alpha="100">
+                        <Variant mode="AMBIENT" target="alpha" value="70" />
                         <Text align="CENTER">
                             <Font family="modak" size="160" weight="NORMAL" color="#FFFFFFFF">
                                 <Template>%02d<Parameter expression="[HOUR_0_23]" /></Template>
                             </Font>
                         </Text>
                     </PartText>
-                    <PartText x="98" y="190" width="310" height="156" pivotX="0.5" pivotY="0" scaleX="1" scaleY="0.92" alpha="160">
-                        <Variant mode="AMBIENT" target="alpha" value="100" />
+                    <PartText x="98" y="190" width="310" height="156" pivotX="0.5" pivotY="0" scaleX="1" scaleY="0.92" alpha="100">
+                        <Variant mode="AMBIENT" target="alpha" value="70" />
                         <Text align="CENTER">
                             <Font family="modak" size="160" weight="NORMAL" color="#FFFFFFFF">
                                 <Template>%02d<Parameter expression="[MINUTE]" /></Template>
