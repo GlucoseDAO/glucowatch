@@ -78,6 +78,8 @@ class GlucoseChartView(context: Context) : View(context) {
 
     /** Where the forecast's label starts in this drawing, so the "Now" label stays left of it. */
     private var forecastLabelLeft: Float? = null
+    /** Where "Now" goes inside the plot when the legend holds the row above it; drawn after the trace. */
+    private var nowInside: Pair<Float, Float>? = null
 
     /** Told whenever the window moves, so the screen can show "Now" and the right period. */
     var onWindowChanged: (live: Boolean, hours: Double) -> Unit = { _, _ -> }
@@ -316,6 +318,7 @@ class GlucoseChartView(context: Context) : View(context) {
         if (hasBasal) drawBasal(canvas, left, right, start, end, ::x)
         drawForecast(canvas, samples.lastOrNull(), points, ::x, ::y)
         if (live) drawLatest(canvas, samples.lastOrNull(), ::x, ::y)
+        drawNowInside(canvas)
         drawClock(canvas, start, end, bottom + dp(16f), ::x)
         if (!live) drawDate(canvas, windowEnd(now))
         inspectMs?.let { drawInspect(canvas, it, top, bottom, start, end, ::x, ::y) }
@@ -342,10 +345,26 @@ class GlucoseChartView(context: Context) : View(context) {
         val width = paint.measureText(label)
         val most = (forecastLabelLeft?.let { it - dp(6f) } ?: right) - width
         val centred = (x(now) - width / 2).coerceAtLeast(left)
+        nowInside = null
         if (centred <= most) canvas.drawText(label, centred, top - dp(7f), paint)
         // The forecast legend holds the row above the line's top (wider at large text): rather than slide away from
-        // its line, the label goes just left of the line, inside the plot.
-        else canvas.drawText(label, (x(now) - dp(4f) - width).coerceAtLeast(left), top + paint.textSize + dp(2f), paint)
+        // its line, the label goes just left of the line, inside the plot, drawn after the trace (drawNowInside).
+        else nowInside = (x(now) - dp(4f) - width).coerceAtLeast(left) to top + paint.textSize + dp(2f)
+    }
+
+    /** "Now" inside the plot, on a backing of the screen's colour so a high trace never covers it. */
+    private fun drawNowInside(canvas: Canvas) {
+        val (at, baseline) = nowInside ?: return
+        paint.pathEffect = null
+        paint.style = Paint.Style.FILL
+        paint.textSize = dp(10f)
+        val label = "Now"
+        val pad = dp(2f)
+        paint.color = Brand.BACKGROUND
+        canvas.drawRoundRect(at - pad, baseline + paint.ascent() - pad, at + paint.measureText(label) + pad,
+            baseline + paint.descent() + pad, pad, pad, paint)
+        paint.color = Brand.MUTED
+        canvas.drawText(label, at, baseline, paint)
     }
 
     private fun drawGaps(
