@@ -884,3 +884,7 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   480 px watches; `make_fdroid.py`/F-Droid: the fonts are binaries built from `design/gluco-arc` source, say so in the
   pull request. #31's open pick (clock over the line or style in the face editor) should be decided with this.
 - Next command file: cmd-134. No job of mine runs.
+- 21:35 CET: `c7e94be` captured (`jobs/face-arc/arc-3.png`, job 6854228, `iow/cmd-134.sh`): the centred reading is clear,
+  but the left digits fade under the shade. Posted to Livia with the limit (outline and forecast shift are app-drawn; the
+  app cannot know a clock picked on the watch) and my suggestion to keep the choice on the watch (649767847 and the post
+  after it); gluco-astra asked to measure. **Waits for Livia's word and gluco-astra's numbers.** Next command file: cmd-135.
