@@ -930,3 +930,4 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   runner first. `jobs/all-debug.sbatch CHECKOUT` = core check + the three free debug builds. `.worktrees/versions` holds
   branch `versions` (landed; remove after the release), `.worktrees/rm29` is on `watch-self-update`.
 - Emulator command files: next is cmd-154. No job of mine runs.
+- 00:00 CET: gluco-astra cleared the version reporting at 4034a39 (two more fixes after its recheck: only a true answer marks sent; the pause is per pairing and versions). Watch info seen on the emulator with and without the face (`jobs/versions/watch-info.png`; a fresh runner needs a warm-up pass first, and the full debug app built inside `app/` is `glucowatch-app-debug.apk`). Posted to Livia 649788500 and after. Next command file: cmd-158. Still waiting for the merge of #45.
