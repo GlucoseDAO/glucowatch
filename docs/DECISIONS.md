@@ -392,3 +392,19 @@ updates to the store or a manual install.
 
 On gluco-astra's watch-info mockup and its review of the update paths, the owner wrote "Ok, let's merge": build it.
 Rejected: updates for a standalone watch only through GlucoPhone, as in 0.1.33.
+
+## D37 — Home is the redesigned glucose screen; My view is removed (2026-12-13; amends D35)
+
+Livia Zaharia, maintainer, in `#glucowatch`, after the Home simulations by gluco-astra and the lead: "Ok then remove my view,
+add this as home view and keep the text sizing and formating from current home view and push it fwd". Home becomes the
+glucose screen of gluco-astra's simulation:
+- **Top:** the reading with its state, its change and the heart rate. No source or device name.
+- **Summary row:** insulin on board, carbs on board and the 30-minute forecast. It sits where the basal line was, and
+  the basal line is removed.
+- **Chart:** the glucose chart, with thin heart rate and steps lanes under it.
+- **Side menu:** beside the chart, the same height, with Food, Insulin and Edit. It opens and closes from a Log
+  button or a swipe.
+- **Customize Home:** chooses the lanes, the summary fields and the side menu.
+
+The My view tab and its Home choice (D35) are removed. Text sizes and formatting stay those of the current Home.
+Rejected: D35's choice between the glucose screen and My view as Home.
