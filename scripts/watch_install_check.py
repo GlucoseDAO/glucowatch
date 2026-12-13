@@ -323,10 +323,13 @@ def main():
     shot(phone, args.out, '2-install-on-watch')
 
     failures = []
+    # The fields as the watch shows them (extra's InstallForm): code and pairing port from Pair new device, then the
+    # address and the debugging port from the main Wireless debugging screen.
     fill(phone, 0, code)
-    fill(phone, 1, f'10.0.2.2:{pair_port}')
+    fill(phone, 1, str(pair_port))
+    fill(phone, 2, '10.0.2.2')
     if args.case == 'clean':
-        fill(phone, 2, str(connect_port))
+        fill(phone, 3, str(connect_port))
     shot(phone, args.out, '3-filled')
     p.scroll_to(phone, ['Pair and install', 'PAIR AND INSTALL'])
     if args.case == 'port-asked':
