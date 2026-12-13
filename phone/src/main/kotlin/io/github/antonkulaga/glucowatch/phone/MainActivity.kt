@@ -148,6 +148,9 @@ open class MainActivity : Activity() {
     private lateinit var changeValue: TextView
     private lateinit var changeNote: TextView
     private lateinit var forecastValue: TextView
+    /** The summary row under the reading (D37): insulin and carbs on board, where the basal row used to be. */
+    private lateinit var iobValue: TextView
+    private lateinit var cobValue: TextView
     private lateinit var forecastNote: TextView
     private lateinit var mealSummary: TextView
     private lateinit var heartState: TextView
@@ -1482,16 +1485,25 @@ open class MainActivity : Activity() {
         changeNote = hint("").apply { textSize = 10f; gravity = Gravity.CENTER }
         forecastValue = metricValue()
         forecastNote = hint("").apply { textSize = 10f; gravity = Gravity.CENTER }
-        val metrics = LinearLayout(this).apply {
-            setPadding(0, dp(10), 0, dp(14))
-            addView(metricColumn("Time in range", rangeValue))
+        iobValue = metricValue()
+        cobValue = metricValue()
+        // D37: what Livia keeps from the old rows, under the reading: insulin and carbs on board and the forecast.
+        val summary = LinearLayout(this).apply {
+            setPadding(0, dp(6), 0, dp(10))
+            addView(metricColumn("Insulin on board", iobValue))
             addView(divider())
-            addView(metricColumn("30 min change", changeValue, changeNote))
+            addView(metricColumn("Carbs on board", cobValue))
             addView(divider())
             addView(metricColumn("Forecast", forecastValue, forecastNote).apply {
                 // A tap moves the number to the next horizon: +30, +60, +120 min, the end.
                 setOnClickListener { cycleForecastReadout() }
             })
+        }
+        val metrics = LinearLayout(this).apply {
+            setPadding(0, dp(10), 0, dp(14))
+            addView(metricColumn("Time in range", rangeValue))
+            addView(divider())
+            addView(metricColumn("30 min change", changeValue, changeNote))
         }
 
         mealSummary = hint("")
@@ -1517,10 +1529,9 @@ open class MainActivity : Activity() {
         val mealAction = actionRow(R.drawable.ic_camera, "Log a meal: photo or image", Brand.TEXT) { logMeal() }
         val insulinAction = actionRow(R.drawable.ic_plus, "Log insulin", Brand.TEXT) { askInsulin() }
         val disclaimer = hint("For information only. ${getString(R.string.app_name)} is not a medical device; keep using your CGM's official alerts.")
-        listOf(hero, chartHeader, chart, periodPicker(), insulinLine, metrics, offer, mealAction, insulinAction,
+        listOf(hero, summary, chartHeader, chart, periodPicker(), insulinLine, metrics, offer, mealAction, insulinAction,
             mealSummary, heartRow, disclaimer)
             .forEach(today::addView)
-        // On Home: the readout and the quick actions above My view; the meal list, heart row and disclaimer below.
     }
 
     private fun periodPicker(): View {
@@ -3578,7 +3589,9 @@ open class MainActivity : Activity() {
             }.lastDelta()
             sourceLine.text = if (stale) "${state.settings.sourceLabel} · Last known glucose\n" +
                 "${state.settings.label(state.settings.source)} has no recent glucose readings."
-            else "${state.settings.sourceLabel}  ·  ${latest.trend.description.ifEmpty { "trend unavailable" }}" +
+            // D37: no source or device named while all is well (Livia: "I don't need to know from what I am reading");
+            // a problem still names it, so the person knows what to fix.
+            else latest.trend.description.ifEmpty { "trend unavailable" }.replaceFirstChar { it.uppercase() } +
                 (recentDelta?.let { "  ·  ${u.formatDelta(it)} in 5 min" } ?: "")
             // Every number on this screen is made up in demo mode: say so above everything else (D23).
             if (state.settings.demo) sourceLine.text = DEMO_LABEL + "\n" + sourceLine.text
@@ -3711,9 +3724,9 @@ open class MainActivity : Activity() {
     private fun updateInsulinLine(state: PhoneState, now: Long) {
         val loop = state.loop?.takeUnless { it.isStale(now) }
         val bolus = chart.treatments.lastManualBolus(now)
+        iobValue.text = loop?.iob?.let { "${formatAmount(it, 1)} U" } ?: "—"
+        cobValue.text = loop?.cob?.let { "${formatAmount(it, 0)} g" } ?: "—"
         val parts = listOfNotNull(
-            loop?.iob?.let { "Insulin on board ${formatAmount(it, 1)} U" },
-            loop?.cob?.let { "carbs on board ${formatAmount(it, 0)} g" },
             bolus?.let { "last bolus ${formatAmount(it.insulin, 1)} U, ${formatAge((now - it.timeMillis) / 60_000)} ago" },
             // A temporary basal that still runs is said first: a later pulse or reported rate does not hide it (#41).
             chart.treatments.basalNow(now, state.therapy.profiles.lastOrNull { it.effective <= now }?.rate(now)?.toDouble())
