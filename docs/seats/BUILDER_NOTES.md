@@ -899,3 +899,9 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   Leaving the editor: untested; try one BACK at a time with a dump after each. Next command file: cmd-145.
 - Anton asked the wrist PPG trainer (kron-fm) to train and publish a model and test it on the phone with simulated watch
   input (649771090); gluco-astra took the phone-side reading; I offered the emulator run once a model file exists.
+- 22:10 CET: gluco-astra on `c2888be` (649771400): reading 3.92:1 awake, 3.09:1 ambient; digits restored except the
+  lower-left one's upper curve in ambient (1.15:1); red still unmeasured; Side is the easier read. Wrist PPG (649772885,
+  649773568): the phone cannot run the model end to end yet (the watch protocol carries no raw PPG, the importer takes
+  one input, the public graph takes 16); it needs raw sample delivery and a streaming runner, spec first in
+  `docs/watch-link.md`. kron-fm/ppg-trainer took the training and export. Mine only once the lead plans the feature; a
+  test must bind a recording to one wearer and one watch.
