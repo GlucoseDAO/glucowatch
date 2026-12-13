@@ -861,3 +861,26 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   merged as it is. My reply (649751657 and a correction after it) gives the two real ways: clock over the line but
   fainter, or the style chosen in the watch's face editor with Classic unchanged. A hidden second chart is out (it cannot
   know the Chart slot was cleared). **Waits for Dinu's or the owner's pick; nothing to build until then.**
+
+## 2026-12-13, 21:20 CET: Gluco Arc faces (Livia's fourth and fifth), branch `face-arc`
+
+- Livia (649765307, 649765363) asked for two more faces from gluco-astra's mockups: Gluco Arc (centred) and Gluco Arc
+  Side. Built on **main, not on pull request 31**: a `Clock` choice in the watch's face editor (`UserConfigurations`
+  ListConfiguration `clock`: 0 Classic default, 1 Arc, 2 Arc Side). The Arc clocks are drawn before the Glucose slot, the
+  Classic clock and each clock's rim fields between slot 0 and slot 1; slots and their order are untouched. This is the
+  only arrangement that keeps the line in front of the digits (the same finding as on #31's Classic).
+- Fonts: gluco-astra's, source under `design/gluco-arc/` (`build.py`, `positioned.py`, `fonts/`). The watch applies no
+  contextual alternates (first captures showed one big "2"), so the face uses eight single-digit fonts
+  (`watchface/src/main/res/font/glucoarc_{nw,ne,sw,se}.ttf`, `glucoarcside_*`), four texts per clock at one origin.
+  They regenerate byte for byte.
+- Branch `face-arc` pushed, head `c7e94be`. Captured at `61ab028` (job 6854158 builds, `iow/cmd-133.sh` captures into
+  `jobs/face-arc/shots-{0,1,2}`, sheet `arc-2.png`): both clocks read correctly awake and ambient; gluco-astra confirmed
+  (649767409). Pictures posted to Livia (649767847).
+- Rig: `jobs/face-variants.sbatch CHECKOUT OUT` builds the debug app and the face once per clock by patching
+  `defaultValue` (capture only); `.worktrees/builder-run` is detached on the branch's commit.
+- **Open before a pull request:** capture `c7e94be` (darker shade behind the centred reading; gluco-astra wants the
+  mockup's black outline, which needs the app to know the clock, and the face editor does not tell it); move the
+  forecast text 27 px right for the Arc clocks; switch clocks in the editor on the emulator (never tried); the 438 and
+  480 px watches; `make_fdroid.py`/F-Droid: the fonts are binaries built from `design/gluco-arc` source, say so in the
+  pull request. #31's open pick (clock over the line or style in the face editor) should be decided with this.
+- Next command file: cmd-134. No job of mine runs.
