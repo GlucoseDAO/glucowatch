@@ -15,26 +15,10 @@ import android.view.View
 import android.view.WindowInsets
 import android.widget.*
 
-/**
- * Which screen the Home tab shows (Anton, 2026-12-13: "a selector which tab will become home with possibility to
- * select my view, but default is glucose"): the glucose dashboard by default, or My view. The other one is the
- * second tab, under its own name. Chosen in My view's settings.
- */
-object HomeScreen {
-    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("my-view", Context.MODE_PRIVATE)
-    fun isMyView(context: Context) = prefs(context).getBoolean("homeIsMyView", false)
-    fun setMyView(context: Context, on: Boolean) { prefs(context).edit().putBoolean("homeIsMyView", on).apply() }
-}
-
 /** One route table for the dashboard and every internal phone screen. */
 enum class PhoneDestination(val label: String, val section: Int, val icon: Int) {
-    /**
-     * The first tab, the landing screen: the glucose dashboard (section 9) by default, or My view (section 0: glucose
-     * now, the quick actions, then the tracks the person picked, issue #26), as [HomeScreen] says.
-     */
+    /** The landing screen: glucose now, its summary, the chart with its lanes and the quick actions (D37). */
     HOME("Home", 0, R.drawable.ic_today),
-    /** The second tab: whichever of the two the Home tab does not show, under its own name. */
-    GLUCOSE("Glucose", 9, R.drawable.ic_glucose),
     CONNECT("Connect", 1, R.drawable.ic_connect),
     MODEL("Model", 2, R.drawable.ic_model), ANALYSIS("Analysis", 6, R.drawable.ic_analysis),
     ALARMS("Alarms", 4, R.drawable.ic_alarms), WORKOUTS("Workouts", 5, R.drawable.ic_workouts),
@@ -43,19 +27,9 @@ enum class PhoneDestination(val label: String, val section: Int, val icon: Int) 
     /** Any model is a screen of its own too ([AnyModelActivity]). */
     ANY_MODEL("Any model", 11, R.drawable.ic_anymodel),
     EXPORT("Export", 7, R.drawable.ic_export), ABOUT("About", 8, R.drawable.ic_about);
-    /** The section this tab shows: Home and the second tab swap when My view is chosen as Home. */
-    fun sectionIn(context: Context): Int = when (this) {
-        HOME -> if (HomeScreen.isMyView(context)) 0 else 9
-        GLUCOSE -> if (HomeScreen.isMyView(context)) 9 else 0
-        else -> section
-    }
-    fun labelIn(context: Context): String = if (this == GLUCOSE && !HomeScreen.isMyView(context)) "My view" else label
-    /** Home keeps the house; the second tab shows what it holds: the glucose drop, or My view's stacked tracks. */
-    fun iconIn(context: Context): Int = if (this == GLUCOSE && !HomeScreen.isMyView(context)) R.drawable.ic_myview else icon
-
     companion object {
         const val EXTRA = "phoneDestination"
-        fun forSection(section: Int, context: Context) = entries.firstOrNull { it.sectionIn(context) == section } ?: CONNECT
+        fun forSection(section: Int) = entries.firstOrNull { it.section == section } ?: CONNECT
         fun from(intent: Intent) = entries.firstOrNull { it.name == intent.getStringExtra(EXTRA) }
         fun open(activity: Activity, destination: PhoneDestination) {
             if (destination == TRIALS) {
@@ -83,23 +57,15 @@ internal class PhoneNavigationBar(context: Context, selected: PhoneDestination, 
             PhoneDestination.entries.forEach { destination ->
                 val item = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; minimumHeight = dp(62)
-                    addView(ImageView(context).apply { setImageResource(destination.iconIn(context)) }, LinearLayout.LayoutParams(dp(23), dp(23)))
-                    addView(TextView(context).apply { text = destination.labelIn(context); textSize = 12f; gravity = Gravity.CENTER; setPadding(0, dp(5), 0, 0) })
-                    contentDescription = destination.labelIn(context); isFocusable = true; isClickable = true
+                    addView(ImageView(context).apply { setImageResource(destination.icon) }, LinearLayout.LayoutParams(dp(23), dp(23)))
+                    addView(TextView(context).apply { text = destination.label; textSize = 12f; gravity = Gravity.CENTER; setPadding(0, dp(5), 0, 0) })
+                    contentDescription = destination.label; isFocusable = true; isClickable = true
                     setOnClickListener { navigate(destination) }
                 }
                 items[destination] = item; addView(item, LinearLayout.LayoutParams(dp(78), -2))
             }
         })
         select(selected)
-    }
-    /** After the Home choice changed: the second tab's name and icon follow it. */
-    fun relabel() {
-        items.forEach { (destination, item) ->
-            (item.getChildAt(0) as ImageView).setImageResource(destination.iconIn(context))
-            (item.getChildAt(1) as TextView).text = destination.labelIn(context)
-            item.contentDescription = destination.labelIn(context)
-        }
     }
     fun select(destination: PhoneDestination) {
         items.forEach { (key, item) ->
@@ -181,7 +147,7 @@ internal object PhoneChrome {
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 addView(back(activity) { @Suppress("DEPRECATION") activity.onBackPressed() }, LinearLayout.LayoutParams(dp(52), dp(52)))
-                addView(TextView(activity).apply { text = destination.labelIn(activity); textSize = 20f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT) })
+                addView(TextView(activity).apply { text = destination.label; textSize = 20f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT) })
             })
             addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(PhoneNavigationBar(activity, destination) { PhoneDestination.open(activity, it) })

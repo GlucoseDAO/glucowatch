@@ -273,10 +273,8 @@ class GlucoseChartView(context: Context) : View(context) {
         val now = System.currentTimeMillis()
         val start = drawnEnd(now) - windowMs
         val end = plotEnd(now)
-        // A temporary basal set before the window and still running inside it has no event in view, and still gets its row.
-        val hasBasal = treatments.any { it.isBasal && it.timeMillis in start..end } ||
-            treatments.tempBasals().any { it.start <= end && it.end >= start }
-        val top = dp(if (hasBasal) 40f else 22f)
+        // No basal row (Livia, D37: "remove ugly basal line"): the rate is in the line under the chart.
+        val top = dp(22f)
         // Meals get a row of their own under the time axis, so a picture never lies on the curve. The row is
         // there only while a meal is in the window.
         val mealRow = if (food.any { it.timeMillis in start..end }) dp(MEAL_ROW) else 0f
@@ -342,7 +340,6 @@ class GlucoseChartView(context: Context) : View(context) {
         else drawEmpty(canvas, left, top, bottom)
         drawCarbs(canvas, start, end, ::x, ::y)
         drawInsulin(canvas, left, right, top, start, end, ::x, ::y)
-        if (hasBasal) drawBasal(canvas, left, right, start, end, ::x)
         drawForecast(canvas, samples.lastOrNull(), points, ::x, ::y)
         if (live) drawLatest(canvas, samples.lastOrNull(), ::x, ::y)
         drawNowInside(canvas)
