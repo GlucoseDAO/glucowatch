@@ -984,3 +984,4 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
 - **Livia (649794669, 649794847):** her phone had GlucoPhone battery-optimized; she set Unrestricted; wants proof the CPU use
   will not drain the battery, and the cause of the connection issues. Owed: one answer under her message with the numbers
   before and after, then commit, core check, review by gluco-astra, land on main; a release only on her or Anton's word.
+- 01:05 CET: fixes committed on `lag-fixes` as 05e44c8 (local, not pushed; the snapshot change, answer without the Share repair, is NOT compiled yet: build with `full-debug-pair.sbatch` into `lag/fix2`, run `:core:test`). First findings sent to Livia under 649794847; owed: the before/after numbers from the run outputs, gluco-astra's review, landing on main. The session stopped here on the usage limit; emulator job 6856528 runs on by itself and ends after IDLE.
