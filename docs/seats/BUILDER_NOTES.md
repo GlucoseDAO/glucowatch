@@ -890,3 +890,12 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   after it); gluco-astra asked to measure. **Waits for Livia's word and gluco-astra's numbers.** Next command file: cmd-135.
 - 21:45 CET, stopped on the usage limit: `c2888be` (shade narrowed) captured, `jobs/face-arc/arc-4.png`, posted. Open:
   gluco-astra's numbers on it, a red reading, editor switching, 438/480 px, Livia's word. Next command file: cmd-136.
+- 22:00 CET: the face editor switches the clock on the emulator (job 6854992, `jobs/face-arc/editor/c-editor.*`,
+  `d-rotary-minus.*`, `e-rotary-plus.*`): Classic → Gluco Arc → Classic by the crown. Posted (after 649771068).
+  Not seen: Arc Side picked in the editor, the face after leaving it. Rig recipe that works, all in ONE command file
+  (the picker times out between files): dismiss "Ready to go!" (HOME + tap loop), `set-watchface`, long-press
+  `input swipe 216 216 216 216 1500`, pencil `input tap 215 387`, crown `input rotaryencoder scroll --axis SCROLL,-1`.
+  Never press HOME while on the face (it opens the launcher, and the next long-press lands on an app's info page).
+  Leaving the editor: untested; try one BACK at a time with a dump after each. Next command file: cmd-145.
+- Anton asked the wrist PPG trainer (kron-fm) to train and publish a model and test it on the phone with simulated watch
+  input (649771090); gluco-astra took the phone-side reading; I offered the emulator run once a model file exists.
