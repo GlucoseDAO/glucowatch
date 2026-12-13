@@ -79,6 +79,25 @@ class ConfigurationImportTest {
         assertFails { ImportedConfiguration.parse("GLUCOWATCH_DEVICE_SINCE=September") }
     }
 
+    @Test fun `Nocturne is recognized in both configuration formats`() {
+        val url = "https://public.share.example.org"
+        val config = ImportedConfiguration.parse("NOCTURNE_URL=$url")
+        assertEquals(LinkSource.NIGHTSCOUT, config.source)
+        assertEquals(url, config["NOCTURNE_URL"])
+        val yaml = ImportedConfiguration.parse("nocturne:\n  url: https://example.org\n  token: example")
+        assertEquals("https://example.org", yaml["NOCTURNE_URL"])
+        assertEquals("example", yaml["NOCTURNE_TOKEN"])
+        assertFalse(yaml.toString().contains("example"))
+        assertNull(ImportedConfiguration.parse("NOCTURNE_URL=\nGLUCOWATCH_HEART_TRACK=false").source)
+    }
+
+    @Test fun `Nocturne rejects signup links without echoing their contents`() {
+        val failure = assertFails {
+            ImportedConfiguration.parse("NOCTURNE_URL=https://example.org/start?token=redacted")
+        }
+        assertFalse(failure.message.orEmpty().contains("redacted"))
+    }
+
     @Test fun `nightscout inference and explicit empty pump list work`() {
         val config = ImportedConfiguration.parse("NIGHTSCOUT_URL=https://example.org\nGLUCOWATCH_ALSO_FROM=")
         assertEquals(LinkSource.NIGHTSCOUT, config.source)

@@ -12,6 +12,7 @@ class ImportedConfiguration private constructor(private val values: Map<String, 
     val source: LinkSource? = values["GLUCOWATCH_SOURCE"]?.takeIf(String::isNotBlank)?.let(::sourceOf)
         ?: when {
             !values["DEXCOM_USERNAME"].isNullOrBlank() && !values["DEXCOM_PASSWORD"].isNullOrEmpty() -> LinkSource.SHARE
+            !values["NOCTURNE_URL"].isNullOrBlank() -> LinkSource.NIGHTSCOUT
             !values["NIGHTSCOUT_URL"].isNullOrBlank() -> LinkSource.NIGHTSCOUT
             else -> null
         }
@@ -32,6 +33,7 @@ class ImportedConfiguration private constructor(private val values: Map<String, 
             "also_from" to "GLUCOWATCH_ALSO_FROM", "heart_track" to "GLUCOWATCH_HEART_TRACK",
             "dexcom.username" to "DEXCOM_USERNAME", "dexcom.password" to "DEXCOM_PASSWORD",
             "dexcom.region" to "DEXCOM_REGION", "dexcom.notifications" to "DEXCOM_NOTIFICATIONS",
+            "nocturne.url" to "NOCTURNE_URL", "nocturne.token" to "NOCTURNE_TOKEN",
             "nightscout.url" to "NIGHTSCOUT_URL", "nightscout.token" to "NIGHTSCOUT_TOKEN",
             "nightscout.api" to "NIGHTSCOUT_API", "carelink.country" to "CARELINK_COUNTRY",
             "carelink.client_id" to "CARELINK_CLIENT_ID", "carelink.access_token" to "CARELINK_ACCESS_TOKEN",
@@ -89,7 +91,7 @@ class ImportedConfiguration private constructor(private val values: Map<String, 
                     val path = if (prefix.isEmpty()) rawKey else "$prefix.$rawKey"
                     if (path == "version") {
                         require(value == 1 || value == "1") { "Only configuration version 1 is supported" }
-                    } else if (path in setOf("dexcom", "nightscout", "carelink", "prediction")) {
+                    } else if (path in setOf("dexcom", "nightscout", "nocturne", "carelink", "prediction")) {
                         require(value is Map<*, *>) { "YAML sections must be mappings" }
                         walk(value, path)
                     } else {
@@ -129,6 +131,7 @@ class ImportedConfiguration private constructor(private val values: Map<String, 
             field("GLUCOWATCH_DEVICE_SINCE") { if (it.isNotBlank()) java.time.LocalDate.parse(it) }
             field("DEXCOM_REGION") { Region.parse(it) }
             field("NIGHTSCOUT_API") { NightscoutApi.parse(it) }
+            field("NOCTURNE_URL") { if (it.isNotBlank()) NocturneLink.parse(it) }
             field("NIGHTSCOUT_URL") { if (it.isNotBlank()) NightscoutAddress.parse(it) }
             field("GLUCOWATCH_HEART_TRACK") { require(it.lowercase() in setOf("true", "false")) }
             field("DEXCOM_NOTIFICATIONS") { require(it.lowercase() in setOf("true", "false")) }

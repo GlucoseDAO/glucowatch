@@ -133,6 +133,7 @@ open class MainActivity : Activity() {
     private val heartSource by lazy { HeartRateSource(this) }
     /** The person changed the source in Connect themselves; only then is "Demo data" their choice (D23). */
     private var sourceTouched = false
+    private var fillingSource = false
     private val foodLog by lazy { FoodLog(this) }
     private val anyModels by lazy { AnyModelStore(this) }
 
@@ -419,7 +420,10 @@ open class MainActivity : Activity() {
         }
         updateModelStatus()
 
-        source.setOnCheckedChangeListener { _, _ ->
+        source.setOnCheckedChangeListener { _, checkedId ->
+            // Changing the selected radio during import can briefly leave none checked.
+            // That is not a request to save the first option (Demo) over the imported site.
+            if (fillingSource || checkedId == View.NO_ID) return@setOnCheckedChangeListener
             sourceTouched = true
             updateVisibility()
             if (selected(source) == LinkSource.DEMO.name) saveAndTest()
@@ -4135,7 +4139,15 @@ open class MainActivity : Activity() {
         nightscoutUrl.setText(s.nightscoutUrl); nightscoutToken.setText(s.nightscoutToken)
         carelinkCountry.setText(s.carelinkCountry)
         modelInput.setText(s.modelAddress); modelToken.setText(s.huggingFaceToken); otherModelToken.setText(s.otherModelToken)
-        checkRadio(source, s.source.name); checkRadio(region, s.region.name)
+        nocturneLink.setText(if (s.nocturne) s.nightscoutUrl else "")
+        nocturneToken.setText(if (s.nocturne) s.nightscoutToken else "")
+        fillingSource = true
+        try {
+            checkRadio(source, if (s.source == LinkSource.NIGHTSCOUT && s.nocturne) NOCTURNE else s.source.name)
+        } finally {
+            fillingSource = false
+        }
+        checkRadio(region, s.region.name)
         checkRadio(nightscoutApi, s.nightscoutApi.name); checkRadio(unit, s.unit.name)
         dexcomNotifications.isChecked = s.dexcomNotifications
         therapySources.forEach { (of, checkbox) -> checkbox.isChecked = of in s.alsoFrom }
