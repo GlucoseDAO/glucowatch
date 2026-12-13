@@ -2,7 +2,7 @@
 """The Garmin bridge (full build) against the gluco-garmin watch app in Garmin's Connect IQ simulator.
 
     uv run scripts/garmin_sim_check.py PHONE_APK --garmin-repo DIR --sdk DIR --image FILE.sif
-        [--device fr265] [--seconds 120] [--expect-from-watch] [--serial emulator-5554] [--out DIR]
+        [--device fr265] [--field] [--seconds 120] [--expect-from-watch] [--serial emulator-5554] [--out DIR]
 
 PHONE_APK is a debug build of the full phone app (scripts/fetch_extra.py first). It is installed on the phone
 emulator, started on demo data and told to reach the watch through the simulator (the debug build's marker file
@@ -114,9 +114,9 @@ def summary(lines):
             got['sent'].setdefault(sent.group(2).upper(), []).append(seconds)
         elif sent:
             got['stray'].append(message)
-        elif re.match(r'From .+, app [0-9A-Fa-f]{32}: \d+ message\(s\)$', message):
+        elif re.match(r'From .+, app ([0-9A-Fa-f]{32}|SIMULATOR): \d+ message\(s\)$', message):
             # Counted per watch app, and only from the connected watch while it is connected.
-            heard = re.match(r'From (.+), app ([0-9A-Fa-f]{32}): (\d+) message', message)
+            heard = re.match(r'From (.+), app ([0-9A-Fa-f]{32}|SIMULATOR): (\d+) message', message)
             if heard.group(1) == name:
                 got['received'].setdefault(heard.group(2).upper(), []).extend([seconds] * int(heard.group(3)))
         elif level in 'WE':
@@ -180,7 +180,9 @@ def verdict(got, app, most_per_minute=6, expect_from_watch=False):
 def heard_in(got, app, start, end):
     """How many messages from [app] reached the phone between [start] and [end]: both directions are judged on
     the same connection, the longest one."""
-    return sum(1 for at in got['received'].get(app, []) if start <= at <= end)
+    # The library's simulator link names no app on an incoming message (the bridge logs it as SIMULATOR): it is the
+    # one program the simulator runs, which this check loaded itself.
+    return sum(1 for name in (app, 'SIMULATOR') for at in got['received'].get(name, []) if start <= at <= end)
 
 
 def judged(got):
@@ -251,6 +253,7 @@ def main():
     parser.add_argument('--seconds', type=int, default=120, help='how long the watch app runs once loaded')
     parser.add_argument('--most-per-minute', type=int, default=6)
     parser.add_argument('--expect-from-watch', action='store_true')
+    parser.add_argument('--field', action='store_true', help='load the data field (bin/gluco-field-DEVICE.prg, manifest-field.xml) instead of the watch app')
     parser.add_argument('--app-id', help="the watch app's id; default: read from the checkout's manifest.xml")
     parser.add_argument('--garmin-home', type=Path, default=Path('~/.Garmin'), help="Garmin's folder of device files")
     parser.add_argument('--serial', default=p.PHONE)
@@ -258,14 +261,15 @@ def main():
     args = parser.parse_args()
     s = args.serial
     repo, sdk = args.garmin_repo.resolve(), args.sdk.resolve()
-    prg = repo / 'bin' / f'gluco-{args.device}.prg'
+    prg = repo / 'bin' / (f'gluco-field-{args.device}.prg' if args.field else f'gluco-{args.device}.prg')
+    manifest = repo / ('manifest-field.xml' if args.field else 'manifest.xml')
     absent = [str(path) for path in (args.apk, prg, sdk / 'bin' / 'simulator', sdk / 'bin' / 'monkeydo', args.image) if not path.is_file()]
     if absent:
         sys.exit(f'Not found: {", ".join(absent)}')
     try:
-        app = args.app_id or app_id((repo / 'manifest.xml').read_text())
+        app = args.app_id or app_id(manifest.read_text())
     except (OSError, ValueError) as error:
-        sys.exit(f'The watch app id could not be read from {repo / "manifest.xml"} ({error}); give --app-id')
+        sys.exit(f'The watch app id could not be read from {manifest} ({error}); give --app-id')
     require_emulator(s)
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -292,7 +296,7 @@ def main():
     script.write_text(driver(sdk, args.device, prg, out, args.seconds, s, platform_tools))
     (out / 'fresh-files.txt').unlink(missing_ok=True)
     environment = dict(os.environ, APPTAINER_BIND=binds(repo, sdk, out, platform_tools, args.garmin_home))
-    say(f'simulator and gluco-{args.device} ({app}) for {args.seconds} s')
+    say(f'simulator and {prg.stem} ({app}) for {args.seconds} s')
     try:
         ran = subprocess.run(['apptainer', 'exec', str(args.image), 'xvfb-run', '-a', '-s', '-screen 0 1280x1024x24', 'bash', str(script)],
                              cwd=repo, env=environment, capture_output=True, text=True, timeout=args.seconds + 400)
@@ -306,6 +310,8 @@ def main():
     p.adb(s, 'forward', '--remove', f'tcp:{PORT}', check=False)
     log = p.adb(s, 'logcat', '-d', '-v', 'time', '-s', 'GlucoGarmin')
     (out / 'phone-garmin.log').write_text(log)
+    # Everything the phone logged, for what the bridge's own lines do not say (the Connect IQ library's, a crash).
+    (out / 'phone-all.log').write_text(p.adb(s, 'logcat', '-d', '-v', 'time', check=False))
 
     got = summary(read_log(log, since))
     say(f'mode {got["mode"]}; connections {[f"{end - start:.0f} s" for start, end in got["connections"]]}; '

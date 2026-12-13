@@ -125,6 +125,13 @@ def test_messages_from_the_watch_app_are_counted_and_may_be_required():
     assert check.verdict(heard, A, expect_from_watch=True) == []
 
 
+def test_the_simulator_link_names_no_app_and_still_counts():
+    heard = got(during(good_log(), line('35:00.000', 'From Simulator, app SIMULATOR: 1 message(s)')))
+    assert check.verdict(heard, A, expect_from_watch=True) == []
+    late = got(good_log() + '\n' + line('36:30.000', 'From Simulator, app SIMULATOR: 1 message(s)'))
+    assert any('no message from the watch app' in problem for problem in check.verdict(late, A, expect_from_watch=True))
+
+
 @pytest.mark.parametrize('text', [
     during(good_log(), line('35:00.000', f'From Other, app {A}: 1 message(s)')),        # another device
     during(good_log(), line('35:00.000', f'From Simulator, app {B}: 1 message(s)')),    # the data field only
