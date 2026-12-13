@@ -572,16 +572,22 @@ class GlucoseChartView(context: Context) : View(context) {
         val window = heart.filter { it.timeMillis in start..end }
         if (window.size < 2) return
         val low = window.minOf { it.bpm }
-        val high = window.maxOf { it.bpm }.coerceAtLeast(low + 10)
+        val highest = window.maxOf { it.bpm }
+        // The scale keeps at least 10 bpm so a flat hour does not look jagged; the label says what was measured.
+        val high = highest.coerceAtLeast(low + 10)
         val bandTop = top + dp(11f)
         val bandBottom = bottom - dp(2f)
         fun y(bpm: Int) = bandBottom - (bpm - low).toFloat() / (high - low) * (bandBottom - bandTop)
         val path = Path()
         var previous: HeartSample? = null
-        window.forEach { sample ->
+        val lone = mutableListOf<HeartSample>()
+        window.forEachIndexed { i, sample ->
             val p = previous
             if (p == null || sample.timeMillis - p.timeMillis > HEART_GAP_MS) path.moveTo(x(sample.timeMillis), y(sample.bpm))
             else path.lineTo(x(sample.timeMillis), y(sample.bpm))
+            // A sample with no neighbour inside the gap draws no line: it is shown as a dot instead.
+            val next = window.getOrNull(i + 1)
+            if ((p == null || sample.timeMillis - p.timeMillis > HEART_GAP_MS) && (next == null || next.timeMillis - sample.timeMillis > HEART_GAP_MS)) lone += sample
             previous = sample
         }
         paint.pathEffect = null
@@ -591,9 +597,10 @@ class GlucoseChartView(context: Context) : View(context) {
         paint.color = Brand.HEART
         canvas.drawPath(path, paint)
         paint.style = Paint.Style.FILL
+        lone.forEach { canvas.drawCircle(x(it.timeMillis), y(it.bpm), dp(2f), paint) }
         paint.textSize = dp(10f)
         paint.color = Brand.HEART
-        canvas.drawText("♥ $low–$high bpm", left + dp(4f), top + paint.textSize - dp(1f), paint)
+        canvas.drawText(if (low == highest) "♥ $low bpm" else "♥ $low–$highest bpm", left + dp(4f), top + paint.textSize - dp(1f), paint)
     }
 
     /** Steps per 15 minutes as bars in their own thin lane, the window's total written at its left. */

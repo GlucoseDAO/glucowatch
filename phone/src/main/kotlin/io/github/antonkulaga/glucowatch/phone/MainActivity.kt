@@ -4007,7 +4007,12 @@ open class MainActivity : Activity() {
         scope.launch {
             repository.changeSettings(new, keepHistory)
             // Demo data brings its own heart rate; a real source reads Health Connect.
-            if (new.source != old.source) refreshHeartRate()
+            // The lanes belong to an account: another account, an import or the demo turned on or off clears them and
+            // reads them again, so one account's activity never sits beside another's glucose (gluco-astra on d45154d).
+            if (new.source != old.source || new.configurationKey != old.configurationKey || new.demo != old.demo) {
+                chart.steps = emptyList(); chart.heart = emptyList()
+                refreshHeartRate()
+            }
             val state = repository.refresh()
             render(state)
             result.text = when {
