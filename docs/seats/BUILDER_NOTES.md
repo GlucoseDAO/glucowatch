@@ -740,3 +740,20 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   once pushed. My review of #44 was overtaken by its merge; `.worktrees/review-44` is removed.
 - Next: the meal checks on Livia's record; README's meal GIF and picture retaken on 0.1.33; the Garmin watch-to-phone direction;
   the Models library and Updates settings once the owner has judged the mockups. Emulator command files: next is cmd-114.
+
+## 2026-12-13, 08:00 CET: Garmin watch to phone (the session stopped here on the account's usage limit)
+
+- **Cause found** (gluco-garmin/lead answered in `#glucowatch > gluco-garmin`, 649674316; mention it there, my earlier
+  questions never reached it): the Connect IQ library's simulator link (TETHERED, SDK 2.4.0 `AdbDataHandler`) stamps every
+  incoming message with an empty application id and device 12345, so a listener under a real id is never called. A simulator
+  quirk, no evidence about a real watch. On that link "SUCCESS" for a send only means the bytes were written.
+- **Fixed for the data field, seen:** glucowatch-extra 5798962 (a debug build on that link also listens under `IQApp("")`,
+  logged as app SIMULATOR), pinned in e6323ee. `garmin_sim_check.py --field --expect-from-watch` exit 0: the field's request
+  arrives and is answered (`jobs/garmin/field-3.out`). The script now has `--field`, keeps `phone-all.log`, counts SIMULATOR.
+- **Watch app: not yet seen.** It starts as its glance, which sends nothing. The driver must open the app: click plus Return
+  stopped the adb connection ("ADB Disconnected", `app-3.out`); now a single tap on the glance (`GLANCE_TAP`), **uncommitted in
+  this worktree**, running as job 6844960 (cmd-118, output `jobs/garmin/app-4.out`, pictures
+  `data/output/screenshots/garmin-sim-app/`, look at `sim-2b-opened.jpg`). Next: read it; if the app did not open, try the
+  START button's place on the picture; commit; tell gluco-garmin/lead the result (owed: only "taken" was sent, 649674396).
+- gluco-astra cleared the reconnect cases at 81537d3; a low-priority parser edge is left (same-millisecond lines).
+- Emulator command files: next is cmd-119. No other job of mine runs.
