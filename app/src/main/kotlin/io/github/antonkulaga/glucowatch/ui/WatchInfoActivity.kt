@@ -34,6 +34,7 @@ class WatchInfoActivity : Activity() {
         column.addView(ImageView(this).apply { setImageResource(R.drawable.ic_launcher) }, LinearLayout.LayoutParams(icon, icon))
         column.addView(line("GlucoWatch", 17f, Brand.TEXT, bold = true))
         column.addView(line(buildLine(this), 15f, Brand.TEXT, bold = true))
+        column.addView(line(faceLine(this), 14f, Brand.TEXT))
         val panels = WatchExtras.infoPanels(this)
         if (panels.isEmpty()) column.addView(line(if (isFull(this)) "Updates come from your phone." else "Update through F-Droid", 14f, Brand.MUTED))
         panels.forEach { column.addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)) }
@@ -64,6 +65,17 @@ class WatchInfoActivity : Activity() {
             context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
                 .metaData?.getString(PhoneExtras.CHANNEL_META) == "full"
         }.getOrDefault(false)
+
+        /** The face is its own package, updated apart from the app: "Face 0.1.33", or that there is none. */
+        fun faceLine(context: Context): String = try {
+            "Face ${context.packageManager.getPackageInfo(FACE, 0).versionName}"
+        } catch (e: PackageManager.NameNotFoundException) {
+            "Face not installed"
+        } catch (e: RuntimeException) {
+            "Face version unavailable"
+        }
+
+        private const val FACE = "io.github.antonkulaga.glucowatch.watchface"
 
         /** "Full · 0.1.33" or "F-Droid · 0.1.33". */
         fun buildLine(context: Context): String = "${if (isFull(context)) "Full" else "F-Droid"} · ${BuildConfig.VERSION_NAME}"
