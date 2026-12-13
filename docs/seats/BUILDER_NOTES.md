@@ -905,3 +905,28 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   one input, the public graph takes 16); it needs raw sample delivery and a streaming runner, spec first in
   `docs/watch-link.md`. kron-fm/ppg-trainer took the training and export. Mine only once the lead plans the feature; a
   test must bind a recording to one wearer and one watch.
+
+## 2026-12-13, 23:55 CET: release 0.1.35 asked by Livia, waiting only for pull request 45's merge
+
+- **Livia (649784014):** a release with the Arc faces; before it, the version shown on the watch (app and face) and a
+  check of the watch's version on the paired phone. My plan to her 649784259, state 649788500 (asked to press Merge on #45).
+- **On main (0698875):** branch `face-arc` merged (the two Arc clocks, picked in the face editor); the watch's versions on
+  the phone: link request kind 7 `VERSIONS` (names and codes, empty answer, never passed to the extras; `docs/watch-link.md`),
+  `core/update/WatchVersions.kt` (the texts, and the list of released version codes: **add `41L to "0.1.36"` with the
+  next version commit**; 40 is already there), `PairedWatches.reported/versions`, the watch's `reportVersions` (both
+  builds, after a phone sync and a direct fetch, waits 2/5/10 s: a connection opened the moment the sync's closed is not
+  answered), `scripts/watch_versions_check.py --real|--seeded OUT`. gluco-astra's review of the first version found the
+  FILES regression on a Full phone and the stale list; both fixed; recheck asked 649788102.
+- **In #45 (476f167, main merged, full debug watch build exit 0, job 6856033):** `WatchInfoActivity.faceLine` ("Face
+  0.1.34", "Face not installed", "Face version unavailable"). Not seen on a screen (cmd-153 hit "Ready to go!").
+- **Seen on emulators:** `--real` all PASS (`jobs/versions/real5.out`), `--seeded` six cases PASS; Arc Side picked in the
+  editor and kept after Back (`jobs/versions/editor/`). Not run: the direct route, an older Full phone with the new watch,
+  re-pair within a day, real devices, 438/480 px for the Arc clocks, a red reading on the centred Arc clock.
+- **When #45 is merged:** release as 0.1.33 went (notes above, "How it went"): version commit 0.1.35 / code 40 in the
+  three build files, three changelogs `40.txt`; `make_fdroid.py SHA`; free builds in `.worktrees/fdroid-0.1.32`, full in
+  `.worktrees/install-watch`; a copy of `jobs/sign-release-0.1.33.sh`; tags `v0.1.35`, `full-v0.1.35`; `gh release create`
+  with every path written out; check with `gh release view`; tell Livia. Then the #45 clean-up listed at 13:35.
+- Rig: **never write a command file while an older runner job is alive** (it ran cmd-149 with the old build); cancel the
+  runner first. `jobs/all-debug.sbatch CHECKOUT` = core check + the three free debug builds. `.worktrees/versions` holds
+  branch `versions` (landed; remove after the release), `.worktrees/rm29` is on `watch-self-update`.
+- Emulator command files: next is cmd-154. No job of mine runs.
