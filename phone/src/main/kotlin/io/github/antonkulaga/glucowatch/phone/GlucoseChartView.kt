@@ -83,7 +83,7 @@ class GlucoseChartView(context: Context) : View(context) {
     /** The baseline "Now" takes at the plot's foot instead, when at its top it would cover the newest reading. */
     private var nowInsideLow = 0f
     /** The newest reading's ring and number in this drawing, which the inside "Now" must not cover. */
-    private var latestMark: android.graphics.RectF? = null
+    private var latestMark: List<android.graphics.RectF> = emptyList()
 
     /** Told whenever the window moves, so the screen can show "Now" and the right period. */
     var onWindowChanged: (live: Boolean, hours: Double) -> Unit = { _, _ -> }
@@ -314,7 +314,7 @@ class GlucoseChartView(context: Context) : View(context) {
         drawGaps(canvas, left, right, top, bottom, start, minOf(end, now), ::x)
         // Cleared every frame: a window that does not hold now (history, a stale chart) must not keep the last frame's label.
         nowInside = null
-        latestMark = null
+        latestMark = emptyList()
         if (now in start..end) drawNow(canvas, now, left, right, top, bottom, ::x)
         if (showHeart) drawHeart(canvas, left, right, top, bottom, start, end, ::x)
         drawFood(canvas, left, right, bottom, start, end, ::x, ::y)
@@ -374,7 +374,7 @@ class GlucoseChartView(context: Context) : View(context) {
             at + paint.measureText(label) + pad, baseline + paint.descent() + pad)
         // A reading high enough to sit under the label (about 400 mg/dL on a tall plot, gluco-astra's replay of
         // a583967) keeps its ring visible: the label goes to the foot of the plot, where that reading is not.
-        val baseline = if (latestMark?.let { android.graphics.RectF.intersects(it, box(high)) } == true) nowInsideLow else high
+        val baseline = if (latestMark.any { android.graphics.RectF.intersects(it, box(high)) }) nowInsideLow else high
         paint.color = Brand.BACKGROUND
         canvas.drawRoundRect(at - pad, baseline + paint.ascent() - pad, at + paint.measureText(label) + pad,
             baseline + paint.descent() + pad, pad, pad, paint)
@@ -717,7 +717,11 @@ class GlucoseChartView(context: Context) : View(context) {
         val text = unit.format(last.mgdl.toDouble())
         val textX = (at + dp(11f)).coerceAtMost(width - paint.measureText(text) - dp(1f))
         canvas.drawText(text, textX, level - dp(10f), paint)
-        latestMark = android.graphics.RectF(at - dp(10f), level - dp(10f) + paint.ascent(), maxOf(at + dp(10f), textX + paint.measureText(text)), level + dp(10f))
+        // The ring and the number apart: one box around both would take in the empty corner between them.
+        latestMark = listOf(
+            android.graphics.RectF(at - dp(10f), level - dp(10f), at + dp(10f), level + dp(10f)),
+            android.graphics.RectF(textX, level - dp(10f) + paint.ascent(), textX + paint.measureText(text), level - dp(10f) + paint.descent()),
+        )
     }
 
     /**
