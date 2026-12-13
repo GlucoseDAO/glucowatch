@@ -804,3 +804,21 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   F-Droid screen), then gluco-astra's recheck (not yet asked); the reply to gluco-astra's 649711311 (not sent).
 - This worktree is switched between `rm28` (notes, pushed to main) and `watch-self-update` (#45): check the branch first.
 - Emulator command files: next is cmd-124.
+
+## 2026-12-13, 13:35 CET: #45 reviewed and ready, waiting only for a merge
+
+- [Pull request 45](https://github.com/GlucoseDAO/glucowatch/pull/45) head a1a8709, glucowatch-extra 675446c (already on
+  extra's `main`, fast-forwarded; harmless until the pin lands). gluco-astra cleared the code (review 6319678362) and the
+  screens ("no further code blocker"). Emulator, all passed: the full update (`run-7.out`), the face removed after the
+  download (`face-removed-4.out`), the F-Droid screen (`free-3.out`); results in the pull request's comment 7672158950.
+- **My `gh pr merge 45` was refused by this machine's auto-mode classifier.** Asked in `#glucowatch > general chat`
+  (649714932): Anton, Livia or the lead merges. Not to be worked around from this seat. After the merge: delete
+  `jobs/selfupdate/TEST-ONLY-glucowatch-full-0.1.32.9.apk`, remove branch `watch-self-update` here and in extra, switch
+  this worktree back to `rm28`. Releasing it as 0.1.34 needs the owner's word.
+- Known on the screen: with the permission note the button's edge is at the rim (gluco-astra: later, "0.1.33 · App + face"
+  on one line). Not run: a real watch, enlarged text, no network, the phone-sent update on an emulator.
+- Rig notes: a freshly booted watch emulator keeps "Ready to go!" over the app for the first run of a job; put a short
+  case first (`--case free`). `jobs/watch-free-debug.sbatch CHECKOUT` builds the free debug watch app (needs a checkout
+  without `extra/`: `.worktrees/builder-run`). The watch AVD's proxy is now `:0`.
+- Livia asked for heart and steps drawn with glucose (649714724): gluco-astra took the mockups (649714800); not mine yet.
+- Emulator command files: next is cmd-128. No job of mine runs.
