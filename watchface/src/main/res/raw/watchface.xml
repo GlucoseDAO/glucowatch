@@ -33,8 +33,8 @@
 
     <Scene backgroundColor="#FF000000">
 
-        <!-- Gluco Arc clocks (design/gluco-arc): one HH:MM run, the font's contextual alternates put each digit
-             in its corner. Drawn before the Glucose slot, so the reading and the line stay in front. -->
+        <!-- Gluco Arc clocks (design/gluco-arc): four single-digit fonts per clock, each glyph already
+             in its corner, drawn at one origin (the watch does not apply the one-font version's contextual alternates). Drawn before the Glucose slot, so the reading and the line stay in front. -->
         <ListConfiguration id="clock">
             <ListOption id="0" />
             <ListOption id="1">
@@ -42,8 +42,32 @@
                 <PartText x="34" y="34" width="416" height="382">
                     <Variant mode="AMBIENT" target="alpha" value="110" />
                     <Text align="START">
-                        <Font family="glucoarc" size="382" weight="NORMAL" color="#FFC8C8CA">
-                            <Template><![CDATA[%02d:%02d]]><Parameter expression="[HOUR_0_23]" /><Parameter expression="[MINUTE]" /></Template>
+                        <Font family="glucoarc_nw" size="382" weight="NORMAL" color="#FFC8C8CA">
+                            <Template>%d<Parameter expression="floor([HOUR_0_23] / 10)" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="34" y="34" width="416" height="382">
+                    <Variant mode="AMBIENT" target="alpha" value="110" />
+                    <Text align="START">
+                        <Font family="glucoarc_ne" size="382" weight="NORMAL" color="#FFC8C8CA">
+                            <Template>%d<Parameter expression="[HOUR_0_23] % 10" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="34" y="34" width="416" height="382">
+                    <Variant mode="AMBIENT" target="alpha" value="110" />
+                    <Text align="START">
+                        <Font family="glucoarc_sw" size="382" weight="NORMAL" color="#FFC8C8CA">
+                            <Template>%d<Parameter expression="floor([MINUTE] / 10)" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="34" y="34" width="416" height="382">
+                    <Variant mode="AMBIENT" target="alpha" value="110" />
+                    <Text align="START">
+                        <Font family="glucoarc_se" size="382" weight="NORMAL" color="#FFC8C8CA">
+                            <Template>%d<Parameter expression="[MINUTE] % 10" /></Template>
                         </Font>
                     </Text>
                 </PartText>
@@ -60,8 +84,32 @@
                 <PartText x="225" y="0" width="260" height="450">
                     <Variant mode="AMBIENT" target="alpha" value="110" />
                     <Text align="START">
-                        <Font family="glucoarcside" size="450" weight="NORMAL" color="#FFFFFFFF">
-                            <Template><![CDATA[%02d:%02d]]><Parameter expression="[HOUR_0_23]" /><Parameter expression="[MINUTE]" /></Template>
+                        <Font family="glucoarcside_nw" size="450" weight="NORMAL" color="#FFFFFFFF">
+                            <Template>%d<Parameter expression="floor([HOUR_0_23] / 10)" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="225" y="0" width="260" height="450">
+                    <Variant mode="AMBIENT" target="alpha" value="110" />
+                    <Text align="START">
+                        <Font family="glucoarcside_ne" size="450" weight="NORMAL" color="#FFFFFFFF">
+                            <Template>%d<Parameter expression="[HOUR_0_23] % 10" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="225" y="0" width="260" height="450">
+                    <Variant mode="AMBIENT" target="alpha" value="110" />
+                    <Text align="START">
+                        <Font family="glucoarcside_sw" size="450" weight="NORMAL" color="#FFFFFFFF">
+                            <Template>%d<Parameter expression="floor([MINUTE] / 10)" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="225" y="0" width="260" height="450">
+                    <Variant mode="AMBIENT" target="alpha" value="110" />
+                    <Text align="START">
+                        <Font family="glucoarcside_se" size="450" weight="NORMAL" color="#FFFFFFFF">
+                            <Template>%d<Parameter expression="[MINUTE] % 10" /></Template>
                         </Font>
                     </Text>
                 </PartText>
