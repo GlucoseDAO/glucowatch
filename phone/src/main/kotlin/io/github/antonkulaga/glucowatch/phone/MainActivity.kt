@@ -160,6 +160,9 @@ open class MainActivity : Activity() {
     private lateinit var logToggle: TextView
     private var sideOpen = false
     private val homeChoices by lazy { HomeChoices(this) }
+    /** Customize's Heart rate switch while it waits for access: the choice is saved only once access is given. */
+    private var heartSwitch: android.widget.Switch? = null
+    private var heartOnPending = false
     private lateinit var forecastNote: TextView
     private lateinit var mealSummary: TextView
     private lateinit var heartState: TextView
@@ -1622,18 +1625,42 @@ open class MainActivity : Activity() {
         showSideMenu(sideOpen)
     }
 
+    private fun setHeartTrack(on: Boolean) {
+        store.save(store.load().copy(heartTrack = on))
+        chart.showHeart = on
+        updateHeartRow()
+    }
+
+    /**
+     * Customize's Heart rate switch: off needs no access; on is saved at once where access is not needed or given,
+     * else only after the person grants it, and the switch goes back off when they refuse (gluco-astra on d45154d).
+     */
+    private fun chooseHeartTrack(want: Boolean) {
+        if (want == store.load().heartTrack && !heartOnPending) return
+        if (!want) { heartOnPending = false; setHeartTrack(false); return }
+        val demo = store.load().source == LinkSource.DEMO
+        when {
+            demo || heartSource.supported() && heartSource.permitted() -> { setHeartTrack(true); refreshHeartRate() }
+            heartSource.supported() && Build.VERSION.SDK_INT >= 34 -> {
+                heartOnPending = true
+                requestPermissions(arrayOf(HealthPermissions.READ_HEART_RATE), REQUEST_HEART)
+            }
+            else -> { heartSwitch?.isChecked = false; connectHeartRate() }
+        }
+    }
+
     /** Customize Home: what appears with the glucose. */
     private fun openCustomizeHome() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
         fun section(title: String) = box.addView(TextView(this).apply { text = title; textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(14), 0, dp(4)) })
-        fun toggle(title: String, note: String?, on: Boolean, set: (Boolean) -> Unit) = box.addView(android.widget.Switch(this).apply {
+        fun toggle(title: String, note: String?, on: Boolean, set: (Boolean) -> Unit) = android.widget.Switch(this).apply {
             text = if (note == null) title else "$title\n$note"; textSize = 16f; setTextColor(Brand.TEXT); isChecked = on
             setPadding(0, dp(8), 0, dp(8))
             setOnCheckedChangeListener { _, checked -> set(checked); applyHomeChoices() }
-        })
+        }.also(box::addView)
         box.addView(TextView(this).apply { text = "Glucose stays visible. Choose what appears with it."; textSize = 14f; setTextColor(Brand.MUTED) })
         section("Charts")
-        toggle("Heart rate", null, store.load().heartTrack) { if (it != store.load().heartTrack) toggleHeartTrack() }
+        heartSwitch = toggle("Heart rate", null, store.load().heartTrack) { want -> chooseHeartTrack(want) }
         toggle("Steps", "Each bar covers 15 minutes", homeChoices.steps) { homeChoices.steps = it }
         section("Glucose summary")
         toggle("Insulin on board", null, homeChoices.insulinOnBoard) { homeChoices.insulinOnBoard = it }
@@ -3451,7 +3478,13 @@ open class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_HEART) { refreshHeartRate(); return }
+        if (requestCode == REQUEST_HEART) {
+            if (heartOnPending) {
+                heartOnPending = false
+                if (heartSource.permitted()) setHeartTrack(true) else heartSwitch?.isChecked = false
+            }
+            refreshHeartRate(); return
+        }
         if (requestCode == REQUEST_CAMERA_PHOTO) {
             // Allowed: take the photo now. Refused: carbs alone are still useful.
             if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) takeMealPhoto() else askCarbs(null)
