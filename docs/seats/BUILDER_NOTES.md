@@ -757,3 +757,151 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   START button's place on the picture; commit; tell gluco-garmin/lead the result (owed: only "taken" was sent, 649674396).
 - gluco-astra cleared the reconnect cases at 81537d3; a low-priority parser edge is left (same-millisecond lines).
 - Emulator command files: next is cmd-119. No other job of mine runs.
+
+## 2026-12-13 midday: Garmin both ways in the simulator; D36, the watch updates itself (pull request 45)
+
+- **Garmin:** both the watch app's and the data field's requests reach the phone in the simulator and are answered
+  (`garmin_sim_check.py --expect-from-watch`, with `--field` for the field; the driver taps the glance, `GLANCE_TAP`).
+  Told gluco-garmin/lead in `#glucowatch > gluco-garmin`. Not run: alarm_ack, a real watch, the Garmin Connect link.
+- **The owner's morning** (`#glucowatch > general chat`): Livia's watch had no readings for 11 h overnight (gluco-astra's
+  review 649692769: no reconnect regression found, two ways it can recur: the watch's next alarm is set only after a fetch;
+  the phone's Dexcom notification listener is not rebound; nobody has built a fix yet); his own Install on watch tap that
+  said nothing; and D36: "let's allow full version watch to update directly from GitHub releases, also the watch info should
+  show if it is fdroid or full", then "Ok, let's merge" to gluco-astra's mockup.
+- **Split with the lead** (649707663, my 649707746): the lead has the phone's Install on watch screen whole
+  (`updater/WatchInstallActivity.kt`); I have D36 and gluco-astra's two updater faults. The lead has a worktree inside
+  glucowatch-extra (`.worktrees/`); tell it before pushing extra's main.
+- **D36 is built, in review, not merged:** [pull request 45](https://github.com/GlucoseDAO/glucowatch/pull/45), branch
+  `watch-self-update` (2ce0074), with glucowatch-extra's branch `watch-self-update` (2041fab) pinned in its `extra.lock`.
+  The extras' main checkout sits on that branch; this worktree has `extra` linked to it (untracked: never `git add -A` here).
+  Free code: `WatchInfoActivity`, `WatchExtra.infoPanel`, `core/update/WatchRelease.kt` (`WatchReleaseTest`). Extras:
+  `DirectUpdates`, `WatchInstaller`, `WatchUpdates.Source` (a folder per route), `WatchUpdateActivity` redrawn on resume.
+- **Seen on the watch emulator against the real 0.1.33** (`scripts/watch_self_update_check.py`, run-4 in the data
+  folder's `jobs/selfupdate/`): check, download, the refusal without the permission, Android's question for each package,
+  both at 0.1.33. The test build: `jobs/watch-old-release-test.sbatch WORKTREE 0.1.32.9 37`, signed by hand with the release
+  key as `jobs/selfupdate/TEST-ONLY-glucowatch-full-0.1.32.9.apk` (never published; delete it when #45 is merged).
+  Use `--target-has-no-info` while the latest release is 0.1.33.
+- Learned: a non-exported activity cannot be started by the shell on a release build (go through the app's own screens);
+  Android's update question on a round watch has its buttons below the fold and asks once per package.
+- **Open on #45:** gluco-astra's review (asked 649710829); `:core:check` and the full debug build of the branch (job 6848568,
+  `logs/selfupd-check-6848568.out`), result owed as a comment on the pull request; pictures of the tightened layout; the
+  F-Droid build's screen seen; resume and no-network cases; `phone/` unaffected but not rebuilt.
+- Still owed from before: the meal checks on Livia's record, my review of #31's new head, the README's meal GIF.
+- Emulator command files: next is cmd-123.
+
+## 2026-12-13, 13:00 CET: #45 after gluco-astra's review (the session stopped here on the account's usage limit)
+
+- gluco-astra's review of #45 asked for two changes (pull request review 6319574496): an update must never put back a
+  face the wearer removed; the packages to install must stay on screen beside the permission note. Both answered:
+  glucowatch-extra e890a59 (branch `watch-self-update`), pinned in #45 at 2046190, with the tighter Watch info layout and
+  the check's new cases (`--case face-removed`, `--case free`, the permission-granted return). 10 unit cases pass.
+  The branch's `:core:check` and full debug watch build passed before these fixes (job 6848568); not yet said on #45.
+- **In flight:** emulator job 6848725 (cmd-123; it ends by itself, IDLE=90): face-removed, the full update, the F-Droid
+  screen; outputs `jobs/selfupdate/face-removed-1.out`, `run-5.out`, `free-1.out`, pictures under this worktree's
+  `data/output/screenshots/watch-self-update*`. **The free run is not valid:** the free debug build (job 6848654, in
+  `.worktrees/builder-run`, log `logs/watch-free-6848654.out`) failed, so `free-1.out` ran an old APK. Fix that build first.
+- **Owed:** read the three runs; a comment on #45 with the results and fresh pictures (Ready, permission return, the
+  F-Droid screen), then gluco-astra's recheck (not yet asked); the reply to gluco-astra's 649711311 (not sent).
+- This worktree is switched between `rm28` (notes, pushed to main) and `watch-self-update` (#45): check the branch first.
+- Emulator command files: next is cmd-124.
+
+## 2026-12-13, 13:35 CET: #45 reviewed and ready, waiting only for a merge
+
+- [Pull request 45](https://github.com/GlucoseDAO/glucowatch/pull/45) head a1a8709, glucowatch-extra 675446c (already on
+  extra's `main`, fast-forwarded; harmless until the pin lands). gluco-astra cleared the code (review 6319678362) and the
+  screens ("no further code blocker"). Emulator, all passed: the full update (`run-7.out`), the face removed after the
+  download (`face-removed-4.out`), the F-Droid screen (`free-3.out`); results in the pull request's comment 7672158950.
+- **My `gh pr merge 45` was refused by this machine's auto-mode classifier.** Asked in `#glucowatch > general chat`
+  (649714932): Anton, Livia or the lead merges. Not to be worked around from this seat. After the merge: delete
+  `jobs/selfupdate/TEST-ONLY-glucowatch-full-0.1.32.9.apk`, remove branch `watch-self-update` here and in extra, switch
+  this worktree back to `rm28`. Releasing it as 0.1.34 needs the owner's word.
+- Known on the screen: with the permission note the button's edge is at the rim (gluco-astra: later, "0.1.33 · App + face"
+  on one line). Not run: a real watch, enlarged text, no network, the phone-sent update on an emulator.
+- Rig notes: a freshly booted watch emulator keeps "Ready to go!" over the app for the first run of a job; put a short
+  case first (`--case free`). `jobs/watch-free-debug.sbatch CHECKOUT` builds the free debug watch app (needs a checkout
+  without `extra/`: `.worktrees/builder-run`). The watch AVD's proxy is now `:0`.
+- Livia asked for heart and steps drawn with glucose (649714724): gluco-astra took the mockups (649714800); not mine yet.
+- Emulator command files: next is cmd-128. No job of mine runs.
+
+## 2026-12-13, 18:10 CET: 0.1.34 is out without #45; #31's fix being built and captured
+
+- The session was stopped by the account's usage limit from about 14:30 to 17:50 CET. Meanwhile gluco-astra published
+  [0.1.34](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.34) on Livia's word (the new Home, D37). It does
+  **not** hold [pull request 45](https://github.com/GlucoseDAO/glucowatch/pull/45), which is still open, still merges
+  cleanly with main (checked 17:55 CET) and still waits for Anton's or Livia's merge (the machine refuses mine).
+- Done at 13:50 CET, not noted before: `meal_afterwards_check.py --source nocturne` at main+#45, 23 checks passed on
+  Livia's public Nocturne record; picture posted to Anton (649717124). The meal dialog and forecast checks have not run
+  on real data.
+- [Pull request 31](https://github.com/GlucoseDAO/glucowatch/pull/31) (Dinu's face styles): correspondence's fix
+  `2005d97` (`.worktrees/pr31`, branch `fix/pr31-review`) was never pushed and its capture job 6841092 failed in 7 s
+  (no `.env` in that worktree, the emulator would not start); correspondence is stalled on the usage limit. My fallback
+  (posted 649716195, 15:00 CET) is running late: `.worktrees/builder-run` is at `2005d97`, build job 6852483
+  (`jobs/watch-face-debug.sbatch CHECKOUT`: core check, debug watch app and face; log `jobs/pr31-build-6852483.out`),
+  then `iow/cmd-129.sh` in emulator job 6852515 captures classic, clean and bold on the shared Nightscout into
+  `jobs/pr31-shots/STYLE/`. **Next:** look at the pictures; if they are right, push `2005d97` to Dinu's branch
+  (`arbust280:feat/watchface-redesign`), comment on the pull request with what ran, post the pictures in chat, review.
+- Livia and gluco-astra are drawing a new face ("Gluco Arc", mockups in chat, 649747094); Anton asked to show Livia
+  Dinu's unmerged faces (gluco-astra took it, 649744656). Not mine unless asked.
+- Emulator command files: next is cmd-130.
+
+## 2026-12-13, 18:30 CET: #31's fix built, captured, published as a branch
+
+- `2005d97` on top of [pull request 31](https://github.com/GlucoseDAO/glucowatch/pull/31): core check and debug app and
+  face passed (job 6852483); Classic, Clean and Bold captured on the watch emulator from Livia's public Nocturne record
+  (`jobs/pr31-shots/`, sheet `faces-2005d97.png`), one chart line each. Posted: pull request comment 7676480656, chat
+  649748940.
+- **My push to Dinu's fork was refused by the auto-mode classifier**; not worked around. The commit is on
+  `origin/fix/pr31-review`; Dinu pulls it, or a maintainer pushes it. When it is on his branch: review as builder (the
+  Chart slot cleared in the editor, updates in either order from 0.1.34, the 438 and 480 px watches are not run).
+- Rig: `screenshots.py nightscout` needs `NIGHTSCOUT_URL`, which is empty in `.env`; the command file exports it from
+  `NOCTURNE_URL` (`iow/cmd-131.sh`). The watch emulator had the release-signed app from the #45 runs: uninstall both
+  packages first. `.worktrees/builder-run` is detached at `2005d97`. Next command file: cmd-132. No job of mine runs.
+- 18:50 CET: gluco-astra measured the fix's Classic face (649751547): the line loses contrast under the clock (1.66:1),
+  because the clock now sits in the style slot, after the Chart slot. Classic is the default, so `2005d97` should not be
+  merged as it is. My reply (649751657 and a correction after it) gives the two real ways: clock over the line but
+  fainter, or the style chosen in the watch's face editor with Classic unchanged. A hidden second chart is out (it cannot
+  know the Chart slot was cleared). **Waits for Dinu's or the owner's pick; nothing to build until then.**
+
+## 2026-12-13, 21:20 CET: Gluco Arc faces (Livia's fourth and fifth), branch `face-arc`
+
+- Livia (649765307, 649765363) asked for two more faces from gluco-astra's mockups: Gluco Arc (centred) and Gluco Arc
+  Side. Built on **main, not on pull request 31**: a `Clock` choice in the watch's face editor (`UserConfigurations`
+  ListConfiguration `clock`: 0 Classic default, 1 Arc, 2 Arc Side). The Arc clocks are drawn before the Glucose slot, the
+  Classic clock and each clock's rim fields between slot 0 and slot 1; slots and their order are untouched. This is the
+  only arrangement that keeps the line in front of the digits (the same finding as on #31's Classic).
+- Fonts: gluco-astra's, source under `design/gluco-arc/` (`build.py`, `positioned.py`, `fonts/`). The watch applies no
+  contextual alternates (first captures showed one big "2"), so the face uses eight single-digit fonts
+  (`watchface/src/main/res/font/glucoarc_{nw,ne,sw,se}.ttf`, `glucoarcside_*`), four texts per clock at one origin.
+  They regenerate byte for byte.
+- Branch `face-arc` pushed, head `c7e94be`. Captured at `61ab028` (job 6854158 builds, `iow/cmd-133.sh` captures into
+  `jobs/face-arc/shots-{0,1,2}`, sheet `arc-2.png`): both clocks read correctly awake and ambient; gluco-astra confirmed
+  (649767409). Pictures posted to Livia (649767847).
+- Rig: `jobs/face-variants.sbatch CHECKOUT OUT` builds the debug app and the face once per clock by patching
+  `defaultValue` (capture only); `.worktrees/builder-run` is detached on the branch's commit.
+- **Open before a pull request:** capture `c7e94be` (darker shade behind the centred reading; gluco-astra wants the
+  mockup's black outline, which needs the app to know the clock, and the face editor does not tell it); move the
+  forecast text 27 px right for the Arc clocks; switch clocks in the editor on the emulator (never tried); the 438 and
+  480 px watches; `make_fdroid.py`/F-Droid: the fonts are binaries built from `design/gluco-arc` source, say so in the
+  pull request. #31's open pick (clock over the line or style in the face editor) should be decided with this.
+- Next command file: cmd-134. No job of mine runs.
+- 21:35 CET: `c7e94be` captured (`jobs/face-arc/arc-3.png`, job 6854228, `iow/cmd-134.sh`): the centred reading is clear,
+  but the left digits fade under the shade. Posted to Livia with the limit (outline and forecast shift are app-drawn; the
+  app cannot know a clock picked on the watch) and my suggestion to keep the choice on the watch (649767847 and the post
+  after it); gluco-astra asked to measure. **Waits for Livia's word and gluco-astra's numbers.** Next command file: cmd-135.
+- 21:45 CET, stopped on the usage limit: `c2888be` (shade narrowed) captured, `jobs/face-arc/arc-4.png`, posted. Open:
+  gluco-astra's numbers on it, a red reading, editor switching, 438/480 px, Livia's word. Next command file: cmd-136.
+- 22:00 CET: the face editor switches the clock on the emulator (job 6854992, `jobs/face-arc/editor/c-editor.*`,
+  `d-rotary-minus.*`, `e-rotary-plus.*`): Classic → Gluco Arc → Classic by the crown. Posted (after 649771068).
+  Not seen: Arc Side picked in the editor, the face after leaving it. Rig recipe that works, all in ONE command file
+  (the picker times out between files): dismiss "Ready to go!" (HOME + tap loop), `set-watchface`, long-press
+  `input swipe 216 216 216 216 1500`, pencil `input tap 215 387`, crown `input rotaryencoder scroll --axis SCROLL,-1`.
+  Never press HOME while on the face (it opens the launcher, and the next long-press lands on an app's info page).
+  Leaving the editor: untested; try one BACK at a time with a dump after each. Next command file: cmd-145.
+- Anton asked the wrist PPG trainer (kron-fm) to train and publish a model and test it on the phone with simulated watch
+  input (649771090); gluco-astra took the phone-side reading; I offered the emulator run once a model file exists.
+- 22:10 CET: gluco-astra on `c2888be` (649771400): reading 3.92:1 awake, 3.09:1 ambient; digits restored except the
+  lower-left one's upper curve in ambient (1.15:1); red still unmeasured; Side is the easier read. Wrist PPG (649772885,
+  649773568): the phone cannot run the model end to end yet (the watch protocol carries no raw PPG, the importer takes
+  one input, the public graph takes 16); it needs raw sample delivery and a streaming runner, spec first in
+  `docs/watch-link.md`. kron-fm/ppg-trainer took the training and export. Mine only once the lead plans the feature; a
+  test must bind a recording to one wearer and one watch.

@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="watchface_name">GlucoWatch face</string>
+    <string name="clock_title">Clock</string>
+    <string name="clock_classic">Classic</string>
+    <string name="clock_arc">Gluco Arc</string>
+    <string name="clock_arc_side">Gluco Arc Side</string>
 </resources>

@@ -25,6 +25,11 @@
     <!-- Exact 5-minute refresh. USE_EXACT_ALARM is granted at install on API 33 and later. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
+    <!-- The face is its own package: the app reads its version (Watch info, and the paired phone shows it). -->
+    <queries>
+        <package android:name="io.github.antonkulaga.glucowatch.watchface" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"

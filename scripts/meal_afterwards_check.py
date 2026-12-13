@@ -2,7 +2,8 @@
 """Does a logged meal show afterwards what glucose did, the last meals of its name and a private comment (RM28)?
 Checked on the emulator.
 
-Installs the debug APK given (the installed app is removed first, with its data), chooses Demo data and logs
+Installs the debug APK given (the installed app is removed first, with its data), chooses Demo data (or, with
+--source nocturne, the public Nocturne record in .env: real glucose, so real rises) and logs
 six meals in the past through the debug start `debugMeals`: four cakes (150, 420, 800 and 1100 minutes ago), a
 pasta 600 minutes ago and an apple 10 minutes ago. Demo data holds a day of glucose, so each cake but the newest
 has its whole rise behind it. Then, by taps only:
@@ -107,7 +108,18 @@ def main():
     parser.add_argument('apk', type=Path)
     parser.add_argument('--serial', default=p.PHONE)
     parser.add_argument('--out', type=Path, default=Path('data/output/screenshots/meal-afterwards'))
+    parser.add_argument('--source', choices=('demo', 'nocturne'), default='demo',
+                        help="whose glucose the rises are read from: demo data, or the public Nocturne record named by "
+                             "NOCTURNE_URL in .env (real readings; the emulator must reach its site)")
     args = parser.parse_args()
+    source = ['--es', 'source', 'DEMO']
+    if args.source == 'nocturne':
+        import phone_screenshots
+        link = phone_screenshots.dotenv().get('NOCTURNE_URL', '')
+        if not link:
+            sys.exit('--source nocturne needs NOCTURNE_URL in .env')
+        source = ['--es', 'source', 'NOCTURNE', '--es', 'nocturneUrl', link]
+    started = []
     s = args.serial
     require_emulator(s)
     args.out.mkdir(parents=True, exist_ok=True)
@@ -122,7 +134,10 @@ def main():
         return [label for label, _, _ in p.screen(s)]
 
     def start(*extra):
-        p.adb(s, 'shell', 'am', 'start', '-W', '-S', '-n', f'{PKG}/.MainActivity', '--es', 'source', 'DEMO', *extra)
+        p.adb(s, 'shell', 'am', 'start', '-W', '-S', '-n', f'{PKG}/.MainActivity', *source, *extra)
+        if args.source == 'nocturne' and not started:
+            time.sleep(45)   # the first fetch of a day of real readings
+        started.append(True)
 
     def chart():
         """The meals the chart drew; it is asked a few times, since the file is written on the first draw."""
@@ -180,7 +195,9 @@ def main():
     # after it, and the line then says so instead of naming the next meal. Both are the rule's words.
     check('2 meal', rise_line(rise) in ('rose', 'no rise') and ('next meal' in rise or 'Back to start' in rise),
           f'one line on its rise, to the next meal or back to its start: {rise!r}')
-    check('2 meal', glucose_source(rise) == 'Demo data (made-up)', f'the line names the glucose it was read from: {glucose_source(rise)!r}')
+    named = glucose_source(rise)
+    check('2 meal', named == 'Demo data (made-up)' if args.source == 'demo' else bool(named) and 'demo' not in named.lower(),
+          f'the line names the glucose it was read from: {named!r}')
     similar = next((similar_line(t) for t in said if similar_line(t)), None)
     check('2 meal', similar is not None and similar[0] == 'Cake' and len(similar[1]) == 3, f'the last three meals named Cake, with their rises: {similar}')
     check('3 comment', 'How did it go?' in said and 'A comment for yourself. No model reads it.' in said, 'the comment is asked for, and said to be for the person only')
