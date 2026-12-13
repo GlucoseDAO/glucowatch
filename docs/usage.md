@@ -107,6 +107,11 @@ Then pair the two GlucoWatch apps:
    | The phone fetches and relays | Source **Phone app**, then go back | Use the phone's CGM/pump data or G6 notifications; the watch needs Bluetooth range, but no internet or login |
    | The watch fetches directly | Source **Dexcom Share** or **Nightscout** → **Copy login from phone**, then go back | Enter the login on the phone once, then let the watch use its own network connection |
 
+Under each paired watch, **Connect → Watch** shows the versions the watch runs, for example
+`Watch app 0.1.35 · face 0.1.35`, and says when they are older or newer than the phone app. The watch reports
+them at a sync: the full watch app at every sync, the free one from 0.1.35 when a version changed or once a day.
+Until then the line reads **Version not reported yet**.
+
 With **Phone app** as the watch source, choose **Phone app model** under Forecast to
 show the forecast computed by GlucoPhone. The model stays on the phone.
 

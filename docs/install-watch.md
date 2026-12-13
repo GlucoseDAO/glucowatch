@@ -160,6 +160,10 @@ signing-key or version checks.
    keeps your existing source and settings.
 2. For our face, long-press the current watch face → **Add watch face → GlucoWatch face**.
    If a slot is empty, customize it and select a GlucoWatch **Glucose** or **Glucose chart** provider.
+   The face has three clocks. Long-press the face, tap the pencil and turn the crown (or swipe) on the **Clock**
+   page: **Classic** (the default, small time above the reading), **Gluco Arc** (large digits behind the chart,
+   reading in the middle) and **Gluco Arc Side** (large digits on the right). The reading, chart and forecast are the
+   same on all three. In the dimmed always-on state the large digits are faint under the reading.
 3. To add tiles, swipe to the end of the tiles → **Add tiles**, then choose **Glucose**,
    **Glucose, time and heart** or **Glucose (light)**. Grant heart-rate access if you use it.
 4. Turn off **Wireless debugging** and **ADB debugging** in the watch's Developer options.
