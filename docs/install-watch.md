@@ -160,7 +160,7 @@ signing-key or version checks.
    keeps your existing source and settings.
 2. For our face, long-press the current watch face → **Add watch face → GlucoWatch face**.
    If a slot is empty, customize it and select a GlucoWatch **Glucose** or **Glucose chart** provider.
-   To change its look, open **GlucoWatch → Settings → Watch face style**: **Classic** (the
+   To change its look, open **GlucoWatch → Settings → Watch face style**: **Classic** (the default,
    original face), **Clean** (time on top, reading, chart and forecast below) or **Bold** (reading
    and chart on the left, a tall clock on the right). The face changes when you leave Settings and
    keeps your complication choices.

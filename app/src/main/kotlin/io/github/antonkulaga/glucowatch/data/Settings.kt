@@ -73,7 +73,8 @@ data class Settings(
      * readings, only how to connect; made-up numbers appear only after this choice, labelled DEMO.
      */
     val demoChosen: Boolean = false,
-    val faceStyle: FaceStyle = FaceStyle.CLEAN,
+    /** Classic by default: it matches a face installed before the styles came, whichever of the app and the face updates first. */
+    val faceStyle: FaceStyle = FaceStyle.CLASSIC,
 ) {
     // Ask for the largest supported bundle; the phone/local engine limits this to its metadata.
     val forecastHorizonMinutes get() = if (predictorId in setOf("onnx", PhoneLink.MODEL_ID)) 600 else horizonMinutes

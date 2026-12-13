@@ -248,7 +248,8 @@ class GlucoseValueComplicationService : GlucoseComplicationService() {
         val minutes = state.ageMinutes() ?: 0
         val change = when {
             stale -> "OLD DATA"
-            demo -> "DEMO"
+            // As in Classic, DEMO takes the change's place and keeps the unit beside it.
+            demo -> "DEMO ${state.settings.unit.label}"
             delta != null -> "$delta ${state.settings.unit.label}"
             else -> null
         }
@@ -326,7 +327,8 @@ class GlucoseValueComplicationService : GlucoseComplicationService() {
         val edge = 214f
         val change = when {
             stale -> "OLD DATA"
-            demo -> "DEMO"
+            // As in Classic, DEMO takes the change's place and keeps the unit beside it.
+            demo -> "DEMO ${state.settings.unit.label}"
             delta != null -> "$delta ${state.settings.unit.label}"
             else -> null
         }
