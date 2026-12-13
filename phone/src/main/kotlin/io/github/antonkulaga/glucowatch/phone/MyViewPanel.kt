@@ -79,6 +79,8 @@ internal class MyViewPanel(context: Context, private val repository: PhoneReposi
 
     /** Told when the page inside changes, so the activity can hide its own back arrow on the settings page. */
     var onPageChanged: (settings: Boolean) -> Unit = {}
+    /** Told when the Home screen choice changes, so the bottom bar renames its second tab. */
+    var onHomeChanged: () -> Unit = {}
 
     private var page = "main"
     private val main = LinearLayout(context).apply { orientation = VERTICAL }
@@ -275,6 +277,25 @@ internal class MyViewPanel(context: Context, private val repository: PhoneReposi
         settingsPage.addView(TextView(context).apply {
             text = "The tracks show your own data from Connect. With demo data chosen there, they show made-up numbers, marked DEMO."
             textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(6), 0, 0)
+        })
+        settingsPage.addView(TextView(context).apply {
+            text = "Home screen"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT)
+            setPadding(0, dp(16), 0, dp(4))
+        })
+        settingsPage.addView(android.widget.RadioGroup(context).apply {
+            orientation = HORIZONTAL
+            fun option(label: String) = android.widget.RadioButton(context).apply {
+                id = View.generateViewId(); text = label; textSize = 15f; setTextColor(Brand.TEXT)
+                buttonTintList = android.content.res.ColorStateList.valueOf(Brand.GREEN)
+            }
+            val glucose = option("Glucose"); val mine = option("My view")
+            addView(glucose, LayoutParams(0, dp(48), 1f)); addView(mine, LayoutParams(0, dp(48), 1f))
+            check(if (HomeScreen.isMyView(context)) mine.id else glucose.id)
+            setOnCheckedChangeListener { _, checked -> HomeScreen.setMyView(context, checked == mine.id); onHomeChanged() }
+        })
+        settingsPage.addView(TextView(context).apply {
+            text = "What the Home tab and the app open on. The other one stays in the bottom bar, right after Home."
+            textSize = 13f; setTextColor(Brand.MUTED)
         })
         settingsPage.addView(Button(context).apply {
             text = "Show in My view"; Brand.style(this, true)

@@ -349,7 +349,8 @@ open class MainActivity : Activity() {
         // My view's settings page takes the whole of Home: the readout and quick actions step aside meanwhile,
         // each back to the visibility it had (the forecast offer shows only when offered).
         val hidden = mutableMapOf<View, Int>()
-        myView = MyViewPanel(this, repository).apply { onPageChanged = { settings ->
+        myView = MyViewPanel(this, repository).apply { onHomeChanged = { navigationBar.relabel(); navigationBar.select(PhoneDestination.forSection(currentSection, this@MainActivity)); mainBack.visibility = if (currentSection == homeSection()) View.GONE else View.VISIBLE }
+            onPageChanged = { settings ->
             if (settings) homeParts.filter { it !== myView }.forEach { hidden[it] = it.visibility; it.visibility = View.GONE }
             else { hidden.forEach { (view, was) -> view.visibility = was }; hidden.clear() }
             scroller.scrollTo(0, 0)
@@ -410,7 +411,7 @@ open class MainActivity : Activity() {
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
             android.window.OnBackInvokedCallback { if (!navigateUp()) finish() },
         )
-        showSection(PhoneDestination.from(intent)?.takeIf { it != PhoneDestination.TRIALS && it != PhoneDestination.ANY_MODEL }?.section ?: savedInstanceState?.getInt("section", 0) ?: 0)
+        showSection(PhoneDestination.from(intent)?.takeIf { it != PhoneDestination.TRIALS && it != PhoneDestination.ANY_MODEL }?.sectionIn(this) ?: savedInstanceState?.takeIf { it.containsKey("section") }?.getInt("section") ?: homeSection())
         if (savedInstanceState == null) PhoneDestination.from(intent)?.takeIf { it == PhoneDestination.TRIALS || it == PhoneDestination.ANY_MODEL }?.let {
             // Development: a test script's extras for the Any model screen travel on with it.
             if (BuildConfig.DEBUG && it == PhoneDestination.ANY_MODEL && intent.hasExtra("anyAuto"))
@@ -469,7 +470,7 @@ open class MainActivity : Activity() {
             when (it) {
                 PhoneDestination.CONNECT -> showConnectPage("menu")
                 PhoneDestination.TRIALS, PhoneDestination.ANY_MODEL -> PhoneDestination.open(this, it)
-                else -> showSection(it.section)
+                else -> showSection(it.sectionIn(this))
             }
         }
         if (next.action == WorkoutImportActivity.ACTION_REPORT) {
@@ -1359,7 +1360,7 @@ open class MainActivity : Activity() {
         when (destination) {
             PhoneDestination.CONNECT -> showConnectPage("menu")
             PhoneDestination.TRIALS, PhoneDestination.ANY_MODEL -> PhoneDestination.open(this, destination)
-            else -> { openAtTop(destination.section); showSection(destination.section) }
+            else -> destination.sectionIn(this).let { openAtTop(it); showSection(it) }
         }
     }.also { navigationBar = it }
 
@@ -1385,8 +1386,8 @@ open class MainActivity : Activity() {
         if (target != 0) myView.back()
         if (target == 9) arrange(sections[9], glucoseParts)
         sections.forEachIndexed { i, section -> section.visibility = if (i == target) View.VISIBLE else View.GONE }
-        navigationBar.select(PhoneDestination.forSection(target))
-        mainBack.visibility = if (target == 0) View.GONE else View.VISIBLE
+        navigationBar.select(PhoneDestination.forSection(target, this))
+        mainBack.visibility = if (target == homeSection()) View.GONE else View.VISIBLE
         scroller.scrollTo(0, 0)
     }
     private fun showConnectPage(page: String) {
@@ -1405,9 +1406,12 @@ open class MainActivity : Activity() {
         if (currentSection == 3 || currentSection == 1 && connectPage != "menu") { showConnectPage("menu"); return true }
         if (currentSection == 6 && analysisPage != "menu") { buildAnalysis(sections[6]); scroller.scrollTo(0, 0); return true }
         if (currentSection == 0 && myView.back()) { scroller.scrollTo(0, 0); return true }
-        if (currentSection != 0) { showSection(0); return true }
+        if (currentSection != homeSection()) { showSection(homeSection()); return true }
         return false
     }
+    /** The section the Home tab shows: the glucose dashboard by default, or My view ([HomeScreen]). */
+    private fun homeSection() = PhoneDestination.HOME.sectionIn(this)
+
     override fun onSaveInstanceState(out: Bundle) { out.putInt("section", currentSection); super.onSaveInstanceState(out) }
 
     private fun alarmModel(): AlarmModel {

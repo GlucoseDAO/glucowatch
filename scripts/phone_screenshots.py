@@ -156,7 +156,7 @@ def start_source(scenario, model_bundle=None, also=None):
         raise RuntimeError('No live forecast appeared: check glucose freshness and model compatibility. No prediction screenshot was accepted.')
 
 
-BAR_LABELS = {'Home', 'Glucose', 'Connect', 'Model', 'Analysis', 'Alarms', 'Workouts', 'Trials', 'Any model', 'Export', 'About'}
+BAR_LABELS = {'Home', 'Glucose', 'My view', 'Connect', 'Model', 'Analysis', 'Alarms', 'Workouts', 'Trials', 'Any model', 'Export', 'About'}
 
 
 def select_tab(name):

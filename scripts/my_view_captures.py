@@ -163,6 +163,9 @@ def after():
     # A1, case 2: demo chosen (as from Connect): every value labelled DEMO.
     launch('--es', 'source', 'DEMO')
     time.sleep(3)
+    # The rest shows My view as Home, as chosen in its settings (the default Home is the glucose dashboard).
+    choose_home('My view')
+    launch()
     ps.shot('after-launch')
     swipe_up(); ps.shot('after-scroll-1')
     swipe_up(); ps.shot('after-scroll-2')
@@ -278,20 +281,80 @@ def after():
     overview(['after-glucose-tab', 'tab-glucose', 'tab-connect', 'tab-model', 'tab-analysis', 'tab-alarms'], 'overview-tabs')
 
 
+def radio(label):
+    for t, _, cls, b in nodes():
+        if t == label and cls.endswith('RadioButton'):
+            return b
+    raise RuntimeError(f'No option on screen: {label}')
+
+
+def radio_checked(label):
+    adb('shell', 'uiautomator', 'dump', '/sdcard/window.xml')
+    tree = ET.fromstring(adb('shell', 'cat', '/sdcard/window.xml'))
+    return any(n.attrib.get('text') == label and n.attrib.get('class', '').endswith('RadioButton')
+               and n.attrib.get('checked') == 'true' for n in tree.iter('node'))
+
+
+def open_my_view():
+    """My view is Home when chosen, else the second tab under its own name."""
+    if find(text='My view', required=False) and not find(text='Edit tracks', required=False):
+        ps.select_tab('My view'); time.sleep(1.5)
+    bring_up('Edit tracks', y=500)
+
+
+def choose_home(label):
+    open_my_view()
+    tap(find(text='Edit tracks'))
+    bring_up('Home screen', y=900)
+    tap(radio(label), wait=0.8)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
+
+
+def start_tab():
+    """Anton's ask: a Home screen choice, Glucose by default, or My view."""
+    install(APK)
+    launch('--es', 'source', 'DEMO')
+    time.sleep(3)
+    ps.shot('home-default-glucose')
+    ps.select_tab('My view'); time.sleep(1.5)
+    ps.shot('home-default-second-tab')
+    bring_up('Edit tracks', y=500)
+    tap(find(text='Edit tracks'))
+    bring_up('Home screen', y=900)
+    time.sleep(1.5)  # let the scroll settle before reading where the option is
+    ps.shot('home-settings')
+    tap(radio('My view'), wait=1.5)
+    if not radio_checked('My view'):
+        raise RuntimeError('The My view option did not take the tap')
+    ps.shot('home-settings-my-view')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
+    launch()
+    ps.shot('home-my-view')
+    ps.select_tab('Glucose'); time.sleep(1.5)
+    ps.shot('home-my-view-second-tab')
+    overview(['home-default-glucose', 'home-default-second-tab', 'home-settings', 'home-settings-my-view',
+              'home-my-view', 'home-my-view-second-tab'], 'overview-home-choice')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--keep', action='store_true')
+    parser.add_argument('--start-tab', action='store_true', help='Only the start-tab choice (Home or Glucose)')
     parser.add_argument('--before', type=Path, help='The old Home: a debug APK built from the main branch')
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     for old in OUT.glob('*'):
-        old.unlink()
+        if not args.start_tab:
+            old.unlink()
     ps.boot()
     try:
         adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0', check=False)
-        if args.before:
-            before(args.before)
-        after()
+        if args.start_tab:
+            start_tab()
+        else:
+            if args.before:
+                before(args.before)
+            after()
     finally:
         adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0', check=False)
         if not args.keep:
