@@ -946,3 +946,21 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
 - Open on the Arc clocks: ambient contrast of the centred clock, a red reading, 438/480 px, Livia's word on the shade.
 - Next `WatchVersions.NAMES` entry with the next version commit: `41L to "0.1.36"`.
 - 00:30 CET: clean-up done: local and remote branches `face-arc`, `watch-self-update` (also in extra, its checkout is on main) and `versions` removed, `.worktrees/versions` removed, `.worktrees/rm29` detached at main, the test-only APK deleted. The refused merge is filed on the kit as issue 1249. Nothing of mine runs.
+
+## 2026-12-14, 00:45 CET: Livia's two investigations (649792908), taken 649793…; first findings owed by 12:00 CET
+
+- **Phone CPU:** Samsung Device care flags GlucoPhone "High CPU usage" (Fri 11, Sat 12, Mon 14 Dec; her screenshot is in
+  the seat's attachments folder for that message). To do: profile the phone app on the emulator, screen off, about an hour
+  (`adb shell top -H -p PID`, `dumpsys cpuinfo`, `dumpsys batterystats --charged PACKAGE`, wakelocks, alarms): suspects are
+  `LinkService`'s RFCOMM accept loop (`RETRY_MS = 2_000`), the Dexcom notification listener, Home chart redraws and
+  activity import, ONNX forecasts, the full build's update check and Garmin bridge. Name causes, fix each, show numbers.
+- **Watch behind the phone:** her set-up: the phone reads the official Dexcom app's notification and relays; the watch is in
+  energy saving on mobile data (no Wi-Fi); 12 h without readings overnight 12-13; lag after each new release; once
+  Nocturne sat between phone and watch. She now updates the phone from its own interface and the watch from the phone.
+  gluco-astra's review 649692769: no reconnect regression; two ways it recurs: the watch's next alarm is set only after
+  a fetch; the phone's notification listener is not rebound (after an update the process is replaced). To do: read
+  the watch's scheduling (`USE_EXACT_ALARM`, what happens when a fetch throws or the process is killed, Doze and Samsung
+  power saving), the phone link after either app is updated (the pairing survives, does `LinkService` restart on
+  `MY_PACKAGE_REPLACED` and boot?), then reproduce on paired emulators (`run_paired.py` helpers; `adb install -r` of the
+  phone app while the watch keeps syncing; `dumpsys deviceidle force-idle` on the watch) and fix what is found.
+- Asked her one fact: is GlucoPhone's battery setting Unrestricted.
