@@ -843,3 +843,16 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
 - Livia and gluco-astra are drawing a new face ("Gluco Arc", mockups in chat, 649747094); Anton asked to show Livia
   Dinu's unmerged faces (gluco-astra took it, 649744656). Not mine unless asked.
 - Emulator command files: next is cmd-130.
+
+## 2026-12-13, 18:30 CET: #31's fix built, captured, published as a branch
+
+- `2005d97` on top of [pull request 31](https://github.com/GlucoseDAO/glucowatch/pull/31): core check and debug app and
+  face passed (job 6852483); Classic, Clean and Bold captured on the watch emulator from Livia's public Nocturne record
+  (`jobs/pr31-shots/`, sheet `faces-2005d97.png`), one chart line each. Posted: pull request comment 7676480656, chat
+  649748940.
+- **My push to Dinu's fork was refused by the auto-mode classifier**; not worked around. The commit is on
+  `origin/fix/pr31-review`; Dinu pulls it, or a maintainer pushes it. When it is on his branch: review as builder (the
+  Chart slot cleared in the editor, updates in either order from 0.1.34, the 438 and 480 px watches are not run).
+- Rig: `screenshots.py nightscout` needs `NIGHTSCOUT_URL`, which is empty in `.env`; the command file exports it from
+  `NOCTURNE_URL` (`iow/cmd-131.sh`). The watch emulator had the release-signed app from the #45 runs: uninstall both
+  packages first. `.worktrees/builder-run` is detached at `2005d97`. Next command file: cmd-132. No job of mine runs.
