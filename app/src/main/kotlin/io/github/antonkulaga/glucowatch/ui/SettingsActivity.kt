@@ -290,7 +290,9 @@ class SettingsActivity : Activity() {
             hint("Where a fetch stops: name, route, handshake or the request itself."),
             Button(this).apply {
                 text = "Watch info"; Brand.style(this, primary = false)
-                setOnClickListener { startActivity(android.content.Intent(this@SettingsActivity, WatchInfoActivity::class.java)) }
+                // Saved first, as before the connection check: an update installed from Watch info ends the process,
+                // and what was changed on this screen must not be lost with it.
+                setOnClickListener { save(); startActivity(android.content.Intent(this@SettingsActivity, WatchInfoActivity::class.java)) }
             },
             hint("Which build this is and its version."),
         ).forEach(column::addView)

@@ -81,3 +81,11 @@ def test_a_real_watch_is_refused_before_anything_is_changed(monkeypatch, tmp_pat
         assert word in str(stopped.value.code)
         assert [call for call in adb.calls if call[1:3] != ('shell', 'getprop')] == []
         assert not (tmp_path / 'out').exists()
+
+
+@pytest.mark.parametrize('was, written', [('proxy.example:8080', 'proxy.example:8080'), ('null', ':0'), ('', ':0'), (':0', ':0')])
+def test_the_proxy_is_given_back_as_it_was(monkeypatch, was, written):
+    adb = FakeAdb()
+    monkeypatch.setattr(check.p, 'adb', adb)
+    check.restore_proxy('emulator-5580', was)
+    assert adb.calls == [('emulator-5580', 'shell', 'settings', 'put', 'global', 'http_proxy', written)]

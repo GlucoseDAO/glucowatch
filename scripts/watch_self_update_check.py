@@ -22,6 +22,7 @@ It needs the emulator to reach github.com: --proxy gives the watch a web proxy. 
 removed first, with their data. Screenshots go to --out. Exit status 0 when every step was seen.
 """
 import argparse
+import atexit
 import re
 import sys
 import time
@@ -90,6 +91,11 @@ def free_problems(texts, version):
     if button([(text, 0, 0) for text in texts], 'Check for updates', 'Download', 'Install update'):
         problems.append('the F-Droid build offers an update of its own')
     return problems
+
+
+def restore_proxy(serial, was):
+    """Puts the watch's web proxy back to [was]; none (an empty or null reading) is written as Android's ":0"."""
+    p.adb(serial, 'shell', 'settings', 'put', 'global', 'http_proxy', was if was and was != 'null' else ':0', check=False)
 
 
 def versions(serial):
@@ -177,7 +183,12 @@ def main():
     if before[APP] is None or (args.face is not None) != (before[FACE] is not None):
         sys.exit(f'The watch is not as the run needs it ({before}); nothing was tried')
     if args.proxy:
+        # The watch's proxy is given back as it was however the run ends, so a later check does not depend on it.
+        was = p.adb(s, 'shell', 'settings', 'get', 'global', 'http_proxy', check=False).strip()
+        atexit.register(restore_proxy, s, was)
         p.adb(s, 'shell', 'settings', 'put', 'global', 'http_proxy', args.proxy)
+    if s == p.WATCH:
+        p.finish_watch_setup()   # a fresh watch emulator shows "Ready to go!" over everything
     p.adb(s, 'shell', 'appops', 'set', APP, 'REQUEST_INSTALL_PACKAGES', 'default', check=False)
     p.adb(s, 'shell', 'svc', 'power', 'stayon', 'true', check=False)
     p.adb(s, 'shell', 'input', 'keyevent', 'KEYCODE_WAKEUP', check=False)
