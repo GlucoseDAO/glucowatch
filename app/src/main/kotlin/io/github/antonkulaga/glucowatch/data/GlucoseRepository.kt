@@ -204,7 +204,7 @@ class GlucoseRepository(context: Context) {
             else -> return fetchPhone(settings, pairing)
         }
         // A watch that fetches for itself never syncs with its paired phone; it still says what it runs.
-        if (pairing != null && DebugPhoneSnapshot.read(appContext) == null) reportVersions(pairing)
+        if (pairing != null && DebugPhoneSnapshot.read(appContext) == null) Thread { reportVersions(pairing) }.start()
         return null
     }
 
@@ -350,8 +350,7 @@ class GlucoseRepository(context: Context) {
         val extras = io.github.antonkulaga.glucowatch.extras.WatchExtras.all
         android.util.Log.i("GlucoExtras", "After the phone sync: ${extras.size} extras")
         if (pairing == null || DebugPhoneSnapshot.read(appContext) != null) return
-        reportVersions(pairing)
-        if (extras.isEmpty()) return
+        if (extras.isEmpty()) { Thread { reportVersions(pairing) }.start(); return }
         val watchId = PhonePairingStore(appContext).watchId
         val phone = object : io.github.antonkulaga.glucowatch.extras.PhoneFiles {
             override fun files(installed: Map<String, Long>) = PhoneConnection(appContext).open(pairing.address) { _, input, output ->
@@ -361,7 +360,8 @@ class GlucoseRepository(context: Context) {
                 WatchLinkClient(watchId).fileChunk(input, output, pairing.key, file, offset, length)
             }
         }
-        Thread { io.github.antonkulaga.glucowatch.extras.WatchExtras.afterSync(appContext, phone) }.start()
+        // One after the other: the link takes one connection at a time.
+        Thread { reportVersions(pairing); io.github.antonkulaga.glucowatch.extras.WatchExtras.afterSync(appContext, phone) }.start()
     }
 
     /**
@@ -369,6 +369,7 @@ class GlucoseRepository(context: Context) {
      * the watch. Its own small request (never the one that asks for files), in both builds and whichever way the watch
      * gets its readings. Sent again only when a version or the pairing changed or a day passed; a phone out of reach is
      * tried again after half an hour. A phone app before 0.1.35 does not know the request, and nothing is lost.
+     * Blocks while it sends: call it off the fetch.
      */
     private fun reportVersions(pairing: PhonePairing) {
         val installed = listOf(glucowatch.core.update.WatchVersions.APP, glucowatch.core.update.WatchVersions.FACE).mapNotNull { name ->
@@ -383,12 +384,15 @@ class GlucoseRepository(context: Context) {
         if (installed.isEmpty() || sentThis || now - prefs.getLong("tried", 0L) in 0 until 30 * 60_000L) return
         prefs.edit().putLong("tried", now).apply()
         val watchId = PhonePairingStore(appContext).watchId
-        Thread {
-            runCatching {
+        // A connection opened the moment the sync's one closed is not answered (seen on the emulators, 2026-12-13):
+        // wait first, and try again a little later.
+        for (waitMs in longArrayOf(2_000, 5_000, 10_000)) {
+            Thread.sleep(waitMs)
+            val sent = runCatching {
                 PhoneConnection(appContext).open(pairing.address) { _, input, output -> WatchLinkClient(watchId).versions(input, output, pairing.key, installed) }
-                prefs.edit().putString("sent", text).putLong("at", now).remove("tried").apply()
-            }.onFailure { android.util.Log.w("GlucoLink", "The phone did not take this watch's versions", it) }
-        }.start()
+            }.onFailure { android.util.Log.w("GlucoLink", "The phone did not take this watch's versions: ${it.message}") }.isSuccess
+            if (sent) { prefs.edit().putString("sent", text).putLong("at", now).remove("tried").apply(); return }
+        }
     }
 
     /** Android refuses plain http unless the network security config allows the host (debug builds: the emulator's host). */
