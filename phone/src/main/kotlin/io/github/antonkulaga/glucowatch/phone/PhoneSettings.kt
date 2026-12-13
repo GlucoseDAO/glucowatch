@@ -66,8 +66,13 @@ data class PhoneSettings(
     val connected get() = source != LinkSource.DEMO || demoChosen
     /** Demo data the person chose: shown, and labelled as made up wherever its numbers are. */
     val demo get() = source == LinkSource.DEMO && demoChosen
-    val foodService get() = glucowatch.core.food.FoodService(foodUrl.ifBlank { glucowatch.core.food.FoodService.DEFAULT_URL }, foodKey,
-        foodModel.ifBlank { glucowatch.core.food.FoodService.DEFAULT_MODEL })
+    /**
+     * The online food models, as the Model field names them: one, or several separated by commas. The first
+     * estimates a meal; with more than one the meal dialog offers to compare them (RM28).
+     */
+    val foodModels: List<String> get() = foodModel.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(MAX_FOOD_MODELS)
+        .ifEmpty { listOf(glucowatch.core.food.FoodService.DEFAULT_MODEL) }
+    val foodService get() = glucowatch.core.food.FoodService(foodUrl.ifBlank { glucowatch.core.food.FoodService.DEFAULT_URL }, foodKey, foodModels.first())
 
     override fun toString() = "PhoneSettings(source=$source, predictor=$predictorId, credentials=redacted)"
 
@@ -112,6 +117,8 @@ data class PhoneSettings(
 
     companion object {
         val THERAPY_SOURCES = listOf(LinkSource.NIGHTSCOUT, LinkSource.CARELINK)
+        /** One meal is shown to at most this many online models. */
+        const val MAX_FOOD_MODELS = 4
     }
 }
 

@@ -4,14 +4,17 @@ import kotlinx.serialization.json.*
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** Only explicit announcements known at the forecast origin can enter future channels.
+/** Only explicit announcements known when the forecast is made can enter future channels. A replay makes its
+ * forecast at the origin (the default), so nothing learned later leaks in; a live forecast is made at the clock's
+ * time, up to fifteen minutes after its latest reading, and may know of a meal entered since that reading.
+ * [knownAt] is when the announcement became available, never moved back to fit an origin.
  * Logged deliveries remain history; in particular a delivered bolus is never a planned extra dose. */
 data class ForecastAnnouncement(val timeMillis: Long, val knownAt: Long, val carbs: Float? = null, val bolus: Float? = null) {
     init { require(listOfNotNull(carbs, bolus).all { it.isFinite() && it >= 0 }) }
     companion object {
-        fun tensor(origin: Long, steps: Int, allowed: Set<String>, plan: List<ForecastAnnouncement>): ForecastTensor {
+        fun tensor(origin: Long, steps: Int, allowed: Set<String>, plan: List<ForecastAnnouncement>, madeAt: Long = origin): ForecastTensor {
             val data = FloatArray(steps * 4) { Float.NaN }
-            val known = plan.filter { it.knownAt <= origin && it.timeMillis > origin }
+            val known = plan.filter { it.knownAt <= madeAt && it.timeMillis > origin }
             // An explicit meal schedule declares zero at other steps. No schedule means unknown.
             if ("carbs" in allowed && known.any { it.carbs != null }) for (i in 0 until steps) data[i * 4 + 3] = 0f
             for (event in known) {

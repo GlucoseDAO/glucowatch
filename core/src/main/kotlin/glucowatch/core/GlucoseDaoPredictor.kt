@@ -123,8 +123,11 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
 
     @Synchronized
     fun predict(history: List<GlucoseReading>, treatments: List<Treatment>, horizonMinutes: Int, therapy: ForecastTherapy = ForecastTherapy(),
-        plan: List<ForecastAnnouncement> = emptyList()): Prediction? {
+        plan: List<ForecastAnnouncement> = emptyList(), madeAt: Long? = null): Prediction? {
         val origin = history.lastOrNull()?.timeMillis ?: return null
+        // What the forecast may know: announced by the time it is made (the origin unless the caller says later).
+        val made = maxOf(madeAt ?: origin, origin)
+        val known = plan.filter { it.knownAt <= made }
         if (System.currentTimeMillis() - origin !in -60_000L..900_000L) return null
         val steps = horizonMinutes / 5
         if (steps !in 1..contract.horizonSteps || history.size < 12) return null
@@ -135,7 +138,7 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
         }, therapy.profiles)
         val matchingTreatments = treatments.filter { t -> t.timeMillis in firstGlucose..origin ||
             (t.durationMinutes != null && t.timeMillis <= origin && t.timeMillis + (t.durationMinutes * 60_000).toLong() > firstGlucose) }
-        val key = listOf(history, matchingTreatments, horizonMinutes, overlapping, plan)
+        val key = listOf(history, matchingTreatments, horizonMinutes, overlapping, known)
         if (key == previous) return previousResult
         previous = null
         previousResult = null
@@ -144,7 +147,7 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
             matchingTreatments.isNotEmpty() -> "Partial pump history · using available events"
             else -> "Glucose only · pump history unavailable"
         }
-        val raw = forecastValues(history, matchingTreatments, overlapping, plan)
+        val raw = forecastValues(history, matchingTreatments, overlapping, known, made)
         previous = key
         val offset = contract.gapStart ?: 0
         require(raw.size >= offset + steps) { "Model forecast output is shorter than its metadata" }
@@ -161,10 +164,10 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
     }
 
     fun inputs(history: List<GlucoseReading>, treatments: List<Treatment>, therapy: ForecastTherapy = ForecastTherapy(),
-        plan: List<ForecastAnnouncement> = emptyList()): Map<String, ForecastTensor> {
+        plan: List<ForecastAnnouncement> = emptyList(), madeAt: Long = history.last().timeMillis): Map<String, ForecastTensor> {
         val origin = history.last().timeMillis
         if (contract.family == "timestral") return mapOf(
-            "history" to maskedHistory(history, treatments, therapy), "future" to future(origin, plan))
+            "history" to maskedHistory(history, treatments, therapy), "future" to future(origin, plan, madeAt))
         val past = contract.pastSteps
         val first = origin - (past - 1) * STEP
         val glucose = FloatArray(past) { Float.NaN }
@@ -194,7 +197,7 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
         }
         val channels = listOf(glucose, basal, bolus, carbs)
         val data = FloatArray(past * 4) { index -> contract.scalers.getValue(contract.channels[index % 4]).scale(channels[index % 4][index / 4]) }
-        val future = future(origin, plan).values
+        val future = future(origin, plan, madeAt).values
         val scaledFuture = FloatArray(future.size) { i -> contract.scalers.getValue(contract.channels[i % 4]).scale(future[i]) }
         return mapOf("x_scaled" to ForecastTensor(longArrayOf(1, past.toLong(), 4), data),
             "future_scaled" to ForecastTensor(longArrayOf(1, contract.horizonSteps.toLong(), 4), scaledFuture))
@@ -204,15 +207,15 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
         MaskedForecastHistory.prepare(history, treatments, therapy,
             if (contract.stream != null) null else contract.pastSteps, contract.bridgeSteps, contract.basalCarrySteps)
 
-    private fun future(origin: Long, plan: List<ForecastAnnouncement>): ForecastTensor =
-        ForecastAnnouncement.tensor(origin, contract.horizonSteps, contract.futureChannels, plan)
+    private fun future(origin: Long, plan: List<ForecastAnnouncement>, madeAt: Long): ForecastTensor =
+        ForecastAnnouncement.tensor(origin, contract.horizonSteps, contract.futureChannels, plan, madeAt)
 
     /** Raw physical output for bundle validation, before the labelled live fallback. */
     @Synchronized
     fun forecastValues(history: List<GlucoseReading>, treatments: List<Treatment>, therapy: ForecastTherapy,
-        plan: List<ForecastAnnouncement> = emptyList()): FloatArray =
-        if (streaming != null) streaming.run(maskedHistory(history, treatments, therapy), future(history.last().timeMillis, plan), history.last().timeMillis)
-        else engine.run(inputs(history, treatments, therapy, plan), contract.outputName)
+        plan: List<ForecastAnnouncement> = emptyList(), madeAt: Long = history.last().timeMillis): FloatArray =
+        if (streaming != null) streaming.run(maskedHistory(history, treatments, therapy), future(history.last().timeMillis, plan, madeAt), history.last().timeMillis)
+        else engine.run(inputs(history, treatments, therapy, plan, madeAt), contract.outputName)
 
     @Synchronized
     override fun close() { streaming?.close(); engine.close() }

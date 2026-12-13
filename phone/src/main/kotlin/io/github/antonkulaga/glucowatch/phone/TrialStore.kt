@@ -186,13 +186,21 @@ internal class TrialStore(private val context: Context) {
         if (active(entry) && rev(entry.id) == entry.rev) { save(entry); true } else false
     }
 
+    private fun presentTime(id: String, readAt: Long?) =
+        readAt == null || glucowatch.core.trial.TrialJoin.presentTime(readAt, prefs.getLong("left:$id", 0L))
+
     /** The batches of one trial kept in the track store and not yet acknowledged by its server, oldest first. */
     fun pending(id: String): List<String> = if (get(id)?.localOnly == true) emptyList()
         else prefs.getString("pending:$id", "").orEmpty().split(',').filter { it.isNotBlank() }
 
-    fun savePending(id: String, batches: List<String>, person: String? = null) = synchronized(mutations) {
+    /**
+     * [readAt] is the revision of the copy of the trial the caller works from. A copy read before the phone left the
+     * trial writes nothing into the queue of a later rejoin, even as the same person: checked here, inside the lock,
+     * since a leave and a rejoin can both happen between the caller's own check and this write (#37).
+     */
+    fun savePending(id: String, batches: List<String>, person: String? = null, readAt: Long? = null) = synchronized(mutations) {
         // A send that finishes after the person left the trial must not bring its batches back.
-        if (!active(id)) return@synchronized
+        if (!active(id) || !presentTime(id, readAt)) return@synchronized
         val entry = get(id) ?: return@synchronized
         if (person != null && entry.session?.person != person) return@synchronized
         if (entry.localOnly) { prefs.edit().remove("pending:$id").apply(); return@synchronized }
@@ -202,8 +210,8 @@ internal class TrialStore(private val context: Context) {
     fun acknowledged(id: String): Set<String> = prefs.getString("ack:$id", "").orEmpty().split(',').filter { it.isNotBlank() }.toSet()
 
     /** A crash before this commit replays the batch; its server row keys make that replay idempotent. */
-    fun acknowledge(id: String, batch: String, person: String) = synchronized(mutations) {
-        if (!active(id) || get(id)?.session?.person != person) return@synchronized
+    fun acknowledge(id: String, batch: String, person: String, readAt: Long? = null) = synchronized(mutations) {
+        if (!active(id) || !presentTime(id, readAt) || get(id)?.session?.person != person) return@synchronized
         check(prefs.edit().putString("ack:$id", (acknowledged(id) + batch).joinToString(","))
             .putString("pending:$id", pending(id).filter { it != batch }.joinToString(",")).commit()) { "Could not save trial acknowledgement" }
     }

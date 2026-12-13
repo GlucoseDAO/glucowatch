@@ -375,8 +375,12 @@ from the bundled models or Hugging Face. The **Any model** tab mixes OpenRouter 
   followed.
 - **A meal logged now as an announced meal** (from the meal-forecast bug, 2026-12-12): R.80 was trained with meals
   announced in `future`; the app passes a just-logged meal as history at the last reading (3b3e45a), which moves R.80
-  almost as much on glucosuite-ml's runs (+57/+53 against +61/+62 mg/dL at 1/2 h for 60 g). Passing it as a
-  `ForecastAnnouncement` is a later improvement, checked with `scripts/meal_forecast_check.py`.
+  almost as much on glucosuite-ml's runs (+57/+53 against +61/+62 mg/dL at 1/2 h for 60 g). **Built 2026-12-12,
+  not released:** a meal logged since the latest reading goes to a model that takes announced meals as a
+  `ForecastAnnouncement` (`LoggedTreatments.forForecast`); other models get it at the latest reading as before. On
+  the emulator (`scripts/meal_forecast_check.py`, demo, R.80, a 110 g estimate) the forecast moved by +26, +56 and
+  +62 mg/dL at 30, 60 and 120 min; the same evening's run with the meal as history gave +5, +26 and +27, on another
+  stretch of demo glucose, so the two are not a like-for-like comparison. Not run on a phone.
 - **Other sources** (the owner, 2026-12-12: "ways to add other hf orgs and sources to model library ... random one may
   not [have our description format] and we require onnx, maybe we can allow editing those things manually?"). The
   library has a list of sources: GlucoseDao first, then any Hugging Face organisation or collection, and any endpoint

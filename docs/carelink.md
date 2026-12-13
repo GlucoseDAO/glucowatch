@@ -35,7 +35,31 @@ CareLink data varies by pump and upload. The reader keeps `INSULIN` boluses, `ME
 `MANUAL_TEMP_BASAL`, `USER_TEMP_BASAL`, or a `tempBasal` object) is kept as a setting: percent
 of the scheduled rate, or U/h, plus how long it was set for. While that duration is still
 running the watch says it is on, the percent or the U/h, and the time left. A duration of 0
-cancels it. `basal.basalRate` is shown as **Reported basal** in U/h at the pump upload's
+cancels it.
+
+A temporary basal is an interval (`TempBasal` in `core`): its start, its planned end, and the end it
+really had when a cancel, a newer temporary basal or a suspend marker came first. A later pulse or
+reported rate does not hide one that still runs. A percentage becomes U/h only with the rate
+scheduled at that time, which today comes from a Nightscout profile: 130 % of 1.0 U/h is 1.3 U/h,
+and across a change of the schedule the same percentage follows the new rate. CareLink's own data
+carries no schedule, so with CareLink alone a percentage stays a percentage, for the screen and for
+the forecast's basal input alike; it is never filled in from the single reported rate. An absolute
+rate passes through. This describes the setting, not what the pump delivered (the pump also rounds).
+On the phone the chart draws it in the basal row as a bar from its start to the end it really had,
+labelled *Temp 130%*, or *Temp 130% · 1.3 U/h* with a known schedule; the line under the chart says
+*Temp basal on · 130% · 18m left* while it runs.
+
+CareLink answers with the last day, and each answer replaces that day in the app. A temporary
+basal that CareLink shows only while it runs (the `tempBasal` object, with no marker in the
+history) is carried over, so a later answer without it does not erase it; read again with less time
+left, it stays one temporary basal from its first sight. What ended it (a cancel, a suspend) is
+carried over too, and one set again after a stop is a second temporary basal. When a marker has both
+`programmedDuration` and `effectiveDuration`, both are kept as they came and the planned length is
+the programmed one: what the effective one means has not been checked against a pump. Also not
+checked on a pump: whether the `tempBasal` object disappears at once when a temporary basal is
+cancelled early. The app takes only a cancel, a newer temporary basal or a suspend as an early end.
+
+`basal.basalRate` is shown as **Reported basal** in U/h at the pump upload's
 timestamp. This is a rate setting, not measured delivered insulin or a reconstructed historical
 schedule. The IOB value is taken from `activeInsulin`. No dose is calculated from a rate. The pump and uploading phone can have different clock offsets, so pump
 events use `medicalDeviceTime` paired with `lastMedicalDeviceDataUpdateServerTime` when present;

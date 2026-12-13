@@ -62,6 +62,16 @@ internal object TrialRejoinIntegrationCheck {
             check(runner.send(earlier, rows).let { it.sent == 0 && it.waiting == 0 } && backendCalls == 0) { "A copy read before leaving sent rows" }
             check(store.pending(trial.id).isEmpty())
             check(store.rev(trial.id) == second.rev)
+            // A send of the earlier time that finishes only now, as the same person, writes nothing into the new queue.
+            store.savePending(trial.id, listOf("earlier-batch"), "abcd0001", earlier.rev)
+            check(store.pending(trial.id).isEmpty()) { "An earlier time's send left its batch id in the new queue" }
+            store.acknowledge(trial.id, "earlier-batch", "abcd0001", earlier.rev)
+            check(store.acknowledged(trial.id).isEmpty()) { "An earlier time's send acknowledged a batch in the new time" }
+            // The present time's own writes still go in.
+            store.savePending(trial.id, listOf("new-batch"), "abcd0001", second.rev)
+            check(store.pending(trial.id) == listOf("new-batch"))
+            store.acknowledge(trial.id, "new-batch", "abcd0001", second.rev)
+            check(store.pending(trial.id).isEmpty() && store.acknowledged(trial.id) == setOf("new-batch"))
 
             // Withdraw, then its OK; joined again through a group string, as a new person.
             val beforeWithdrawal = store.get(trial.id)!!
