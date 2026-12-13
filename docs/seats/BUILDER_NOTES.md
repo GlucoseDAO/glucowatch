@@ -945,3 +945,4 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   checkout back to main), `versions`, `face-arc` and `.worktrees/versions`; `.worktrees/rm29` back to a neutral branch.
 - Open on the Arc clocks: ambient contrast of the centred clock, a red reading, 438/480 px, Livia's word on the shade.
 - Next `WatchVersions.NAMES` entry with the next version commit: `41L to "0.1.36"`.
+- 00:30 CET: clean-up done: local and remote branches `face-arc`, `watch-self-update` (also in extra, its checkout is on main) and `versions` removed, `.worktrees/versions` removed, `.worktrees/rm29` detached at main, the test-only APK deleted. The refused merge is filed on the kit as issue 1249. Nothing of mine runs.
