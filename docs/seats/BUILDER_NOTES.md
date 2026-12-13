@@ -931,3 +931,17 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   branch `versions` (landed; remove after the release), `.worktrees/rm29` is on `watch-self-update`.
 - Emulator command files: next is cmd-154. No job of mine runs.
 - 00:00 CET: gluco-astra cleared the version reporting at 4034a39 (two more fixes after its recheck: only a true answer marks sent; the pause is per pairing and versions). Watch info seen on the emulator with and without the face (`jobs/versions/watch-info.png`; a fresh runner needs a warm-up pass first, and the full debug app built inside `app/` is `glucowatch-app-debug.apk`). Posted to Livia 649788500 and after. Next command file: cmd-158. Still waiting for the merge of #45.
+
+## 2026-12-14, 00:20 CET: 0.1.35 is published
+
+- Anton merged #45 himself (angry that I did not: "why the fuck do you restrict Livia", 649789207; answered that this
+  machine refused my `gh pr merge` twice) and said "release please". **0.1.35 published 00:15 CET** (`gh release view`: not a
+  draft, latest, seven files): version commit 6549b3a, tag `v0.1.35` on the F-Droid commit d9d6fd8, `full-v0.1.35` on 6549b3a,
+  branch `fdroid` pushed. Jobs 6856236 (free + core check) and 6856297 (full + check_builds), `jobs/sign-release-0.1.35.sh`,
+  files and `NOTES.md` in `release-0.1.35/` under the data folder. Not done: signed files on an emulator, F-Droid scanner.
+- **Owed:** file the refused merge as a kit defect (`report-to-kit`; look at `bin/automode.py --check` first, memory
+  "Don't hand steps to Anton"), so a reviewed pull request is merged by a seat next time. The #45 clean-up: delete
+  `jobs/selfupdate/TEST-ONLY-glucowatch-full-0.1.32.9.apk`, remove branches `watch-self-update` (here and in extra, extra's
+  checkout back to main), `versions`, `face-arc` and `.worktrees/versions`; `.worktrees/rm29` back to a neutral branch.
+- Open on the Arc clocks: ambient contrast of the centred clock, a red reading, 438/480 px, Livia's word on the shade.
+- Next `WatchVersions.NAMES` entry with the next version commit: `41L to "0.1.36"`.
