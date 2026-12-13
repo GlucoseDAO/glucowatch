@@ -822,3 +822,24 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   without `extra/`: `.worktrees/builder-run`). The watch AVD's proxy is now `:0`.
 - Livia asked for heart and steps drawn with glucose (649714724): gluco-astra took the mockups (649714800); not mine yet.
 - Emulator command files: next is cmd-128. No job of mine runs.
+
+## 2026-12-13, 18:10 CET: 0.1.34 is out without #45; #31's fix being built and captured
+
+- The session was stopped by the account's usage limit from about 14:30 to 17:50 CET. Meanwhile gluco-astra published
+  [0.1.34](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.34) on Livia's word (the new Home, D37). It does
+  **not** hold [pull request 45](https://github.com/GlucoseDAO/glucowatch/pull/45), which is still open, still merges
+  cleanly with main (checked 17:55 CET) and still waits for Anton's or Livia's merge (the machine refuses mine).
+- Done at 13:50 CET, not noted before: `meal_afterwards_check.py --source nocturne` at main+#45, 23 checks passed on
+  Livia's public Nocturne record; picture posted to Anton (649717124). The meal dialog and forecast checks have not run
+  on real data.
+- [Pull request 31](https://github.com/GlucoseDAO/glucowatch/pull/31) (Dinu's face styles): correspondence's fix
+  `2005d97` (`.worktrees/pr31`, branch `fix/pr31-review`) was never pushed and its capture job 6841092 failed in 7 s
+  (no `.env` in that worktree, the emulator would not start); correspondence is stalled on the usage limit. My fallback
+  (posted 649716195, 15:00 CET) is running late: `.worktrees/builder-run` is at `2005d97`, build job 6852483
+  (`jobs/watch-face-debug.sbatch CHECKOUT`: core check, debug watch app and face; log `jobs/pr31-build-6852483.out`),
+  then `iow/cmd-129.sh` in emulator job 6852515 captures classic, clean and bold on the shared Nightscout into
+  `jobs/pr31-shots/STYLE/`. **Next:** look at the pictures; if they are right, push `2005d97` to Dinu's branch
+  (`arbust280:feat/watchface-redesign`), comment on the pull request with what ran, post the pictures in chat, review.
+- Livia and gluco-astra are drawing a new face ("Gluco Arc", mockups in chat, 649747094); Anton asked to show Livia
+  Dinu's unmerged faces (gluco-astra took it, 649744656). Not mine unless asked.
+- Emulator command files: next is cmd-130.
