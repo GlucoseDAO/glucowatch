@@ -236,11 +236,14 @@ class LinkService : Service() {
         // The full build's extras offer files (the watch packages of a newer release); the free build has none.
         private val appContext = context.applicationContext
 
-        override fun files(watchId: ByteArray, installed: Map<String, Long>) =
-            io.github.antonkulaga.glucowatch.extras.PhoneExtras.all.flatMap { extra ->
+        override fun files(watchId: ByteArray, installed: Map<String, Long>): List<glucowatch.core.link.LinkFile> {
+            // Reached only once the request opened with that watch's key: what it says it runs is shown beside it.
+            watches.reported(watchId.toHex(), installed)
+            return io.github.antonkulaga.glucowatch.extras.PhoneExtras.all.flatMap { extra ->
                 runCatching { extra.linkFiles(appContext, installed) }
                     .onFailure { Log.w(TAG, "${extra.label} could not list its files for the watch", it) }.getOrDefault(emptyList())
             }
+        }
 
         override fun fileChunk(name: String, versionCode: Long, offset: Long, length: Int): ByteArray =
             io.github.antonkulaga.glucowatch.extras.PhoneExtras.all.firstNotNullOfOrNull { it.linkFileChunk(appContext, name, versionCode, offset, length) }

@@ -658,7 +658,7 @@ class PairedWatches(context: Context) {
 
     fun remove(id: String) {
         prefs.edit().remove(id).apply()
-        link.edit().remove(SYNC + id).apply()
+        link.edit().remove(SYNC + id).remove(VERSIONS + id).apply()
     }
 
     /** Records that [id] fetched a snapshot. Kept in the link file: every string in [prefs] is read as a watch. */
@@ -669,8 +669,18 @@ class PairedWatches(context: Context) {
     /** The newest sync of any watch still paired, or null when none has synced through this phone. */
     fun lastSync(): Long? = all().mapNotNull { watch -> link.getLong(SYNC + watch.id, 0L).takeIf { it > 0 } }.maxOrNull()
 
+    /** Records the packages [id] says it runs (package to versionCode), as it lists them when it asks for files. */
+    fun reported(id: String, installed: Map<String, Long>) {
+        if (installed.isNotEmpty()) link.edit().putString(VERSIONS + id, glucowatch.core.update.WatchVersions.encode(installed)).apply()
+    }
+
+    /** What [id] last reported; null until it has (a watch app before 0.1.35 reports only from the full build). */
+    fun versions(id: String): Map<String, Long>? =
+        link.getString(VERSIONS + id, null)?.let(glucowatch.core.update.WatchVersions::decode)?.takeIf { it.isNotEmpty() }
+
     private companion object {
         const val SYNC = "sync."
+        const val VERSIONS = "versions."
     }
 }
 

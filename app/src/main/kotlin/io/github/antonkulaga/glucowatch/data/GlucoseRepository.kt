@@ -347,8 +347,10 @@ class GlucoseRepository(context: Context) {
     private fun afterPhoneSync(pairing: PhonePairing?) {
         val extras = io.github.antonkulaga.glucowatch.extras.WatchExtras.all
         android.util.Log.i("GlucoExtras", "After the phone sync: ${extras.size} extras")
-        if (extras.isEmpty() || pairing == null || DebugPhoneSnapshot.read(appContext) != null) return
+        if (pairing == null || DebugPhoneSnapshot.read(appContext) != null) return
         val watchId = PhonePairingStore(appContext).watchId
+        // The full build's update check below already tells the phone what this watch runs; the free build says it here.
+        if (extras.isEmpty()) { reportVersions(pairing, watchId); return }
         val phone = object : io.github.antonkulaga.glucowatch.extras.PhoneFiles {
             override fun files(installed: Map<String, Long>) = PhoneConnection(appContext).open(pairing.address) { _, input, output ->
                 WatchLinkClient(watchId).files(input, output, pairing.key, installed)
@@ -358,6 +360,27 @@ class GlucoseRepository(context: Context) {
             }
         }
         Thread { io.github.antonkulaga.glucowatch.extras.WatchExtras.afterSync(appContext, phone) }.start()
+    }
+
+    /**
+     * Tells the paired phone which versions of the app and the face this watch runs, so the phone can show them beside
+     * the watch. One small request after a sync that happened anyway, sent again only when a version changed or a day
+     * passed (the phone may have been reinstalled). A phone app before 0.1.28 does not know the request; nothing is lost.
+     */
+    private fun reportVersions(pairing: PhonePairing, watchId: ByteArray) {
+        val installed = listOf(glucowatch.core.update.WatchVersions.APP, glucowatch.core.update.WatchVersions.FACE).mapNotNull { name ->
+            runCatching { appContext.packageManager.getPackageInfo(name, 0).longVersionCode }.getOrNull()?.let { name to it }
+        }.toMap()
+        val prefs = appContext.getSharedPreferences("versions_report", Context.MODE_PRIVATE)
+        val text = glucowatch.core.update.WatchVersions.encode(installed) + "@" + pairing.address
+        val now = System.currentTimeMillis()
+        if (installed.isEmpty() || (prefs.getString("sent", null) == text && now - prefs.getLong("at", 0L) in 0 until 24 * 3_600_000L)) return
+        Thread {
+            runCatching {
+                PhoneConnection(appContext).open(pairing.address) { _, input, output -> WatchLinkClient(watchId).files(input, output, pairing.key, installed) }
+                prefs.edit().putString("sent", text).putLong("at", now).apply()
+            }.onFailure { android.util.Log.w("GlucoLink", "The phone did not take this watch's versions", it) }
+        }.start()
     }
 
     /** Android refuses plain http unless the network security config allows the host (debug builds: the emulator's host). */

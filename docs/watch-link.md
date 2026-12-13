@@ -65,6 +65,11 @@ one offered file from an offset. A phone app without them answers "Unknown reque
 offer; the link version stays 3. The phone updates itself only after the watch reports the new versions, so phone
 and watch never run different releases longer than the watch's confirmation takes.
 
+A Wear OS watch that takes no packages (the free build) still sends `FILES` after a sync, when a version changed or
+a day passed, only to say what it runs: the phone keeps the list a paired watch sent last and shows the watch app's
+and the face's versions beside that watch, with a line when they are older or newer than the phone app. The phone
+offers such a watch nothing.
+
 ## Dictionary messages
 
 Each top-level message is one JSON object with integer `v: 1` and string

@@ -4210,7 +4210,16 @@ open class MainActivity : Activity() {
         all.forEach { watch ->
             watchList.addView(LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(TextView(this@MainActivity).apply { text = watch.name; textSize = 16f; setTextColor(Brand.TEXT) }, weight())
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(TextView(this@MainActivity).apply { text = watch.name; textSize = 16f; setTextColor(Brand.TEXT) })
+                    // What the watch last said it runs; it says so at a sync (a watch app before 0.1.35: the full build only).
+                    val report = watches.versions(watch.id)?.let {
+                        glucowatch.core.update.WatchVersions.describe(it, BuildConfig.VERSION_CODE.toLong(), BuildConfig.VERSION_NAME)
+                    }
+                    addView(hint(report?.text ?: "Version not reported yet. The watch reports it at a sync."))
+                    report?.advice?.let { advice -> addView(TextView(this@MainActivity).apply { text = advice; textSize = 14f; setTextColor(Brand.TEXT) }) }
+                }, weight())
                 addView(Button(this@MainActivity).apply {
                     text = "Forget"; Brand.style(this, false)
                     setOnClickListener {
