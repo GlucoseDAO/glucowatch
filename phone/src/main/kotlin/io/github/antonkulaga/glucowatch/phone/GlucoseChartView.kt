@@ -308,6 +308,8 @@ class GlucoseChartView(context: Context) : View(context) {
         drawGrid(canvas, left, right, top, bottom, start, end, ::x)
         drawLevels(canvas, left, right, min, max, ::y)
         drawGaps(canvas, left, right, top, bottom, start, minOf(end, now), ::x)
+        // Cleared every frame: a window that does not hold now (history, a stale chart) must not keep the last frame's label.
+        nowInside = null
         if (now in start..end) drawNow(canvas, now, left, right, top, bottom, ::x)
         if (showHeart) drawHeart(canvas, left, right, top, bottom, start, end, ::x)
         drawFood(canvas, left, right, bottom, start, end, ::x, ::y)
