@@ -1,0 +1,9 @@
+GlucoArc.ttf 1440 times in HHMM and HH:MM passed with default HarfBuzz features.
+Four separate corner fonts match the full dial point for point.
+432 px, no overlap or clipping, minimum raster clearance 2.3 px.
+438 px, no overlap or clipping, minimum raster clearance 2.3 px.
+480 px, no overlap or clipping, minimum raster clearance 2.9 px.
+GlucoArcSide.ttf 1440 times in HHMM and HH:MM passed with default HarfBuzz features.
+432 px, no overlap or clipping, minimum raster clearance 2.3 px.
+438 px, no overlap or clipping, minimum raster clearance 2.3 px.
+480 px, no overlap or clipping, minimum raster clearance 2.9 px.
