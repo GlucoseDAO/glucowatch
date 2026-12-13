@@ -16,6 +16,12 @@ interface WatchExtra {
 
     /** After a successful sync with the paired phone, on a background thread; [phone] reaches it again. */
     fun afterSync(context: Context, phone: PhoneFiles) {}
+
+    /**
+     * What this extra adds to the watch's Watch info screen, under the build and version: a view of its own (its
+     * text and buttons), or null for nothing. Built on the main thread each time the screen opens.
+     */
+    fun infoPanel(activity: android.app.Activity): android.view.View? = null
 }
 
 /** The paired phone's file requests, each one link connection ([glucowatch.core.link.WatchLinkClient.files]). */
@@ -39,6 +45,11 @@ object WatchExtras {
     /** Runs every extra's [WatchExtra.afterSync]; one that fails is logged, and the sync is unaffected. */
     fun afterSync(context: Context, phone: PhoneFiles) = all.forEach { extra ->
         runCatching { extra.afterSync(context, phone) }.onFailure { Log.w(TAG, "${extra.label} failed after sync", it) }
+    }
+
+    /** Every extra's panel for Watch info; one that fails is logged and left out. */
+    fun infoPanels(activity: android.app.Activity): List<android.view.View> = all.mapNotNull { extra ->
+        runCatching { extra.infoPanel(activity) }.onFailure { Log.w(TAG, "${extra.label} has no info panel", it) }.getOrNull()
     }
 
     private const val TAG = "GlucoExtras"
