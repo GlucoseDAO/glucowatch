@@ -709,3 +709,8 @@ rounds per app). Not built of the review, said to it: a per-attempt log line in 
 `unattended`, with the next change there), a controlled delay for the lock (it was seen in all six runs).
 Recheck asked under 649625718. Learned: `adb shell` joins its arguments, so a command with a space in one
 argument goes as one quoted string. Emulator command files: next is cmd-112.
+
+**Pull request #31** (Dinu's watch face styles): he asked for the review's fixes on 2026-12-13 about 01:00 CET
+(649633790). Correspondence claimed them first (649633879, its worktree `.worktrees/pr31`); my claim is withdrawn
+(649634075), nothing of mine changed. Mine, by D30: review the new head when correspondence pushes it.
+Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 01:15 CET; look at its pane after).
