@@ -964,3 +964,23 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   `MY_PACKAGE_REPLACED` and boot?), then reproduce on paired emulators (`run_paired.py` helpers; `adb install -r` of the
   phone app while the watch keeps syncing; `dumpsys deviceidle force-idle` on the watch) and fix what is found.
 - Asked her one fact: is GlucoPhone's battery setting Unrestricted.
+
+## 2026-12-14, 01:00 CET: the two investigations, in flight (branch `lag-fixes` in `.worktrees/rm29`, not committed yet)
+
+- **Rig:** `jobs/lag/` in the data folder: `stub/g6-stub.apk` (an emulator-only app under the G6 package name that posts the
+  ongoing notification; `build.sh`), `soak2.py` (CPU per phase: A sync only, B notification repainted every 5 s, C Home
+  open), `lagtest.py` (kill-phone, update-phone, update-watch, kill-watch-in-fetch, watch-saver, phone-doze),
+  `full-debug-pair.sbatch CHECKOUT OUT` (both full debug APKs; `lag/base` = main, `lag/fix` = the fixes without the snapshot one).
+- **Emulator job 6856528** (gpu1, IDLE=1500, CMD_TIMEOUT=3000) runs cmd-158 to cmd-165 in turn: outputs `lag/run-base.out`,
+  `run-base-C.out`, `run-fix.out`, `lag-fix-1.out`, `lag-fix-2.out`, `lag-base-1.out` .. `-3.out`. Next command file: cmd-166.
+  Cancel the job when the last is done. Baseline phase A: 2.19 s of phone CPU in 10 min, 2 watch syncs.
+- **Fixes written (uncommitted, built once, job 6856550):** watch `RefreshReceiver` arms the next alarm before the fetch and
+  guards each step; phone: the notification listener drops repaints before building views and reading history, `isNew`
+  before the archive, the archive skipped when the cached texts are unchanged, Home drawn only on change or a new minute,
+  forecasts reused for unchanged inputs, `DexcomNotificationService.rebind` on boot, update, service and app start.
+- **gluco-astra's findings (649794140, 649795297, 649795460):** with G6 notifications and a saved Share login, a gap in the
+  history makes every watch pull fetch a day from Share and the answer waits for it: 48 s of delay, the watch gives up at
+  45 s. To fix: `PhoneRepository.snapshot` answers from the cache and repairs history off the answer.
+- **Livia (649794669, 649794847):** her phone had GlucoPhone battery-optimized; she set Unrestricted; wants proof the CPU use
+  will not drain the battery, and the cause of the connection issues. Owed: one answer under her message with the numbers
+  before and after, then commit, core check, review by gluco-astra, land on main; a release only on her or Anton's word.
