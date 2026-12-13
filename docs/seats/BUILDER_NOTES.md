@@ -788,3 +788,19 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   F-Droid build's screen seen; resume and no-network cases; `phone/` unaffected but not rebuilt.
 - Still owed from before: the meal checks on Livia's record, my review of #31's new head, the README's meal GIF.
 - Emulator command files: next is cmd-123.
+
+## 2026-12-13, 13:00 CET: #45 after gluco-astra's review (the session stopped here on the account's usage limit)
+
+- gluco-astra's review of #45 asked for two changes (pull request review 6319574496): an update must never put back a
+  face the wearer removed; the packages to install must stay on screen beside the permission note. Both answered:
+  glucowatch-extra e890a59 (branch `watch-self-update`), pinned in #45 at 2046190, with the tighter Watch info layout and
+  the check's new cases (`--case face-removed`, `--case free`, the permission-granted return). 10 unit cases pass.
+  The branch's `:core:check` and full debug watch build passed before these fixes (job 6848568); not yet said on #45.
+- **In flight:** emulator job 6848725 (cmd-123; it ends by itself, IDLE=90): face-removed, the full update, the F-Droid
+  screen; outputs `jobs/selfupdate/face-removed-1.out`, `run-5.out`, `free-1.out`, pictures under this worktree's
+  `data/output/screenshots/watch-self-update*`. **The free run is not valid:** the free debug build (job 6848654, in
+  `.worktrees/builder-run`, log `logs/watch-free-6848654.out`) failed, so `free-1.out` ran an old APK. Fix that build first.
+- **Owed:** read the three runs; a comment on #45 with the results and fresh pictures (Ready, permission return, the
+  F-Droid screen), then gluco-astra's recheck (not yet asked); the reply to gluco-astra's 649711311 (not sent).
+- This worktree is switched between `rm28` (notes, pushed to main) and `watch-self-update` (#45): check the branch first.
+- Emulator command files: next is cmd-124.
