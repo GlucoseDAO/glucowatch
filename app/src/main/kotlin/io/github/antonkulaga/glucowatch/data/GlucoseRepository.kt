@@ -381,17 +381,22 @@ class GlucoseRepository(context: Context) {
         val text = glucowatch.core.update.WatchVersions.encode(installed) + "@" + pairing.phoneId + "/" + pairing.key.contentHashCode()
         val now = System.currentTimeMillis()
         val sentThis = prefs.getString("sent", null) == text && now - prefs.getLong("at", 0L) in 0 until 24 * 3_600_000L
-        if (installed.isEmpty() || sentThis || now - prefs.getLong("tried", 0L) in 0 until 30 * 60_000L) return
-        prefs.edit().putLong("tried", now).apply()
+        // The pause after a failed try belongs to this pairing and these versions: another pairing or version tries at once.
+        val triedThis = prefs.getString("triedFor", null) == text && now - prefs.getLong("tried", 0L) in 0 until 30 * 60_000L
+        if (installed.isEmpty() || sentThis || triedThis) return
+        prefs.edit().putString("triedFor", text).putLong("tried", now).apply()
         val watchId = PhonePairingStore(appContext).watchId
         // A connection opened the moment the sync's one closed is not answered (seen on the emulators, 2026-12-13):
         // wait first, and try again a little later.
         for (waitMs in longArrayOf(2_000, 5_000, 10_000)) {
             Thread.sleep(waitMs)
-            val sent = runCatching {
+            val taken = runCatching {
                 PhoneConnection(appContext).open(pairing.address) { _, input, output -> WatchLinkClient(watchId).versions(input, output, pairing.key, installed) }
-            }.onFailure { android.util.Log.w("GlucoLink", "The phone did not take this watch's versions: ${it.message}") }.isSuccess
-            if (sent) { prefs.edit().putString("sent", text).putLong("at", now).remove("tried").apply(); return }
+            }.onFailure { android.util.Log.w("GlucoLink", "The phone did not take this watch's versions: ${it.message}") }.getOrNull()
+            if (taken == true) { prefs.edit().putString("sent", text).putLong("at", now).remove("tried").remove("triedFor").apply(); return }
+            // A phone app before 0.1.35 answered that it does not know the request: nothing was recorded there, so
+            // nothing is marked as sent here, and it is asked again after the pause (it may have been updated).
+            if (taken == false) return
         }
     }
 
