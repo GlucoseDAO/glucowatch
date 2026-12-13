@@ -284,7 +284,7 @@ class GlucoseChartView(context: Context) : View(context) {
         // Livia, 2026-12-13: "three separate graphs, heart and steps smaller while glucose larger", in the height the
         // glucose chart has. Heart rate (its track on) and steps each get a thin lane under the glucose, on its time
         // axis, only while the window has data for them.
-        val heartOn = showHeart && heart.count { it.timeMillis in start..end } >= 2
+        val heartOn = showHeart && heart.any { it.timeMillis in start..end }
         val stepsOn = showSteps && steps.any { it.startMillis in start..end && it.count > 0 }
         val laneGap = dp(8f)
         val lanes = (if (heartOn) dp(HEART_LANE) + laneGap else 0f) + (if (stepsOn) dp(STEPS_LANE) + laneGap else 0f)
@@ -570,7 +570,7 @@ class GlucoseChartView(context: Context) : View(context) {
         start: Long, end: Long, x: (Long) -> Float,
     ) {
         val window = heart.filter { it.timeMillis in start..end }
-        if (window.size < 2) return
+        if (window.isEmpty()) return
         val low = window.minOf { it.bpm }
         val highest = window.maxOf { it.bpm }
         // The scale keeps at least 10 bpm so a flat hour does not look jagged; the label says what was measured.

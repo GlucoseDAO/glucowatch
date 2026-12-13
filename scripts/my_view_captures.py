@@ -204,7 +204,8 @@ def home():
     adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3'); time.sleep(2)
     launch(); time.sleep(6); top()
     ps.shot('home-demo-1.3')
-    overview(['home-real', 'home-demo', 'home-side-menu-swiped-up', 'home-customize', 'home-demo-1.3'], 'overview-home')
+    frames = ['home-real', 'home-demo', 'home-side-menu-swiped-up', 'home-customize', 'home-demo-1.3']
+    overview([name for name in frames if (OUT / f'{name}.png').is_file()], 'overview-home')
 
 
 def main():

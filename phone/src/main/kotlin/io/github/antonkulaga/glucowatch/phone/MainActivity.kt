@@ -3625,7 +3625,8 @@ open class MainActivity : Activity() {
         }
         scope.launch {
             val saved=runCatching { heartSource.samples(now - HEART_HOURS * 3_600_000L) }.getOrDefault(emptyList())
-            if(store.load().configurationKey==settings.configurationKey)showHeart(saved)
+            val current = store.load()
+            if (current.configurationKey == settings.configurationKey && current.demo == settings.demo) showHeart(saved)
         }
     }
 
@@ -3644,7 +3645,8 @@ open class MainActivity : Activity() {
                         row.value?.let { glucowatch.core.StepInterval(row.time, row.end ?: row.time, it) } }, from, now)
                 }
             }.getOrDefault(emptyList())
-            if (store.load().configurationKey == settings.configurationKey) chart.steps = bins
+            val current = store.load()
+            if (current.configurationKey == settings.configurationKey && current.demo == settings.demo) chart.steps = bins
         }
     }
 
@@ -4002,17 +4004,24 @@ open class MainActivity : Activity() {
         }
     }
 
+    /** Both Connect and configuration import can replace the source while Home is still on screen. */
+    private fun refreshHomeActivity(old: PhoneSettings, new: PhoneSettings) {
+        if (old.configurationKey != new.configurationKey || old.demo != new.demo || old.source != new.source) {
+            // Clear both the lanes and the current pulse before starting the new asynchronous reads.
+            chart.steps = emptyList()
+            showHeart(emptyList())
+            refreshHeartRate()
+        } else if (old.heartTrack != new.heartTrack) {
+            chart.showHeart = new.heartTrack
+            updateHeartRow()
+        }
+    }
+
     private fun applyConnectionSettings(old: PhoneSettings, new: PhoneSettings, keepHistory: Boolean) {
         result.text = "Testing…"
         scope.launch {
             repository.changeSettings(new, keepHistory)
-            // Demo data brings its own heart rate; a real source reads Health Connect.
-            // The lanes belong to an account: another account, an import or the demo turned on or off clears them and
-            // reads them again, so one account's activity never sits beside another's glucose (gluco-astra on d45154d).
-            if (new.source != old.source || new.configurationKey != old.configurationKey || new.demo != old.demo) {
-                chart.steps = emptyList(); chart.heart = emptyList()
-                refreshHeartRate()
-            }
+            refreshHomeActivity(old, new)
             val state = repository.refresh()
             render(state)
             result.text = when {
@@ -4057,6 +4066,7 @@ open class MainActivity : Activity() {
                     imported.carelinkToken?.let(carelinkStore::save)
                     if (clearCarelink) carelinkStore.save(null)
                 }
+                refreshHomeActivity(previous, settings)
                 fillConfigurationFields(settings)
                 var modelOutcome = ""
                 if (!imported["HF_MODEL_ADDRESS"].isNullOrBlank() ||
