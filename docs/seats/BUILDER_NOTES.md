@@ -757,3 +757,34 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   START button's place on the picture; commit; tell gluco-garmin/lead the result (owed: only "taken" was sent, 649674396).
 - gluco-astra cleared the reconnect cases at 81537d3; a low-priority parser edge is left (same-millisecond lines).
 - Emulator command files: next is cmd-119. No other job of mine runs.
+
+## 2026-12-13 midday: Garmin both ways in the simulator; D36, the watch updates itself (pull request 45)
+
+- **Garmin:** both the watch app's and the data field's requests reach the phone in the simulator and are answered
+  (`garmin_sim_check.py --expect-from-watch`, with `--field` for the field; the driver taps the glance, `GLANCE_TAP`).
+  Told gluco-garmin/lead in `#glucowatch > gluco-garmin`. Not run: alarm_ack, a real watch, the Garmin Connect link.
+- **The owner's morning** (`#glucowatch > general chat`): Livia's watch had no readings for 11 h overnight (gluco-astra's
+  review 649692769: no reconnect regression found, two ways it can recur: the watch's next alarm is set only after a fetch;
+  the phone's Dexcom notification listener is not rebound; nobody has built a fix yet); his own Install on watch tap that
+  said nothing; and D36: "let's allow full version watch to update directly from GitHub releases, also the watch info should
+  show if it is fdroid or full", then "Ok, let's merge" to gluco-astra's mockup.
+- **Split with the lead** (649707663, my 649707746): the lead has the phone's Install on watch screen whole
+  (`updater/WatchInstallActivity.kt`); I have D36 and gluco-astra's two updater faults. The lead has a worktree inside
+  glucowatch-extra (`.worktrees/`); tell it before pushing extra's main.
+- **D36 is built, in review, not merged:** [pull request 45](https://github.com/GlucoseDAO/glucowatch/pull/45), branch
+  `watch-self-update` (2ce0074), with glucowatch-extra's branch `watch-self-update` (2041fab) pinned in its `extra.lock`.
+  The extras' main checkout sits on that branch; this worktree has `extra` linked to it (untracked: never `git add -A` here).
+  Free code: `WatchInfoActivity`, `WatchExtra.infoPanel`, `core/update/WatchRelease.kt` (`WatchReleaseTest`). Extras:
+  `DirectUpdates`, `WatchInstaller`, `WatchUpdates.Source` (a folder per route), `WatchUpdateActivity` redrawn on resume.
+- **Seen on the watch emulator against the real 0.1.33** (`scripts/watch_self_update_check.py`, run-4 in the data
+  folder's `jobs/selfupdate/`): check, download, the refusal without the permission, Android's question for each package,
+  both at 0.1.33. The test build: `jobs/watch-old-release-test.sbatch WORKTREE 0.1.32.9 37`, signed by hand with the release
+  key as `jobs/selfupdate/TEST-ONLY-glucowatch-full-0.1.32.9.apk` (never published; delete it when #45 is merged).
+  Use `--target-has-no-info` while the latest release is 0.1.33.
+- Learned: a non-exported activity cannot be started by the shell on a release build (go through the app's own screens);
+  Android's update question on a round watch has its buttons below the fold and asks once per package.
+- **Open on #45:** gluco-astra's review (asked 649710829); `:core:check` and the full debug build of the branch (job 6848568,
+  `logs/selfupd-check-6848568.out`), result owed as a comment on the pull request; pictures of the tightened layout; the
+  F-Droid build's screen seen; resume and no-network cases; `phone/` unaffected but not rebuilt.
+- Still owed from before: the meal checks on Livia's record, my review of #31's new head, the README's meal GIF.
+- Emulator command files: next is cmd-123.
