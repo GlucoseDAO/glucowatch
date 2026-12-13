@@ -80,6 +80,18 @@ def verdict(steps, after, expect, with_face):
     return problems
 
 
+def free_problems(texts, version):
+    """What is wrong with the F-Droid build's Watch info; empty when it is as it should be."""
+    problems = []
+    if build_line(texts) != ('F-Droid', version):
+        problems.append(f'the screen does not say F-Droid with {version}: {texts}')
+    if not any('F-Droid' in text and 'pdate' in text for text in texts if build_line([text]) is None):
+        problems.append('the screen does not say where this build\'s updates come from')
+    if button([(text, 0, 0) for text in texts], 'Check for updates', 'Download', 'Install update'):
+        problems.append('the F-Droid build offers an update of its own')
+    return problems
+
+
 def versions(serial):
     got = {}
     for package in (APP, FACE):
@@ -134,7 +146,8 @@ def reach(serial, *names, swipes=4):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('apk', type=Path, help='an older full watch app, signed with the release key')
-    parser.add_argument('--expect', required=True, help='the version of the latest release on GitHub')
+    parser.add_argument('--expect', help='the version of the latest release on GitHub (not needed with --case free)')
+    parser.add_argument('--case', choices=('update', 'face-removed', 'free'), default='update')
     parser.add_argument('--face', type=Path, help='an older face under the same key')
     parser.add_argument('--proxy', help='HOST:PORT of a web proxy for the watch')
     parser.add_argument('--target-has-no-info', action='store_true',
@@ -146,6 +159,10 @@ def main():
     absent = [str(path) for path in (args.apk, args.face) if path is not None and not path.is_file()]
     if absent:
         sys.exit(f'Not found: {", ".join(absent)}')
+    if args.case != 'free' and not args.expect:
+        sys.exit('--expect VERSION is needed')
+    if args.case == 'face-removed' and args.face is None:
+        sys.exit('--case face-removed needs --face')
     require_emulator(s)
     args.out.mkdir(parents=True, exist_ok=True)
     steps = {}
@@ -173,8 +190,14 @@ def main():
     texts = labels(s)
     shot(s, args.out, '1-watch-info')
     line = build_line(texts)
-    steps['1 Watch info says Full with the old version'] = line == ('Full', before[APP])
     say(f'1: {texts}')
+    if args.case == 'free':
+        problems = free_problems(texts, before[APP])
+        for problem in problems:
+            say('FAILED: ' + problem)
+        say('PASSED' if not problems else f'{len(problems)} problem(s)')
+        sys.exit(1 if problems else 0)
+    steps['1 Watch info says Full with the old version'] = line == ('Full', before[APP])
 
     reach(s, 'Check for updates')
     texts, _ = wait_labels(s, lambda t: offered(t) is not None or any('reach GitHub' in x or 'not possible' in x or 'Up to date' in x for x in t), 60)
@@ -189,6 +212,27 @@ def main():
     say(f'3: {texts}')
     steps['3 the download ends at Ready to install'] = ready
 
+    if args.case == 'face-removed':
+        # The wearer removes the face after the download: the update must not put it back.
+        p.adb(s, 'uninstall', FACE, check=False)
+        p.adb(s, 'shell', 'appops', 'set', APP, 'REQUEST_INSTALL_PACKAGES', 'allow')
+        reach(s, 'Install update')
+        texts, said = wait_labels(s, lambda t: any('can no longer be installed' in x for x in t), 20)
+        shot(s, args.out, '4-face-removed')
+        say(f'4, the face removed, after the tap: {texts}')
+        steps['4 with the face removed nothing is installed and the screen says so'] = said and versions(s) == {APP: before[APP], FACE: None}
+        reach(s, 'Check for updates')
+        texts, _ = wait_labels(s, lambda t: offered(t) is not None, 60)
+        shot(s, args.out, '5-app-only')
+        say(f'5, checked again: {texts}')
+        offer = offered(texts)
+        steps['5 checked again, the app alone is offered'] = bool(offer) and offer[:2] == (args.expect, 'App')
+        problems = [f'not seen: {name}' for name, seen in steps.items() if not seen]
+        for problem in problems:
+            say('FAILED: ' + problem)
+        say('PASSED' if not problems else f'{len(problems)} problem(s)')
+        sys.exit(1 if problems else 0)
+
     reach(s, 'Install update')
     time.sleep(5)
     shot(s, args.out, '4-permission-page')
@@ -196,12 +240,25 @@ def main():
     say(f'4, after the tap without the permission: {away}')
     p.adb(s, 'shell', 'input', 'keyevent', 'KEYCODE_BACK')
     time.sleep(3)
-    texts, told = wait_labels(s, lambda t: any('Allow GlucoWatch to install updates' in x for x in t), 15)
+    # What would be installed stays on screen with the instruction under it.
+    texts, told = wait_labels(s, lambda t: any('Allow GlucoWatch to install updates' in x and 'GlucoWatch ' + args.expect in x for x in t), 15)
     shot(s, args.out, '4-back')
     say(f'4, back: {texts}')
     steps['4 without the permission the screen says what to allow, and nothing is installed'] = told and 'Ready to install' not in away and versions(s) == before
 
     p.adb(s, 'shell', 'appops', 'set', APP, 'REQUEST_INSTALL_PACKAGES', 'allow')
+    # Back on the screen with the permission given: the instruction is gone, the packages are still named.
+    p.adb(s, 'shell', 'input', 'keyevent', 'KEYCODE_HOME')
+    time.sleep(2)
+    p.adb(s, 'shell', 'am', 'start', '-n', f'{APP}/.ui.MainActivity')
+    time.sleep(4)
+    texts = labels(s)
+    if 'Ready to install' not in texts:   # the task did not come back on Watch info: go there again
+        open_info(s)
+        texts = labels(s)
+    shot(s, args.out, '4-granted')
+    say(f'4, granted and back: {texts}')
+    steps['4b with the permission given the instruction is gone'] = 'Ready to install' in texts and not any('Allow GlucoWatch' in x for x in texts)
     reach(s, 'Install update')
     confirmed = asked = False
     deadline = time.monotonic() + 150

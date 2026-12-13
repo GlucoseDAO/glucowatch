@@ -32,6 +32,13 @@ def test_a_button_is_found_by_its_label_whatever_the_case():
     assert check.button([('Update available', 1, 1)], *check.CONFIRM) is None   # a title is no button
 
 
+def test_the_free_build_says_f_droid_and_offers_no_update():
+    assert check.free_problems(['GlucoWatch', 'F-Droid · 0.1.33', 'Update through F-Droid'], '0.1.33') == []
+    assert len(check.free_problems(['GlucoWatch', 'Full · 0.1.33', 'Check for updates'], '0.1.33')) == 3
+    assert any('offers an update' in p for p in check.free_problems(['F-Droid · 0.1.33', 'Update through F-Droid', 'CHECK FOR UPDATES'], '0.1.33'))
+    assert any('where this build' in p for p in check.free_problems(['GlucoWatch', 'F-Droid · 0.1.33'], '0.1.33'))
+
+
 STEPS = {'1': True, '2': True}
 
 
