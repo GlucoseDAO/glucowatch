@@ -129,8 +129,14 @@ def tap(serial, *names):
 def open_info(serial):
     """Watch info the way a wearer reaches it: the app, Settings at the foot of its first screen, Watch info at the
     foot of Settings. Returns whether it was reached."""
-    p.adb(serial, 'shell', 'am', 'start', '-S', '-W', '-n', f'{APP}/.ui.MainActivity')
-    time.sleep(4)
+    for _ in range(4):
+        p.adb(serial, 'shell', 'am', 'start', '-S', '-W', '-n', f'{APP}/.ui.MainActivity')
+        time.sleep(4)
+        if not any('ready to go' in label.lower() for label in labels(serial)):
+            break
+        # A watch emulator just booted keeps its first-boot screen over the app for a while.
+        p.finish_watch_setup()
+        time.sleep(10)
     if not reach(serial, 'Settings', swipes=12):
         return False
     time.sleep(3)
@@ -252,7 +258,7 @@ def main():
     p.adb(s, 'shell', 'input', 'keyevent', 'KEYCODE_BACK')
     time.sleep(3)
     # What would be installed stays on screen with the instruction under it.
-    texts, told = wait_labels(s, lambda t: any('Allow GlucoWatch to install updates' in x and 'GlucoWatch ' + args.expect in x for x in t), 15)
+    texts, told = wait_labels(s, lambda t: any('Allow installs for GlucoWatch' in x and 'GlucoWatch ' + args.expect in x for x in t), 15)
     shot(s, args.out, '4-back')
     say(f'4, back: {texts}')
     steps['4 without the permission the screen says what to allow, and nothing is installed'] = told and 'Ready to install' not in away and versions(s) == before
@@ -269,7 +275,7 @@ def main():
         texts = labels(s)
     shot(s, args.out, '4-granted')
     say(f'4, granted and back: {texts}')
-    steps['4b with the permission given the instruction is gone'] = 'Ready to install' in texts and not any('Allow GlucoWatch' in x for x in texts)
+    steps['4b with the permission given the instruction is gone'] = 'Ready to install' in texts and not any('Allow installs' in x for x in texts)
     reach(s, 'Install update')
     confirmed = asked = False
     deadline = time.monotonic() + 150
