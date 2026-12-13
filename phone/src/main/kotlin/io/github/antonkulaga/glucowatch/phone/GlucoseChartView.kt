@@ -61,6 +61,9 @@ class GlucoseChartView(context: Context) : View(context) {
     /** Steps per 15 minutes, for the steps lane under the glucose; the lane shows only while it has steps. */
     var steps: List<glucowatch.core.StepBin> = emptyList()
         set(value) { field = value; invalidate() }
+    /** Customize Home's Steps switch (D37). */
+    var showSteps: Boolean = true
+        set(value) { field = value; invalidate() }
     var food: List<FoodEntry> = emptyList()
         set(value) {
             field = value
@@ -282,7 +285,7 @@ class GlucoseChartView(context: Context) : View(context) {
         // glucose chart has. Heart rate (its track on) and steps each get a thin lane under the glucose, on its time
         // axis, only while the window has data for them.
         val heartOn = showHeart && heart.count { it.timeMillis in start..end } >= 2
-        val stepsOn = steps.any { it.startMillis in start..end && it.count > 0 }
+        val stepsOn = showSteps && steps.any { it.startMillis in start..end && it.count > 0 }
         val laneGap = dp(8f)
         val lanes = (if (heartOn) dp(HEART_LANE) + laneGap else 0f) + (if (stepsOn) dp(STEPS_LANE) + laneGap else 0f)
         val bottom = height - dp(22f) - mealRow - lanes

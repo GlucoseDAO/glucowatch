@@ -151,6 +151,15 @@ open class MainActivity : Activity() {
     /** The summary row under the reading (D37): insulin and carbs on board, where the basal row used to be. */
     private lateinit var iobValue: TextView
     private lateinit var cobValue: TextView
+    private lateinit var summary: LinearLayout
+    private lateinit var summaryColumns: List<Pair<View, () -> Boolean>>
+    /** The side menu beside the chart (D37): Food, Insulin and Edit, opened by Log or a swipe up on the range row. */
+    private lateinit var sideMenu: LinearLayout
+    private lateinit var sideFood: View
+    private lateinit var sideInsulin: View
+    private lateinit var logToggle: TextView
+    private var sideOpen = false
+    private val homeChoices by lazy { HomeChoices(this) }
     private lateinit var forecastNote: TextView
     private lateinit var mealSummary: TextView
     private lateinit var heartState: TextView
@@ -1478,6 +1487,11 @@ open class MainActivity : Activity() {
             addView(nowChip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(10) })
             addView(chartUnit)
+            addView(TextView(this@MainActivity).apply {
+                text = "Customize"; textSize = 12f; setTextColor(Brand.TEXT); typeface = Typeface.DEFAULT_BOLD
+                background = rounded(Brand.ROW, 12); setPadding(dp(11), dp(5), dp(11), dp(5))
+                setOnClickListener { openCustomizeHome() }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(10) })
         }
 
         rangeValue = metricValue()
@@ -1488,17 +1502,27 @@ open class MainActivity : Activity() {
         iobValue = metricValue()
         cobValue = metricValue()
         // D37: what Livia keeps from the old rows, under the reading: insulin and carbs on board and the forecast.
-        val summary = LinearLayout(this).apply {
-            setPadding(0, dp(6), 0, dp(10))
-            addView(metricColumn("Insulin on board", iobValue))
-            addView(divider())
-            addView(metricColumn("Carbs on board", cobValue))
-            addView(divider())
-            addView(metricColumn("Forecast", forecastValue, forecastNote).apply {
+        summary = LinearLayout(this).apply { setPadding(0, dp(6), 0, dp(10)) }
+        summaryColumns = listOf(
+            metricColumn("Insulin on board", iobValue) to { homeChoices.insulinOnBoard },
+            metricColumn("Carbs on board", cobValue) to { homeChoices.carbsOnBoard },
+            metricColumn("Forecast", forecastValue, forecastNote).apply {
                 // A tap moves the number to the next horizon: +30, +60, +120 min, the end.
                 setOnClickListener { cycleForecastReadout() }
-            })
+            } to { homeChoices.forecast },
+        )
+        sideMenu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(Brand.ROW, 18) }
+        fun side(drawable: Int, text: String, action: () -> Unit) = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true
+            contentDescription = text
+            addView(icon(drawable, Brand.TEXT, 24))
+            addView(TextView(this@MainActivity).apply { this.text = text; textSize = 12f; setTextColor(Brand.TEXT); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) })
+            setOnClickListener { if (!homeChoices.keepShortcutsOpen) showSideMenu(false); action() }
         }
+        sideFood = side(R.drawable.ic_camera, "Food") { logMeal() }
+        sideInsulin = side(R.drawable.ic_plus, "Insulin") { askInsulin() }
+        listOf(sideFood, sideInsulin, side(R.drawable.ic_more, "Edit") { openCustomizeHome() })
+            .forEach { sideMenu.addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)) }
         val metrics = LinearLayout(this).apply {
             setPadding(0, dp(10), 0, dp(14))
             addView(metricColumn("Time in range", rangeValue))
@@ -1529,7 +1553,11 @@ open class MainActivity : Activity() {
         val mealAction = actionRow(R.drawable.ic_camera, "Log a meal: photo or image", Brand.TEXT) { logMeal() }
         val insulinAction = actionRow(R.drawable.ic_plus, "Log insulin", Brand.TEXT) { askInsulin() }
         val disclaimer = hint("For information only. ${getString(R.string.app_name)} is not a medical device; keep using your CGM's official alerts.")
-        listOf(hero, summary, chartHeader, chart, periodPicker(), insulinLine, metrics, offer, mealAction, insulinAction,
+        val chartRow = LinearLayout(this).apply {
+            addView(chart, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(sideMenu, LinearLayout.LayoutParams(dp(72), LinearLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = dp(6) })
+        }
+        listOf(hero, summary, chartHeader, chartRow, periodPicker(), insulinLine, metrics, offer, mealAction, insulinAction,
             mealSummary, heartRow, disclaimer)
             .forEach(today::addView)
     }
@@ -1542,8 +1570,76 @@ open class MainActivity : Activity() {
                 setOnClickListener { chart.hours = hours.toDouble() }
             }, LinearLayout.LayoutParams(0, dp(36), 1f))
         }
+        logToggle = TextView(this).apply {
+            gravity = Gravity.CENTER; textSize = 13f; setTextColor(Brand.TEXT); typeface = Typeface.DEFAULT_BOLD
+            background = rounded(Brand.ROW, 14)
+            setOnClickListener { showSideMenu(!sideOpen) }
+        }
+        periodRow.addView(logToggle, LinearLayout.LayoutParams(0, dp(36), 1.2f).apply { leftMargin = dp(6) })
+        // A swipe up on the range row opens the side menu, a swipe down hides it (D37).
+        var downY = 0f
+        periodRow.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { downY = e.y; false }
+                android.view.MotionEvent.ACTION_UP -> {
+                    val dy = e.y - downY
+                    if (kotlin.math.abs(dy) > dp(40)) { showSideMenu(dy < 0); true } else false
+                }
+                else -> false
+            }
+        }
         highlightPeriod(chart.hours)
+        applyHomeChoices()
         return periodRow
+    }
+
+    /** Opens or hides the side menu; with Keep shortcuts open it stays. */
+    private fun showSideMenu(open: Boolean) {
+        sideOpen = open || homeChoices.keepShortcutsOpen
+        val any = homeChoices.logFood || homeChoices.logInsulin
+        sideMenu.visibility = if (sideOpen) View.VISIBLE else View.GONE
+        logToggle.text = if (sideOpen) "▾ Log" else "▴ Log"
+        logToggle.visibility = if (homeChoices.keepShortcutsOpen || !any && !sideOpen) View.GONE else View.VISIBLE
+    }
+
+    /** Home as Customize Home says: the steps lane, the summary's fields, the side menu's shortcuts (D37). */
+    private fun applyHomeChoices() {
+        chart.showSteps = homeChoices.steps
+        summary.removeAllViews()
+        summaryColumns.filter { (_, on) -> on() }.forEachIndexed { i, (column, _) ->
+            (column.parent as? android.view.ViewGroup)?.removeView(column)
+            if (i > 0) summary.addView(divider())
+            summary.addView(column)
+        }
+        summary.visibility = if (summary.childCount == 0) View.GONE else View.VISIBLE
+        sideFood.visibility = if (homeChoices.logFood) View.VISIBLE else View.GONE
+        sideInsulin.visibility = if (homeChoices.logInsulin) View.VISIBLE else View.GONE
+        showSideMenu(sideOpen)
+    }
+
+    /** Customize Home: what appears with the glucose. */
+    private fun openCustomizeHome() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
+        fun section(title: String) = box.addView(TextView(this).apply { text = title; textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(14), 0, dp(4)) })
+        fun toggle(title: String, note: String?, on: Boolean, set: (Boolean) -> Unit) = box.addView(android.widget.Switch(this).apply {
+            text = if (note == null) title else "$title\n$note"; textSize = 16f; setTextColor(Brand.TEXT); isChecked = on
+            setPadding(0, dp(8), 0, dp(8))
+            setOnCheckedChangeListener { _, checked -> set(checked); applyHomeChoices() }
+        })
+        box.addView(TextView(this).apply { text = "Glucose stays visible. Choose what appears with it."; textSize = 14f; setTextColor(Brand.MUTED) })
+        section("Charts")
+        toggle("Heart rate", null, store.load().heartTrack) { if (it != store.load().heartTrack) toggleHeartTrack() }
+        toggle("Steps", "Each bar covers 15 minutes", homeChoices.steps) { homeChoices.steps = it }
+        section("Glucose summary")
+        toggle("Insulin on board", null, homeChoices.insulinOnBoard) { homeChoices.insulinOnBoard = it }
+        toggle("Carbs on board", null, homeChoices.carbsOnBoard) { homeChoices.carbsOnBoard = it }
+        toggle("Forecast", null, homeChoices.forecast) { homeChoices.forecast = it }
+        section("Side menu")
+        toggle("Log food", null, homeChoices.logFood) { homeChoices.logFood = it }
+        toggle("Log insulin", null, homeChoices.logInsulin) { homeChoices.logInsulin = it }
+        toggle("Keep shortcuts open", "Otherwise, swipe up on Log to show them", homeChoices.keepShortcutsOpen) { homeChoices.keepShortcutsOpen = it }
+        AlertDialog.Builder(this).setTitle("Customize Home").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Done", null).show()
     }
 
     /** Lights the period nearest the chart's window, which pinching moves between the presets. */
