@@ -302,4 +302,38 @@ class PhoneLinkTest {
         val refused = assertFailsWith<LinkException> { connect(phone) { i, o -> WatchLinkClient(watchId).fileChunk(i, o, key, file, 0, 10) } }
         assertTrue("offers no files" in refused.message.orEmpty())
     }
+
+    private class VersionPhone : PhoneLinkHandler by FakePhone() {
+        val phone = FakePhone()
+        var reported: Map<String, glucowatch.core.update.WatchVersions.Installed>? = null
+        var askedForFiles = false
+        override fun keyFor(watchId: ByteArray) = phone.keyFor(watchId)
+        override fun pairingOpen() = phone.pairingOpen()
+        override fun offerPairing(watchId: ByteArray, keys: PairingKeys) = phone.offerPairing(watchId, keys)
+        override fun versions(watchId: ByteArray, installed: Map<String, glucowatch.core.update.WatchVersions.Installed>) { reported = installed }
+        override fun files(watchId: ByteArray, installed: Map<String, Long>): List<LinkFile> { askedForFiles = true; return emptyList() }
+    }
+
+    @Test
+    fun `a watch's version report reaches the phone with its names and is never a request for files`() {
+        val phone = VersionPhone()
+        val key = connect(phone) { i, o -> WatchLinkClient(watchId).pair(i, o) }.keys.key
+        val installed = mapOf(
+            "io.example.watch" to glucowatch.core.update.WatchVersions.Installed(40, "0.1.35"),
+            "io.example.face" to glucowatch.core.update.WatchVersions.Installed(39, null),
+        )
+        assertTrue(connect(phone) { i, o -> WatchLinkClient(watchId).versions(i, o, key, installed) })
+        assertEquals(installed, phone.reported)
+        assertTrue(!phone.askedForFiles)
+    }
+
+    @Test
+    fun `a version report under a wrong key is refused and records nothing`() {
+        val phone = VersionPhone()
+        connect(phone) { i, o -> WatchLinkClient(watchId).pair(i, o) }
+        assertFailsWith<LinkException> {
+            connect(phone) { i, o -> WatchLinkClient(watchId).versions(i, o, ByteArray(32) { 7 }, mapOf("a" to glucowatch.core.update.WatchVersions.Installed(1))) }
+        }
+        assertNull(phone.reported)
+    }
 }

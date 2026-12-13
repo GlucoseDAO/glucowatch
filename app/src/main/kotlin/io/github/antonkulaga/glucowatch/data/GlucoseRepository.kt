@@ -203,6 +203,8 @@ class GlucoseRepository(context: Context) {
             account != null -> SourceSync(syncCache(settings), includeProfiles = settings.predictorId == "onnx").fetch(account, settings.chartHours)
             else -> return fetchPhone(settings, pairing)
         }
+        // A watch that fetches for itself never syncs with its paired phone; it still says what it runs.
+        if (pairing != null && DebugPhoneSnapshot.read(appContext) == null) reportVersions(pairing)
         return null
     }
 
@@ -348,9 +350,9 @@ class GlucoseRepository(context: Context) {
         val extras = io.github.antonkulaga.glucowatch.extras.WatchExtras.all
         android.util.Log.i("GlucoExtras", "After the phone sync: ${extras.size} extras")
         if (pairing == null || DebugPhoneSnapshot.read(appContext) != null) return
+        reportVersions(pairing)
+        if (extras.isEmpty()) return
         val watchId = PhonePairingStore(appContext).watchId
-        // The full build's update check below already tells the phone what this watch runs; the free build says it here.
-        if (extras.isEmpty()) { reportVersions(pairing, watchId); return }
         val phone = object : io.github.antonkulaga.glucowatch.extras.PhoneFiles {
             override fun files(installed: Map<String, Long>) = PhoneConnection(appContext).open(pairing.address) { _, input, output ->
                 WatchLinkClient(watchId).files(input, output, pairing.key, installed)
@@ -364,21 +366,27 @@ class GlucoseRepository(context: Context) {
 
     /**
      * Tells the paired phone which versions of the app and the face this watch runs, so the phone can show them beside
-     * the watch. One small request after a sync that happened anyway, sent again only when a version changed or a day
-     * passed (the phone may have been reinstalled). A phone app before 0.1.28 does not know the request; nothing is lost.
+     * the watch. Its own small request (never the one that asks for files), in both builds and whichever way the watch
+     * gets its readings. Sent again only when a version or the pairing changed or a day passed; a phone out of reach is
+     * tried again after half an hour. A phone app before 0.1.35 does not know the request, and nothing is lost.
      */
-    private fun reportVersions(pairing: PhonePairing, watchId: ByteArray) {
+    private fun reportVersions(pairing: PhonePairing) {
         val installed = listOf(glucowatch.core.update.WatchVersions.APP, glucowatch.core.update.WatchVersions.FACE).mapNotNull { name ->
-            runCatching { appContext.packageManager.getPackageInfo(name, 0).longVersionCode }.getOrNull()?.let { name to it }
+            runCatching { appContext.packageManager.getPackageInfo(name, 0) }.getOrNull()
+                ?.let { name to glucowatch.core.update.WatchVersions.Installed(it.longVersionCode, it.versionName) }
         }.toMap()
         val prefs = appContext.getSharedPreferences("versions_report", Context.MODE_PRIVATE)
-        val text = glucowatch.core.update.WatchVersions.encode(installed) + "@" + pairing.address
+        // The pairing key's hash stands for the pairing: pairing again, even with the same phone, reports again.
+        val text = glucowatch.core.update.WatchVersions.encode(installed) + "@" + pairing.phoneId + "/" + pairing.key.contentHashCode()
         val now = System.currentTimeMillis()
-        if (installed.isEmpty() || (prefs.getString("sent", null) == text && now - prefs.getLong("at", 0L) in 0 until 24 * 3_600_000L)) return
+        val sentThis = prefs.getString("sent", null) == text && now - prefs.getLong("at", 0L) in 0 until 24 * 3_600_000L
+        if (installed.isEmpty() || sentThis || now - prefs.getLong("tried", 0L) in 0 until 30 * 60_000L) return
+        prefs.edit().putLong("tried", now).apply()
+        val watchId = PhonePairingStore(appContext).watchId
         Thread {
             runCatching {
-                PhoneConnection(appContext).open(pairing.address) { _, input, output -> WatchLinkClient(watchId).files(input, output, pairing.key, installed) }
-                prefs.edit().putString("sent", text).putLong("at", now).apply()
+                PhoneConnection(appContext).open(pairing.address) { _, input, output -> WatchLinkClient(watchId).versions(input, output, pairing.key, installed) }
+                prefs.edit().putString("sent", text).putLong("at", now).remove("tried").apply()
             }.onFailure { android.util.Log.w("GlucoLink", "The phone did not take this watch's versions", it) }
         }.start()
     }

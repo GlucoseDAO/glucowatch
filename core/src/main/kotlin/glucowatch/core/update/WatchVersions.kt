@@ -8,35 +8,48 @@ object WatchVersions {
     const val APP = "io.github.antonkulaga.glucowatch"
     const val FACE = "io.github.antonkulaga.glucowatch.watchface"
 
+    /** One installed package: its version code, and its version name when the watch sent one. */
+    class Installed(val code: Long, val name: String? = null) {
+        override fun equals(other: Any?) = other is Installed && other.code == code && other.name == name
+        override fun hashCode() = code.hashCode() * 31 + name.hashCode()
+        override fun toString() = "$code ${name.orEmpty()}".trim()
+    }
+
     /** What the phone shows under a paired watch: [text] always, [advice] only when something should be updated. */
     class Report(val text: String, val advice: String?)
 
     /** The release name of [code]; the phone's own when it is the phone's code, "build N" for one not listed. */
     fun name(code: Long, ownCode: Long, ownName: String): String = if (code == ownCode) ownName else NAMES[code] ?: "build $code"
 
-    /** [installed] as the watch reported it. The watch app is always there; a face that is not installed is left out. */
-    fun describe(installed: Map<String, Long>, ownCode: Long, ownName: String): Report {
+    /**
+     * [installed] as the watch reported it. The watch app is always there; a face that is not installed is left out.
+     * The advice names the package that is behind, so nobody is told to update an app that is current.
+     */
+    fun describe(installed: Map<String, Installed>, ownCode: Long, ownName: String): Report {
         val app = installed[APP]
         val face = installed[FACE]
-        val text = listOf(
-            "Watch app " + (app?.let { name(it, ownCode, ownName) } ?: "not reported"),
-            "face " + (face?.let { name(it, ownCode, ownName) } ?: "not installed"),
-        ).joinToString(" · ")
-        val codes = listOfNotNull(app, face)
+        fun shown(it: Installed) = it.name?.takeIf(String::isNotBlank) ?: name(it.code, ownCode, ownName)
+        val text = "Watch app " + (app?.let(::shown) ?: "not reported") + " · face " + (face?.let(::shown) ?: "not installed")
+        val older = listOfNotNull("watch app".takeIf { app != null && app.code < ownCode }, "face".takeIf { face != null && face.code < ownCode })
+        val newer = listOfNotNull(app, face).any { it.code > ownCode }
         val advice = when {
-            codes.any { it < ownCode } -> "Older than this phone app ($ownName). Update the watch."
-            codes.any { it > ownCode } -> "Newer than this phone app ($ownName). Update the phone app."
+            older.size == 2 -> "The watch app and the face are older than this phone app ($ownName). Update the watch."
+            older.size == 1 -> "The ${older[0]} is older than this phone app ($ownName). Update the ${older[0]}."
+            newer -> "Newer than this phone app ($ownName). Update the phone app."
             else -> null
         }
         return Report(text, advice)
     }
 
-    /** One line for a preference: `package=code;package=code`. */
-    fun encode(installed: Map<String, Long>): String = installed.entries.sortedBy { it.key }.joinToString(";") { "${it.key}=${it.value}" }
+    /** One line for a preference: `package=code=name;package=code`. */
+    fun encode(installed: Map<String, Installed>): String = installed.entries.sortedBy { it.key }.joinToString(";") { (key, value) ->
+        listOfNotNull(key, value.code.toString(), value.name?.filter { it !in ";=|" }?.takeIf(String::isNotBlank)).joinToString("=")
+    }
 
-    fun decode(text: String): Map<String, Long> = text.split(';').mapNotNull { pair ->
-        val code = pair.substringAfter('=', "").toLongOrNull() ?: return@mapNotNull null
-        pair.substringBefore('=').takeIf { it.isNotBlank() }?.let { it to code }
+    fun decode(text: String): Map<String, Installed> = text.split(';').mapNotNull { entry ->
+        val parts = entry.split('=')
+        val code = parts.getOrNull(1)?.toLongOrNull() ?: return@mapNotNull null
+        parts[0].takeIf { it.isNotBlank() }?.let { it to Installed(code, parts.getOrNull(2)?.takeIf(String::isNotBlank)) }
     }.toMap()
 
     // Every release so far (the tags' versionCode and versionName). Add the new pair with each version commit; a

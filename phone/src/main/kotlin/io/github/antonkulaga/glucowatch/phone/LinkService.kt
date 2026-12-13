@@ -237,12 +237,23 @@ class LinkService : Service() {
         private val appContext = context.applicationContext
 
         override fun files(watchId: ByteArray, installed: Map<String, Long>): List<glucowatch.core.link.LinkFile> {
-            // Reached only once the request opened with that watch's key: what it says it runs is shown beside it.
-            watches.reported(watchId.toHex(), installed)
+            // A full watch app before 0.1.35 says what it runs only here, as version codes. Kept unless the same
+            // codes are already there (a newer watch also sends them with their names, in its own request).
+            val id = watchId.toHex()
+            if (watches.versions(id)?.installed?.mapValues { it.value.code } != installed) {
+                watches.reported(id, installed.mapValues { glucowatch.core.update.WatchVersions.Installed(it.value) })
+                PairingWindow.notifyListener()
+            }
             return io.github.antonkulaga.glucowatch.extras.PhoneExtras.all.flatMap { extra ->
                 runCatching { extra.linkFiles(appContext, installed) }
                     .onFailure { Log.w(TAG, "${extra.label} could not list its files for the watch", it) }.getOrDefault(emptyList())
             }
+        }
+
+        // Reached only once the request opened with that watch's key. Never passed to the extras: a report asks for nothing.
+        override fun versions(watchId: ByteArray, installed: Map<String, glucowatch.core.update.WatchVersions.Installed>) {
+            watches.reported(watchId.toHex(), installed)
+            PairingWindow.notifyListener()
         }
 
         override fun fileChunk(name: String, versionCode: Long, offset: Long, length: Int): ByteArray =

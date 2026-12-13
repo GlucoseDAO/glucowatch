@@ -432,6 +432,8 @@ open class MainActivity : Activity() {
         updateWatches()
         PairingWindow.listener = {
             updatePairing()
+            // A watch's version report arrives through the same call: the open list shows it without a restart.
+            updateWatches()
             updateLamps()
             // Pairing ran out with no watch paired: nothing left to listen for.
             if (!PairingWindow.isOpen && PairingWindow.pending == null) LinkService.update(this)
@@ -4214,10 +4216,13 @@ open class MainActivity : Activity() {
                     orientation = LinearLayout.VERTICAL
                     addView(TextView(this@MainActivity).apply { text = watch.name; textSize = 16f; setTextColor(Brand.TEXT) })
                     // What the watch last said it runs; it says so at a sync (a watch app before 0.1.35: the full build only).
-                    val report = watches.versions(watch.id)?.let {
-                        glucowatch.core.update.WatchVersions.describe(it, BuildConfig.VERSION_CODE.toLong(), BuildConfig.VERSION_NAME)
+                    val versions = watches.versions(watch.id)
+                    val report = versions?.let {
+                        glucowatch.core.update.WatchVersions.describe(it.installed, BuildConfig.VERSION_CODE.toLong(), BuildConfig.VERSION_NAME)
                     }
-                    addView(hint(report?.text ?: "Version not reported yet. The watch reports it at a sync."))
+                    addView(hint(report?.text ?: "Version not reported yet. The watch reports it when it next reaches this phone."))
+                    if (versions != null && versions.at > 0) addView(hint("Reported " + android.text.format.DateUtils.formatDateTime(this@MainActivity, versions.at,
+                        android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_ABBREV_MONTH)))
                     report?.advice?.let { advice -> addView(TextView(this@MainActivity).apply { text = advice; textSize = 14f; setTextColor(Brand.TEXT) }) }
                 }, weight())
                 addView(Button(this@MainActivity).apply {

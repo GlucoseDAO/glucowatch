@@ -653,6 +653,8 @@ class PairedWatches(context: Context) {
     fun keyFor(watchId: ByteArray): ByteArray? = all().firstOrNull { it.id == watchId.toHex() }?.key
 
     fun add(watchId: ByteArray, name: String, key: ByteArray) {
+        // A new pairing starts with nothing known about the watch: what an earlier pairing reported may be out of date.
+        link.edit().remove(VERSIONS + watchId.toHex()).apply()
         prefs.edit().putString(watchId.toHex(), Base64.getEncoder().encodeToString(key) + "|" + name).apply()
     }
 
@@ -669,14 +671,20 @@ class PairedWatches(context: Context) {
     /** The newest sync of any watch still paired, or null when none has synced through this phone. */
     fun lastSync(): Long? = all().mapNotNull { watch -> link.getLong(SYNC + watch.id, 0L).takeIf { it > 0 } }.maxOrNull()
 
-    /** Records the packages [id] says it runs (package to versionCode), as it lists them when it asks for files. */
-    fun reported(id: String, installed: Map<String, Long>) {
-        if (installed.isNotEmpty()) link.edit().putString(VERSIONS + id, glucowatch.core.update.WatchVersions.encode(installed)).apply()
+    /** What a watch said it runs, and when it said so: its own time, which a later glucose sync does not move. */
+    class Versions(val installed: Map<String, glucowatch.core.update.WatchVersions.Installed>, val at: Long)
+
+    /** Records the packages [id] says it runs. Only a watch still paired is recorded. */
+    fun reported(id: String, installed: Map<String, glucowatch.core.update.WatchVersions.Installed>, now: Long = System.currentTimeMillis()) {
+        if (installed.isEmpty() || !prefs.contains(id)) return
+        link.edit().putString(VERSIONS + id, glucowatch.core.update.WatchVersions.encode(installed) + "|" + now).apply()
     }
 
     /** What [id] last reported; null until it has (a watch app before 0.1.35 reports only from the full build). */
-    fun versions(id: String): Map<String, Long>? =
-        link.getString(VERSIONS + id, null)?.let(glucowatch.core.update.WatchVersions::decode)?.takeIf { it.isNotEmpty() }
+    fun versions(id: String): Versions? = link.getString(VERSIONS + id, null)?.let { text ->
+        val installed = glucowatch.core.update.WatchVersions.decode(text.substringBefore('|'))
+        Versions(installed, text.substringAfter('|', "").toLongOrNull() ?: 0L).takeIf { installed.isNotEmpty() }
+    }
 
     private companion object {
         const val SYNC = "sync."

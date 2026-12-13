@@ -65,10 +65,13 @@ one offered file from an offset. A phone app without them answers "Unknown reque
 offer; the link version stays 3. The phone updates itself only after the watch reports the new versions, so phone
 and watch never run different releases longer than the watch's confirmation takes.
 
-A Wear OS watch that takes no packages (the free build) still sends `FILES` after a sync, when a version changed or
-a day passed, only to say what it runs: the phone keeps the list a paired watch sent last and shows the watch app's
-and the face's versions beside that watch, with a line when they are older or newer than the phone app. The phone
-offers such a watch nothing.
+From 0.1.35 a Wear OS watch of either build also says what it runs in a request of its own, `VERSIONS` (7): its
+GlucoWatch packages, each with version code and version name; the answer is empty. It is sent after a fetch (from the
+phone or directly) when a version or the pairing changed or a day passed, and is never a `FILES` request, which a
+phone that offers packages reads as a watch waiting for an update. The phone keeps the list a paired watch sent
+last, with the time it arrived, shows the watch app's and the face's versions beside that watch with a line when one
+is older or newer than the phone app, and forgets the list with the pairing. A phone app without the request
+answers "Unknown request"; the link version stays 3.
 
 ## Dictionary messages
 
