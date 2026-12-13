@@ -107,6 +107,7 @@ class LinkService : Service() {
             stopSelf()
             return
         }
+        DexcomNotificationService.rebind(this)
         thread(name = "phone-link-server", isDaemon = true) { listen() }
         debugTcpPort()?.let { port -> thread(name = "phone-link-tcp", isDaemon = true) { listenTcp(port) } }
     }

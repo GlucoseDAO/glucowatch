@@ -42,9 +42,13 @@ class RefreshReceiver : BroadcastReceiver() {
 
         /** Fetch now, update all complications and arm the next alarm. Safe to call from anywhere. */
         suspend fun refreshNow(context: Context): GlucoseState {
+            // The next run is set before this one fetches. Until 0.1.35 it was set only after the fetch and everything
+            // below it, so a fetch that outlived the receiver's time, a stopped process or one failing step left the
+            // watch with no alarm at all, until its face or the app asked again. The exact time replaces this one below.
+            runCatching { arm(context, INTERVAL_MS + 20_000) }.onFailure { Log.w(TAG, "Could not set the next refresh", it) }
             val state = GlucoseRepository(context).refresh()
-            updateComplications(context)
-            StaleAlertReceiver.schedule(context, state)
+            runCatching { updateComplications(context) }.onFailure { Log.w(TAG, "Could not update the complications", it) }
+            runCatching { StaleAlertReceiver.schedule(context, state) }.onFailure { Log.w(TAG, "Could not set the stale alert", it) }
             if (SettingsStore(context).load().accountKey == state.settings.accountKey) runCatching {
                 glucowatch.alerts.AlertNotifications.evaluate(context,
                     state.settings.accountKey + ":" + state.relayedAccount.orEmpty(),
@@ -125,6 +129,11 @@ class RefreshReceiver : BroadcastReceiver() {
                     }
                 }
             }
+            arm(context, delay)
+        }
+
+        /** One alarm at a time: the same pending intent, so a later call replaces an earlier one. */
+        private fun arm(context: Context, delay: Long) {
             val am = context.getSystemService(AlarmManager::class.java)
             val pi = PendingIntent.getBroadcast(
                 context, 0, Intent(context, RefreshReceiver::class.java),

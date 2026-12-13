@@ -3458,9 +3458,19 @@ open class MainActivity : Activity() {
         PhoneAlertReceiver.schedule(this)
         updateVisibility()
         // Back on Home after leaving the app: the cursor is on now again, so the readout is the latest.
+        DexcomNotificationService.rebind(this)
         foregroundRefresh = scope.launch {
+            // The whole of Home is drawn again, and its forecast made again, only when what it shows changed or the
+            // minute did (the reading's age is in minutes). Until 0.1.35 both ran on every pass, every five seconds
+            // with G6 notifications as the source. The lamps are cheap and stay prompt.
+            var shown: Pair<PhoneState, Long>? = null
             while (isActive) {
-                render(repository.refresh(maxAgeMs = 60_000))
+                val state = repository.refresh(maxAgeMs = 60_000)
+                val minute = System.currentTimeMillis() / 60_000
+                if (shown?.first != state || shown?.second != minute) {
+                    render(state)
+                    shown = state to minute
+                } else updateLamps(state)
                 delay(if (store.load().usesDexcomNotifications) 5_000 else 60_000)
             }
         }

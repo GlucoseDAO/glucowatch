@@ -106,7 +106,7 @@ class PhoneRepository(context: Context) {
         }.start()
     }
 
-    private suspend fun fetch(maxAgeMs: Long): PhoneState = lock.withLock {
+    private suspend fun fetch(maxAgeMs: Long, repairHistory: Boolean = true): PhoneState = lock.withLock {
         withContext(Dispatchers.IO) {
             modelStore.prepareDefault()
             val settings = settingsStore.load()
@@ -136,7 +136,7 @@ class PhoneRepository(context: Context) {
                     val failures = CombinedSourceSync(retainMs = HISTORY_MS, includeProfiles = settings.predictorId == OnnxPredictor.ID)
                         .failures(primary, extras.values.toList(), CHART_HOURS, now)
                     fun failure(of: SyncSource?) = failures.firstOrNull { it.first === of }?.second
-                    backfillNotifications(settings, now)
+                    if (repairHistory) backfillNotifications(settings, now)
                     store(settings) {
                         putString("error", failures.joinToString("\n") { (source, message) -> "${source.label}: $message" }.ifEmpty { null })
                         // Kept per source, so each Connect card can say which connection failed.
@@ -184,25 +184,28 @@ class PhoneRepository(context: Context) {
     }
 
     /** Uses the same lock and account guard as remote fetches; a queued callback cannot cross a source switch. */
-    suspend fun acceptNotification(settings: PhoneSettings, packageName: String, reading: GlucoseReading?) = lock.withLock {
+    /** True when [reading] was stored as a new reading. */
+    suspend fun acceptNotification(settings: PhoneSettings, packageName: String, reading: GlucoseReading?): Boolean = lock.withLock {
         if (!settings.usesDexcomNotifications || settingsStore.load().configurationKey != settings.configurationKey ||
-            !DexcomNotificationService.hasAccess(appContext)) return@withLock
+            !DexcomNotificationService.hasAccess(appContext)) return@withLock false
         if (cache.getString(ACCOUNT, null) != settings.accountKey) store(settings) { clear() }
         val origin = cached(settings, "notificationPackage")
         if (origin.isNotEmpty() && origin != packageName) {
             store(settings) { putString("notificationError", "More than one G6 app is sending readings. Keep Quick Glance enabled in only one app.") }
-            return@withLock
+            return@withLock false
         }
         if (reading == null) {
-            store(settings) { putString("notificationError", "G6 notification has no readable current glucose. Check Quick Glance in the G6 app.") }
-            return@withLock
+            val message = "G6 notification has no readable current glucose. Check Quick Glance in the G6 app."
+            if (cached(settings, "notificationError") != message) store(settings) { putString("notificationError", message) }
+            return@withLock false
         }
         val now = System.currentTimeMillis()
-        if (now - reading.timeMillis > DexcomNotification.MAX_AGE_MS) return@withLock
+        if (now - reading.timeMillis > DexcomNotification.MAX_AGE_MS) return@withLock false
         val sourceCache = syncCache(settings)
-        archiveAvailable(state())
         val previous = CacheFormat.decodeReadings(sourceCache.get(SourceSync.READINGS).orEmpty())
-        if (!DexcomNotification.isNew(reading, previous.lastOrNull())) return@withLock
+        // Before the archive: a repaint of the same notification is no new reading and changes nothing to keep.
+        if (!DexcomNotification.isNew(reading, previous.lastOrNull())) return@withLock false
+        archiveAvailable(state())
         sourceCache.put(mapOf(SourceSync.READINGS to CacheFormat.encodeReadings(
             SourceSync.merge(previous, listOf(reading), now, HISTORY_MS))))
         store(settings) {
@@ -210,6 +213,7 @@ class PhoneRepository(context: Context) {
             remove("notificationError")
         }
         state().also {archiveAvailable(it);PhoneAlerts.evaluate(appContext,it)}
+        true
     }
 
     private fun notificationProblem(settings: PhoneSettings, latest: GlucoseReading?, now: Long): String? {
@@ -228,6 +232,20 @@ class PhoneRepository(context: Context) {
         if (System.currentTimeMillis() - latest.timeMillis > 15 * 60_000L) return null
         val predictor = if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor() ?: if(allowFallback)glucowatch.core.LinearTrendPredictor()else null
             else Predictors.byId(state.settings.predictorId)
+        // The same question gets the same answer without running the model again: Home, the warnings and each watch
+        // ask separately, and an imported model takes seconds on a phone. Whatever the model reads is in the key.
+        val announced = predictor is GlucoseDaoPredictor && "carbs" in predictor.contract.futureChannels
+        val key = listOf(state.settings.accountKey, state.settings.predictorId, predictor?.let(System::identityHashCode), horizonMinutes,
+            state.readings.hashCode(), if (predictor is GlucoseDaoPredictor) forecastLog(state, announced).hashCode() else 0,
+            state.therapy.hashCode()).joinToString("|")
+        synchronized(forecasts) { forecasts[key] }?.let { return it }
+        // A forecast that failed is not kept: the next call tries again, as before.
+        return forecastNow(state, horizonMinutes, predictor)?.also { made ->
+            synchronized(forecasts) { forecasts[key] = made; while (forecasts.size > 6) forecasts.remove(forecasts.keys.first()) }
+        }
+    }
+
+    private fun forecastNow(state: PhoneState, horizonMinutes: Int, predictor: glucowatch.core.GlucosePredictor?): Prediction? {
         return predictor?.let { runCatching {
             val minutes = if (state.settings.predictorId == OnnxPredictor.ID) minOf(horizonMinutes, it.defaultHorizonMinutes) else horizonMinutes
             if (it is GlucoseDaoPredictor) System.currentTimeMillis().let { now ->
@@ -288,7 +306,18 @@ class PhoneRepository(context: Context) {
     fun snapshot(horizonMinutes: Int): LinkSnapshot {
         // fetch, not refresh: an extra builds its message from this snapshot, so telling the extras of fresh data
         // from here would have them ask for a snapshot again, without end (seen with the Garmin simulator, 2026-12-12).
-        val state = runBlocking { fetch(FRESH_MS) }
+        // A watch is answered with what the phone holds. Filling a hole in the G6 notification history from Share can
+        // take longer than the watch waits (45 s), and it then kept its old reading though the phone had a fresh one:
+        // the repair runs after the answer, off it, at most one at a time.
+        val state = runBlocking { fetch(FRESH_MS, repairHistory = false) }
+        if (state.settings.usesDexcomNotifications && repairing.compareAndSet(false, true)) Thread {
+            try { runBlocking { lock.withLock { withContext(Dispatchers.IO) {
+                val settings = settingsStore.load()
+                if (settings.configurationKey == state.settings.configurationKey) {
+                    backfillNotifications(settings, System.currentTimeMillis()); archiveAvailable(state())
+                }
+            } } } } catch (e: Exception) { Log.w(TAG, "History repair failed", e) } finally { repairing.set(false) }
+        }.start()
         val settings = state.settings
         // The watch asks for as much as it can draw; the person's chosen length on the phone caps it, so the
         // watch shows the same window as the phone's chart.
@@ -471,6 +500,11 @@ class PhoneRepository(context: Context) {
         if(state.settings.source==LinkSource.DEMO)return
         val history=ExerciseHistoryStore(appContext)
         if(history.accountKey(settingsStore.load())!=history.accountKey(state.settings))return
+        // A watch asks every one to five minutes and each fetch calls this twice, mostly with nothing new. Building two
+        // weeks of rows and their digest each time was most of the phone's background work: the cached texts the rows
+        // are made from are compared first, which costs nothing while they are the same.
+        val signature=archiveSignature(state.settings)
+        if(signature==archived)return
         runCatching {
             val rows=availableRows(state); if(rows.isEmpty())return
             val digest=glucowatch.core.Workout.digest(ExportLog.encode(rows).toByteArray(Charsets.UTF_8))
@@ -478,10 +512,18 @@ class PhoneRepository(context: Context) {
             val key=history.accountKey(state.settings)
             if(prefs.getString(key,null)!=digest){history.save(rows,state.settings);prefs.edit().putString(key,digest).apply()}
             prefs.edit().remove("error").putLong("lastSuccess",System.currentTimeMillis()).apply()
+            archived=signature
         }.onFailure {
             appContext.getSharedPreferences("history-ingestion",Context.MODE_PRIVATE).edit().putString("error","History could not be saved (${it.javaClass.simpleName}).").apply()
             Log.w(TAG,"Could not retain health history",it)
         }
+    }
+    /** The account and every cached text [availableRows] reads, by identity of content: equal means the same rows. */
+    private fun archiveSignature(settings:PhoneSettings):String {
+        val parts=listOf(SourceSync.READINGS,SourceSync.TREATMENTS,SourceSync.LOOP,SourceSync.CARELINK_EXPORT,SourceSync.CARELINK_DEVICE)
+        return ExerciseHistoryStore(appContext).accountKey(settings)+"|"+settings.dexcomNotifications+"|"+cache.all.entries
+            .filter {(key,_)->key==ACCOUNT||parts.any {key==it||key.endsWith(":"+it)}}.sortedBy {it.key}
+            .joinToString("|") {(key,value)->key+"="+(value as? String)?.let {text->text.length.toString()+":"+text.hashCode()}}
     }
     suspend fun historyRows(from:Long,until:Long):List<ExportRow> = lock.withLock {
         withContext(Dispatchers.IO) {
@@ -522,7 +564,12 @@ class PhoneRepository(context: Context) {
         /** A watch that polls every minute while a reading is late still costs at most two fetches a minute. */
         private const val FRESH_MS = 30_000L
         private val tellingExtras = java.util.concurrent.atomic.AtomicBoolean(false)
+        private val repairing = java.util.concurrent.atomic.AtomicBoolean(false)
         @Volatile private var lastWatchForecast: Pair<String, Prediction?>? = null
+        /** The last few forecasts by what they were made from, oldest first; see [forecast]. */
+        private val forecasts = LinkedHashMap<String, Prediction>()
+        /** What [archiveAvailable] last saved or found saved, in this process. */
+        @Volatile private var archived: String? = null
         private val lock = Mutex()
     }
 }
