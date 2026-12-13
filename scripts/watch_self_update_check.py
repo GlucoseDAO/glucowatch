@@ -129,7 +129,7 @@ def tap(serial, *names):
 def open_info(serial):
     """Watch info the way a wearer reaches it: the app, Settings at the foot of its first screen, Watch info at the
     foot of Settings. Returns whether it was reached."""
-    for _ in range(4):
+    for _ in range(10):
         p.adb(serial, 'shell', 'am', 'start', '-S', '-W', '-n', f'{APP}/.ui.MainActivity')
         time.sleep(4)
         if not any('ready to go' in label.lower() for label in labels(serial)):
