@@ -74,7 +74,7 @@ def test_the_run_of_the_working_bridge_passes():
     seen = got(good_log())
     assert seen['mode'] == 'TETHERED' and seen['connections'] == [[pytest.approx(31.887), pytest.approx(163.795)]]
     assert {app: len(times) for app, times in seen['sent'].items()} == {A: 3, B: 3}
-    assert seen['received'] == 0 and seen['failed'] == [] and seen['stray'] == [] and seen['warnings'] == []
+    assert seen['received'] == {} and seen['failed'] == [] and seen['stray'] == [] and seen['warnings'] == []
     assert check.verdict(seen, A) == []
 
 
@@ -110,13 +110,28 @@ def test_an_answer_outside_a_connection_or_from_another_watch_is_named():
     assert any('outside a connection' in problem for problem in check.verdict(got(other), A))
 
 
-def test_messages_from_the_watch_are_counted_and_may_be_required():
+def during(text, extra):
+    """[extra] put inside the connection, just before it ends."""
+    end = line('36:21.864', 'Simulator: NOT_CONNECTED')
+    return text.replace(end, extra + '\n' + end)
+
+
+def test_messages_from_the_watch_app_are_counted_and_may_be_required():
     quiet = got(good_log())
-    assert any('no message from the watch' in problem for problem in check.verdict(quiet, A, expect_from_watch=True))
-    heard = got(good_log() + '\n' + line('35:00.000', f'From Simulator, app {A}: 2 message(s)')
-                + '\n' + line('35:00.010', 'From Simulator (88 chars, message 1): hello, answered'))
-    assert heard['received'] == 2
+    assert any('no message from the watch app' in problem for problem in check.verdict(quiet, A, expect_from_watch=True))
+    heard = got(during(good_log(), line('35:00.000', f'From Simulator, app {A}: 2 message(s)')
+                       + '\n' + line('35:00.010', 'From Simulator (88 chars, message 1): hello, answered')))
+    assert heard['received'] == {A: 2}
     assert check.verdict(heard, A, expect_from_watch=True) == []
+
+
+@pytest.mark.parametrize('text', [
+    during(good_log(), line('35:00.000', f'From Other, app {A}: 1 message(s)')),        # another device
+    during(good_log(), line('35:00.000', f'From Simulator, app {B}: 1 message(s)')),    # the data field only
+    good_log() + '\n' + line('36:30.000', f'From Simulator, app {A}: 1 message(s)'),    # after the link dropped
+])
+def test_a_message_from_elsewhere_is_no_message_from_the_watch_app(text):
+    assert any('no message from the watch app' in problem for problem in check.verdict(got(text), A, expect_from_watch=True))
 
 
 def test_busiest_minute_counts_a_sliding_window():
@@ -157,6 +172,7 @@ def test_the_watch_app_is_seen_loaded_only_by_a_file_of_its_own():
     assert not check.loaded('/tmp/com.garmin.connectiq/GARMIN/sys.nfm\n', '/work/bin/gluco-fr265.prg')
     assert not check.loaded(fresh, '/work/bin/gluco-venu3.prg')
     assert not check.loaded('', '/work/bin/gluco-fr265.prg')
+    assert not check.loaded('/tmp/com.garmin.connectiq/GARMIN/APPS/MEDIA/GLUCO-FR265S.PRG\n', '/work/bin/gluco-fr265.prg')
 
 
 def test_the_driver_quotes_its_paths_names_the_watch_app_and_reports_failures():

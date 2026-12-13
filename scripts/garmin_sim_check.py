@@ -92,7 +92,7 @@ def app_id(manifest):
 def summary(lines):
     """What the log shows, as a dictionary the verdict and the report read. A snapshot counts only when its SUCCESS
     came while the watch was connected, from the connected watch."""
-    got = {'mode': None, 'connections': [], 'sent': {}, 'failed': [], 'stray': [], 'received': 0, 'warnings': []}
+    got = {'mode': None, 'connections': [], 'sent': {}, 'failed': [], 'stray': [], 'received': {}, 'warnings': []}
     name, last = None, 0.0
     for seconds, level, message in lines:
         last = seconds
@@ -114,8 +114,11 @@ def summary(lines):
             got['sent'].setdefault(sent.group(2).upper(), []).append(seconds)
         elif sent:
             got['stray'].append(message)
-        elif re.match(r'From .+: \d+ message\(s\)$', message):
-            got['received'] += int(re.search(r'(\d+) message\(s\)$', message).group(1))
+        elif re.match(r'From .+, app [0-9A-Fa-f]{32}: \d+ message\(s\)$', message):
+            # Counted per watch app, and only from the connected watch while it is connected.
+            heard = re.match(r'From (.+), app ([0-9A-Fa-f]{32}): (\d+) message', message)
+            if heard.group(1) == name:
+                got['received'][heard.group(2).upper()] = got['received'].get(heard.group(2).upper(), 0) + int(heard.group(3))
         elif level in 'WE':
             got['warnings'].append(message)
     if name is not None:
@@ -169,8 +172,8 @@ def verdict(got, app, most_per_minute=6, expect_from_watch=False):
     problems += [f'not delivered: {line}' for line in got['failed']]
     problems += [f'answered outside a connection: {line}' for line in got['stray']]
     problems += [f'warning in the log: {line}' for line in got['warnings']]
-    if expect_from_watch and not got['received']:
-        problems.append('no message from the watch reached the phone')
+    if expect_from_watch and not got['received'].get(app):
+        problems.append(f'no message from the watch app {app} reached the phone while it was connected')
     return problems
 
 
@@ -178,7 +181,7 @@ def loaded(fresh, prg):
     """Whether the simulator's files written during the run include one of the watch app's own (its copy or its
     stored data, named after the PRG): the sign that the app was loaded and ran in this run."""
     stem = Path(prg).stem.upper()
-    return any(Path(line.strip()).name.upper().startswith(stem) for line in fresh.splitlines() if line.strip())
+    return any(Path(line.strip()).name.upper().split('.')[0] == stem for line in fresh.splitlines() if line.strip())
 
 
 def driver(sdk, device, prg, out, seconds, serial, platform_tools):
@@ -296,7 +299,7 @@ def main():
     got = summary(read_log(log, since))
     say(f'mode {got["mode"]}; connections {[f"{end - start:.0f} s" for start, end in got["connections"]]}; '
         + '; '.join(f'app {name[:8]}: {len(rounds(times))} rounds, at most {busiest_minute(times)} answers a minute' for name, times in got['sent'].items())
-        + f'; from the watch: {got["received"]} message(s)')
+        + f'; from the watch app: {got["received"].get(app, 0)} message(s)')
     problems = []
     if code:
         problems.append(f'the simulator run ended with {code}')
