@@ -51,6 +51,7 @@ LINE = re.compile(r'^(\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) ([VDIWE])/GlucoGarmin\(\s
 # The simulator's menu bar on the 1280x1024 screen the image is started with: this click opens the adb Connection
 # menu, and its first entry, reached with Down and Return, starts the connection.
 MENU_CLICK = (341, 12)
+GLANCE_TAP = (300, 320)  # on the glance's text, in the same window
 ON_CONNECT = 5  # seconds within which a connected watch must have its first snapshot
 LATER = 25      # seconds after it by which the loaded watch app must have answered another
 LASTED = 60     # seconds the connection must hold
@@ -217,6 +218,10 @@ xdotool mousemove {MENU_CLICK[0]} {MENU_CLICK[1]} click 1; sleep 2; shot 0-menu
 xdotool key Down Return; sleep 6; shot 1-connecting
 timeout {int(seconds) + 120} {q(str(sdk))}/bin/monkeydo {q(str(prg))} {q(device)} > "$OUT/monkeydo.log" 2>&1 & loader=$!
 sleep 22; shot 2-loaded
+# A watch app starts as its glance, which sends nothing: a tap on the glance (a touch screen is assumed) opens the
+# app itself, whose start sends the phone a request. No key is pressed: Return would act on the menu still in
+# focus and stop the adb connection. A data field has no glance and ignores the tap.
+sleep 20; xdotool mousemove {GLANCE_TAP[0]} {GLANCE_TAP[1]} click 1; sleep 6; shot 2b-opened
 status=0
 for i in $(seq 3 {3 + max(1, int(seconds) // 15)}); do
   sleep 15; shot $i
