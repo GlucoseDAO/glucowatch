@@ -1,0 +1,1 @@
+Settings → Watch info shows which build this is and the versions of the watch app and the face. The watch now tells the paired phone which versions it runs, so GlucoPhone can show them beside the watch.
