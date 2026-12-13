@@ -712,6 +712,7 @@ class GlucoseChartView(context: Context) : View(context) {
         }
         val target = points.last()
         paint.style = Paint.Style.FILL
+        paint.color = Brand.FORECAST  // the ring's colour is the ring's alone (gluco-astra on cb1a6ff)
         paint.textSize = dp(11f)
         val text = unit.format(target.mgdl)
         val at = (x(target.timeMillis) + dp(4f)).coerceAtMost(width - paint.measureText(text) - dp(1f))
