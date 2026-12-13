@@ -58,6 +58,12 @@ class GlucoseChartView(context: Context) : View(context) {
         set(value) { field = value; invalidate() }
     var showHeart: Boolean = false
         set(value) { field = value; invalidate() }
+    /** Steps per 15 minutes, for the steps lane under the glucose; the lane shows only while it has steps. */
+    var steps: List<glucowatch.core.StepBin> = emptyList()
+        set(value) { field = value; invalidate() }
+    /** Customize Home's Steps switch (D37). */
+    var showSteps: Boolean = true
+        set(value) { field = value; invalidate() }
     var food: List<FoodEntry> = emptyList()
         set(value) {
             field = value
@@ -80,6 +86,10 @@ class GlucoseChartView(context: Context) : View(context) {
     private var forecastLabelLeft: Float? = null
     /** Where "Now" goes inside the plot when the legend holds the row above it; drawn after the trace. */
     private var nowInside: Pair<Float, Float>? = null
+    /** The baseline "Now" takes at the plot's foot instead, when at its top it would cover the newest reading. */
+    private var nowInsideLow = 0f
+    /** The newest reading's ring and number in this drawing, which the inside "Now" must not cover. */
+    private var latestMark: List<android.graphics.RectF> = emptyList()
 
     /** Told whenever the window moves, so the screen can show "Now" and the right period. */
     var onWindowChanged: (live: Boolean, hours: Double) -> Unit = { _, _ -> }
@@ -266,14 +276,20 @@ class GlucoseChartView(context: Context) : View(context) {
         val now = System.currentTimeMillis()
         val start = drawnEnd(now) - windowMs
         val end = plotEnd(now)
-        // A temporary basal set before the window and still running inside it has no event in view, and still gets its row.
-        val hasBasal = treatments.any { it.isBasal && it.timeMillis in start..end } ||
-            treatments.tempBasals().any { it.start <= end && it.end >= start }
-        val top = dp(if (hasBasal) 40f else 22f)
+        // No basal row (Livia, D37: "remove ugly basal line"): the rate is in the line under the chart.
+        val top = dp(22f)
         // Meals get a row of their own under the time axis, so a picture never lies on the curve. The row is
         // there only while a meal is in the window.
         val mealRow = if (food.any { it.timeMillis in start..end }) dp(MEAL_ROW) else 0f
-        val bottom = height - dp(22f) - mealRow
+        // Livia, 2026-12-13: "three separate graphs, heart and steps smaller while glucose larger", in the height the
+        // glucose chart has. Heart rate (its track on) and steps each get a thin lane under the glucose, on its time
+        // axis, only while the window has data for them.
+        val heartOn = showHeart && heart.any { it.timeMillis in start..end }
+        val stepsOn = showSteps && steps.any { it.startMillis in start..end && it.count > 0 }
+        val laneGap = dp(8f)
+        val lanes = (if (heartOn) dp(HEART_LANE) + laneGap else 0f) + (if (stepsOn) dp(STEPS_LANE) + laneGap else 0f)
+        val bottom = height - dp(22f) - mealRow - lanes
+        val laneBottom = bottom + lanes
         if (right <= left || bottom <= top) return
 
         val samples = readings.filter { it.timeMillis in start..end }
@@ -310,18 +326,27 @@ class GlucoseChartView(context: Context) : View(context) {
         drawGaps(canvas, left, right, top, bottom, start, minOf(end, now), ::x)
         // Cleared every frame: a window that does not hold now (history, a stale chart) must not keep the last frame's label.
         nowInside = null
+        latestMark = emptyList()
         if (now in start..end) drawNow(canvas, now, left, right, top, bottom, ::x)
-        if (showHeart) drawHeart(canvas, left, right, top, bottom, start, end, ::x)
-        drawFood(canvas, left, right, bottom, start, end, ::x, ::y)
+        if (lanes > 0f) {
+            drawGrid(canvas, left, right, bottom + laneGap, laneBottom, start, end, ::x)
+            if (now in start..end) {
+                paint.pathEffect = null; paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1.3f); paint.color = Brand.MUTED
+                canvas.drawLine(x(now), bottom + laneGap, x(now), laneBottom, paint)
+            }
+            var laneTop = bottom + laneGap
+            if (heartOn) { drawHeart(canvas, left, right, laneTop, laneTop + dp(HEART_LANE), start, end, ::x); laneTop += dp(HEART_LANE) + laneGap }
+            if (stepsOn) drawSteps(canvas, left, right, laneTop, laneTop + dp(STEPS_LANE), start, end, ::x)
+        }
+        drawFood(canvas, left, right, laneBottom, start, end, ::x, ::y)
         if (samples.isNotEmpty()) drawChain(canvas, samples, left, right, ::x, ::y)
         else drawEmpty(canvas, left, top, bottom)
         drawCarbs(canvas, start, end, ::x, ::y)
         drawInsulin(canvas, left, right, top, start, end, ::x, ::y)
-        if (hasBasal) drawBasal(canvas, left, right, start, end, ::x)
         drawForecast(canvas, samples.lastOrNull(), points, ::x, ::y)
         if (live) drawLatest(canvas, samples.lastOrNull(), ::x, ::y)
         drawNowInside(canvas)
-        drawClock(canvas, start, end, bottom + dp(16f), ::x)
+        drawClock(canvas, start, end, laneBottom + dp(16f), ::x)
         if (!live) drawDate(canvas, windowEnd(now))
         inspectMs?.let { drawInspect(canvas, it, top, bottom, start, end, ::x, ::y) }
         canvas.restore()
@@ -351,17 +376,25 @@ class GlucoseChartView(context: Context) : View(context) {
         if (centred <= most) canvas.drawText(label, centred, top - dp(7f), paint)
         // The forecast legend holds the row above the line's top (wider at large text): rather than slide away from
         // its line, the label goes just left of the line, inside the plot, drawn after the trace (drawNowInside).
-        else nowInside = (x(now) - dp(4f) - width).coerceAtLeast(left) to top + paint.textSize + dp(2f)
+        else {
+            nowInside = (x(now) - dp(4f) - width).coerceAtLeast(left) to top + paint.textSize + dp(2f)
+            nowInsideLow = bottom - paint.descent() - dp(4f)
+        }
     }
 
     /** "Now" inside the plot, on a backing of the screen's colour so a high trace never covers it. */
     private fun drawNowInside(canvas: Canvas) {
-        val (at, baseline) = nowInside ?: return
+        val (at, high) = nowInside ?: return
         paint.pathEffect = null
         paint.style = Paint.Style.FILL
         paint.textSize = dp(10f)
         val label = "Now"
         val pad = dp(2f)
+        fun box(baseline: Float) = android.graphics.RectF(at - pad, baseline + paint.ascent() - pad,
+            at + paint.measureText(label) + pad, baseline + paint.descent() + pad)
+        // A reading high enough to sit under the label (about 400 mg/dL on a tall plot, gluco-astra's replay of
+        // a583967) keeps its ring visible: the label goes to the foot of the plot, where that reading is not.
+        val baseline = if (latestMark.any { android.graphics.RectF.intersects(it, box(high)) }) nowInsideLow else high
         paint.color = Brand.BACKGROUND
         canvas.drawRoundRect(at - pad, baseline + paint.ascent() - pad, at + paint.measureText(label) + pad,
             baseline + paint.descent() + pad, pad, pad, paint)
@@ -529,38 +562,67 @@ class GlucoseChartView(context: Context) : View(context) {
     }
 
     /**
-     * Heart rate as a thin second track across the upper part of the plot, on its own bpm scale:
-     * glucose keeps the full height and the heart never competes with it for attention.
+     * Heart rate in its own thin lane under the glucose ([top] to [bottom]), on its own bpm scale, with its range
+     * written at the lane's left.
      */
     private fun drawHeart(
         canvas: Canvas, left: Float, right: Float, top: Float, bottom: Float,
         start: Long, end: Long, x: (Long) -> Float,
     ) {
         val window = heart.filter { it.timeMillis in start..end }
-        if (window.size < 2) return
+        if (window.isEmpty()) return
         val low = window.minOf { it.bpm }
-        val high = window.maxOf { it.bpm }.coerceAtLeast(low + 10)
-        val bandTop = top + dp(16f)
-        val bandBottom = top + (bottom - top) * 0.34f
+        val highest = window.maxOf { it.bpm }
+        // The scale keeps at least 10 bpm so a flat hour does not look jagged; the label says what was measured.
+        val high = highest.coerceAtLeast(low + 10)
+        val bandTop = top + dp(11f)
+        val bandBottom = bottom - dp(2f)
         fun y(bpm: Int) = bandBottom - (bpm - low).toFloat() / (high - low) * (bandBottom - bandTop)
         val path = Path()
         var previous: HeartSample? = null
-        window.forEach { sample ->
+        val lone = mutableListOf<HeartSample>()
+        window.forEachIndexed { i, sample ->
             val p = previous
             if (p == null || sample.timeMillis - p.timeMillis > HEART_GAP_MS) path.moveTo(x(sample.timeMillis), y(sample.bpm))
             else path.lineTo(x(sample.timeMillis), y(sample.bpm))
+            // A sample with no neighbour inside the gap draws no line: it is shown as a dot instead.
+            val next = window.getOrNull(i + 1)
+            if ((p == null || sample.timeMillis - p.timeMillis > HEART_GAP_MS) && (next == null || next.timeMillis - sample.timeMillis > HEART_GAP_MS)) lone += sample
             previous = sample
         }
         paint.pathEffect = null
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = dp(1.4f)
         paint.strokeJoin = Paint.Join.ROUND
-        paint.color = Brand.HEART and 0xB0FFFFFF.toInt()
+        paint.color = Brand.HEART
         canvas.drawPath(path, paint)
         paint.style = Paint.Style.FILL
-        paint.textSize = dp(9f)
+        lone.forEach { canvas.drawCircle(x(it.timeMillis), y(it.bpm), dp(2f), paint) }
+        paint.textSize = dp(10f)
         paint.color = Brand.HEART
-        canvas.drawText("♥ $low–$high", left + dp(4f), bandTop - dp(2f), paint)
+        canvas.drawText(if (low == highest) "♥ $low bpm" else "♥ $low–$highest bpm", left + dp(4f), top + paint.textSize - dp(1f), paint)
+    }
+
+    /** Steps per 15 minutes as bars in their own thin lane, the window's total written at its left. */
+    private fun drawSteps(
+        canvas: Canvas, left: Float, right: Float, top: Float, bottom: Float,
+        start: Long, end: Long, x: (Long) -> Float,
+    ) {
+        val window = steps.filter { it.startMillis in start..end && it.count > 0 }
+        if (window.isEmpty()) return
+        val most = maxOf(window.maxOf { it.count }, 300)
+        val barTop = top + dp(11f)
+        paint.pathEffect = null
+        paint.style = Paint.Style.FILL
+        paint.color = Brand.MUTED
+        window.forEach { bin ->
+            val x1 = x(bin.startMillis) + dp(0.8f)
+            val x2 = (x(bin.startMillis + glucowatch.core.MyViewSeries.BIN_MS) - dp(0.8f)).coerceAtLeast(x1 + dp(1f))
+            canvas.drawRect(x1.coerceAtLeast(left), bottom - (bottom - barTop) * bin.count / most, x2.coerceAtMost(right), bottom, paint)
+        }
+        paint.textSize = dp(10f)
+        val total = window.sumOf { it.count }
+        canvas.drawText("Steps · ${String.format(java.util.Locale.getDefault(), "%,d", total)}", left + dp(4f), top + paint.textSize - dp(1f), paint)
     }
 
     /**
@@ -702,7 +764,13 @@ class GlucoseChartView(context: Context) : View(context) {
         paint.color = color
         paint.textSize = dp(13f)
         val text = unit.format(last.mgdl.toDouble())
-        canvas.drawText(text, (at + dp(11f)).coerceAtMost(width - paint.measureText(text) - dp(1f)), level - dp(10f), paint)
+        val textX = (at + dp(11f)).coerceAtMost(width - paint.measureText(text) - dp(1f))
+        canvas.drawText(text, textX, level - dp(10f), paint)
+        // The ring and the number apart: one box around both would take in the empty corner between them.
+        latestMark = listOf(
+            android.graphics.RectF(at - dp(10f), level - dp(10f), at + dp(10f), level + dp(10f)),
+            android.graphics.RectF(textX, level - dp(10f) + paint.ascent(), textX + paint.measureText(text), level - dp(10f) + paint.descent()),
+        )
     }
 
     /**
@@ -923,6 +991,9 @@ class GlucoseChartView(context: Context) : View(context) {
         const val MAX_FOOD = 8
         /** The height in dp of the row under the time axis that holds the meals' pictures. */
         const val MEAL_ROW = 30f
+        /** The heights in dp of the heart rate and steps lanes under the glucose (Livia's three graphs). */
+        const val HEART_LANE = 34f
+        const val STEPS_LANE = 30f
 
         val MGDL_LEVELS = listOf(50.0, 100.0, 150.0, 220.0, 250.0, 300.0, 350.0)
         val MMOL_LEVELS = listOf(3.0, 6.0, 8.0, 12.0, 14.0, 17.0, 19.0)

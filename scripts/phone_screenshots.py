@@ -247,8 +247,8 @@ def main():
                 adb('shell', 'input', 'swipe', '540', '600', '540', '2030', '350')
                 adb('shell', 'input', 'swipe', '540', '600', '540', '2030', '350')
                 time.sleep(1)
-                # The bottom bar: Home (My view under the readout), Glucose (the old Home), Connect, Model, Analysis, Alarms.
-                for tab in ('Glucose', 'Connect', 'Model', 'Analysis', 'Alarms'):
+                # The bottom bar since D37: Home, Connect, Model, Analysis, Alarms (Home was captured above).
+                for tab in ('Connect', 'Model', 'Analysis', 'Alarms'):
                     select_tab(tab)
                     shot(f'demo-{tab.lower()}')
         overview(captured)

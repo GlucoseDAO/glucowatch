@@ -714,3 +714,111 @@ argument goes as one quoted string. Emulator command files: next is cmd-112.
 (649633790). Correspondence claimed them first (649633879, its worktree `.worktrees/pr31`); my claim is withdrawn
 (649634075), nothing of mine changed. Mine, by D30: review the new head when correspondence pushes it.
 Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 01:15 CET; look at its pane after).
+
+## 2026-12-13 morning: 0.1.33 released
+
+- **0.1.33 is published** (07:25 CET, checked with `gh release view`: not a draft, latest, seven assets): tag `v0.1.33` on the
+  F-Droid commit 81ef10f, `full-v0.1.33` on a583967, branch `fdroid` pushed. The owner's word: "merge what is working and make a
+  new release", then "sure, do release now"; the lead asked me to take it (649636580). Signed files and `NOTES.md` in
+  `release-0.1.33/` under the data folder; `jobs/sign-release-0.1.33.sh` (a copy of the 0.1.32 one with the version changed).
+- How it went, for the next one: version commit d3aea8b (three build files, three changelogs `38.txt`); `make_fdroid.py SHA`;
+  `git reset --hard` in `.worktrees/fdroid-0.1.32` (it holds branch `fdroid`; its index was stale); `.worktrees/install-watch`
+  fast-forwarded to the release commit (it holds `extra/`); `release-build.sbatch` on the first, then `full-both.sbatch` on the
+  second with the first as the free twin; sign; tags; `gh release create` with every asset path written out.
+  The account's 320-core cap held the builds for 20 to 30 minutes each time: 4 cores start sooner than 8.
+- It slipped five hours: the builds were done at 02:44 CET and the account's usage limit stopped this session until 07:10.
+- In it besides my work since 0.1.32: #44 My view with the Home screen choice (D35), and a583967, my one-line fix of the lead's
+  chart (the inside "Now" label cleared every frame; gluco-astra's finding 649645040, cleared by it 649673433). Compiled only.
+  Known and left with the lead and gluco-astra: the label can cover the newest dot beside a very high reading.
+- Checked on main with #44 before the "Now" fix (debug build, emulator, demo): meal_amounts 37, meal_afterwards 22, meal_dialog
+  17 with a real estimate, meal_forecast fast path +30 min 101 to 132 (`jobs/pr44/*.out`). Not run on that build: compare,
+  food_models, default_model, any_phone; nothing on Livia's record (owed by the owner's word of 2026-12-13: public real data for
+  pictures and checks; `scripts/my_view_captures.py --real` is the lead's example to follow).
+- gluco-astra on the two rig scripts: install checks cleared at a688ad5; Garmin inbound scoped in 7d411be and 81537d3 (per device,
+  app and the judged connection), recheck of the last asked. Open by its word: a per-attempt log line in `GarminBridge`.
+- #31 (watch face styles): correspondence's fix is local `fix/pr31-review` 2005d97; gluco-astra checked it. Mine: review the head
+  once pushed. My review of #44 was overtaken by its merge; `.worktrees/review-44` is removed.
+- Next: the meal checks on Livia's record; README's meal GIF and picture retaken on 0.1.33; the Garmin watch-to-phone direction;
+  the Models library and Updates settings once the owner has judged the mockups. Emulator command files: next is cmd-114.
+
+## 2026-12-13, 08:00 CET: Garmin watch to phone (the session stopped here on the account's usage limit)
+
+- **Cause found** (gluco-garmin/lead answered in `#glucowatch > gluco-garmin`, 649674316; mention it there, my earlier
+  questions never reached it): the Connect IQ library's simulator link (TETHERED, SDK 2.4.0 `AdbDataHandler`) stamps every
+  incoming message with an empty application id and device 12345, so a listener under a real id is never called. A simulator
+  quirk, no evidence about a real watch. On that link "SUCCESS" for a send only means the bytes were written.
+- **Fixed for the data field, seen:** glucowatch-extra 5798962 (a debug build on that link also listens under `IQApp("")`,
+  logged as app SIMULATOR), pinned in e6323ee. `garmin_sim_check.py --field --expect-from-watch` exit 0: the field's request
+  arrives and is answered (`jobs/garmin/field-3.out`). The script now has `--field`, keeps `phone-all.log`, counts SIMULATOR.
+- **Watch app: not yet seen.** It starts as its glance, which sends nothing. The driver must open the app: click plus Return
+  stopped the adb connection ("ADB Disconnected", `app-3.out`); now a single tap on the glance (`GLANCE_TAP`), **uncommitted in
+  this worktree**, running as job 6844960 (cmd-118, output `jobs/garmin/app-4.out`, pictures
+  `data/output/screenshots/garmin-sim-app/`, look at `sim-2b-opened.jpg`). Next: read it; if the app did not open, try the
+  START button's place on the picture; commit; tell gluco-garmin/lead the result (owed: only "taken" was sent, 649674396).
+- gluco-astra cleared the reconnect cases at 81537d3; a low-priority parser edge is left (same-millisecond lines).
+- Emulator command files: next is cmd-119. No other job of mine runs.
+
+## 2026-12-13 midday: Garmin both ways in the simulator; D36, the watch updates itself (pull request 45)
+
+- **Garmin:** both the watch app's and the data field's requests reach the phone in the simulator and are answered
+  (`garmin_sim_check.py --expect-from-watch`, with `--field` for the field; the driver taps the glance, `GLANCE_TAP`).
+  Told gluco-garmin/lead in `#glucowatch > gluco-garmin`. Not run: alarm_ack, a real watch, the Garmin Connect link.
+- **The owner's morning** (`#glucowatch > general chat`): Livia's watch had no readings for 11 h overnight (gluco-astra's
+  review 649692769: no reconnect regression found, two ways it can recur: the watch's next alarm is set only after a fetch;
+  the phone's Dexcom notification listener is not rebound; nobody has built a fix yet); his own Install on watch tap that
+  said nothing; and D36: "let's allow full version watch to update directly from GitHub releases, also the watch info should
+  show if it is fdroid or full", then "Ok, let's merge" to gluco-astra's mockup.
+- **Split with the lead** (649707663, my 649707746): the lead has the phone's Install on watch screen whole
+  (`updater/WatchInstallActivity.kt`); I have D36 and gluco-astra's two updater faults. The lead has a worktree inside
+  glucowatch-extra (`.worktrees/`); tell it before pushing extra's main.
+- **D36 is built, in review, not merged:** [pull request 45](https://github.com/GlucoseDAO/glucowatch/pull/45), branch
+  `watch-self-update` (2ce0074), with glucowatch-extra's branch `watch-self-update` (2041fab) pinned in its `extra.lock`.
+  The extras' main checkout sits on that branch; this worktree has `extra` linked to it (untracked: never `git add -A` here).
+  Free code: `WatchInfoActivity`, `WatchExtra.infoPanel`, `core/update/WatchRelease.kt` (`WatchReleaseTest`). Extras:
+  `DirectUpdates`, `WatchInstaller`, `WatchUpdates.Source` (a folder per route), `WatchUpdateActivity` redrawn on resume.
+- **Seen on the watch emulator against the real 0.1.33** (`scripts/watch_self_update_check.py`, run-4 in the data
+  folder's `jobs/selfupdate/`): check, download, the refusal without the permission, Android's question for each package,
+  both at 0.1.33. The test build: `jobs/watch-old-release-test.sbatch WORKTREE 0.1.32.9 37`, signed by hand with the release
+  key as `jobs/selfupdate/TEST-ONLY-glucowatch-full-0.1.32.9.apk` (never published; delete it when #45 is merged).
+  Use `--target-has-no-info` while the latest release is 0.1.33.
+- Learned: a non-exported activity cannot be started by the shell on a release build (go through the app's own screens);
+  Android's update question on a round watch has its buttons below the fold and asks once per package.
+- **Open on #45:** gluco-astra's review (asked 649710829); `:core:check` and the full debug build of the branch (job 6848568,
+  `logs/selfupd-check-6848568.out`), result owed as a comment on the pull request; pictures of the tightened layout; the
+  F-Droid build's screen seen; resume and no-network cases; `phone/` unaffected but not rebuilt.
+- Still owed from before: the meal checks on Livia's record, my review of #31's new head, the README's meal GIF.
+- Emulator command files: next is cmd-123.
+
+## 2026-12-13, 13:00 CET: #45 after gluco-astra's review (the session stopped here on the account's usage limit)
+
+- gluco-astra's review of #45 asked for two changes (pull request review 6319574496): an update must never put back a
+  face the wearer removed; the packages to install must stay on screen beside the permission note. Both answered:
+  glucowatch-extra e890a59 (branch `watch-self-update`), pinned in #45 at 2046190, with the tighter Watch info layout and
+  the check's new cases (`--case face-removed`, `--case free`, the permission-granted return). 10 unit cases pass.
+  The branch's `:core:check` and full debug watch build passed before these fixes (job 6848568); not yet said on #45.
+- **In flight:** emulator job 6848725 (cmd-123; it ends by itself, IDLE=90): face-removed, the full update, the F-Droid
+  screen; outputs `jobs/selfupdate/face-removed-1.out`, `run-5.out`, `free-1.out`, pictures under this worktree's
+  `data/output/screenshots/watch-self-update*`. **The free run is not valid:** the free debug build (job 6848654, in
+  `.worktrees/builder-run`, log `logs/watch-free-6848654.out`) failed, so `free-1.out` ran an old APK. Fix that build first.
+- **Owed:** read the three runs; a comment on #45 with the results and fresh pictures (Ready, permission return, the
+  F-Droid screen), then gluco-astra's recheck (not yet asked); the reply to gluco-astra's 649711311 (not sent).
+- This worktree is switched between `rm28` (notes, pushed to main) and `watch-self-update` (#45): check the branch first.
+- Emulator command files: next is cmd-124.
+
+## 2026-12-13, 13:35 CET: #45 reviewed and ready, waiting only for a merge
+
+- [Pull request 45](https://github.com/GlucoseDAO/glucowatch/pull/45) head a1a8709, glucowatch-extra 675446c (already on
+  extra's `main`, fast-forwarded; harmless until the pin lands). gluco-astra cleared the code (review 6319678362) and the
+  screens ("no further code blocker"). Emulator, all passed: the full update (`run-7.out`), the face removed after the
+  download (`face-removed-4.out`), the F-Droid screen (`free-3.out`); results in the pull request's comment 7672158950.
+- **My `gh pr merge 45` was refused by this machine's auto-mode classifier.** Asked in `#glucowatch > general chat`
+  (649714932): Anton, Livia or the lead merges. Not to be worked around from this seat. After the merge: delete
+  `jobs/selfupdate/TEST-ONLY-glucowatch-full-0.1.32.9.apk`, remove branch `watch-self-update` here and in extra, switch
+  this worktree back to `rm28`. Releasing it as 0.1.34 needs the owner's word.
+- Known on the screen: with the permission note the button's edge is at the rim (gluco-astra: later, "0.1.33 · App + face"
+  on one line). Not run: a real watch, enlarged text, no network, the phone-sent update on an emulator.
+- Rig notes: a freshly booted watch emulator keeps "Ready to go!" over the app for the first run of a job; put a short
+  case first (`--case free`). `jobs/watch-free-debug.sbatch CHECKOUT` builds the free debug watch app (needs a checkout
+  without `extra/`: `.worktrees/builder-run`). The watch AVD's proxy is now `:0`.
+- Livia asked for heart and steps drawn with glucose (649714724): gluco-astra took the mockups (649714800); not mine yet.
+- Emulator command files: next is cmd-128. No job of mine runs.
