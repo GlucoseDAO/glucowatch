@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Capture Home with My view (issue #26) and the Glucose tab on the Galaxy S22-sized emulator.
+"""Capture Home (D37: the glucose screen with its summary, lanes, side menu and Customize Home) on the Galaxy
+S22-sized emulator, on its own AVD and port so the shared phone AVDs stay free. Also the helpers other capture
+scripts import (find a text, tap, scroll, install, launch, give Android the cluster's proxy).
 
-    uv run scripts/my_view_captures.py                         # after: this tree's debug APK
-    uv run scripts/my_view_captures.py --before OLD.apk        # also the old Home, from another build's APK
-    uv run scripts/my_view_captures.py --keep                  # leaves the emulator running
+    uv run scripts/my_view_captures.py            # Livia's public Nocturne record, then demo with heart and steps
+    uv run scripts/my_view_captures.py --keep     # leave the emulator running
 
-Build `:phone:assembleDebug` first. Demo data only, except the "fresh install" and "real source after demo"
-cases, which show no data. Writes PNGs, overviews and a GIF of the cursor dragged from history into forecast
-time to gitignored data/output/screenshots/my-view/.
+Needs NOCTURNE_URL in .env for the real-data screens (the owner's default for pictures shown to people).
 """
 import argparse
 import re
@@ -130,155 +129,6 @@ def overview(names, title):
     canvas.save(OUT / f'{title}.png', optimize=True)
 
 
-def before(apk):
-    """The old Home, from a build of the main branch: the tap paths' starting screens."""
-    install(apk)
-    launch()
-    ps.shot('before-fresh-install')
-    launch('--es', 'source', 'DEMO')
-    time.sleep(3)
-    ps.shot('before-launch')
-    swipe_up(); ps.shot('before-scroll-1')
-    swipe_up(); ps.shot('before-scroll-2')
-    swipe_up(); ps.shot('before-scroll-3')
-    adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3')
-    launch('--es', 'source', 'DEMO')
-    ps.shot('before-launch-font-1.3')
-    adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0')
-    adb('shell', 'am', 'force-stop', ps.PKG)
-    overview(['before-fresh-install', 'before-launch', 'before-scroll-1', 'before-scroll-2', 'before-scroll-3',
-              'before-launch-font-1.3'], 'overview-before')
-
-
-def after():
-    # A font scale left from the before captures would stick to the next process: reset it and wait.
-    adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0')
-    time.sleep(3)
-    install(APK)
-    # A1, case 1: a fresh offline install. No source, no demo: nothing made up, nothing labelled.
-    launch()
-    ps.shot('after-fresh-install')
-    bring_up('My view')
-    ps.shot('after-fresh-install-lanes')
-    # A1, case 2: demo chosen (as from Connect): every value labelled DEMO.
-    launch('--es', 'source', 'DEMO')
-    time.sleep(3)
-    # The rest shows My view as Home, as chosen in its settings (the default Home is the glucose dashboard).
-    choose_home('My view')
-    launch()
-    ps.shot('after-launch')
-    swipe_up(); ps.shot('after-scroll-1')
-    swipe_up(); ps.shot('after-scroll-2')
-    swipe_up(); ps.shot('after-scroll-3')
-    top()
-    bring_up('My view')
-    ps.shot('after-lanes-insulin-off')
-    # The cursor from history into forecast time.
-    y = chart_y()
-    left, right = 60, 1015
-    xs = [left + (right - left) * i // 13 for i in range(14)]
-    frames = []
-    tap([xs[0], y, xs[0], y], wait=0.8)
-    ps.shot('drag-00'); frames.append('drag-00')
-    for i in range(1, len(xs)):
-        drag(xs[i - 1], xs[i], y)
-        ps.shot(f'drag-{i:02d}'); frames.append(f'drag-{i:02d}')
-    gif(frames, 'cursor-drag')
-    # Review addition 1: a history cursor, then Glucose, then Home: back on now.
-    drag(xs[-1], left + (right - left) * 35 // 100, y, '600')
-    ps.shot('after-cursor-history')
-    ps.select_tab('Glucose'); time.sleep(1)
-    ps.shot('after-glucose-tab')
-    ps.select_tab('Home'); time.sleep(1.5)
-    bring_up('My view')
-    ps.shot('after-history-glucose-home')
-    # ...and a forecast cursor, then Trials (a screen of its own), then Home.
-    y = chart_y()
-    drag(left + (right - left) // 2, right - 20, y, '600')
-    ps.shot('after-cursor-forecast')
-    ps.select_tab('Trials'); time.sleep(2)
-    ps.shot('after-trials')
-    ps.select_tab('Home'); time.sleep(2)
-    bring_up('My view')
-    ps.shot('after-forecast-trials-home')
-    # Settings, a reorder, and one Back to Home.
-    tap(find(text='Edit tracks'))
-    ps.shot('after-settings')
-    steps = find(desc='Drag to reorder Steps')
-    heart = find(desc='Drag to reorder Heart rate')
-    cx = (steps[0] + steps[2]) // 2
-    adb('shell', 'input', 'swipe', str(cx), str((steps[1] + steps[3]) // 2), str(cx), str(heart[1] + 10), '1500')
-    time.sleep(1)
-    ps.shot('after-settings-reordered')
-    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1.5)
-    ps.shot('after-settings-one-back')
-    # Review round 3: heart rate first with glucose ticked, at rest: "Now" is the clock's now for every lane.
-    bring_up('My view')
-    tap(find(text='Edit tracks'))
-    heart = find(desc='Drag to reorder Heart rate')
-    glucose = find(desc='Drag to reorder Glucose')
-    cx = (heart[0] + heart[2]) // 2
-    adb('shell', 'input', 'swipe', str(cx), str((heart[1] + heart[3]) // 2), str(cx), str(glucose[1] - 20), '1800')
-    time.sleep(1)
-    ps.shot('after-settings-heart-first')
-    tap(bring_up('Show in My view', y=1200))
-    bring_up('My view')
-    ps.shot('after-heart-first-rest')
-    # ...and the same with glucose unticked.
-    tap(find(text='Edit tracks'))
-    tap(find(desc='Show Glucose'), wait=0.5)
-    tap(bring_up('Show in My view', y=1200))
-    bring_up('My view')
-    ps.shot('after-heart-first-no-glucose')
-    tap(find(text='Edit tracks'))
-    tap(find(desc='Show Glucose'), wait=0.5)
-    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
-    # Heart rate only.
-    bring_up('My view')
-    tap(find(text='Edit tracks'))
-    for name in ('Glucose', 'Steps', 'Meals', 'Model forecast'):
-        tap(find(desc=f'Show {name}'), wait=0.5)
-    ps.shot('after-settings-heart-only')
-    tap(bring_up('Show in My view', y=1200))
-    bring_up('My view')
-    ps.shot('after-heart-only')
-    # Back to the defaults, with the reorder kept: the order survives a restart.
-    tap(find(text='Edit tracks'))
-    for name in ('Glucose', 'Steps', 'Meals', 'Model forecast'):
-        tap(find(desc=f'Show {name}'), wait=0.5)
-    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
-    launch()
-    bring_up('My view')
-    ps.shot('after-restart-order-kept')
-    # Large text: the DEMO label at the top, the time axis pinned at the bottom of the screen.
-    adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3')
-    launch()
-    ps.shot('after-launch-font-1.3')
-    bring_up('My view')
-    ps.shot('after-lanes-font-1.3')
-    adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0')
-    # A1, case 3: a real source after the demo (Nightscout, no address yet): no demo values, no DEMO label.
-    launch('--es', 'source', 'NIGHTSCOUT')
-    time.sleep(3)
-    ps.shot('after-real-source-after-demo')
-    bring_up('My view')
-    ps.shot('after-real-source-after-demo-lanes')
-    # The other tabs still open.
-    launch('--es', 'source', 'DEMO')
-    for tab in ('Glucose', 'Connect', 'Model', 'Analysis', 'Alarms'):
-        ps.select_tab(tab)
-        time.sleep(1)
-        ps.shot(f'tab-{tab.lower()}')
-    overview(['after-fresh-install', 'after-launch', 'after-scroll-1', 'after-scroll-2', 'after-scroll-3',
-              'after-launch-font-1.3'], 'overview-after')
-    overview(['after-lanes-insulin-off', 'after-cursor-history', 'after-history-glucose-home', 'after-cursor-forecast',
-              'after-forecast-trials-home', 'after-heart-first-rest', 'after-heart-first-no-glucose', 'after-heart-only',
-              'after-lanes-font-1.3'], 'overview-lanes')
-    overview(['after-settings', 'after-settings-reordered', 'after-settings-one-back', 'after-settings-heart-only',
-              'after-restart-order-kept'], 'overview-settings')
-    overview(['after-fresh-install', 'after-fresh-install-lanes', 'after-launch', 'after-real-source-after-demo',
-              'after-real-source-after-demo-lanes'], 'overview-demo-states')
-    overview(['after-glucose-tab', 'tab-glucose', 'tab-connect', 'tab-model', 'tab-analysis', 'tab-alarms'], 'overview-tabs')
 
 
 def radio(label):
@@ -295,45 +145,7 @@ def radio_checked(label):
                and n.attrib.get('checked') == 'true' for n in tree.iter('node'))
 
 
-def open_my_view():
-    """My view is Home when chosen, else the second tab under its own name."""
-    if find(text='My view', required=False) and not find(text='Edit tracks', required=False):
-        ps.select_tab('My view'); time.sleep(1.5)
-    bring_up('Edit tracks', y=500)
 
-
-def choose_home(label):
-    open_my_view()
-    tap(find(text='Edit tracks'))
-    bring_up('Home screen', y=900)
-    tap(radio(label), wait=0.8)
-    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
-
-
-def start_tab():
-    """Anton's ask: a Home screen choice, Glucose by default, or My view."""
-    install(APK)
-    launch('--es', 'source', 'DEMO')
-    time.sleep(3)
-    ps.shot('home-default-glucose')
-    ps.select_tab('My view'); time.sleep(1.5)
-    ps.shot('home-default-second-tab')
-    bring_up('Edit tracks', y=500)
-    tap(find(text='Edit tracks'))
-    bring_up('Home screen', y=900)
-    time.sleep(1.5)  # let the scroll settle before reading where the option is
-    ps.shot('home-settings')
-    tap(radio('My view'), wait=1.5)
-    if not radio_checked('My view'):
-        raise RuntimeError('The My view option did not take the tap')
-    ps.shot('home-settings-my-view')
-    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
-    launch()
-    ps.shot('home-my-view')
-    ps.select_tab('Glucose'); time.sleep(1.5)
-    ps.shot('home-my-view-second-tab')
-    overview(['home-default-glucose', 'home-default-second-tab', 'home-settings', 'home-settings-my-view',
-              'home-my-view', 'home-my-view-second-tab'], 'overview-home-choice')
 
 
 def android_proxy():
@@ -360,50 +172,52 @@ def android_proxy():
     raise RuntimeError('The phone did not come back after the restart that applies the proxy')
 
 
-def real():
-    """Livia's published Nocturne record (the owner's default for pictures shown to people): no DEMO anywhere."""
+
+
+
+
+def home():
+    """The new Home: real data first, then demo with the lanes, the side menu by swipe and Customize Home."""
     android_proxy()
     install(APK)
-    ps.start_source('nocturne')
-    time.sleep(4)
-    ps.shot('real-home-glucose')
-    ps.select_tab('My view'); time.sleep(2)
-    bring_up('Edit tracks', y=500)
-    ps.shot('real-my-view')
-    y = chart_y()
-    tap([380, y, 380, y], wait=1)
-    ps.shot('real-cursor-history')
-    tap([1000, y, 1000, y], wait=1)
-    ps.shot('real-cursor-forecast')
-    choose_home('My view')
-    launch()
-    ps.shot('real-home-my-view')
-    overview(['real-home-glucose', 'real-my-view', 'real-cursor-history', 'real-cursor-forecast', 'real-home-my-view'],
-             'overview-real')
+    if ps.dotenv().get('NOCTURNE_URL'):
+        ps.start_source('nocturne'); time.sleep(5); top()
+        ps.shot('home-real')
+    launch('--es', 'source', 'DEMO'); time.sleep(4)
+    ps.shot('home-demo-heart-off')
+    tap(bring_up('Add heart rate track', y=900), wait=2)
+    top(); time.sleep(1)
+    ps.shot('home-demo')
+    log = find(text='▴ Log', required=False)
+    if log:
+        cx, cy = (log[0] + log[2]) // 2, (log[1] + log[3]) // 2
+        adb('shell', 'input', 'swipe', str(cx), str(cy), str(cx), str(cy - 500), '400'); time.sleep(1.5)
+        ps.shot('home-side-menu-swiped-up')
+        down = find(text='▾ Log', required=False)
+        if down:
+            cx, cy = (down[0] + down[2]) // 2, (down[1] + down[3]) // 2
+            adb('shell', 'input', 'swipe', str(cx), str(cy), str(cx), str(cy + 150), '400'); time.sleep(1.5)
+            ps.shot('home-side-menu-swiped-down')
+    tap(find(text='Customize'), wait=1.5)
+    ps.shot('home-customize')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
+    adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3'); time.sleep(2)
+    launch(); time.sleep(6); top()
+    ps.shot('home-demo-1.3')
+    overview(['home-real', 'home-demo', 'home-side-menu-swiped-up', 'home-customize', 'home-demo-1.3'], 'overview-home')
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--keep', action='store_true')
-    parser.add_argument('--real', action='store_true', help="Livia's public Nocturne record instead of demo data")
-    parser.add_argument('--start-tab', action='store_true', help='Only the start-tab choice (Home or Glucose)')
-    parser.add_argument('--before', type=Path, help='The old Home: a debug APK built from the main branch')
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     for old in OUT.glob('*'):
-        if not (args.start_tab or args.real):
-            old.unlink()
+        old.unlink()
     ps.boot()
     try:
         adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0', check=False)
-        if args.real:
-            real()
-        elif args.start_tab:
-            start_tab()
-        else:
-            if args.before:
-                before(args.before)
-            after()
+        home()
     finally:
         adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0', check=False)
         if not args.keep:

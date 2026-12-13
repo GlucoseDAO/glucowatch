@@ -148,6 +148,21 @@ open class MainActivity : Activity() {
     private lateinit var changeValue: TextView
     private lateinit var changeNote: TextView
     private lateinit var forecastValue: TextView
+    /** The summary row under the reading (D37): insulin and carbs on board, where the basal row used to be. */
+    private lateinit var iobValue: TextView
+    private lateinit var cobValue: TextView
+    private lateinit var summary: LinearLayout
+    private lateinit var summaryColumns: List<Pair<View, () -> Boolean>>
+    /** The side menu beside the chart (D37): Food, Insulin and Edit, opened by Log or a swipe up on the range row. */
+    private lateinit var sideMenu: LinearLayout
+    private lateinit var sideFood: View
+    private lateinit var sideInsulin: View
+    private lateinit var logToggle: TextView
+    private var sideOpen = false
+    private val homeChoices by lazy { HomeChoices(this) }
+    /** Customize's Heart rate switch while it waits for access: the choice is saved only once access is given. */
+    private var heartSwitch: android.widget.Switch? = null
+    private var heartOnPending = false
     private lateinit var forecastNote: TextView
     private lateinit var mealSummary: TextView
     private lateinit var heartState: TextView
@@ -177,25 +192,6 @@ open class MainActivity : Activity() {
     private lateinit var ownPanel: LinearLayout
     private lateinit var removeButton: Button
     private lateinit var sections: List<LinearLayout>
-    /** My view: the tracks the person picked on one time axis, the lower part of Home (section 0). */
-    private lateinit var myView: MyViewPanel
-
-    /**
-     * Home and the Glucose tab share the readout and the quick actions: one set of views, moved to whichever of the
-     * two is shown ([arrange]), so every update, test script and tap target stays the same. The Glucose tab is the
-     * old Home, in its old order ([glucoseParts]); Home is [homeParts].
-     */
-    private lateinit var glucoseParts: List<View>
-    private lateinit var homeParts: List<View>
-    private lateinit var homeShared: List<View>
-    private lateinit var homeTail: List<View>
-
-    private fun arrange(box: LinearLayout, parts: List<View>) {
-        if (box.childCount == parts.size && parts.indices.all { box.getChildAt(it) === parts[it] }) return
-        parts.forEach { (it.parent as? android.view.ViewGroup)?.removeView(it) }
-        box.removeAllViews()
-        parts.forEach(box::addView)
-    }
     private lateinit var navigationBar: PhoneNavigationBar
     private lateinit var mainBack: ImageButton
     private var currentSection = 0
@@ -361,24 +357,12 @@ open class MainActivity : Activity() {
         val analysis = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val exports = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val about = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        // My view's settings page takes the whole of Home: the readout and quick actions step aside meanwhile,
-        // each back to the visibility it had (the forecast offer shows only when offered).
-        val hidden = mutableMapOf<View, Int>()
-        myView = MyViewPanel(this, repository).apply { onHomeChanged = { navigationBar.relabel(); navigationBar.select(PhoneDestination.forSection(currentSection, this@MainActivity)); mainBack.visibility = if (currentSection == homeSection()) View.GONE else View.VISIBLE }
-            onPageChanged = { settings ->
-            if (settings) homeParts.filter { it !== myView }.forEach { hidden[it] = it.visibility; it.visibility = View.GONE }
-            else { hidden.forEach { (view, was) -> view.visibility = was }; hidden.clear() }
-            scroller.scrollTo(0, 0)
-        } }
-        // Home is My view under the old Home's readout and quick actions; the old Home is the Glucose tab (section 9).
-        val home = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        sections = listOf(home, connect, model, watch, alarms, workouts, analysis, exports, about, today)
+        // Home is the glucose screen (D37: My view removed).
+        sections = listOf(today, connect, model, watch, alarms, workouts, analysis, exports, about)
 
         buildToday(today)
         val refresh = Button(this).apply { text = "Refresh now"; Brand.style(this, false); setOnClickListener { scope.launch { render(repository.refresh()) } } }
         today.addView(refresh, 0)
-        glucoseParts = (0 until today.childCount).map(today::getChildAt)
-        homeParts = listOf(refresh) + homeShared + myView + homeTail
         buildAnalysis(analysis)
         buildExportHub(exports)
         buildAbout(about)
@@ -426,7 +410,7 @@ open class MainActivity : Activity() {
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
             android.window.OnBackInvokedCallback { if (!navigateUp()) finish() },
         )
-        showSection(PhoneDestination.from(intent)?.takeIf { it != PhoneDestination.TRIALS && it != PhoneDestination.ANY_MODEL }?.sectionIn(this) ?: savedInstanceState?.takeIf { it.containsKey("section") }?.getInt("section") ?: homeSection())
+        showSection(PhoneDestination.from(intent)?.takeIf { it != PhoneDestination.TRIALS && it != PhoneDestination.ANY_MODEL }?.section ?: savedInstanceState?.takeIf { it.containsKey("section") }?.getInt("section") ?: homeSection())
         if (savedInstanceState == null) PhoneDestination.from(intent)?.takeIf { it == PhoneDestination.TRIALS || it == PhoneDestination.ANY_MODEL }?.let {
             // Development: a test script's extras for the Any model screen travel on with it.
             if (BuildConfig.DEBUG && it == PhoneDestination.ANY_MODEL && intent.hasExtra("anyAuto"))
@@ -485,7 +469,7 @@ open class MainActivity : Activity() {
             when (it) {
                 PhoneDestination.CONNECT -> showConnectPage("menu")
                 PhoneDestination.TRIALS, PhoneDestination.ANY_MODEL -> PhoneDestination.open(this, it)
-                else -> showSection(it.sectionIn(this))
+                else -> showSection(it.section)
             }
         }
         if (next.action == WorkoutImportActivity.ACTION_REPORT) {
@@ -1378,7 +1362,7 @@ open class MainActivity : Activity() {
         when (destination) {
             PhoneDestination.CONNECT -> showConnectPage("menu")
             PhoneDestination.TRIALS, PhoneDestination.ANY_MODEL -> PhoneDestination.open(this, destination)
-            else -> destination.sectionIn(this).let { openAtTop(it); showSection(it) }
+            else -> { openAtTop(destination.section); showSection(destination.section) }
         }
     }.also { navigationBar = it }
 
@@ -1390,7 +1374,6 @@ open class MainActivity : Activity() {
         when (section) {
             2 -> if (modelPage != "menu" && !modelInstalling) showModelMenu()
             6 -> if (analysisPage != "menu") buildAnalysis(sections[6])
-            0 -> myView.back()
         }
     }
 
@@ -1399,12 +1382,8 @@ open class MainActivity : Activity() {
         if (target != 1 && currentSection == 1 && connectPage in setOf("sensor", "pump")) saveConnectionOnLeaving()
         currentSection = target
         if (target == 4) alarmsPanel.refresh()
-        if (target == 0) { arrange(sections[0], homeParts); myView.shown() }
-        // Leaving Home closes My view's settings, so the parts it hid come back before the Glucose tab takes them.
-        if (target != 0) myView.back()
-        if (target == 9) arrange(sections[9], glucoseParts)
         sections.forEachIndexed { i, section -> section.visibility = if (i == target) View.VISIBLE else View.GONE }
-        navigationBar.select(PhoneDestination.forSection(target, this))
+        navigationBar.select(PhoneDestination.forSection(target))
         mainBack.visibility = if (target == homeSection()) View.GONE else View.VISIBLE
         scroller.scrollTo(0, 0)
     }
@@ -1425,12 +1404,11 @@ open class MainActivity : Activity() {
         if (navigateModelBack()) return true
         if (currentSection == 3 || currentSection == 1 && connectPage != "menu") { showConnectPage("menu"); return true }
         if (currentSection == 6 && analysisPage != "menu") { buildAnalysis(sections[6]); scroller.scrollTo(0, 0); return true }
-        if (currentSection == 0 && myView.back()) { scroller.scrollTo(0, 0); return true }
         if (currentSection != homeSection()) { showSection(homeSection()); return true }
         return false
     }
-    /** The section the Home tab shows: the glucose dashboard by default, or My view ([HomeScreen]). */
-    private fun homeSection() = PhoneDestination.HOME.sectionIn(this)
+    /** Home is section 0. */
+    private fun homeSection() = PhoneDestination.HOME.section
 
     override fun onSaveInstanceState(out: Bundle) { out.putInt("section", currentSection); super.onSaveInstanceState(out) }
 
@@ -1512,6 +1490,11 @@ open class MainActivity : Activity() {
             addView(nowChip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(10) })
             addView(chartUnit)
+            addView(TextView(this@MainActivity).apply {
+                text = "Customize"; textSize = 12f; setTextColor(Brand.TEXT); typeface = Typeface.DEFAULT_BOLD
+                background = rounded(Brand.ROW, 12); setPadding(dp(11), dp(5), dp(11), dp(5))
+                setOnClickListener { openCustomizeHome() }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(10) })
         }
 
         rangeValue = metricValue()
@@ -1519,16 +1502,35 @@ open class MainActivity : Activity() {
         changeNote = hint("").apply { textSize = 10f; gravity = Gravity.CENTER }
         forecastValue = metricValue()
         forecastNote = hint("").apply { textSize = 10f; gravity = Gravity.CENTER }
+        iobValue = metricValue()
+        cobValue = metricValue()
+        // D37: what Livia keeps from the old rows, under the reading: insulin and carbs on board and the forecast.
+        summary = LinearLayout(this).apply { setPadding(0, dp(6), 0, dp(10)) }
+        summaryColumns = listOf(
+            metricColumn("Insulin on board", iobValue) to { homeChoices.insulinOnBoard },
+            metricColumn("Carbs on board", cobValue) to { homeChoices.carbsOnBoard },
+            metricColumn("Forecast", forecastValue, forecastNote).apply {
+                // A tap moves the number to the next horizon: +30, +60, +120 min, the end.
+                setOnClickListener { cycleForecastReadout() }
+            } to { homeChoices.forecast },
+        )
+        sideMenu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(Brand.ROW, 18) }
+        fun side(drawable: Int, text: String, action: () -> Unit) = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true
+            contentDescription = text
+            addView(icon(drawable, Brand.TEXT, 24))
+            addView(TextView(this@MainActivity).apply { this.text = text; textSize = 12f; setTextColor(Brand.TEXT); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) })
+            setOnClickListener { if (!homeChoices.keepShortcutsOpen) showSideMenu(false); action() }
+        }
+        sideFood = side(R.drawable.ic_camera, "Food") { logMeal() }
+        sideInsulin = side(R.drawable.ic_plus, "Insulin") { askInsulin() }
+        listOf(sideFood, sideInsulin, side(R.drawable.ic_more, "Edit") { openCustomizeHome() })
+            .forEach { sideMenu.addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)) }
         val metrics = LinearLayout(this).apply {
             setPadding(0, dp(10), 0, dp(14))
             addView(metricColumn("Time in range", rangeValue))
             addView(divider())
             addView(metricColumn("30 min change", changeValue, changeNote))
-            addView(divider())
-            addView(metricColumn("Forecast", forecastValue, forecastNote).apply {
-                // A tap moves the number to the next horizon: +30, +60, +120 min, the end.
-                setOnClickListener { cycleForecastReadout() }
-            })
         }
 
         mealSummary = hint("")
@@ -1554,12 +1556,13 @@ open class MainActivity : Activity() {
         val mealAction = actionRow(R.drawable.ic_camera, "Log a meal: photo or image", Brand.TEXT) { logMeal() }
         val insulinAction = actionRow(R.drawable.ic_plus, "Log insulin", Brand.TEXT) { askInsulin() }
         val disclaimer = hint("For information only. ${getString(R.string.app_name)} is not a medical device; keep using your CGM's official alerts.")
-        listOf(hero, chartHeader, chart, periodPicker(), insulinLine, metrics, offer, mealAction, insulinAction,
+        val chartRow = LinearLayout(this).apply {
+            addView(chart, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(sideMenu, LinearLayout.LayoutParams(dp(72), LinearLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = dp(6) })
+        }
+        listOf(hero, summary, chartHeader, chartRow, periodPicker(), insulinLine, metrics, offer, mealAction, insulinAction,
             mealSummary, heartRow, disclaimer)
             .forEach(today::addView)
-        // On Home: the readout and the quick actions above My view; the meal list, heart row and disclaimer below.
-        homeShared = listOf(hero, insulinLine, metrics, offer, mealAction, insulinAction)
-        homeTail = listOf(mealSummary, heartRow, disclaimer)
     }
 
     private fun periodPicker(): View {
@@ -1570,8 +1573,105 @@ open class MainActivity : Activity() {
                 setOnClickListener { chart.hours = hours.toDouble() }
             }, LinearLayout.LayoutParams(0, dp(36), 1f))
         }
+        logToggle = TextView(this).apply {
+            gravity = Gravity.CENTER; textSize = 13f; setTextColor(Brand.TEXT); typeface = Typeface.DEFAULT_BOLD
+            background = rounded(Brand.ROW, 14)
+            setOnClickListener { showSideMenu(!sideOpen) }
+        }
+        periodRow.addView(logToggle, LinearLayout.LayoutParams(0, dp(36), 1.2f).apply { leftMargin = dp(6) })
+        // A swipe up on Log opens the side menu, a swipe down hides it (D37). The gesture is Log's own: the page's
+        // scroll is kept from taking it, and a short touch stays a click (also for TalkBack).
+        var downY = 0f
+        logToggle.setOnTouchListener { view, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { downY = e.rawY; view.parent?.requestDisallowInterceptTouchEvent(true); true }
+                android.view.MotionEvent.ACTION_UP -> {
+                    view.parent?.requestDisallowInterceptTouchEvent(false)
+                    val dy = e.rawY - downY
+                    if (kotlin.math.abs(dy) > dp(40)) showSideMenu(dy < 0) else view.performClick()
+                    true
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> { view.parent?.requestDisallowInterceptTouchEvent(false); true }
+                else -> true
+            }
+        }
         highlightPeriod(chart.hours)
+        applyHomeChoices()
         return periodRow
+    }
+
+    /** Opens or hides the side menu; with Keep shortcuts open it stays. */
+    private fun showSideMenu(open: Boolean) {
+        // With both shortcuts off there is no side menu: Edit alone is the Customize button above the chart.
+        val any = homeChoices.logFood || homeChoices.logInsulin
+        sideOpen = any && (open || homeChoices.keepShortcutsOpen)
+        sideMenu.visibility = if (sideOpen) View.VISIBLE else View.GONE
+        logToggle.text = if (sideOpen) "▾ Log" else "▴ Log"
+        logToggle.visibility = if (!any || homeChoices.keepShortcutsOpen) View.GONE else View.VISIBLE
+    }
+
+    /** Home as Customize Home says: the steps lane, the summary's fields, the side menu's shortcuts (D37). */
+    private fun applyHomeChoices() {
+        chart.showSteps = homeChoices.steps
+        summary.removeAllViews()
+        summaryColumns.filter { (_, on) -> on() }.forEachIndexed { i, (column, _) ->
+            (column.parent as? android.view.ViewGroup)?.removeView(column)
+            if (i > 0) summary.addView(divider())
+            summary.addView(column)
+        }
+        summary.visibility = if (summary.childCount == 0) View.GONE else View.VISIBLE
+        sideFood.visibility = if (homeChoices.logFood) View.VISIBLE else View.GONE
+        sideInsulin.visibility = if (homeChoices.logInsulin) View.VISIBLE else View.GONE
+        showSideMenu(sideOpen)
+    }
+
+    private fun setHeartTrack(on: Boolean) {
+        store.save(store.load().copy(heartTrack = on))
+        chart.showHeart = on
+        updateHeartRow()
+    }
+
+    /**
+     * Customize's Heart rate switch: off needs no access; on is saved at once where access is not needed or given,
+     * else only after the person grants it, and the switch goes back off when they refuse (gluco-astra on d45154d).
+     */
+    private fun chooseHeartTrack(want: Boolean) {
+        if (want == store.load().heartTrack && !heartOnPending) return
+        if (!want) { heartOnPending = false; setHeartTrack(false); return }
+        val demo = store.load().source == LinkSource.DEMO
+        when {
+            demo || heartSource.supported() && heartSource.permitted() -> { setHeartTrack(true); refreshHeartRate() }
+            heartSource.supported() && Build.VERSION.SDK_INT >= 34 -> {
+                heartOnPending = true
+                requestPermissions(arrayOf(HealthPermissions.READ_HEART_RATE), REQUEST_HEART)
+            }
+            else -> { heartSwitch?.isChecked = false; connectHeartRate() }
+        }
+    }
+
+    /** Customize Home: what appears with the glucose. */
+    private fun openCustomizeHome() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
+        fun section(title: String) = box.addView(TextView(this).apply { text = title; textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(14), 0, dp(4)) })
+        fun toggle(title: String, note: String?, on: Boolean, set: (Boolean) -> Unit) = android.widget.Switch(this).apply {
+            text = if (note == null) title else "$title\n$note"; textSize = 16f; setTextColor(Brand.TEXT); isChecked = on
+            setPadding(0, dp(8), 0, dp(8))
+            setOnCheckedChangeListener { _, checked -> set(checked); applyHomeChoices() }
+        }.also(box::addView)
+        box.addView(TextView(this).apply { text = "Glucose stays visible. Choose what appears with it."; textSize = 14f; setTextColor(Brand.MUTED) })
+        section("Charts")
+        heartSwitch = toggle("Heart rate", null, store.load().heartTrack) { want -> chooseHeartTrack(want) }
+        toggle("Steps", "Each bar covers 15 minutes", homeChoices.steps) { homeChoices.steps = it }
+        section("Glucose summary")
+        toggle("Insulin on board", null, homeChoices.insulinOnBoard) { homeChoices.insulinOnBoard = it }
+        toggle("Carbs on board", null, homeChoices.carbsOnBoard) { homeChoices.carbsOnBoard = it }
+        toggle("Forecast", null, homeChoices.forecast) { homeChoices.forecast = it }
+        section("Side menu")
+        toggle("Log food", null, homeChoices.logFood) { homeChoices.logFood = it }
+        toggle("Log insulin", null, homeChoices.logInsulin) { homeChoices.logInsulin = it }
+        toggle("Keep shortcuts open", "Otherwise, swipe up on Log to show them", homeChoices.keepShortcutsOpen) { homeChoices.keepShortcutsOpen = it }
+        AlertDialog.Builder(this).setTitle("Customize Home").setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Done", null).show()
     }
 
     /** Lights the period nearest the chart's window, which pinching moves between the presets. */
@@ -3352,7 +3452,6 @@ open class MainActivity : Activity() {
         PhoneAlertReceiver.schedule(this)
         updateVisibility()
         // Back on Home after leaving the app: the cursor is on now again, so the readout is the latest.
-        if (currentSection == 0) myView.shown()
         foregroundRefresh = scope.launch {
             while (isActive) {
                 render(repository.refresh(maxAgeMs = 60_000))
@@ -3379,7 +3478,13 @@ open class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_HEART) { refreshHeartRate(); return }
+        if (requestCode == REQUEST_HEART) {
+            if (heartOnPending) {
+                heartOnPending = false
+                if (heartSource.permitted()) setHeartTrack(true) else heartSwitch?.isChecked = false
+            }
+            refreshHeartRate(); return
+        }
         if (requestCode == REQUEST_CAMERA_PHOTO) {
             // Allowed: take the photo now. Refused: carbs alone are still useful.
             if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) takeMealPhoto() else askCarbs(null)
@@ -3509,6 +3614,7 @@ open class MainActivity : Activity() {
      * so the demo shows both with no watch and no Health Connect.
      */
     private fun refreshHeartRate() {
+        refreshSteps()
         updateHeartRow()
         val settings = store.load()
         chart.showHeart = settings.heartTrack
@@ -3523,10 +3629,28 @@ open class MainActivity : Activity() {
         }
     }
 
+    /** Steps per 15 minutes for the chart's steps lane: the demo's own, or the source's saved steps. */
+    private fun refreshSteps() {
+        val settings = store.load()
+        val now = System.currentTimeMillis()
+        val from = now - HEART_HOURS * 3_600_000L
+        if (settings.demo) { chart.steps = DemoData.steps(now, HEART_HOURS); return }
+        if (!settings.connected) { chart.steps = emptyList(); return }
+        scope.launch {
+            val bins = runCatching {
+                withContext(Dispatchers.IO) {
+                    val read = PhoneTracks(this@MainActivity).source(settings, from, now).read("steps", from, now)
+                    glucowatch.core.MyViewSeries.stepBins(read.rows.mapNotNull { row ->
+                        row.value?.let { glucowatch.core.StepInterval(row.time, row.end ?: row.time, it) } }, from, now)
+                }
+            }.getOrDefault(emptyList())
+            if (store.load().configurationKey == settings.configurationKey) chart.steps = bins
+        }
+    }
+
     private fun showHeart(samples: List<HeartSample>) {
         heartSamples = samples
         chart.heart = samples
-        myView.homeHeart = samples
         val summary = HeartRateSource.summarize(samples)
         // A value more than 30 minutes old is not "current"; show it greyed rather than as now.
         val fresh = summary != null && summary.ageMinutes <= 30
@@ -3544,7 +3668,6 @@ open class MainActivity : Activity() {
         val now = System.currentTimeMillis()
         chart.readings = state.readings
         chart.unit = u
-        myView.state = state
         val forecastMinutes = repository.defaultForecastMinutes(state)
         val logged = foodLog.all()
         chart.food = logged.filter { it.isMeal }
@@ -3600,7 +3723,9 @@ open class MainActivity : Activity() {
             }.lastDelta()
             sourceLine.text = if (stale) "${state.settings.sourceLabel} · Last known glucose\n" +
                 "${state.settings.label(state.settings.source)} has no recent glucose readings."
-            else "${state.settings.sourceLabel}  ·  ${latest.trend.description.ifEmpty { "trend unavailable" }}" +
+            // D37: no source or device named while all is well (Livia: "I don't need to know from what I am reading");
+            // a problem still names it, so the person knows what to fix.
+            else latest.trend.description.ifEmpty { "trend unavailable" }.replaceFirstChar { it.uppercase() } +
                 (recentDelta?.let { "  ·  ${u.formatDelta(it)} in 5 min" } ?: "")
             // Every number on this screen is made up in demo mode: say so above everything else (D23).
             if (state.settings.demo) sourceLine.text = DEMO_LABEL + "\n" + sourceLine.text
@@ -3695,7 +3820,6 @@ open class MainActivity : Activity() {
         val now = System.currentTimeMillis()
         chart.forecastName = prediction?.modelId?.let(glucowatch.core.ForecastReviewer::chartName)
         chart.forecast = prediction
-        myView.homeForecast = prediction
         if (latest != null) showForecastNumber(state, prediction) else clearForecastNumber()
         if (BuildConfig.DEBUG && intent.getBooleanExtra("exportDebugSnapshot", false) && latest != null) {
             val json = org.json.JSONObject()
@@ -3734,9 +3858,9 @@ open class MainActivity : Activity() {
     private fun updateInsulinLine(state: PhoneState, now: Long) {
         val loop = state.loop?.takeUnless { it.isStale(now) }
         val bolus = chart.treatments.lastManualBolus(now)
+        iobValue.text = loop?.iob?.let { "${formatAmount(it, 1)} U" } ?: "—"
+        cobValue.text = loop?.cob?.let { "${formatAmount(it, 0)} g" } ?: "—"
         val parts = listOfNotNull(
-            loop?.iob?.let { "Insulin on board ${formatAmount(it, 1)} U" },
-            loop?.cob?.let { "carbs on board ${formatAmount(it, 0)} g" },
             bolus?.let { "last bolus ${formatAmount(it.insulin, 1)} U, ${formatAge((now - it.timeMillis) / 60_000)} ago" },
             // A temporary basal that still runs is said first: a later pulse or reported rate does not hide it (#41).
             chart.treatments.basalNow(now, state.therapy.profiles.lastOrNull { it.effective <= now }?.rate(now)?.toDouble())
@@ -3883,7 +4007,12 @@ open class MainActivity : Activity() {
         scope.launch {
             repository.changeSettings(new, keepHistory)
             // Demo data brings its own heart rate; a real source reads Health Connect.
-            if (new.source != old.source) refreshHeartRate()
+            // The lanes belong to an account: another account, an import or the demo turned on or off clears them and
+            // reads them again, so one account's activity never sits beside another's glucose (gluco-astra on d45154d).
+            if (new.source != old.source || new.configurationKey != old.configurationKey || new.demo != old.demo) {
+                chart.steps = emptyList(); chart.heart = emptyList()
+                refreshHeartRate()
+            }
             val state = repository.refresh()
             render(state)
             result.text = when {
