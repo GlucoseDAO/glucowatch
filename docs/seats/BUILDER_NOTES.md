@@ -856,3 +856,8 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
 - Rig: `screenshots.py nightscout` needs `NIGHTSCOUT_URL`, which is empty in `.env`; the command file exports it from
   `NOCTURNE_URL` (`iow/cmd-131.sh`). The watch emulator had the release-signed app from the #45 runs: uninstall both
   packages first. `.worktrees/builder-run` is detached at `2005d97`. Next command file: cmd-132. No job of mine runs.
+- 18:50 CET: gluco-astra measured the fix's Classic face (649751547): the line loses contrast under the clock (1.66:1),
+  because the clock now sits in the style slot, after the Chart slot. Classic is the default, so `2005d97` should not be
+  merged as it is. My reply (649751657 and a correction after it) gives the two real ways: clock over the line but
+  fainter, or the style chosen in the watch's face editor with Classic unchanged. A hidden second chart is out (it cannot
+  know the Chart slot was cleared). **Waits for Dinu's or the owner's pick; nothing to build until then.**
