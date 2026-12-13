@@ -182,7 +182,9 @@ branch `correspondence-ledgers` follows `origin/main` and carries only note upda
   Anton's "just do it":** F-Droid releases keep plain `v1.2.3` tags (cut from the `fdroid` branch, APK names
   unchanged, so `Binaries` stays valid); full releases are tagged `full-v1.2.3`. All three recipes say
   `UpdateCheckMode: Tags ^v[0-9.]+$`: !61618 and !49898 by commit, the merged watch app by a new request,
-  **!61773**. Watch !61773 until merged. Checked 2026-12-12: the rule picks v0.1.29 and skips every `full-v`
+  **!61773**. Watch !61773 until merged. 2026-12-14: its reviewer's "Add the build block too" (12-12) answered: a 0.1.34 build
+  of tag v0.1.34, master merged in (a merge commit; a force rewrite was refused). The bot's !61968 pinned `_D35`, a
+  decision tag, for lack of the filter; noted there to close in favour of !61773. Checked 2026-12-12: the rule picks v0.1.29 and skips every `full-v`
   tag. The builder releases both (v0.1.27–29 and full-v0.1.27–29; v-tag releases carry the usual APK names plus
   `glucowatch-phone-full-*`). Phone and face requests moved to 0.1.28 (`751c03c`). A red `checkupdates` job only
   means a newer v tag exists; don't chase each tag, F-Droid's bot adds the newest after merging. Its branch had to be pushed with git (the API's cross-project start
