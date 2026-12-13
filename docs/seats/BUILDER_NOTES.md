@@ -888,3 +888,5 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   but the left digits fade under the shade. Posted to Livia with the limit (outline and forecast shift are app-drawn; the
   app cannot know a clock picked on the watch) and my suggestion to keep the choice on the watch (649767847 and the post
   after it); gluco-astra asked to measure. **Waits for Livia's word and gluco-astra's numbers.** Next command file: cmd-135.
+- 21:45 CET, stopped on the usage limit: `c2888be` (shade narrowed) captured, `jobs/face-arc/arc-4.png`, posted. Open:
+  gluco-astra's numbers on it, a red reading, editor switching, 438/480 px, Livia's word. Next command file: cmd-136.
