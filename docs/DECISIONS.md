@@ -363,3 +363,14 @@ Kron LSTM R.80 and Timestral R.81 at each horizon. Beating the linear trend and 
 is not enough. For #32, the forecasting project's lead reports the shipped Koopman 2.5 to 7 MARD points behind those
 models and with roughly half the linear trend's error, so it passes.
 Rejected: D33's bar of the linear trend and the last value alone.
+
+## D35. The phone's Home screen is the glucose dashboard by default; each person may make My view Home (2026-12-13)
+
+The owner, on [PR #44](https://github.com/GlucoseDAO/glucowatch/pull/44) (My view, issue #26), in `#glucowatch`: "maybe
+in setting we can allow to have a selector whihc tab will become home with posibility to select my view, but default
+is glucose? I think some users (esp. nondeabetic) would prefer my view while others (esp. type I) might want glucose so
+let the users change home (glucose by default or tab of choise, incl. my view in list) if they want to. The design of
+myview looks good. Can be merged". So the Home tab, and the screen the app opens on, show the glucose dashboard unless
+the person picks My view under "Home screen" in My view's settings. The other of the two is the second tab, under its
+own name. The list offers these two screens, the ones that work as a start; another tab joins it if the owner asks.
+Rejected: My view as the fixed Home (#44 rounds 2 to 4), and one tick box per tab.
