@@ -3509,6 +3509,7 @@ open class MainActivity : Activity() {
      * so the demo shows both with no watch and no Health Connect.
      */
     private fun refreshHeartRate() {
+        refreshSteps()
         updateHeartRow()
         val settings = store.load()
         chart.showHeart = settings.heartTrack
@@ -3520,6 +3521,25 @@ open class MainActivity : Activity() {
         scope.launch {
             val saved=runCatching { heartSource.samples(now - HEART_HOURS * 3_600_000L) }.getOrDefault(emptyList())
             if(store.load().configurationKey==settings.configurationKey)showHeart(saved)
+        }
+    }
+
+    /** Steps per 15 minutes for the chart's steps lane: the demo's own, or the source's saved steps. */
+    private fun refreshSteps() {
+        val settings = store.load()
+        val now = System.currentTimeMillis()
+        val from = now - HEART_HOURS * 3_600_000L
+        if (settings.demo) { chart.steps = DemoData.steps(now, HEART_HOURS); return }
+        if (!settings.connected) { chart.steps = emptyList(); return }
+        scope.launch {
+            val bins = runCatching {
+                withContext(Dispatchers.IO) {
+                    val read = PhoneTracks(this@MainActivity).source(settings, from, now).read("steps", from, now)
+                    glucowatch.core.MyViewSeries.stepBins(read.rows.mapNotNull { row ->
+                        row.value?.let { glucowatch.core.StepInterval(row.time, row.end ?: row.time, it) } }, from, now)
+                }
+            }.getOrDefault(emptyList())
+            if (store.load().configurationKey == settings.configurationKey) chart.steps = bins
         }
     }
 
