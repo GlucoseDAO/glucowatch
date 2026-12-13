@@ -80,6 +80,10 @@ class GlucoseChartView(context: Context) : View(context) {
     private var forecastLabelLeft: Float? = null
     /** Where "Now" goes inside the plot when the legend holds the row above it; drawn after the trace. */
     private var nowInside: Pair<Float, Float>? = null
+    /** The baseline "Now" takes at the plot's foot instead, when at its top it would cover the newest reading. */
+    private var nowInsideLow = 0f
+    /** The newest reading's ring and number in this drawing, which the inside "Now" must not cover. */
+    private var latestMark: android.graphics.RectF? = null
 
     /** Told whenever the window moves, so the screen can show "Now" and the right period. */
     var onWindowChanged: (live: Boolean, hours: Double) -> Unit = { _, _ -> }
@@ -310,6 +314,7 @@ class GlucoseChartView(context: Context) : View(context) {
         drawGaps(canvas, left, right, top, bottom, start, minOf(end, now), ::x)
         // Cleared every frame: a window that does not hold now (history, a stale chart) must not keep the last frame's label.
         nowInside = null
+        latestMark = null
         if (now in start..end) drawNow(canvas, now, left, right, top, bottom, ::x)
         if (showHeart) drawHeart(canvas, left, right, top, bottom, start, end, ::x)
         drawFood(canvas, left, right, bottom, start, end, ::x, ::y)
@@ -351,17 +356,25 @@ class GlucoseChartView(context: Context) : View(context) {
         if (centred <= most) canvas.drawText(label, centred, top - dp(7f), paint)
         // The forecast legend holds the row above the line's top (wider at large text): rather than slide away from
         // its line, the label goes just left of the line, inside the plot, drawn after the trace (drawNowInside).
-        else nowInside = (x(now) - dp(4f) - width).coerceAtLeast(left) to top + paint.textSize + dp(2f)
+        else {
+            nowInside = (x(now) - dp(4f) - width).coerceAtLeast(left) to top + paint.textSize + dp(2f)
+            nowInsideLow = bottom - paint.descent() - dp(4f)
+        }
     }
 
     /** "Now" inside the plot, on a backing of the screen's colour so a high trace never covers it. */
     private fun drawNowInside(canvas: Canvas) {
-        val (at, baseline) = nowInside ?: return
+        val (at, high) = nowInside ?: return
         paint.pathEffect = null
         paint.style = Paint.Style.FILL
         paint.textSize = dp(10f)
         val label = "Now"
         val pad = dp(2f)
+        fun box(baseline: Float) = android.graphics.RectF(at - pad, baseline + paint.ascent() - pad,
+            at + paint.measureText(label) + pad, baseline + paint.descent() + pad)
+        // A reading high enough to sit under the label (about 400 mg/dL on a tall plot, gluco-astra's replay of
+        // a583967) keeps its ring visible: the label goes to the foot of the plot, where that reading is not.
+        val baseline = if (latestMark?.let { android.graphics.RectF.intersects(it, box(high)) } == true) nowInsideLow else high
         paint.color = Brand.BACKGROUND
         canvas.drawRoundRect(at - pad, baseline + paint.ascent() - pad, at + paint.measureText(label) + pad,
             baseline + paint.descent() + pad, pad, pad, paint)
@@ -702,7 +715,9 @@ class GlucoseChartView(context: Context) : View(context) {
         paint.color = color
         paint.textSize = dp(13f)
         val text = unit.format(last.mgdl.toDouble())
-        canvas.drawText(text, (at + dp(11f)).coerceAtMost(width - paint.measureText(text) - dp(1f)), level - dp(10f), paint)
+        val textX = (at + dp(11f)).coerceAtMost(width - paint.measureText(text) - dp(1f))
+        canvas.drawText(text, textX, level - dp(10f), paint)
+        latestMark = android.graphics.RectF(at - dp(10f), level - dp(10f) + paint.ascent(), maxOf(at + dp(10f), textX + paint.measureText(text)), level + dp(10f))
     }
 
     /**
