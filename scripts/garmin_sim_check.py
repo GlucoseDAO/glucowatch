@@ -118,7 +118,7 @@ def summary(lines):
             # Counted per watch app, and only from the connected watch while it is connected.
             heard = re.match(r'From (.+), app ([0-9A-Fa-f]{32}): (\d+) message', message)
             if heard.group(1) == name:
-                got['received'][heard.group(2).upper()] = got['received'].get(heard.group(2).upper(), 0) + int(heard.group(3))
+                got['received'].setdefault(heard.group(2).upper(), []).extend([seconds] * int(heard.group(3)))
         elif level in 'WE':
             got['warnings'].append(message)
     if name is not None:
@@ -172,9 +172,20 @@ def verdict(got, app, most_per_minute=6, expect_from_watch=False):
     problems += [f'not delivered: {line}' for line in got['failed']]
     problems += [f'answered outside a connection: {line}' for line in got['stray']]
     problems += [f'warning in the log: {line}' for line in got['warnings']]
-    if expect_from_watch and not got['received'].get(app):
-        problems.append(f'no message from the watch app {app} reached the phone while it was connected')
+    if expect_from_watch and not heard_in(got, app, start, end):
+        problems.append(f'no message from the watch app {app} reached the phone during the judged connection')
     return problems
+
+
+def heard_in(got, app, start, end):
+    """How many messages from [app] reached the phone between [start] and [end]: both directions are judged on
+    the same connection, the longest one."""
+    return sum(1 for at in got['received'].get(app, []) if start <= at <= end)
+
+
+def judged(got):
+    """The connection the verdict judges, as (start, end): the longest; None when there was none."""
+    return tuple(max(got['connections'], key=lambda c: c[1] - c[0])) if got['connections'] else None
 
 
 def loaded(fresh, prg):
@@ -299,7 +310,7 @@ def main():
     got = summary(read_log(log, since))
     say(f'mode {got["mode"]}; connections {[f"{end - start:.0f} s" for start, end in got["connections"]]}; '
         + '; '.join(f'app {name[:8]}: {len(rounds(times))} rounds, at most {busiest_minute(times)} answers a minute' for name, times in got['sent'].items())
-        + f'; from the watch app: {got["received"].get(app, 0)} message(s)')
+        + f'; from the watch app in the judged connection: {heard_in(got, app, *judged(got)) if judged(got) else 0} message(s)')
     problems = []
     if code:
         problems.append(f'the simulator run ended with {code}')

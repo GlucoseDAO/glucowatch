@@ -121,7 +121,7 @@ def test_messages_from_the_watch_app_are_counted_and_may_be_required():
     assert any('no message from the watch app' in problem for problem in check.verdict(quiet, A, expect_from_watch=True))
     heard = got(during(good_log(), line('35:00.000', f'From Simulator, app {A}: 2 message(s)')
                        + '\n' + line('35:00.010', 'From Simulator (88 chars, message 1): hello, answered')))
-    assert heard['received'] == {A: 2}
+    assert len(heard['received'][A]) == 2
     assert check.verdict(heard, A, expect_from_watch=True) == []
 
 
@@ -129,6 +129,11 @@ def test_messages_from_the_watch_app_are_counted_and_may_be_required():
     during(good_log(), line('35:00.000', f'From Other, app {A}: 1 message(s)')),        # another device
     during(good_log(), line('35:00.000', f'From Simulator, app {B}: 1 message(s)')),    # the data field only
     good_log() + '\n' + line('36:30.000', f'From Simulator, app {A}: 1 message(s)'),    # after the link dropped
+    # a second, short connection of another device, or of the same one, carries the only message
+    good_log() + '\n' + line('36:40.000', 'Other: CONNECTED') + '\n' + line('36:41.000', f'From Other, app {A}: 1 message(s)')
+    + '\n' + line('36:43.000', 'Other: NOT_CONNECTED'),
+    good_log() + '\n' + line('36:40.000', 'Simulator: CONNECTED') + '\n' + line('36:41.000', f'From Simulator, app {A}: 1 message(s)')
+    + '\n' + line('36:43.000', 'Simulator: NOT_CONNECTED'),
 ])
 def test_a_message_from_elsewhere_is_no_message_from_the_watch_app(text):
     assert any('no message from the watch app' in problem for problem in check.verdict(got(text), A, expect_from_watch=True))
