@@ -466,7 +466,8 @@ year at one second; the segment index and compaction are later steps.
   | `glucose` | sensor glucose rows |
   | `bolus`, `carbs` | bolus rows (with the pump's bolus id as the record id), meal rows |
   | `basal_delivered` | the pump's delivered basal, in units as reported |
-  | `basal` | temporary and reported basal rows that carry a rate |
+  | `basal` | reported basal rows, which carry a rate |
+  | `temp_basal` | one interval per temporary basal, from its start to its planned end: the amount as the value, `percent` (of the scheduled rate) or `U/h` as the label. Its own signal since issue #41, so a scheduled rate and a temporary basal of the same minute are two records. A store written before that holds an absolute temporary basal as a `basal` number; it is not read back as a scheduled rate |
   | `heartrate`, `speed`, `elevation`, `distance` | the samples of each workout, source `workout` |
   | `exercise` | one interval per workout, labelled with its sport |
 

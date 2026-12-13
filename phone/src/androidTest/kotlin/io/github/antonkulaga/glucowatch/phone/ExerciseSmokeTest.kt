@@ -21,6 +21,11 @@ class ExerciseSmokeTest : Instrumentation() {
                 result.putString("result", "Solo creation, both sensor tracks, local predictions/scoring, restart persistence, zero backend calls/outbox, source isolation and shared-trial compatibility passed. Synthetic state cleared.")
                 finish(Activity.RESULT_OK, result); return
             }
+            if (options.getString("mode") == "trial-rejoin") {
+                TrialRejoinIntegrationCheck.verify(targetContext)
+                result.putString("result", "Leave and Withdraw keep a plain save refused; a second start saves a new time; copies read before leaving neither save nor send, even as the same person; an unrelated trial joins. Passed.")
+                finish(Activity.RESULT_OK, result); return
+            }
             if(options.getString("mode")=="track-storage"){
                 StorageIntegrationCheck.verify(targetContext)
                 result.putString("result","Committed health tracks, corrections, duplicate suppression, profile/body ownership, manual log retention, durable forecasts, export reuse/resume, tombstones and Parquet publication passed. Synthetic state cleared.")

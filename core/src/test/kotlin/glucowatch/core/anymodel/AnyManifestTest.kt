@@ -108,4 +108,27 @@ class AnyManifestTest {
             assertFailsWith<IllegalArgumentException>(bad) { AnyManifest.parse(bad) }
         }
     }
+
+    @Test fun `quality show_from is optional, finite and no greater than min, and grades a score`() {
+        fun text(quality: String) = """{"file":"finger_hr.onnx","task":"heart-rate-finger","licence":"CC-BY-4.0",
+            "input":{"kind":"camera","camera":"rear","torch":true,"tensor":"ppg","channels":["red_mean"],"rate_hz":30,"min_seconds":10,"max_seconds":60},
+            "output":{"kind":"events","tensor":"beat","threshold":0.5,"min_gap_samples":10,"event":"beat"},
+            "quality":$quality}"""
+        val quality = AnyManifest.parse(text("""{"tensor":"quality","min":0.7,"show_from":0.4}""")).quality!!
+        assertEquals(AnyManifest.Quality("quality", 0.7f, 0.4f), quality)
+        assertEquals(AnyManifest.Quality.Grade.TRUSTED, quality.grade(0.7f))
+        assertEquals(AnyManifest.Quality.Grade.UNCERTAIN, quality.grade(0.56f))
+        assertEquals(AnyManifest.Quality.Grade.UNCERTAIN, quality.grade(0.4f))
+        assertEquals(AnyManifest.Quality.Grade.UNCLEAR, quality.grade(0.39f))
+        assertEquals(AnyManifest.Quality.Grade.UNCLEAR, quality.grade(null))
+        assertEquals(AnyManifest.Quality.Grade.UNCLEAR, quality.grade(Float.NaN))
+        // Without show_from there is no uncertain band.
+        assertEquals(AnyManifest.Quality.Grade.UNCLEAR, AnyManifest.parse(text("""{"tensor":"quality","min":0.7}""")).quality!!.grade(0.56f))
+        // Equal to min is allowed: the band is empty.
+        assertEquals(0.7f, AnyManifest.parse(text("""{"tensor":"quality","min":0.7,"show_from":0.7}""")).quality!!.showFrom)
+        for (bad in listOf("""{"tensor":"quality","min":0.7,"show_from":0.8}""", """{"tensor":"quality","min":0.7,"show_from":"0.4"}""",
+                """{"tensor":"quality","min":0.7,"show_from":1e99}""", """{"tensor":"quality","min":0.7,"show_from":null}""")) {
+            assertFailsWith<IllegalArgumentException>(bad) { AnyManifest.parse(text(bad)) }
+        }
+    }
 }

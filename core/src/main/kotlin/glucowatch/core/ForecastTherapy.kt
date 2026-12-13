@@ -62,23 +62,20 @@ object ForecastFeatures {
         val bolus = FloatArray(steps) { Float.NaN }
         val carbs = FloatArray(steps) { Float.NaN }
         val known = treatments.filter { it.timeMillis <= origin }.sortedBy { it.timeMillis }
-        val temps = known.filter { it.isBasal && it.durationMinutes != null }
+        // Each temporary basal with the end it really had: a cancel, a newer one or a suspend may come before the planned end.
+        val temps = known.tempBasals()
         val profiles = context.profiles.filter { it.effective <= origin }
         fun rate(at: Long): Float {
             val scheduled = profiles.lastOrNull { it.effective <= at }?.rate(at) ?: Float.NaN
-            val temp = temps.lastOrNull { it.timeMillis <= at }?.takeIf { it.tempRunningAt(at) }
-            return when {
-                temp?.basalRate != null -> temp.basalRate.toFloat()
-                temp?.basalPercent != null && scheduled.isFinite() -> scheduled *
-                    (if (temp.percentOfProfile) temp.basalPercent / 100 else 1 + temp.basalPercent / 100).toFloat()
-                else -> scheduled
-            }
+            val temp = temps.lastOrNull { it.start <= at }?.takeIf { it.runningAt(at) } ?: return scheduled
+            // A percentage with no known schedule stays unknown: it is never filled in from a lone reported rate.
+            return temp.unitsPerHour(scheduled.toDouble().takeIf { it.isFinite() })?.toFloat() ?: Float.NaN
         }
         for (i in 0 until steps) {
             val end = first + i * STEP
             val start = end - STEP
             if (context.ranges.any { it.start <= start && it.end >= end } && end <= origin) { bolus[i] = 0f; carbs[i] = 0f }
-            val boundaries = (listOf(start, end) + temps.flatMap { listOf(it.timeMillis, it.timeMillis + ((it.durationMinutes ?: 0.0) * 60_000).toLong()) } +
+            val boundaries = (listOf(start, end) + temps.flatMap { listOf(it.start, it.end) } +
                 profiles.flatMap { listOf(it.effective) + it.boundaries(start, end) }).filter { it in start..end }.distinct().sorted()
             var total = 0.0
             for (j in 0 until boundaries.lastIndex) total += rate(boundaries[j]) * (boundaries[j + 1] - boundaries[j]).toDouble() / STEP

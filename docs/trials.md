@@ -159,7 +159,9 @@ You need nothing but the invitation link the host sent you.
 
 5. When the guessed time has passed, the result appears: how far off you were on average, and how far off "no
    change" was.
-6. **Stop sharing** ends the sharing. **Leave this trial** forgets it on your phone.
+6. **Stop sharing** ends the sharing. **Leave this trial** forgets it on your phone. Opening an invitation to
+   a trial you left says so at the first **Join**, before anything is sent; a second **Join** takes part again
+   from that moment, and nothing kept from your earlier time is sent.
 
 A trial goes on with the screen closed. Under **With the screen closed** on its page, choose how often: every 30 s or
 1 min (a notification stays and it uses more battery; Android 15 allows this about 6 hours a day, then the 5-minute

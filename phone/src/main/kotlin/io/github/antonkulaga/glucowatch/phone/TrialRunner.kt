@@ -140,7 +140,7 @@ internal class TrialRunner(
         val session = entry.session ?: return@withLock Round(0, 0, "You do not take part in this trial on this phone")
         if (entry.localOnly) return@withLock Round(0, 0, null)
         val all = withContext(Dispatchers.IO) { TrialArchive.ids(tracks.store, TrialArchive.owner(entry.id, session.person)) }
-        store.savePending(entry.id, all + store.pending(entry.id), session.person)
+        store.savePending(entry.id, all + store.pending(entry.id), session.person, entry.rev)
         deliver(entry)
     }
 
@@ -161,7 +161,7 @@ internal class TrialRunner(
                 // Recover a payload written just before a crash, even if its pending-list write never ran.
                 val acknowledged = store.acknowledged(entry.id)
                 val unacknowledged = TrialArchive.ids(tracks.store, owner).filter { it !in acknowledged }
-                store.savePending(entry.id, store.pending(entry.id) + unacknowledged, session.person)
+                store.savePending(entry.id, store.pending(entry.id) + unacknowledged, session.person, entry.rev)
                 store.finishLegacyMigration(entry.id)
             }
         }
@@ -198,19 +198,19 @@ internal class TrialRunner(
                     }
                     if (!store.active(entry)) break
                     sent += batch.rows.size
-                    store.acknowledge(entry.id, left.first(), session.person)
+                    store.acknowledge(entry.id, left.first(), session.person, entry.rev)
                     left.removeAt(0)
                 } catch (e: TrialFailure) {
                     problem = e.message
                     break
                 } catch (e: IllegalArgumentException) {
                     // A row the layout refuses can never be sent: it leaves the queue but stays kept on the phone.
-                    store.acknowledge(entry.id, left.removeAt(0), session.person)
+                    store.acknowledge(entry.id, left.removeAt(0), session.person, entry.rev)
                 }
             }
             waiting = left.sumOf { id -> batches[id]?.rows?.size ?: 0 }
         }
-        store.savePending(entry.id, left, session.person)
+        store.savePending(entry.id, left, session.person, entry.rev)
         return Round(sent, waiting, problem)
     }
 

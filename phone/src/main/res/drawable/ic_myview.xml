@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- My view: three tracks stacked on one time axis, crossed by the cursor. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M3,7.5 L6,5 L9,7 L11,5.5 M3,13 L5.5,11.5 L8,13.5 L11,12 M3,19 L11,19 M15,19 L21,19 M15,13 L17.5,11.5 L21,13 M15,7 L18,5 L21,6.5" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12,2.5 L14,2.5 L14,21.5 L12,21.5 Z" />
+</vector>

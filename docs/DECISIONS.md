@@ -339,3 +339,38 @@ that holds it, usually the lead or the builder. The merge message names the revi
 left unchecked. One that needs work is never merged to save time: its author gets the findings. The lead merged #29
 and #33 that way the same hour.
 Rejected: waiting for a maintainer to press merge on work the seats have already reviewed.
+
+## D33. A light built-in forecaster with no model file faces a lower bar (2026-12-12; amends D31)
+
+The owner, on the merge question of [PR #32](https://github.com/GlucoseDAO/glucowatch/pull/32) (the Koopman
+forecaster), in the forecasting project's lead session, forwarded to this lead: "i think we can make exception for
+cheap models that users can keep because they are light". So a forecaster that ships as code, with no model file to
+download and little cost on the device (Koopman, the linear trend), is merged when it beats the **linear trend and
+the last value** on the held-out MetaboNet windows, with D31's metrics, horizons and window split. A forecaster that
+needs a model file, or costs about as much as one, still has to beat CITRAS, Kron LSTM R.80 and Timestral R.81 (D31).
+The reviews and the merge of D30/D32 still apply. For #32: the shipped Koopman beats the linear trend and the last value
+on the held-out MetaboNet windows (the forecasting project's lead, same message), so it passes this bar. A ridge refit on real training people comes
+later as a PR into the author's branch.
+Rejected: one bar for every forecaster, which would keep out light models users can keep alongside the large ones.
+
+## D34. A light forecaster must also stay within a few MARD points of the proper models (2026-12-12; amends D33)
+
+The owner, refining D33 on [PR #32](https://github.com/GlucoseDAO/glucowatch/pull/32), forwarded by the forecasting
+project's lead: "so they should be not too shitty if it s several mards worse than proper models and way better than
+linear they are ok". So a light built-in forecaster with no model file passes when both hold on D31's held-out
+MetaboNet windows: it is clearly better than the linear trend, and its MARD is at most a few points worse than CITRAS,
+Kron LSTM R.80 and Timestral R.81 at each horizon. Beating the linear trend and the last value alone, as D33 put it,
+is not enough. For #32, the forecasting project's lead reports the shipped Koopman 2.5 to 7 MARD points behind those
+models and with roughly half the linear trend's error, so it passes.
+Rejected: D33's bar of the linear trend and the last value alone.
+
+## D35. The phone's Home screen is the glucose dashboard by default; each person may make My view Home (2026-12-13)
+
+The owner, on [PR #44](https://github.com/GlucoseDAO/glucowatch/pull/44) (My view, issue #26), in `#glucowatch`: "maybe
+in setting we can allow to have a selector whihc tab will become home with posibility to select my view, but default
+is glucose? I think some users (esp. nondeabetic) would prefer my view while others (esp. type I) might want glucose so
+let the users change home (glucose by default or tab of choise, incl. my view in list) if they want to. The design of
+myview looks good. Can be merged". So the Home tab, and the screen the app opens on, show the glucose dashboard unless
+the person picks My view under "Home screen" in My view's settings. The other of the two is the second tab, under its
+own name. The list offers these two screens, the ones that work as a start; another tab joins it if the owner asks.
+Rejected: My view as the fixed Home (#44 rounds 2 to 4), and one tick box per tab.

@@ -345,8 +345,16 @@ class CareLinkClient(
             val iobTime = active?.at("datetime") ?: pumpUpload ?: serverUpload
             val loop = if (iob != null && iobTime != null) LoopStatus(timeMillis = iobTime, iob = iob) else null
             val uploaded = pumpUpload ?: serverUpload ?: deviceUpload?.plus(shift)
-            val sorted = treatments.sortedBy { it.timeMillis }
-            val exportRows = CareLinkRows.build(patient, shift, now, sorted, loop, uploaded)
+            // A suspend ends a temporary basal that was running (issue #41); the export keeps the suspend itself.
+            val suspends = (patient["markers"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { marker ->
+                marker.at("timestamp", "displayTime", "dateTime")?.takeIf {
+                    marker.string("type")?.uppercase()?.replace(' ', '_')?.replace('-', '_') in CareLinkRows.SUSPEND_MARKERS
+                }
+            }
+            // The export gets the events as CareLink gave them; its suspend row already says what ended the temporary basal.
+            val asGiven = treatments.sortedBy { it.timeMillis }
+            val sorted = asGiven.endedBy(suspends)
+            val exportRows = CareLinkRows.build(patient, shift, now, asGiven, loop, uploaded)
             return CareLinkData(withTrend, sorted, loop, uploaded, exportRows)
         }
 

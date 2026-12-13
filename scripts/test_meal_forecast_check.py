@@ -9,9 +9,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from meal_forecast_check import (number, age_minutes, album_entry, exit_code, fallback, logged_grams, note_ready, outcome,
+from meal_forecast_check import (demo_meal_near, number, age_minutes, album_entry, exit_code, fallback, logged_grams, note_ready, outcome,
                                  pair_verdict, same_reading, settled, horizons, likeness, changes, shown_matches, snapshot_evidence, staged_name,
-                                 status_names)
+                                 status_names, note_minutes, shown_point, home_fields, plan, field_for, path_verdict, FAST_TAPS)
 
 T = 1_800_000_000.0   # a read time in seconds
 MEAL = {'estimated': True, 'saved': True, 'photo_ok': True}
@@ -252,8 +252,99 @@ def test_near_term_moves_count():
     assert pair_verdict(before, after, MEAL) == ('unchanged', [])
 
 
+
+
+def test_the_home_note_names_its_horizon():
+    assert note_minutes('in 30 min') == 30
+    assert note_minutes('in 1 h') == 60
+    assert note_minutes('in 1 h 30 min') == 90
+    assert note_minutes('in 10 h · end') is None   # the end: the last point
+    assert note_minutes('600 min') is None         # before #39: the chart length, and Home showed the last point
+    assert note_minutes(None) is None
+
+
+def test_home_is_matched_with_the_point_its_note_names():
+    latest = 1_000_000
+    snap = {'forecast': 'KronLSTM R.80 · 10 h|' + ';'.join(f'{latest + m * 60_000}:{100 + m}' for m in range(5, 605, 5))}
+    assert shown_point(snap, latest, 'in 30 min') == 130
+    assert shown_point(snap, latest, 'in 2 h') == 220
+    assert shown_point(snap, latest, 'in 10 h · end') == 700
+    assert shown_point(snap, latest, '600 min') == 700          # a build before #39
+    assert shown_point(snap, latest, 'in 12 h') == 700          # past the end: the last point, as the app does
+    assert shown_point(None, latest, 'in 30 min') is None
+    # The verdict's Home check compares with that point, not with the endpoint.
+    assert shown_matches('7.2', shown_point(snap, latest, 'in 30 min'), 'mmol/L')
+    assert not shown_matches('7.2', shown_point(snap, latest, 'in 10 h · end'), 'mmol/L')
+
+
+def test_home_fields_are_counted_from_their_labels_even_when_values_repeat():
+    for unit, value in (('mg/dL', '120'), ('mmol/L', '6.7')):
+        shown = ['Refresh now', value, unit, '1m ago', 'Time in range', '81%', 'Forecast', value, 'in 30 min']
+        fields = home_fields(shown)
+        assert fields == {'forecast': value, 'forecast_note': 'in 30 min', 'glucose': value, 'unit': unit}
+    assert home_fields(['Forecast']) == {'forecast': None, 'forecast_note': None, 'glucose': None, 'unit': None}
+    # The page's foot cut the note off: the bottom bar's first word is no note.
+    cut = home_fields(['Refresh now', '120', 'mg/dL', 'Forecast', '99', 'Home', 'Connect'])
+    assert cut['forecast'] == '99' and cut['forecast_note'] is None
+    assert home_fields(['Forecast', '99', 'in 10 h · end'])['forecast_note'] == 'in 10 h · end'
+
+
+def test_plan_of_paths():
+    assert plan(['a', 'b', 'c'], 'fast') == [('a', 'fast'), ('b', 'fast'), ('c', 'fast')]
+    assert plan(['a', 'b'], 'full') == [('a', 'full'), ('b', 'full')]
+    assert plan(['a', 'b', 'c'], 'both') == [('a', 'fast'), ('b', 'full'), ('c', 'fast')]
+    # One photo still covers both ways: it is logged twice.
+    assert plan(['a'], 'both') == [('a', 'fast'), ('a', 'full')]
+
+
+def test_field_for_a_label():
+    weight, fat = (600, 1400, 1000, 1500), (600, 1520, 1000, 1620)
+    note = (60, 900, 1000, 1000)
+    fields = [note, weight, fat]
+    assert field_for((60, 1420, 500, 1480), fields) == weight          # on the label's row
+    assert field_for((60, 1540, 300, 1600), fields) == fat
+    assert field_for((60, 840, 200, 890), fields, below=True) == note  # the first field under the label
+    assert field_for((60, 1700, 300, 1760), fields) is None
+    assert field_for((60, 1700, 300, 1760), fields, below=True) is None
+
+
+def test_path_verdict():
+    assert FAST_TAPS == 4
+    assert path_verdict('fast', 4) == []
+    assert path_verdict('fast', 3) == []
+    assert 'more than the 4' in path_verdict('fast', 5)[0]
+    assert path_verdict('fast', None) == ['the taps of the fast way were not counted']
+    kept = {'weight': '137', 'note': 'sweet sauce', 'weight_kept': True, 'note_kept': True}
+    # The full way takes more taps by its nature: only what the person typed is judged.
+    assert path_verdict('full', 7, kept) == []
+    assert len(path_verdict('full', 7, {**kept, 'weight_kept': False})) == 1
+    assert len(path_verdict('full', 7, {**kept, 'note_kept': False, 'note': ''})) == 1
+    assert len(path_verdict('full', 7, None)) == 2
+
+
 if __name__ == '__main__':
     for name, test in list(globals().items()):
         if name.startswith('test_'):
             test()
     print('ok')
+
+
+def test_demo_meal_near_names_a_demo_meal_within_a_quarter_of_an_hour():
+    meal = (210 * 8558000 + 157) * 60          # a demo meal, in seconds
+    assert demo_meal_near(meal) == 0
+    assert demo_meal_near(meal + 10 * 60) == 10
+    assert demo_meal_near(meal - 14.5 * 60) == 14.5
+    assert demo_meal_near(meal + 16 * 60) is None
+    assert demo_meal_near(meal + 105 * 60) is None
+    # 2026-12-12 21:17 UTC, ten minutes after the demo meal of 21:07: the run that showed no change.
+    assert demo_meal_near(1797110220) == 10
+
+
+def test_a_logged_meal_beside_the_demo_meal_is_inconclusive():
+    reading = {'forecast': '120', 'model_ok': True, 'signal': True, 'shown_mgdl': 120.0, 'unit': 'mg/dL', 'settled': True,
+               'fallback': False, 'glucose': '100', 'age': '1m ago', 'latest_time': (1, 100.0)}
+    meal = {'estimated': True, 'saved': True, 'photo_ok': True, 'demo_meal': 10}
+    verdict, reasons = pair_verdict(reading, dict(reading), meal)
+    assert verdict == 'inconclusive' and "demo's own meal" in reasons[0]
+    assert pair_verdict(reading, dict(reading), {**meal, 'demo_meal': None})[0] == 'unchanged'
+

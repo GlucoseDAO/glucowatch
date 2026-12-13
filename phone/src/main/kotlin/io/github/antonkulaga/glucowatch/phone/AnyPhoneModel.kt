@@ -1,5 +1,6 @@
 package io.github.antonkulaga.glucowatch.phone
 
+import android.os.SystemClock
 import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
@@ -22,6 +23,10 @@ internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest)
     val sensors get() = manifest.recorded
     /** A model fed the camera filming a fingertip. */
     val camera get() = manifest.input as? AnyManifest.CameraInput
+
+    /** How long the last finished run took; null before one, and after a run that failed. */
+    @Volatile var lastTiming: glucowatch.core.anymodel.ModelTiming? = null
+        private set
 
     private val inputShape = (manifest.input as? AnyManifest.ImageInput)?.let { longArrayOf(1, 3, it.crop.toLong(), it.crop.toLong()) }
         ?: longArrayOf(1, manifest.recorded!!.channels.size.toLong(), -1)
@@ -49,13 +54,18 @@ internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest)
     data class Recording(val samples: Int, val events: List<Int>, val summary: SensorPrep.Summary, val quality: Float? = null) {
         /** False when the model said the recording cannot be trusted: no result is shown, only a request to record again. */
         fun trusted(manifest: AnyManifest) = manifest.quality.let { q -> q == null || (quality != null && quality.isFinite() && quality >= q.min) }
+
+        /** Between the manifest's `quality.show_from` and `quality.min`: shown as uncertain, never kept. */
+        fun uncertain(manifest: AnyManifest) = manifest.quality?.grade(quality) == AnyManifest.Quality.Grade.UNCERTAIN
     }
 
     suspend fun run(recording: Map<String, List<SensorPrep.Sample>>): Recording = withContext(Dispatchers.Default) {
+        lastTiming = null
         val input = requireNotNull(sensors) { "This model takes a photo, not a recording" }
         val output = manifest.output as AnyManifest.EventsOutput
+        val started = SystemClock.elapsedRealtime()
         val (data, length) = SensorPrep.resample(recording, input)
-        useSession { environment, session ->
+        timed(started) { environment, session ->
             OnnxTensor.createTensor(environment, FloatBuffer.wrap(data), longArrayOf(1, input.channels.size.toLong(), length.toLong())).use { tensor ->
                 session.run(mapOf(input.tensor to tensor), setOfNotNull(output.tensor, manifest.quality?.tensor)).use { result ->
                     val value = result.get(output.tensor).orElse(null) as? OnnxTensor
@@ -76,9 +86,11 @@ internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest)
     }
 
     suspend fun run(source: ImageDecoder.Source): List<AnyValues.NamedValue> = withContext(Dispatchers.IO) {
+        lastTiming = null
         require(sensors == null) { "This model takes a recording of the phone's sensors, not a photo" }
+        val started = SystemClock.elapsedRealtime()
         val data = prepare(source)
-        useSession { environment, session ->
+        timed(started) { environment, session ->
             OnnxTensor.createTensor(environment, FloatBuffer.wrap(data), inputShape).use { tensor ->
                 val name = manifest.output.tensor
                 session.run(mapOf(manifest.input.tensor to tensor), setOf(name)).use { result ->
@@ -106,6 +118,15 @@ internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest)
             bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
             ImagePrep.prepare(pixels, bitmap.width, bitmap.height, manifest.input as AnyManifest.ImageInput)
         } finally { bitmap.recycle() }
+    }
+
+    /** [useSession] for a run whose input was made ready since [started]: keeps what each part took. */
+    private fun <T> timed(started: Long, block: (OrtEnvironment, OrtSession) -> T): T {
+        val ready = SystemClock.elapsedRealtime()
+        var opened = ready
+        val result = useSession { environment, session -> opened = SystemClock.elapsedRealtime(); block(environment, session) }
+        lastTiming = glucowatch.core.anymodel.ModelTiming(ready - started, opened - ready, SystemClock.elapsedRealtime() - opened)
+        return result
     }
 
     private fun <T> useSession(block: (OrtEnvironment, OrtSession) -> T): T {

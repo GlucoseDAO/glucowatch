@@ -427,3 +427,290 @@ seat's own tool. Watchers `desk`, `jobs`, `brief`, `automode`: armed and alive o
 - Next: the face-age model check (glucosuite-ml/runner's request), the simulator test with gluco-garmin, worktree cleanup.
 - 2026-12-12 ~06:00: the org tooling seat says the gate has no sanctioned bypass; the fix is the kit's (#1161). The release command was
   handed to the owner to run at his own terminal; until he does, 0.1.29 is tagged and not published.
+
+## 2026-12-12 day: 0.1.30 to 0.1.32
+
+Released today, each checked with `gh release view`: 0.1.30 (glucose model list by the `glucose-forecasting` tag),
+0.1.31 (Install on watch), 0.1.32 (meal fixes from correspondence, Install on watch after its first real watch,
+Garmin flood fix, tile fix #33). 0.1.29 stays a tag without a release. The forge gate passes a release when every
+asset path is written out in the `gh release create` line (no shell variable).
+
+Standing words of the owner from today: "release" means publish with no further go (D27); a step a seat can take
+is taken, not handed to him; a UI idea goes to him as a picture first; life tests are scripts in `scripts/`,
+reviewed by gluco-astra (D29).
+
+**Install on watch** (glucowatch-extra `updater/`: `WatchInstall.kt`, `WatchInstallActivity.kt`, `WatchAdb.kt`; the
+ADB client is libadb-android with spake2-java, copied unmodified, `updater/third_party/README.md`):
+- pair with the six-digit code, connect (mDNS or the typed port), install the full watch app and the face, each
+  compared with the watch's copy by SHA-256 before and after;
+- a package under another key is removed only after a yes bound to the connected host and port;
+- an incremental Kotlin build of `extra/updater` or `extra/garmin` fails with "internal in file": delete their
+  `build/` first (the job scripts do).
+- Tested on emulators against a second phone AVD (`glucowatch_phone_c`), since the Wear AVD has no Wi-Fi and cannot
+  open Wireless debugging, and stays on "Ready to go!". Test rig, still outside the repository and to be moved into
+  `scripts/` for D29: the builder's job folder on the cluster, `jobs/iow/` (`install_check.py`, `wd_open.py`, `full_flow.sh`),
+  run inside `jobs/emu-runner.sbatch`, which executes command files dropped into `iow/`.
+- First real watch (the owner's Galaxy Watch6 Classic, 0.1.31): pairing and the watch app worked; mDNS found no port
+  on a university Wi-Fi; the face was refused for another key. 0.1.32 answers both; its face replacement has not yet
+  run on a real watch.
+- Not tested: a link dropped during a removal, a cold restart with the stored key, a revoked key.
+
+**Garmin** (glucowatch-extra `garmin/GarminBridge.kt`), tested against gluco-garmin's `bin/gluco-fr265.prg` in the
+Connect IQ simulator (TETHERED, `files/garmin-tethered` in a debug build, `adb forward tcp:7381 tcp:7381`, the
+simulator's adb Connection started before the PRG loads). Rig: the same job folder, `jobs/garmin/`
+(`driver.sh` inside the image `ciq2.sif`, `garmin_sim.sh`).
+- Phone to watch works: one snapshot on connect, then one a minute.
+- Found and fixed: `PhoneRepository.snapshot()` called `refresh()`, which told the extras of fresh data, which asked
+  for a snapshot again: about 115 messages a second with a watch connected (0.1.30 and 0.1.31 full builds).
+- Open: watch to phone. The library logs `Received 360 from simulator`, but `registerForAppEvents` listeners are
+  never called. Asked gluco-garmin/lead (649540069); no answer yet.
+
+**Pull request #30** (the importer says why it refused a file, issue #22) is merged with one commit of mine on top:
+no size limit for a glucose model, a question above 50 MB, out-of-memory reported; `scripts/model_import_check.py`
+is the emulator check, run with the real 84 MB food photo model. It ships in 0.1.33. Any model still has its own
+200 MB limit.
+
+**gluco-astra's recheck of #30** (649559350, 649561203): done and rechecked by Astra. On `main`: 4eebff6
+(`LargeImportGate` in core: one size question per import, a stream's graphs counted together, an unstated size said as
+unknown; Cancel keeps the automatic default setup; `docs/prediction.md` without the 128 MiB line) and 6394ec5 (a first
+graph above 50 MB with another to come is asked as of unknown total). For RM29's release, on the lead's word. Astra
+still means to check a cancel during validation once the one-tap setup lands. Any model's 200 MiB limit keeps the
+full 347 MB food model out; unchanged, nobody decided otherwise.
+
+**Issues #37 and #38**: fixed in 636f837, both closed, review asked of Astra (my post under 649561203).
+- #37: `TrialJoin` in core orders a join (left before, claim, consent); `TrialStore.save(entry, again)`; `remove`
+  records the revision the phone left at (`left:<id>`), and `active(entry)` is false for a copy read before it. The
+  first Join on a left trial answers with a line of text, the second joins. Instrumented check: mode `trial-rejoin`
+  (`jobs/phone-instrument.sbatch WORKTREE trial-rejoin`, job 6833547 passed). Not run: the screen against a live
+  server.
+- #38: `RecordingSlot` in core (tickets); `AnyModelActivity` holds its recording in it. Not run on a screen.
+- Rig: `jobs/core-phone-debug.sbatch WORKTREE` runs `:core:check` and the phone debug and androidTest builds.
+- The worktree `.worktrees/issues-37-38` can go once Astra's review is in.
+
+**RM29, KronLSTM in one tap: on `main`** (f994bf7, 2026-12-12 about 15:45 CET; not released). `ChoiceClock` and
+`ResumableDownload` in core (`DefaultModelSetup.kt`), `PhoneModelStore.startDefault` / `stopDefault` / `choosing`,
+the card in `MainActivity.defaultCard`, the chart's model name. Life test: `scripts/default_model_check.py APK
+--proxy HOST:PORT` (emulator only, refused elsewhere; `scripts/test_default_model_check.py`), passed on the phone
+emulator with demo data in the emu-runner rig (`jobs/rm29/check4.out`, screenshots `jobs/rm29/shots`). Things the
+script taught: `uiautomator dump` returns nothing while a progress bar moves, so the end of a check is read from the
+app's files (`run-as`), and a stop during the check goes through the debug intent `debugStopDefault`; a debug build
+downloads slowly while `files/debug-slow-download` exists; the on-phone check of KronLSTM takes 2 to 4 minutes on
+the emulator. Screenshots posted for the owner in `#glucowatch > carbs and food` (649571287) and for the lead and
+gluco-astra in `pull requests` (649571257): his judgement of the look is open. Not run on a real phone. The card's
+text names the selected built-in forecast (Koopman came in with #32 the same hour).
+
+gluco-astra passed RM29's code (its two cases, the device guard) and the ten recaptured pictures at beabf71
+(649573093); a real tap on Cancel during the check was shown by position (`jobs/rm29/taptest.py`). The *Now* label
+sliding left at large text is the lead's (649573163). Open: the owner's judgement of the look.
+
+**Issue #42 (uncertain fingertip reading): on `main`** (e41802f, then 316a259 after gluco-astra's review 649573492):
+`AnyManifest.Quality.showFrom` and `grade`; the screen's words and what is kept are decided in `SensorReading` (core,
+ten JVM cases with a real TrackStore), the store write is `ModelResults` in core. An uncertain recording writes
+nothing; an unclear one only its quality. Recheck asked of gluco-astra (my reply 649574104). The line was compiled,
+never seen on a screen: the issue stays open until a recording in that band is seen (a stubbed result, or the
+tester's Samsung S22).
+
+**Emulator jobs:** cancel `gluco-build-emu-runner` as soon as the last command is done (the lead, 649572773).
+
+**Issue #41, CareLink temporary basal: on `main`, not released** (be5b6f5 the core, b28314f and 8f7cfae gluco-astra's review rounds: the
+carry-over faults fixed plus the phone's bar and line; 2026-12-12 about 16:40 CET). `TempBasal.kt` in core (the
+interval, `endedBy`, `TempBasals.replaceDay` for cache and export log, `bars`, `basalNow`), the store signal
+`temp_basal` with `HealthTracks.restore`, `TempBasalTest` (21 cases); the day's suspend times are the cache key `carelink:suspends`. Reported to the maintainer who asked and to
+the owner with the emulator picture in `general chat` (649576848); recheck asked of gluco-astra (reply under
+649577041, my 649577462). Open: the owner's judgement of the bar's look; gluco-astra's recheck; a percentage with a schedule was
+never seen on a screen (demo data has only an absolute 0.8 U/h); nothing ran against a pump (whether the
+`tempBasal` object goes at once on an early cancel, what `effectiveDuration` means); a suspend does not zero the
+forecast's basal while it lasts (outside the issue, not filed). Her CSV exports are the second step when they
+come; whether the CSV's `Basal Rate` rows can serve as the schedule is to be checked against them.
+Rig: `jobs/i41/capture.py` through `jobs/emu-runner.sbatch`, which now takes the two phone AVD locks and is run
+with `IDLE=240` so it ends by itself; next command file cmd-64.
+
+gluco-astra passed #41's second round (649577598): no blocker; JVM and source checks only.
+
+**Issue #40 (meal dialog, amounts per gram, per 100 g): on `main`, not released** (7234c8f, 2026-12-12 about
+17:00 CET). `MealAmounts` in core/food (`MealAmountsTest`, 10 cases); `MainActivity.mealDialog` goes through it
+(`show`, `watch`); the per 100 g rows are folded behind one line. Life test `scripts/meal_amounts_check.py APK`
+(emulator only, typed path, `scripts/test_meal_amounts_check.py`), passed in the emu-runner rig (`jobs/i40/check1.out`,
+`jobs/i40/shots`). Pictures for the owner in `carbs and food` (649578782), review asked of gluco-astra (649578789).
+Known limit, said in both: a total typed before any weight is tied to the weight only when the weight field loses
+focus. Not run: a photo estimate on a screen, a real phone. The issue stays open until released and judged.
+The emu-runner job is submitted with `--constraint=gpu`, 6 CPUs, 32G; next command file cmd-65.
+
+**Issue #37's two remaining cases: on `main`** (f18dab0, 2026-12-12 about 17:00 CET): the warning is a variable of
+the offer on screen (`TrialsActivity.offer`, the line `joinSaid` under Join); `TrialStore.savePending` and
+`acknowledge` take `readAt` and check it against `left:<id>` inside the lock. Instrumented `trial-rejoin` passed (job
+6835097, `jobs/phone-instrument.sbatch WORKTREE trial-rejoin`, GPUrequeue, 8 CPUs, 24G). Recheck asked of
+gluco-astra (my reply under 649564753). Not run: the Join screen against a live server.
+
+gluco-astra passed #37's two cases at f18dab0 (649579777). It held #40 for three findings (649579107), fixed in
+70480a2 (a deleted or zero weight restores the totals of the last whole weight; Save keeps the kept amount where
+the field shows it rounded; the script reopens the meal through Correct and compares, `jobs/i40/check4.out`, 31
+numbers); recheck asked (my reply under 649579107). The owner's judgement of #40's look is open (649578782).
+
+**RM28, the v3 meal dialog: step 1 on `main`, not released** (57498aa, 2026-12-12 about 18:20 CET). The design is
+the lead's mockup the owner judged, `mockups/meal-series3.png` in the data folder, with RM28's text in
+`docs/ROADMAP.md`. Done: 71b147c (core, `FoodEstimator.estimate(jpegs, hint)`); 57498aa, the dialog's before and
+after states in `MainActivity.mealDialog` (own buttons, `arrange()` for the state, `showPhotos()`, `take()` for a
+typed weight, `mealPhotoSink` for a further photo; `FoodEntry.morePhotos` and `label`; the agreement for a note is
+`foodAgreedHost = "<host> +note"`). Life test `scripts/meal_dialog_check.py APK PHOTO --proxy HOST:PORT` (17 checks,
+a real estimate; `jobs/rm28/check4.out`, `jobs/rm28/shots`), and `meal_amounts_check.py` again, 37 (`amounts2.out`).
+Pictures for the owner in `carbs and food` (649588530), with the four differences from the mockup; his judgement is
+open. Not run: a phone, a phone food model in this dialog, the camera or picker for a second photo. Known: at twice
+the text size "Carbohydrates" breaks over two lines; the docs' meal GIF and picture show the old dialog.
+The debug build takes the food key from `.env`, linked into the worktree (`.env -> ../../.env`, ignored).
+#40: gluco-astra held it for two more cases (649582516); fixed in 4527b17 and 57498aa, recheck asked (649588543).
+**RM28 step 2, several food models compared: on `main`, not released** (3e998fc, 2026-12-12 about 19:00 CET).
+`FoodComparison`, `FoodAnswer`, `FoodSource` in core/food (`FoodCompareTest`, 8 cases); `MainActivity.compareFood`
+(a full-screen dialog: what goes where, Ask, ticks, the average, Use average); `FoodEntry.answers` (a fourteenth
+field, the comparison's JSON); several online models are names separated by commas in the one Model setting
+(`PhoneSettings.foodModels`, at most 4; the debug start `debugFoodModels` writes them). Life test
+`scripts/meal_compare_check.py APK PHOTO --proxy HOST:PORT` (17 checks, three real answers; `jobs/rm28/compare3.out`,
+`jobs/rm28/compare-shots3`). Pictures for the owner in `carbs and food` (649591841): his judgement is open.
+Not run: a phone, a phone food model in the comparison, more than one photo. The same commit answers gluco-astra's
+three findings on step 1 (649589049): a typed weight is no longer sent (scaled on the phone,
+`MealAmounts.estimate`), a late answer is discarded (`revision` in `mealDialog`), a total the model leaves out is
+not scaled twice. Recheck and review asked (649591878, reply by about 20:30 CET): look at its pane if nothing came.
+The mockups are in the data folder's `mockups/`, not under `jobs/`.
+gluco-astra cleared step 1's three cases and held the comparison for three more (649592572): fixed in 1793001
+(Ask again goes through the "what goes where" lines; Use average advances `revision`; `FoodComparison.at(weight)`
+reads kept answers at the meal's present weight, exact scaling; a note changed after an online-made average marks it
+stale). Recheck asked (649598553, reply by about 21:45 CET).
+
+**RM28 step 3, GlucoseDao's food models in place: on `main`, not released** (1793001, 2026-12-12 about 20:10 CET).
+`FoodHub`, `HubFoodModel`, `FoodChoice` in core/food (`FoodHubTest`, 6 cases); `AnyModelStore.hubFood`, `addFromHub`,
+`foodChoice` (the remembered line), `foodOnPhone`; `MainActivity.foodModelList` / `downloadFood` / `refreshHubFoods`,
+used in the meal dialog ("Estimates from", behind the link, now always "Add weight, fat, protein or another model")
+and in `foodCard`; the Food photos lamp is green with a phone model and no key; debug start `debugNoFoodKey`.
+Life test `scripts/food_models_check.py APK PHOTO --proxy HOST:PORT` (16 checks, a real 84 MB download and a phone
+estimate; `jobs/rm28/models2.out`, `jobs/rm28/models-shots2`). Pictures for the owner in `carbs and food`
+(649598507): his judgement is open. The Hub lists three: `food-photo-nutrition-finetuned` (84 MB, Apache-2.0),
+`-dinov2-small` (84 MB, CC-BY-NC-4.0), `-dinov2` (331 MB, over the 200 MB limit, shown as too large).
+Not run: a phone, a stop mid-download on a screen, the list with no network, two phone models in the comparison.
+Learned: a line redrawn more often than about once a second keeps `uiautomator dump` empty (the progress line is
+redrawn every 1.5 s, the bar is two plain views); a clickable row's content description shows up in the dump as a
+label of its own. The compute build waited 10 to 25 minutes on the account's CPU cap each time this evening.
+gluco-astra held step 3 for two fixes and five smaller findings (649599368): all answered in ddd6d74 (no Hub
+call before a food model list is opened, and none with a token; `FoodComparison.ownWeight` and `SAME_WEIGHT` for
+whose a saved weight is; `FoodSource.phonePlace`; `FoodHub.problem` before an install is kept; the lamp, the
+"Looking…" line, the redraw after a key edit; the two weak lines of `food_models_check.py`). Recheck asked
+(649604457, reply by about 22:30 CET): look at its pane if nothing came.
+
+**RM28 step 4, the meal afterwards: on `main`, not released** (ddd6d74, 2026-12-12 about 21:00 CET).
+`MealRise.kt` in core/food (`MealRises`: start, three-hour watch cut by the next meal or a 45-minute silence, back
+within 9 mg/dL, under 10 mg/dL no rise, the words; `MealName`: the short name and the similar meals;
+`MealRiseTest`, 16 cases). Phone: `MainActivity.showMeal` and `mealAfterwards` (readings from the held day, else
+`historyRows`), `FoodEntry.comment` (fifteenth field, `FoodLog.comment`, store signal `meal_comment`; `update`
+keeps it), the name in `GlucoseChartView.drawFood` (name and time, name alone, or none, by the room there is),
+Correct and Remove at the page's foot. Debug starts: `debugMeals` (`label|minutes ago|carbs;...`), and a debug
+build writes `files/debug-chart-meals.tsv` (where each drawn meal can be tapped). Life test
+`scripts/meal_afterwards_check.py APK` (17 checks, `jobs/rm28/after5.out`, `after-shots5`), and on the same build
+meal_compare 18, meal_dialog 17, meal_amounts 37, food_models 16 (`compare6`, `dialog5`, `amounts3`, `models4`).
+Pictures for the owner in `carbs and food` (649604433), with the four differences from the mockup: his judgement
+is open. Not run: a phone, real readings, the history path for an older meal, a photo on the meal's page.
+Known: demo glucose moves with the clock, so a demo meal's rise differs from run to run; a similar meal with no
+rise shows as "+0"; a meal's label is not mirrored into the track store (only note, comment, photo and numbers).
+Learned: a dialog's own button is dumped in capitals (`CLOSE`); at twice the text size the chart's meal row is
+behind the bottom bar until the page is scrolled; the emu-runner counts a command's wait for a build against
+`CMD_TIMEOUT`.
+gluco-astra held step 4 (and the comparison) for two errors (649605211): fixed in 8466039, recheck asked
+(649610067, reply by about 22:45 CET: look at its pane if nothing came). `FoodComparison.given` and `taken()` say
+whose a saved weight is, through ticks; `at(weight)` takes the person's own weight or none and always carries it.
+`MealRises.otherMeals`: the source's carbohydrates and the history's meal rows end a watch too; readings after now
+are dropped; the history is always read; a told rise ends "Glucose from <source>." `meal_afterwards_check.py` 18
+checks (`jobs/rm28/after6.out`, `after-shots6`). Left as it is, and said: a corrected meal with weight, fat or
+protein opens the list, which asks the Hub once.
+
+gluco-astra cleared both (649611119) and raised two follow-ups, fixed in af0b64e (2026-12-12 about 22:10 CET):
+`FoodComparison.asked(fresh)` keeps whose the weight is through Ask again, and an old row gets `given` at decode;
+`MealRow.centres` and `tapped` in core put meals minutes apart side by side under the chart (carbs drawn only
+where there is room, the tsv's last column is then empty). `meal_afterwards_check.py` has step 8 for it, 22 checks
+(`jobs/rm28/after8.out`, `after-shots8`); its cake line may say "Back to start" instead of the next meal, by the
+demo's clock. Recheck asked under 649611119 (reply by about 23:00 CET). Not run: Ask again on a screen.
+
+**RM28's last piece: on `main`, not released** (c034a13, 2026-12-12 about 21:50 CET). `meal_forecast_check.py
+--path fast|full|both` (default fast), the app's taps counted per meal (`path_verdict`, `plan`, `field_for`; 27
+tests). Emulator run, debug build, demo, KronLSTM R.80, one cake both ways: fast 4 taps, full 7, both pairs moved,
+exit 0 (`jobs/rm28/forecast3.out`, `forecast-shots3`). Told to correspondence, whose script it is (649604824,
+649610124), and to the owner with the meal page's picture (649610096). Learned: after a tap on a forecast choice
+the debug build gives no dump for about 90 s; on Home the note under Forecast is below the foot since the temp
+basal bar; `test_meal_afterwards_check.py` needs `ANDROID_HOME` set to import. RM28 is built whole; open are the
+owner's judgements of the pictures of steps 1 to 4, gluco-astra's recheck, and the docs' meal GIF and picture,
+which still show the old dialog. Not run anywhere: a phone.
+Worktree `.worktrees/rm29`, branch `rm28`, level with main. Emulator command files: next is cmd-101 (remove
+`iow/ready` before submitting the runner; submit with `CMD_TIMEOUT=4500` for the forecast check).
+
+gluco-astra cleared af0b64e whole (649616316): no hold left on RM28's code. Its limits: Ask again not run on an
+Android screen, no hardware.
+
+**The announced-meal route: on `main`, not released** (2f6858c, 2026-12-12 about 23:00 CET).
+`LoggedTreatments.forForecast` (core, `ForecastLog`; 4 new cases) splits the phone's log at the latest reading: a
+meal logged since then is a `ForecastAnnouncement` at its own time for a model with future `carbs` (R.80, R.81),
+history at the latest reading otherwise; a dose is never announced. `PhoneRepository.forecastLog` replaces
+`forecastTreatments`, the watch forecast's key included. Emulator, demo, R.80, 110 g: +26/+56/+62 mg/dL at
+30/60/120 min (`jobs/rm28/forecast5.out`); the earlier history-route run gave +5/+26/+27 on other demo glucose, not
+like for like. Host, the bundle's own example: 110 g in slot 0 gives +10/+37/+57 against all-NaN.
+Learned: the demo has its own 45 g meal every 210 min (157 min past a multiple of 210 since 1970; 22:07 CET
+tonight, next 01:37, 05:07); a meal logged within 15 min of it is counted as the same meal and the forecast stays
+(`forecast4.out`). `meal_forecast_check.py` now calls that pair inconclusive (`demo_meal_near`, 29 tests); told to
+correspondence (649618825). Not run: a phone, Timestral, the watch's forecast path.
+
+**The timing line in Any model: on `main`, not released** (75ae49c). My reading of the item, from the roadmap's
+"the phone figures come from a real phone before the minute is fixed": `ModelTiming` in core/anymodel,
+`AnyPhoneModel.lastTiming` (set by `timed`), a grey line under the result in `AnyModelActivity.showPhoneModel`.
+Emulator, `any_phone_check.py` on `food-photo-nutrition-finetuned` with the reference pair in the data folder's
+`food-finetuned/`: 0.08 s, 0.39 s, 0.19 s, values in tolerance (`jobs/anytiming/any1.out`; that run ended 1 only
+for two stale lines of the script, fixed; the run after, `any3.out`, exit 0).
+Picture for the owner in `carbs and food` (649618801): his judgement is open. Not run: a phone, a sensor model.
+gluco-astra held 2f6858c for a meal that vanished when the source's copy arrived between readings, a stale timing
+line and the known-at time (649619217): all three answered in 4ae68cd (2026-12-12 about 23:50 CET).
+`forForecast` routes every event since the latest reading, the source's too, deduplicating only against source
+entries up to now (7 cases); `ForecastAnnouncement.tensor` and `GlucoseDaoPredictor.predict` take `madeAt`
+(default the origin), the live phone passes the clock, `knownAt` is the event's own time; `phoneTiming` cleared
+with `phoneWalk`, `lastTiming` reset first in both runs. Emulator: forecast check +25/+57/+61 with `--expect
+moves`, exit 0 (`jobs/rm28/forecast6.out`); any_phone_check exit 0 (`jobs/anytiming/any4.out`). gluco-astra cleared all
+three at 4ae68cd (649620892), no hold left. Not run: the source-copy case on a screen.
+Correspondence read the script change and agreed (649618905). No job of mine runs.
+Emulator command files: next is cmd-107.
+
+**The install and Garmin rigs are scripts now (D29): on `main`** (2026-12-12 about 23:25 CET).
+`scripts/watch_install_check.py PHONE_APK RELEASE_DIR VERSION [--case clean|port-asked] [--other-key APK ...]`
+(it opens the target's pairing screen itself, forwards both ports, serves the release; both devices must be
+emulators) and `scripts/garmin_sim_check.py PHONE_APK --garmin-repo DIR --sdk DIR --image SIF [--garmin-home DIR]
+[--expect-from-watch]` (verdict from the phone's GlucoGarmin log: tethered, connected, a snapshot within 5 s of
+connecting, every one SUCCESS, at most 6 a minute per watch app). Unit tests beside each, 37 cases together.
+`make_fdroid.py` deletes all four from the F-Droid commit. Emulator run, job 6839847, the full debug build in
+`.worktrees/install-watch` (built 12-12 13:11) with release 0.1.32: clean, port-asked and other-key (the debug app
+and face from `.worktrees/stale-fix`, two questions) all exit 0 (data folder `jobs/watch-install/*-1.out`); Garmin
+fr265 in the simulator exit 0, 4 snapshots per app, 0 messages from the watch (`jobs/garmin/check-1.out`).
+Pictures: `data/output/screenshots/watch-install-<case>/`, `garmin-sim/` in this worktree. The target phone AVD
+`glucowatch_phone_c` is booted inside the command file (`boot glucowatch_phone_c 5558`). The old rig files in
+`jobs/iow/` and `jobs/garmin/` are superseded. Review asked of gluco-astra. Not run: a watch, a Garmin watch.
+Emulator command files: next is cmd-109.
+Worktrees removed (clean, landed, mine by these notes; branches kept): alarm, issues-37-38, release-0.1.23,
+rel-0.1.28, rel-0.1.29, fdroid-0.1.28, fdroid-0.1.29, watch-update. Kept: `install-watch` and `stale-fix` (the
+check's APKs), `builder-run` (job scripts), `fdroid-0.1.32` (holds branch `fdroid`), and those with uncommitted
+changes (builder, camera, full-next, wu-next) or of unknown maker (bg-share, consent, leaderboard, no-demo,
+nocturne, polish, glucose-picker, full, the other rel/release/fdroid ones, release-check).
+
+**After those, in this order:** the Garmin watch-to-phone direction once gluco-garmin's lead answers (then run
+`garmin_sim_check.py --expect-from-watch`); the Models library and the Updates settings once the owner has judged
+the mockups; the docs' meal GIF and picture retaken with 0.1.33. 0.1.33 is released when the owner says release.
+
+**gluco-astra held af297ed (649625718), four findings: answered, on `main`** (2026-12-13 about 00:10 CET).
+Garmin: the watch app's id from `manifest.xml` (`--app-id`), a connection of 60 s, a snapshot within 5 s and a
+later round 25 s on, answers only inside a connection, lines before the run dropped, `logcat -c` and the Apptainer
+run must succeed, the driver ends 3 or 4, and the watch app counts as loaded when the simulator wrote a file named
+after the PRG during the run (seen: its copy under `APPS/MEDIA` and its stored data `APPS/DATA/GLUCO-FR265.DAT`,
+`.IDX`, `.IMT`). Install: the target's state checked before the phone is touched, questions matched by package,
+each package must be said "installed" in this run, typed text read apart from the hint, the code not printed, the
+lock must be seen. 51 unit cases. Emulator rerun: the three install cases exit 0 (job 6840104,
+`jobs/watch-install/*-2.out`), Garmin exit 0 (job 6840396, `jobs/garmin/check-3.out`: one connection of 164 s, 4
+rounds per app). Not built of the review, said to it: a per-attempt log line in `GarminBridge` (glucowatch-extra,
+`unattended`, with the next change there), a controlled delay for the lock (it was seen in all six runs).
+Recheck asked under 649625718. Learned: `adb shell` joins its arguments, so a command with a space in one
+argument goes as one quoted string. Emulator command files: next is cmd-112.
+
+**Pull request #31** (Dinu's watch face styles): he asked for the review's fixes on 2026-12-13 about 01:00 CET
+(649633790). Correspondence claimed them first (649633879, its worktree `.worktrees/pr31`); my claim is withdrawn
+(649634075), nothing of mine changed. Mine, by D30: review the new head when correspondence pushes it.
+Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 01:15 CET; look at its pane after).

@@ -122,8 +122,8 @@ def main():
             time.sleep(3)
         print('[food screenshots] the dialog says: ' + ' | '.join(t for t in seen if len(t) > 12)[:900].replace('\n', ' / '), flush=True)
         shot('food-2-estimate')
-        if not tap_text('Save', wait=3):
-            print('[food screenshots] no Save button was found', flush=True)
+        if not tap_text('Save meal', wait=3):
+            print('[food screenshots] no Save meal button was found', flush=True)
         shot('food-3-chart')
         at = find_meal_on_chart(phone.OUT / 'food-3-chart.png')
         print(f'[food screenshots] the meal on the chart: {at}', flush=True)

@@ -14,6 +14,7 @@ import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.OverScroller
 import glucowatch.core.GlucoseReading
+import glucowatch.core.tempBasals
 import glucowatch.core.GlucoseHistory
 import glucowatch.core.GlucoseUnit
 import glucowatch.core.HeartSample
@@ -45,7 +46,13 @@ class GlucoseChartView(context: Context) : View(context) {
         set(value) { field = value; invalidate() }
     var forecast: Prediction? = null
         set(value) { field = value; invalidate() }
+    /** Which model drew [forecast], written before its length so the simple line is never taken for a model. */
+    var forecastName: String? = null
+        set(value) { field = value; invalidate() }
     var treatments: List<Treatment> = emptyList()
+        set(value) { field = value; invalidate() }
+    /** The basal schedule, when a source gives one: it turns a temporary basal's percentage into U/h. */
+    var basalProfiles: List<glucowatch.core.BasalProfile> = emptyList()
         set(value) { field = value; invalidate() }
     var heart: List<HeartSample> = emptyList()
         set(value) { field = value; invalidate() }
@@ -71,6 +78,8 @@ class GlucoseChartView(context: Context) : View(context) {
 
     /** Where the forecast's label starts in this drawing, so the "Now" label stays left of it. */
     private var forecastLabelLeft: Float? = null
+    /** Where "Now" goes inside the plot when the legend holds the row above it; drawn after the trace. */
+    private var nowInside: Pair<Float, Float>? = null
 
     /** Told whenever the window moves, so the screen can show "Now" and the right period. */
     var onWindowChanged: (live: Boolean, hours: Double) -> Unit = { _, _ -> }
@@ -163,8 +172,9 @@ class GlucoseChartView(context: Context) : View(context) {
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             // A meal's picture or icon opens the meal; anywhere else on the chart inspects the moment.
             val slack = dp(8f)
-            mealBoxes.lastOrNull { (box, _) -> e.x >= box.left - slack && e.x <= box.right + slack && e.y >= box.top - slack && e.y <= box.bottom + slack }
-                ?.let { (_, entry) -> onMealTapped(entry); return true }
+            // Of two meals side by side the one the finger is on, not the later one.
+            glucowatch.core.food.MealRow.tapped(mealBoxes.map { (box, _) -> listOf(box.left, box.top, box.right, box.bottom) }, e.x, e.y, slack)
+                ?.let { onMealTapped(mealBoxes[it].second); return true }
             val at = timeAt(e.x)
             inspectMs = if (inspectMs != null && abs(inspectMs!! - at) < 15 * msPerPixel) null else at
             invalidate()
@@ -256,7 +266,9 @@ class GlucoseChartView(context: Context) : View(context) {
         val now = System.currentTimeMillis()
         val start = drawnEnd(now) - windowMs
         val end = plotEnd(now)
-        val hasBasal = treatments.any { it.isBasal && it.timeMillis in start..end }
+        // A temporary basal set before the window and still running inside it has no event in view, and still gets its row.
+        val hasBasal = treatments.any { it.isBasal && it.timeMillis in start..end } ||
+            treatments.tempBasals().any { it.start <= end && it.end >= start }
         val top = dp(if (hasBasal) 40f else 22f)
         // Meals get a row of their own under the time axis, so a picture never lies on the curve. The row is
         // there only while a meal is in the window.
@@ -288,7 +300,7 @@ class GlucoseChartView(context: Context) : View(context) {
             paint.textSize = dp(10f)
             val minutes = (points.last().timeMillis - origin) / 60_000L
             // The forecast is a narrow strip at the right edge: its label ends at the edge, and "Now" keeps clear of it.
-            val text = "+$minutes min"
+            val text = listOfNotNull(forecastName, "+$minutes min").joinToString(" · ")
             val at = (right - paint.measureText(text)).coerceAtLeast(left)
             canvas.drawText(text, at, top - dp(7f), paint)
             forecastLabelLeft = at
@@ -306,6 +318,7 @@ class GlucoseChartView(context: Context) : View(context) {
         if (hasBasal) drawBasal(canvas, left, right, start, end, ::x)
         drawForecast(canvas, samples.lastOrNull(), points, ::x, ::y)
         if (live) drawLatest(canvas, samples.lastOrNull(), ::x, ::y)
+        drawNowInside(canvas)
         drawClock(canvas, start, end, bottom + dp(16f), ::x)
         if (!live) drawDate(canvas, windowEnd(now))
         inspectMs?.let { drawInspect(canvas, it, top, bottom, start, end, ::x, ::y) }
@@ -329,8 +342,29 @@ class GlucoseChartView(context: Context) : View(context) {
         paint.style = Paint.Style.FILL
         paint.textSize = dp(10f)
         val label = "Now"
-        val most = (forecastLabelLeft?.let { it - dp(6f) } ?: right) - paint.measureText(label)
-        canvas.drawText(label, (x(now) - paint.measureText(label) / 2).coerceIn(left, most.coerceAtLeast(left)), top - dp(7f), paint)
+        val width = paint.measureText(label)
+        val most = (forecastLabelLeft?.let { it - dp(6f) } ?: right) - width
+        val centred = (x(now) - width / 2).coerceAtLeast(left)
+        nowInside = null
+        if (centred <= most) canvas.drawText(label, centred, top - dp(7f), paint)
+        // The forecast legend holds the row above the line's top (wider at large text): rather than slide away from
+        // its line, the label goes just left of the line, inside the plot, drawn after the trace (drawNowInside).
+        else nowInside = (x(now) - dp(4f) - width).coerceAtLeast(left) to top + paint.textSize + dp(2f)
+    }
+
+    /** "Now" inside the plot, on a backing of the screen's colour so a high trace never covers it. */
+    private fun drawNowInside(canvas: Canvas) {
+        val (at, baseline) = nowInside ?: return
+        paint.pathEffect = null
+        paint.style = Paint.Style.FILL
+        paint.textSize = dp(10f)
+        val label = "Now"
+        val pad = dp(2f)
+        paint.color = Brand.BACKGROUND
+        canvas.drawRoundRect(at - pad, baseline + paint.ascent() - pad, at + paint.measureText(label) + pad,
+            baseline + paint.descent() + pad, pad, pad, paint)
+        paint.color = Brand.MUTED
+        canvas.drawText(label, at, baseline, paint)
     }
 
     private fun drawGaps(
@@ -571,9 +605,30 @@ class GlucoseChartView(context: Context) : View(context) {
         var free = left
         var said: String? = null
         val row = dp(18f)
+        paint.textSize = dp(10f)
+        // A temporary basal is a bar from its start to the end it really had, with its setting written out (#41).
+        with(glucowatch.core.TempBasals) { treatments.bars(basalProfiles) }.filter { it.first.start <= end && it.first.end >= start }.forEach { (temp, text) ->
+            val from = x(temp.start.coerceAtLeast(start)).coerceIn(left, right)
+            val to = x(temp.end.coerceAtMost(end)).coerceIn(left, right)
+            paint.style = Paint.Style.FILL
+            paint.color = Brand.MUTED
+            canvas.drawRect(from, row - dp(1.5f), to.coerceAtLeast(from + dp(2f)), row + dp(1.5f), paint)
+            canvas.drawRect(from - dp(1f), row - dp(4f), from + dp(1f), row + dp(4f), paint)
+            // Written where the setting changes: one temporary basal after another at the same setting is one label.
+            val label = "Temp $text"
+            if (label == said) return@forEach
+            val labelX = (from + dp(5f)).coerceAtMost(right - paint.measureText(label))
+            if (labelX >= free && labelX + paint.measureText(label) <= right) {
+                canvas.drawText(label, labelX, row - dp(5f), paint)
+                free = labelX + paint.measureText(label) + dp(5f)
+                said = label
+            }
+        }
         treatments.filter { it.isBasal && it.timeMillis in start..end }.forEach { basal ->
             val at = x(basal.timeMillis)
             if (at < left || at > right) return@forEach
+            // The bar already says a temporary basal and where it ended.
+            if (basal.durationMinutes != null) return@forEach
             paint.style = Paint.Style.FILL
             paint.color = Brand.MUTED
             canvas.drawRect(at - dp(2f), row - dp(2f), at + dp(2f), row + dp(2f), paint)
@@ -651,18 +706,26 @@ class GlucoseChartView(context: Context) : View(context) {
     /**
      * Meals logged on the phone: an atom on the curve, a faint bond down to the axis, and under the time
      * labels a small picture with the carbs beside it. The pictures stay out of the plot: the chart is for
-     * reading glucose, and a tap on a picture opens the meal.
+     * reading glucose. Above the carbs stands the meal's short name and time ("Cake 13:05", RM28), and a tap on
+     * the picture or on the words opens the meal.
      */
     private fun drawFood(
         canvas: Canvas, left: Float, right: Float, bottom: Float,
         start: Long, end: Long, x: (Long) -> Float, y: (Double) -> Float,
     ) {
         mealBoxes.clear()
+        mealWords.clear()
         val visible = food.filter { it.timeMillis in start..end }.takeLast(MAX_FOOD)
-        if (visible.isEmpty()) return
+        if (visible.isEmpty()) return mealsDrawn("")
         val size = dp(26f)
         val row = bottom + dp(22f)
-        visible.forEach { entry ->
+        // Where the words of the meal before this one end, so the next meal's words do not run into them.
+        var wordsEnd = Float.NEGATIVE_INFINITY
+        // Two meals a few minutes apart: their pictures stand side by side, not on one another.
+        val centres = glucowatch.core.food.MealRow.centres(visible.map { x(it.timeMillis) }, size, dp(3f), left + size / 2, right - size / 2)
+        val drawnCarbs = mutableMapOf<Long, String>()
+        visible.forEachIndexed { index, entry ->
+            // The bond stands at the meal's time; the picture under it may have moved aside for its neighbour.
             val at = x(entry.timeMillis).coerceIn(left + size / 2, right - size / 2)
             val level = y(valueAt(entry.timeMillis) ?: Brand.TARGET_LOW.toDouble())
             paint.pathEffect = null
@@ -674,16 +737,48 @@ class GlucoseChartView(context: Context) : View(context) {
             paint.style = Paint.Style.FILL
             paint.textSize = dp(10f)
             paint.color = Brand.MUTED
-            // The carbs sit beside the picture in the foot row, not at the curve, where the readings are.
+            // The carbs sit beside the picture in the foot row, not at the curve, where the readings are; above
+            // them the meal's short name and time ("Cake 13:05"), when a model named the meal.
             val label = "${formatAmount(entry.carbs, 0)} g"
-            val beside = at + size / 2 + dp(3f)
-            canvas.drawText(label, if (beside + paint.measureText(label) > width - dp(1f)) at - size / 2 - dp(3f) - paint.measureText(label) else beside, row + size - dp(3f), paint)
+            val short = glucowatch.core.food.MealName.short(entry.label)
+            val picture = centres[index]
+            val beside = picture + size / 2 + dp(3f)
+            // The words stand right of the picture, or left of it at the chart's edge. The name is drawn whole
+            // ("Cake 13:05"), without its time, or not at all: whatever is the most that reaches neither the next
+            // meal's picture nor the words of the meal before.
+            // The carbs obey the same rule: between two pictures side by side there is no room, and they are
+            // left out there (the meal's page has them) rather than printed over the neighbour's.
+            val nextPicture = centres.getOrNull(index + 1)?.let { it - size / 2 - dp(2f) } ?: Float.POSITIVE_INFINITY
+            val pictureBefore = centres.getOrNull(index - 1)?.let { it + size / 2 + dp(2f) } ?: Float.NEGATIVE_INFINITY
+            fun place(words: String?): Float? {
+                val wide = maxOf(paint.measureText(label), words?.let(paint::measureText) ?: 0f)
+                if (beside + wide <= minOf(width - dp(1f), nextPicture)) return beside
+                val from = picture - size / 2 - dp(3f) - wide
+                return from.takeIf { it >= maxOf(wordsEnd + dp(2f), pictureBefore, 0f) }
+            }
+            val name = listOf("$short ${clock.format(Date(entry.timeMillis))}", short).filter { short.isNotEmpty() }.firstOrNull { place(it) != null }
+            val placed = place(name)
+            val textAt = placed ?: picture
+            val widest = if (placed == null) 0f else maxOf(paint.measureText(label), name?.let(paint::measureText) ?: 0f)
+            if (placed != null) {
+                wordsEnd = maxOf(wordsEnd, textAt + widest)
+                canvas.drawText(label, textAt, row + size - dp(3f), paint)
+                drawnCarbs[entry.timeMillis] = label
+            }
+            mealWords[entry.timeMillis] = name.orEmpty()
+            if (name != null) {
+                paint.color = Brand.TEXT
+                canvas.drawText(name, textAt, row + dp(10f), paint)
+                paint.color = Brand.MUTED
+            }
+            // The name and the carbs open the meal as its picture does.
+            fun tappable(picture: RectF) = RectF(minOf(picture.left, textAt), picture.top, maxOf(picture.right, textAt + widest), picture.bottom)
             val photo = entry.photo?.let { name -> thumbnails.getOrPut(name) { photoLoader(name) } }
             if (photo == null) {
                 // No picture: a small plate, so the meal can still be tapped open.
                 val icon = size
-                val plate = RectF(at - icon / 2, row, at + icon / 2, row + size)
-                mealBoxes += plate to entry
+                val plate = RectF(picture - icon / 2, row, picture + icon / 2, row + size)
+                mealBoxes += tappable(plate) to entry
                 paint.style = Paint.Style.FILL
                 paint.color = Brand.ROW
                 canvas.drawRoundRect(plate, dp(6f), dp(6f), paint)
@@ -693,10 +788,10 @@ class GlucoseChartView(context: Context) : View(context) {
                 canvas.drawCircle(plate.centerX(), plate.centerY(), icon * 0.30f, paint)
                 canvas.drawCircle(plate.centerX(), plate.centerY(), icon * 0.14f, paint)
                 paint.style = Paint.Style.FILL
-                return@forEach
+                return@forEachIndexed
             }
-            val box = RectF(at - size / 2, row, at + size / 2, row + size)
-            mealBoxes += box to entry
+            val box = RectF(picture - size / 2, row, picture + size / 2, row + size)
+            mealBoxes += tappable(box) to entry
             source.set(0, 0, photo.width, photo.height)
             canvas.drawBitmap(photo, source, box, paint)
             paint.style = Paint.Style.STROKE
@@ -705,6 +800,28 @@ class GlucoseChartView(context: Context) : View(context) {
             canvas.drawRoundRect(box, dp(4f), dp(4f), paint)
             paint.style = Paint.Style.FILL
         }
+        mealsDrawn(mealBoxes.joinToString("\n") { (box, entry) ->
+            val name = mealWords[entry.timeMillis].orEmpty()
+            "${(if (box.width() > dp(40f)) box.left + box.width() * 0.75f else box.centerX()).toInt()}\t${box.centerY().toInt()}\t${entry.timeMillis}\t$name\t${drawnCarbs[entry.timeMillis].orEmpty()}"
+        })
+    }
+
+    /** The name drawn beside each meal in the last drawing, by the meal's time; empty where none had room. */
+    private val mealWords = mutableMapOf<Long, String>()
+
+    /** What was last told of the drawn meals, so the file below is written only when they change. */
+    private var mealsTold: String? = null
+
+    /**
+     * Development: a debug build writes where each drawn meal can be tapped (x, y in the view, its time, the
+     * name and carbs drawn beside it) to `files/debug-chart-meals.tsv`, so a check can tap a meal on the chart,
+     * whose drawing no screen reader sees.
+     */
+    private fun mealsDrawn(rows: String) {
+        if (!BuildConfig.DEBUG || rows == mealsTold) return
+        mealsTold = rows
+        val at = IntArray(2).also(::getLocationOnScreen)
+        runCatching { context.filesDir.resolve("debug-chart-meals.tsv").writeText("${at[0]}\t${at[1]}\n$rows") }
     }
 
     /** The reading nearest [timeMillis] within ten minutes, so a treatment sits on the chain. */
