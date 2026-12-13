@@ -38,7 +38,7 @@
         <ListConfiguration id="clock">
             <ListOption id="0" />
             <ListOption id="1">
-                <!-- The whole dial: a 382 px em from (34, 34), baseline at 90 %. Light gray, darker toward the reading. -->
+                <!-- The whole dial: a 382 px em from (34, 34), baseline at 90 %. Light gray, shaded dark behind the reading so its colour keeps its contrast. -->
                 <PartText x="34" y="34" width="416" height="382">
                     <Variant mode="AMBIENT" target="alpha" value="110" />
                     <Text align="START">
@@ -74,7 +74,7 @@
                 <PartDraw x="0" y="0" width="450" height="450">
                     <Ellipse x="-123" y="44" width="420" height="420">
                         <Fill color="#FF000000">
-                            <RadialGradient centerX="87" centerY="254" radius="210" colors="#82000000 #62000000 #00000000" positions="0.17 0.55 1.0" />
+                            <RadialGradient centerX="87" centerY="254" radius="210" colors="#D0000000 #9C000000 #00000000" positions="0.2 0.55 1.0" />
                         </Fill>
                     </Ellipse>
                 </PartDraw>

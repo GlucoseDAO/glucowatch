@@ -4,8 +4,8 @@ An original set of watch numerals for Livia’s round dial design. Each digit ha
 
 ## Fonts
 
-- [Gluco Arc](fonts/glucoarc.ttf) fills a circle with hours above minutes.
-- [Gluco Arc Side](fonts/glucoarcside.ttf) uses the right half of that circle. The left half is free for data.
+- [Gluco Arc](fonts/GlucoArc.ttf) fills a circle with hours above minutes.
+- [Gluco Arc Side](fonts/GlucoArcSide.ttf) uses the right half of that circle. The left half is free for data.
 
 Use a single left-to-right run of four ASCII digits, such as `1008` or `10:08`, with leading zeros. Enable OpenType contextual alternates (`calt`). The separator disappears as the digits take their places. Keep letter spacing at zero. Use the diameter as the font size and line height. The baseline sits at 90% of the diameter from the top. Start Gluco Arc at the left edge, or Gluco Arc Side at the centre. Allow glyphs to extend beyond their individual advances.
 

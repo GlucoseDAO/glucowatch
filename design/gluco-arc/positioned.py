@@ -9,7 +9,7 @@ def export(source, output):
     output.mkdir(exist_ok=True, parents=True)
     for side in (False, True):
         base = 'glucoarcside' if side else 'glucoarc'
-        src = TTFont(source / (base + '.ttf'))
+        src = TTFont(source / ('GlucoArcSide.ttf' if side else 'GlucoArc.ttf'))  # the names build.py writes
         advance = 1000 if side else 2000
         for pos,corner in enumerate(('nw','ne','sw','se')):
             fb = FontBuilder(2000, isTTF=True)
