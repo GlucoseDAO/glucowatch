@@ -1,0 +1,1 @@
+Connect → Watch now shows the versions of the watch app and the face on each paired watch, when the watch reported them, and whether one is older than the phone app.

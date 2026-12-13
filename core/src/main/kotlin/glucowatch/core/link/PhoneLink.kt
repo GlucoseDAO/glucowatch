@@ -52,6 +52,14 @@ object PhoneLink {
     internal const val FILES = 5
     internal const val FILE_CHUNK = 6
     const val FILE_CHUNK_MAX = 512 * 1024
+
+    /**
+     * Added in 0.1.35, without a version change: the watch says which GlucoWatch packages it runs (name, version code,
+     * version name), only so the phone can show them beside the watch. A request of its own and never [FILES]: a
+     * phone that offers packages takes a [FILES] request as a watch waiting for an update. A phone app without it
+     * answers "Unknown request" and nothing is recorded.
+     */
+    internal const val VERSIONS = 7
     const val FILE_MAX = 256L * 1024 * 1024
     internal const val OK = 0
     internal const val ERROR = 1
@@ -172,6 +180,19 @@ class WatchLinkClient(private val watchId: ByteArray) {
         if (e.message.orEmpty().startsWith("Unknown request")) emptyList() else throw e
     }
 
+    /**
+     * Tells the phone what this watch runs ([installed], package to version), for the phone to show. False when the
+     * phone app is from before 0.1.35 and does not know the request.
+     */
+    fun versions(input: InputStream, output: OutputStream, key: ByteArray, installed: Map<String, glucowatch.core.update.WatchVersions.Installed>): Boolean = try {
+        PhoneLink.request(Frames(input, output), watchId, key, PhoneLink.VERSIONS) {
+            writeInt(installed.size); installed.forEach { (name, version) -> writeText(name); writeLong(version.code); writeText(version.name.orEmpty()) }
+        }
+        true
+    } catch (e: LinkException) {
+        if (e.message.orEmpty().startsWith("Unknown request")) false else throw e
+    }
+
     /** [length] bytes of [file] from [offset]; fewer only at its end. */
     fun fileChunk(input: InputStream, output: OutputStream, key: ByteArray, file: LinkFile, offset: Long, length: Int): ByteArray {
         require(offset in 0 until file.size && length in 1..PhoneLink.FILE_CHUNK_MAX)
@@ -220,6 +241,9 @@ interface PhoneLinkHandler {
     /** The files to offer a watch that runs [installed] (package to versionCode). None unless a full build adds some. */
     fun files(watchId: ByteArray, installed: Map<String, Long>): List<LinkFile> = emptyList()
 
+    /** The watch [watchId] says what it runs (package to version). Nothing is offered in return. */
+    fun versions(watchId: ByteArray, installed: Map<String, glucowatch.core.update.WatchVersions.Installed>) {}
+
     /** [length] bytes of the offered file [name] at [versionCode] from [offset]. */
     fun fileChunk(name: String, versionCode: Long, offset: Long, length: Int): ByteArray = throw LinkException("This phone offers no files")
 }
@@ -237,7 +261,7 @@ object PhoneLinkServer {
             val watchId = request.readBytes(PhoneLink.ID_BYTES)
             when (kind) {
                 PhoneLink.PAIR -> pair(link, handler, watchId, request.readBlob())
-                PhoneLink.SYNC, PhoneLink.ACCOUNT, PhoneLink.CARELINK, PhoneLink.FILES, PhoneLink.FILE_CHUNK -> {
+                PhoneLink.SYNC, PhoneLink.ACCOUNT, PhoneLink.CARELINK, PhoneLink.FILES, PhoneLink.FILE_CHUNK, PhoneLink.VERSIONS -> {
                     val key = handler.keyFor(watchId) ?: throw LinkException("This phone does not know this watch. Pair them again.")
                     PhoneLink.answer(link, watchId, key, kind, request.readBlob()) { body ->
                         when (kind) {
@@ -254,6 +278,15 @@ object PhoneLinkServer {
                                 val name = body.readText(); val code = body.readLong(); val offset = body.readLong(); val length = body.readInt()
                                 if (offset < 0 || length !in 1..PhoneLink.FILE_CHUNK_MAX) throw LinkException("A wrong part was asked for")
                                 message { writeBlob(handler.fileChunk(name, code, offset, length)) }
+                            }
+                            PhoneLink.VERSIONS -> {
+                                val count = body.readInt()
+                                if (count !in 0..16) throw LinkException("The watch listed $count packages")
+                                handler.versions(watchId, (0 until count).associate {
+                                    val name = body.readText(); val code = body.readLong()
+                                    name to glucowatch.core.update.WatchVersions.Installed(code, body.readText().takeIf(String::isNotBlank))
+                                })
+                                message { writeInt(0) }
                             }
                             else -> message { writeText(handler.handOverCareLink().orEmpty()) }
                         }

@@ -26,7 +26,8 @@ MARKED = {'settings.gradle.kts': 5, 'phone/settings.gradle.kts': 4, 'phone/build
           'app/settings.gradle.kts': 3, 'app/build.gradle.kts': 1}
 DELETED = ['extra.lock', 'scripts/fetch_extra.py', 'scripts/check_builds.py',
            'scripts/watch_install_check.py', 'scripts/test_watch_install_check.py',
-           'scripts/garmin_sim_check.py', 'scripts/test_garmin_sim_check.py']
+           'scripts/garmin_sim_check.py', 'scripts/test_garmin_sim_check.py',
+           'scripts/watch_self_update_check.py', 'scripts/test_watch_self_update_check.py']
 # Build scripts and manifests: code comments may name the extra repository, these may not.
 BUILD_FILES = re.compile(r'(\.gradle\.kts|\.gradle|\.xml|\.pro|\.properties|\.toml)$')
 FORBIDDEN = ['extra-updater', 'extra-watch-updater', 'watch-updater', 'extra-garmin', 'connectiq', 'com.garmin', 'glucowatch-extra', 'extra/updater', 'REQUEST_INSTALL_PACKAGES', 'INSTALL_PACKAGES', MARK]
