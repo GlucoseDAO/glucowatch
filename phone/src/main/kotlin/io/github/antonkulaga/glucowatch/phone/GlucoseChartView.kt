@@ -49,6 +49,9 @@ class GlucoseChartView(context: Context) : View(context) {
     /** Which model drew [forecast], written before its length so the simple line is never taken for a model. */
     var forecastName: String? = null
         set(value) { field = value; invalidate() }
+    /** The time the Forecast number under the chart is for (+30 min by default): marked on the forecast line. */
+    var forecastMark: Long? = null
+        set(value) { field = value; invalidate() }
     var treatments: List<Treatment> = emptyList()
         set(value) { field = value; invalidate() }
     /** The basal schedule, when a source gives one: it turns a temporary basal's percentage into U/h. */
@@ -122,6 +125,8 @@ class GlucoseChartView(context: Context) : View(context) {
     private var plotRight = 1f
 
     private fun dp(n: Float) = n * resources.displayMetrics.density
+    /** Text that follows the phone's text size, for the labels people must read: the legend and "Now". */
+    private fun sp(n: Float) = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, n, resources.displayMetrics)
 
     /** Returns to the latest reading, as a double-tap does. */
     fun goLive() {
@@ -276,8 +281,8 @@ class GlucoseChartView(context: Context) : View(context) {
         val now = System.currentTimeMillis()
         val start = drawnEnd(now) - windowMs
         val end = plotEnd(now)
-        // No basal row (Livia, D37: "remove ugly basal line"): the rate is in the line under the chart.
-        val top = dp(22f)
+        // No basal row (Livia, D37: "remove ugly basal line"). The legend row grows with the phone's text size.
+        val top = dp(22f) + (sp(LABEL_SP) - dp(10f)).coerceAtLeast(0f)
         // Meals get a row of their own under the time axis, so a picture never lies on the curve. The row is
         // there only while a meal is in the window.
         val mealRow = if (food.any { it.timeMillis in start..end }) dp(MEAL_ROW) else 0f
@@ -313,7 +318,7 @@ class GlucoseChartView(context: Context) : View(context) {
             paint.color = Brand.MUTED and 0x18FFFFFF
             canvas.drawRect(from, top, right, bottom, paint)
             paint.color = Brand.FORECAST
-            paint.textSize = dp(10f)
+            paint.textSize = sp(LABEL_SP)
             val minutes = (points.last().timeMillis - origin) / 60_000L
             // The forecast is a narrow strip at the right edge: its label ends at the edge, and "Now" keeps clear of it.
             val text = listOfNotNull(forecastName, "+$minutes min").joinToString(" · ")
@@ -367,7 +372,7 @@ class GlucoseChartView(context: Context) : View(context) {
         paint.color = Brand.MUTED
         canvas.drawLine(x(now), top, x(now), bottom, paint)
         paint.style = Paint.Style.FILL
-        paint.textSize = dp(10f)
+        paint.textSize = sp(LABEL_SP)
         val label = "Now"
         val width = paint.measureText(label)
         val most = (forecastLabelLeft?.let { it - dp(6f) } ?: right) - width
@@ -387,7 +392,7 @@ class GlucoseChartView(context: Context) : View(context) {
         val (at, high) = nowInside ?: return
         paint.pathEffect = null
         paint.style = Paint.Style.FILL
-        paint.textSize = dp(10f)
+        paint.textSize = sp(LABEL_SP)
         val label = "Now"
         val pad = dp(2f)
         fun box(baseline: Float) = android.graphics.RectF(at - pad, baseline + paint.ascent() - pad,
@@ -740,6 +745,19 @@ class GlucoseChartView(context: Context) : View(context) {
         paint.strokeJoin = Paint.Join.ROUND
         canvas.drawPath(path, paint)
         paint.pathEffect = null
+        // The point the Forecast number gives: a ring on the line, so "+30 min" is seen where it lies on a
+        // forecast that may run ten hours (gluco-astra's careful reader, 2026-12-12).
+        forecastMark?.let { mark ->
+            points.firstOrNull { it.timeMillis == mark }?.let { point ->
+                paint.style = Paint.Style.FILL
+                paint.color = Brand.BACKGROUND
+                canvas.drawCircle(x(point.timeMillis), y(point.mgdl), dp(4.5f), paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = dp(2f)
+                paint.color = Brand.glucoseColor(point.mgdl.toInt())
+                canvas.drawCircle(x(point.timeMillis), y(point.mgdl), dp(4.5f), paint)
+            }
+        }
         val target = points.last()
         paint.style = Paint.Style.FILL
         paint.textSize = dp(11f)
@@ -994,6 +1012,8 @@ class GlucoseChartView(context: Context) : View(context) {
         /** The heights in dp of the heart rate and steps lanes under the glucose (Livia's three graphs). */
         const val HEART_LANE = 34f
         const val STEPS_LANE = 30f
+        /** The legend and "Now", in sp: they follow the phone's text size (low vision, gluco-astra 2026-12-12). */
+        const val LABEL_SP = 11f
 
         val MGDL_LEVELS = listOf(50.0, 100.0, 150.0, 220.0, 250.0, 300.0, 350.0)
         val MMOL_LEVELS = listOf(3.0, 6.0, 8.0, 12.0, 14.0, 17.0, 19.0)

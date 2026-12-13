@@ -3800,6 +3800,7 @@ open class MainActivity : Activity() {
     /** No readings: no number, no hint, and nothing a tap could bring back from the previous source. */
     private fun clearForecastNumber() {
         shownForecast = null
+        chart.forecastMark = null
         forecastValue.text = "—"
         forecastValue.setTextColor(Brand.TEXT)
         forecastNote.text = ""
@@ -3813,6 +3814,7 @@ open class MainActivity : Activity() {
         val u = state.settings.unit
         val readout = glucowatch.core.ForecastReadout.pick(prediction, latest.timeMillis, forecastReadout)
         val cyclable = glucowatch.core.ForecastReadout.cyclable(prediction, latest.timeMillis)
+        chart.forecastMark = readout?.point?.timeMillis
         forecastValue.text = readout?.let { u.format(it.point.mgdl) } ?: "—"
         forecastValue.setTextColor(readout?.let { Brand.glucoseColor(it.point.mgdl.toInt()) } ?: Brand.TEXT)
         forecastNote.text = readout?.label.orEmpty()
