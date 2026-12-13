@@ -30,7 +30,8 @@ enum class PhoneDestination(val label: String, val section: Int, val icon: Int) 
     companion object {
         const val EXTRA = "phoneDestination"
         fun forSection(section: Int) = entries.firstOrNull { it.section == section } ?: CONNECT
-        fun from(intent: Intent) = entries.firstOrNull { it.name == intent.getStringExtra(EXTRA) }
+        // GLUCOSE and MY_VIEW were tabs until D37: a link or a saved intent naming them opens Home.
+        fun from(intent: Intent) = intent.getStringExtra(EXTRA)?.let { name -> if (name == "GLUCOSE" || name == "MY_VIEW") HOME else entries.firstOrNull { it.name == name } }
         fun open(activity: Activity, destination: PhoneDestination) {
             if (destination == TRIALS) {
                 if (activity !is TrialsActivity) activity.startActivity(Intent(activity, TrialsActivity::class.java))

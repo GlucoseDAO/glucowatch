@@ -1576,16 +1576,20 @@ open class MainActivity : Activity() {
             setOnClickListener { showSideMenu(!sideOpen) }
         }
         periodRow.addView(logToggle, LinearLayout.LayoutParams(0, dp(36), 1.2f).apply { leftMargin = dp(6) })
-        // A swipe up on the range row opens the side menu, a swipe down hides it (D37).
+        // A swipe up on Log opens the side menu, a swipe down hides it (D37). The gesture is Log's own: the page's
+        // scroll is kept from taking it, and a short touch stays a click (also for TalkBack).
         var downY = 0f
-        periodRow.setOnTouchListener { _, e ->
+        logToggle.setOnTouchListener { view, e ->
             when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> { downY = e.y; false }
+                android.view.MotionEvent.ACTION_DOWN -> { downY = e.rawY; view.parent?.requestDisallowInterceptTouchEvent(true); true }
                 android.view.MotionEvent.ACTION_UP -> {
-                    val dy = e.y - downY
-                    if (kotlin.math.abs(dy) > dp(40)) { showSideMenu(dy < 0); true } else false
+                    view.parent?.requestDisallowInterceptTouchEvent(false)
+                    val dy = e.rawY - downY
+                    if (kotlin.math.abs(dy) > dp(40)) showSideMenu(dy < 0) else view.performClick()
+                    true
                 }
-                else -> false
+                android.view.MotionEvent.ACTION_CANCEL -> { view.parent?.requestDisallowInterceptTouchEvent(false); true }
+                else -> true
             }
         }
         highlightPeriod(chart.hours)
@@ -1595,11 +1599,12 @@ open class MainActivity : Activity() {
 
     /** Opens or hides the side menu; with Keep shortcuts open it stays. */
     private fun showSideMenu(open: Boolean) {
-        sideOpen = open || homeChoices.keepShortcutsOpen
+        // With both shortcuts off there is no side menu: Edit alone is the Customize button above the chart.
         val any = homeChoices.logFood || homeChoices.logInsulin
+        sideOpen = any && (open || homeChoices.keepShortcutsOpen)
         sideMenu.visibility = if (sideOpen) View.VISIBLE else View.GONE
         logToggle.text = if (sideOpen) "▾ Log" else "▴ Log"
-        logToggle.visibility = if (homeChoices.keepShortcutsOpen || !any && !sideOpen) View.GONE else View.VISIBLE
+        logToggle.visibility = if (!any || homeChoices.keepShortcutsOpen) View.GONE else View.VISIBLE
     }
 
     /** Home as Customize Home says: the steps lane, the summary's fields, the side menu's shortcuts (D37). */

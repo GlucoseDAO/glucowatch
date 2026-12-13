@@ -12,7 +12,13 @@ internal class HomeChoices(context: Context) {
     private fun flag(key: String, default: Boolean) = prefs.getBoolean(key, default)
     private fun set(key: String, value: Boolean) = prefs.edit().putBoolean(key, value).apply()
 
-    var steps: Boolean get() = flag("steps", true); set(v) = set("steps", v)
+    /** Until D37 My view kept its own ticks: someone who had unticked steps there keeps them off. */
+    var steps: Boolean
+        get() = if (prefs.contains("steps")) flag("steps", true) else myViewShown()?.let { "steps" in it } ?: true
+        set(v) = set("steps", v)
+    private val myView = context.applicationContext.getSharedPreferences("my-view", Context.MODE_PRIVATE)
+    /** My view's saved ticks: null when none were saved; an empty set when everything was turned off. */
+    private fun myViewShown(): Set<String>? = myView.getString("shown", null)?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
     var insulinOnBoard: Boolean get() = flag("iob", true); set(v) = set("iob", v)
     var carbsOnBoard: Boolean get() = flag("cob", true); set(v) = set("cob", v)
     var forecast: Boolean get() = flag("forecast", true); set(v) = set("forecast", v)
