@@ -336,20 +336,69 @@ def start_tab():
               'home-my-view', 'home-my-view-second-tab'], 'overview-home-choice')
 
 
+def android_proxy():
+    """Where the network reaches the web only through a proxy (the cluster's nodes), Android gets it as its own
+    setting, which it reads at start-up: set, then the device restarts. The emulator's own proxy is not enough."""
+    import os, urllib.parse
+    through = urllib.parse.urlsplit(next((os.environ[k] for k in ('https_proxy', 'HTTPS_PROXY', 'http_proxy', 'HTTP_PROXY')
+                                          if os.environ.get(k)), '')).netloc
+    if not through:
+        return
+    host, _, port = through.rpartition(':')
+    keys = ('global_http_proxy_host', 'global_http_proxy_port', 'global_http_proxy_exclusion_list')
+    if adb('shell', 'settings', 'get', 'global', keys[0], check=False).strip() == host:
+        return
+    for key, value in zip(keys, (host, port, 'localhost,127.0.0.1')):
+        adb('shell', 'settings', 'put', 'global', key, value)
+    adb('reboot')
+    time.sleep(10)
+    for _ in range(100):
+        if adb('shell', 'getprop', 'sys.boot_completed', check=False).strip() == '1':
+            time.sleep(8)
+            return
+        time.sleep(3)
+    raise RuntimeError('The phone did not come back after the restart that applies the proxy')
+
+
+def real():
+    """Livia's published Nocturne record (the owner's default for pictures shown to people): no DEMO anywhere."""
+    android_proxy()
+    install(APK)
+    ps.start_source('nocturne')
+    time.sleep(4)
+    ps.shot('real-home-glucose')
+    ps.select_tab('My view'); time.sleep(2)
+    bring_up('Edit tracks', y=500)
+    ps.shot('real-my-view')
+    y = chart_y()
+    tap([380, y, 380, y], wait=1)
+    ps.shot('real-cursor-history')
+    tap([1000, y, 1000, y], wait=1)
+    ps.shot('real-cursor-forecast')
+    choose_home('My view')
+    launch()
+    ps.shot('real-home-my-view')
+    overview(['real-home-glucose', 'real-my-view', 'real-cursor-history', 'real-cursor-forecast', 'real-home-my-view'],
+             'overview-real')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--keep', action='store_true')
+    parser.add_argument('--real', action='store_true', help="Livia's public Nocturne record instead of demo data")
     parser.add_argument('--start-tab', action='store_true', help='Only the start-tab choice (Home or Glucose)')
     parser.add_argument('--before', type=Path, help='The old Home: a debug APK built from the main branch')
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     for old in OUT.glob('*'):
-        if not args.start_tab:
+        if not (args.start_tab or args.real):
             old.unlink()
     ps.boot()
     try:
         adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0', check=False)
-        if args.start_tab:
+        if args.real:
+            real()
+        elif args.start_tab:
             start_tab()
         else:
             if args.before:
