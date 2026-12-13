@@ -76,6 +76,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".ui.WatchInfoActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".ui.HistoryActivity"
             android:exported="false" />
         <activity

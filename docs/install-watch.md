@@ -171,6 +171,21 @@ signing-key or version checks.
 
 ## Updating
 
+**Which build is on the watch:** GlucoWatch → **Settings → Watch info** shows the build and its version, for
+example *Full · 0.1.34* or *F-Droid · 0.1.34*.
+
+**The full build updates itself.** On the same screen, tap **Check for updates**. The watch asks
+[GitHub Releases](https://github.com/GlucoseDAO/glucowatch/releases) for the latest release, with no phone and
+no account, and nothing about you or the watch is sent. If there is a newer one, **Download** fetches the watch
+app, and the face too when a GlucoWatch face is installed (about 3 MB), and **Install update** hands them to
+Android, which asks you to confirm each. The first time, Android also asks you to allow GlucoWatch to install
+apps. Wireless debugging is not needed for this. A full watch paired with the full GlucoPhone can still get its
+update from the phone, as before. The F-Droid build has no updater of its own: update it through F-Droid, or by
+hand as below. This self-update arrives with the first release after 0.1.33; a 0.1.33 watch is updated once more
+by hand or from the phone.
+
+**By hand:**
+
 Download the new release's watch APKs and repeat the installation route you chose. With Wear
 Installer 2, use **Custom APK** again; with a computer, use `adb install -r` again. Read the current
 connection port from the watch and reconnect. Pair again only if the existing pairing no longer works.
