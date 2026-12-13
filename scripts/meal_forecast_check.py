@@ -555,8 +555,8 @@ def reading():
              'age': next((t for t in shown if age_minutes(t) is not None), None), 'fallback': fallback(shown),
              'epoch': time.time()}
     # The line of meals logged on this phone sits below the fold, and on a long page (a temporary basal's bar, a
-    # meal's picture under the chart) so does the note under the Forecast number, sometimes the number itself.
-    for _ in range(3):
+    # meal's picture under the chart, My view's lanes when it is Home) so does the note under the Forecast number.
+    for _ in range(6):
         found['logged'] = next((t for t in shown if 'logged in the last' in t or t.startswith('Nothing logged')), None)
         below = home_fields(shown)
         if found['forecast_note'] is None and below['forecast_note'] is not None:

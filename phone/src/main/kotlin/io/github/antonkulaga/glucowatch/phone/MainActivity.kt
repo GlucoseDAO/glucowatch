@@ -177,6 +177,25 @@ open class MainActivity : Activity() {
     private lateinit var ownPanel: LinearLayout
     private lateinit var removeButton: Button
     private lateinit var sections: List<LinearLayout>
+    /** My view: the tracks the person picked on one time axis, the lower part of Home (section 0). */
+    private lateinit var myView: MyViewPanel
+
+    /**
+     * Home and the Glucose tab share the readout and the quick actions: one set of views, moved to whichever of the
+     * two is shown ([arrange]), so every update, test script and tap target stays the same. The Glucose tab is the
+     * old Home, in its old order ([glucoseParts]); Home is [homeParts].
+     */
+    private lateinit var glucoseParts: List<View>
+    private lateinit var homeParts: List<View>
+    private lateinit var homeShared: List<View>
+    private lateinit var homeTail: List<View>
+
+    private fun arrange(box: LinearLayout, parts: List<View>) {
+        if (box.childCount == parts.size && parts.indices.all { box.getChildAt(it) === parts[it] }) return
+        parts.forEach { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        box.removeAllViews()
+        parts.forEach(box::addView)
+    }
     private lateinit var navigationBar: PhoneNavigationBar
     private lateinit var mainBack: ImageButton
     private var currentSection = 0
@@ -342,10 +361,24 @@ open class MainActivity : Activity() {
         val analysis = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val exports = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val about = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        sections = listOf(today, connect, model, watch, alarms, workouts, analysis, exports, about)
+        // My view's settings page takes the whole of Home: the readout and quick actions step aside meanwhile,
+        // each back to the visibility it had (the forecast offer shows only when offered).
+        val hidden = mutableMapOf<View, Int>()
+        myView = MyViewPanel(this, repository).apply { onHomeChanged = { navigationBar.relabel(); navigationBar.select(PhoneDestination.forSection(currentSection, this@MainActivity)); mainBack.visibility = if (currentSection == homeSection()) View.GONE else View.VISIBLE }
+            onPageChanged = { settings ->
+            if (settings) homeParts.filter { it !== myView }.forEach { hidden[it] = it.visibility; it.visibility = View.GONE }
+            else { hidden.forEach { (view, was) -> view.visibility = was }; hidden.clear() }
+            scroller.scrollTo(0, 0)
+        } }
+        // Home is My view under the old Home's readout and quick actions; the old Home is the Glucose tab (section 9).
+        val home = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sections = listOf(home, connect, model, watch, alarms, workouts, analysis, exports, about, today)
 
         buildToday(today)
-        today.addView(Button(this).apply { text = "Refresh now"; Brand.style(this, false); setOnClickListener { scope.launch { render(repository.refresh()) } } }, 0)
+        val refresh = Button(this).apply { text = "Refresh now"; Brand.style(this, false); setOnClickListener { scope.launch { render(repository.refresh()) } } }
+        today.addView(refresh, 0)
+        glucoseParts = (0 until today.childCount).map(today::getChildAt)
+        homeParts = listOf(refresh) + homeShared + myView + homeTail
         buildAnalysis(analysis)
         buildExportHub(exports)
         buildAbout(about)
@@ -393,7 +426,7 @@ open class MainActivity : Activity() {
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
             android.window.OnBackInvokedCallback { if (!navigateUp()) finish() },
         )
-        showSection(PhoneDestination.from(intent)?.takeIf { it != PhoneDestination.TRIALS && it != PhoneDestination.ANY_MODEL }?.section ?: savedInstanceState?.getInt("section", 0) ?: 0)
+        showSection(PhoneDestination.from(intent)?.takeIf { it != PhoneDestination.TRIALS && it != PhoneDestination.ANY_MODEL }?.sectionIn(this) ?: savedInstanceState?.takeIf { it.containsKey("section") }?.getInt("section") ?: homeSection())
         if (savedInstanceState == null) PhoneDestination.from(intent)?.takeIf { it == PhoneDestination.TRIALS || it == PhoneDestination.ANY_MODEL }?.let {
             // Development: a test script's extras for the Any model screen travel on with it.
             if (BuildConfig.DEBUG && it == PhoneDestination.ANY_MODEL && intent.hasExtra("anyAuto"))
@@ -452,7 +485,7 @@ open class MainActivity : Activity() {
             when (it) {
                 PhoneDestination.CONNECT -> showConnectPage("menu")
                 PhoneDestination.TRIALS, PhoneDestination.ANY_MODEL -> PhoneDestination.open(this, it)
-                else -> showSection(it.section)
+                else -> showSection(it.sectionIn(this))
             }
         }
         if (next.action == WorkoutImportActivity.ACTION_REPORT) {
@@ -1345,7 +1378,7 @@ open class MainActivity : Activity() {
         when (destination) {
             PhoneDestination.CONNECT -> showConnectPage("menu")
             PhoneDestination.TRIALS, PhoneDestination.ANY_MODEL -> PhoneDestination.open(this, destination)
-            else -> { openAtTop(destination.section); showSection(destination.section) }
+            else -> destination.sectionIn(this).let { openAtTop(it); showSection(it) }
         }
     }.also { navigationBar = it }
 
@@ -1357,6 +1390,7 @@ open class MainActivity : Activity() {
         when (section) {
             2 -> if (modelPage != "menu" && !modelInstalling) showModelMenu()
             6 -> if (analysisPage != "menu") buildAnalysis(sections[6])
+            0 -> myView.back()
         }
     }
 
@@ -1365,9 +1399,13 @@ open class MainActivity : Activity() {
         if (target != 1 && currentSection == 1 && connectPage in setOf("sensor", "pump")) saveConnectionOnLeaving()
         currentSection = target
         if (target == 4) alarmsPanel.refresh()
+        if (target == 0) { arrange(sections[0], homeParts); myView.shown() }
+        // Leaving Home closes My view's settings, so the parts it hid come back before the Glucose tab takes them.
+        if (target != 0) myView.back()
+        if (target == 9) arrange(sections[9], glucoseParts)
         sections.forEachIndexed { i, section -> section.visibility = if (i == target) View.VISIBLE else View.GONE }
-        navigationBar.select(PhoneDestination.forSection(target))
-        mainBack.visibility = if (target == 0) View.GONE else View.VISIBLE
+        navigationBar.select(PhoneDestination.forSection(target, this))
+        mainBack.visibility = if (target == homeSection()) View.GONE else View.VISIBLE
         scroller.scrollTo(0, 0)
     }
     private fun showConnectPage(page: String) {
@@ -1387,9 +1425,13 @@ open class MainActivity : Activity() {
         if (navigateModelBack()) return true
         if (currentSection == 3 || currentSection == 1 && connectPage != "menu") { showConnectPage("menu"); return true }
         if (currentSection == 6 && analysisPage != "menu") { buildAnalysis(sections[6]); scroller.scrollTo(0, 0); return true }
-        if (currentSection != 0) { showSection(0); return true }
+        if (currentSection == 0 && myView.back()) { scroller.scrollTo(0, 0); return true }
+        if (currentSection != homeSection()) { showSection(homeSection()); return true }
         return false
     }
+    /** The section the Home tab shows: the glucose dashboard by default, or My view ([HomeScreen]). */
+    private fun homeSection() = PhoneDestination.HOME.sectionIn(this)
+
     override fun onSaveInstanceState(out: Bundle) { out.putInt("section", currentSection); super.onSaveInstanceState(out) }
 
     private fun alarmModel(): AlarmModel {
@@ -1508,12 +1550,16 @@ open class MainActivity : Activity() {
         }
         mealSummary.setOnClickListener { showMeals() }
 
-        listOf(hero, chartHeader, chart, periodPicker(), insulinLine, metrics, defaultCard(today = true),
-            actionRow(R.drawable.ic_camera, "Log a meal: photo or image", Brand.TEXT) { logMeal() },
-            actionRow(R.drawable.ic_plus, "Log insulin", Brand.TEXT) { askInsulin() },
-            mealSummary, heartRow,
-            hint("For information only. ${getString(R.string.app_name)} is not a medical device; keep using your CGM's official alerts."))
+        val offer = defaultCard(today = true)
+        val mealAction = actionRow(R.drawable.ic_camera, "Log a meal: photo or image", Brand.TEXT) { logMeal() }
+        val insulinAction = actionRow(R.drawable.ic_plus, "Log insulin", Brand.TEXT) { askInsulin() }
+        val disclaimer = hint("For information only. ${getString(R.string.app_name)} is not a medical device; keep using your CGM's official alerts.")
+        listOf(hero, chartHeader, chart, periodPicker(), insulinLine, metrics, offer, mealAction, insulinAction,
+            mealSummary, heartRow, disclaimer)
             .forEach(today::addView)
+        // On Home: the readout and the quick actions above My view; the meal list, heart row and disclaimer below.
+        homeShared = listOf(hero, insulinLine, metrics, offer, mealAction, insulinAction)
+        homeTail = listOf(mealSummary, heartRow, disclaimer)
     }
 
     private fun periodPicker(): View {
@@ -3305,6 +3351,8 @@ open class MainActivity : Activity() {
         alarmsPanel.refresh()
         PhoneAlertReceiver.schedule(this)
         updateVisibility()
+        // Back on Home after leaving the app: the cursor is on now again, so the readout is the latest.
+        if (currentSection == 0) myView.shown()
         foregroundRefresh = scope.launch {
             while (isActive) {
                 render(repository.refresh(maxAgeMs = 60_000))
@@ -3478,6 +3526,7 @@ open class MainActivity : Activity() {
     private fun showHeart(samples: List<HeartSample>) {
         heartSamples = samples
         chart.heart = samples
+        myView.homeHeart = samples
         val summary = HeartRateSource.summarize(samples)
         // A value more than 30 minutes old is not "current"; show it greyed rather than as now.
         val fresh = summary != null && summary.ageMinutes <= 30
@@ -3495,6 +3544,7 @@ open class MainActivity : Activity() {
         val now = System.currentTimeMillis()
         chart.readings = state.readings
         chart.unit = u
+        myView.state = state
         val forecastMinutes = repository.defaultForecastMinutes(state)
         val logged = foodLog.all()
         chart.food = logged.filter { it.isMeal }
@@ -3645,6 +3695,7 @@ open class MainActivity : Activity() {
         val now = System.currentTimeMillis()
         chart.forecastName = prediction?.modelId?.let(glucowatch.core.ForecastReviewer::chartName)
         chart.forecast = prediction
+        myView.homeForecast = prediction
         if (latest != null) showForecastNumber(state, prediction) else clearForecastNumber()
         if (BuildConfig.DEBUG && intent.getBooleanExtra("exportDebugSnapshot", false) && latest != null) {
             val json = org.json.JSONObject()
