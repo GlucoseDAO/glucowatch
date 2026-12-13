@@ -107,13 +107,14 @@ def real(out):
     print(f'the watch runs app {app}, face {face}; the phone app is {name} ({code})')
     wanted = wanted_for(app, face, code, name)
     # The phone forgets what the watch said; its list is opened and left open, showing nothing reported.
+    # The watch app is stopped first: a report still on its way from the last sync must not arrive in between.
+    rp.adb(rp.WATCH, 'shell', 'am', 'force-stop', rp.WATCH_PKG)
+    rp.adb(rp.WATCH, 'shell', 'run-as', rp.WATCH_PKG, 'rm', '-f', 'shared_prefs/versions_report.xml', check=False)
     rp.adb(rp.PHONE, 'shell', 'am', 'force-stop', rp.PHONE_PKG)
     write_pref('link', with_string(link, f'versions.{watches[0]}', None))
     open_watch_list()
     ok = expect('before the report', lines_now(), ['Version not reported yet. The watch reports it when it next reaches this phone.'])
-    # The watch forgets that it reported, and syncs: the report must arrive and show on the open screen.
-    rp.adb(rp.WATCH, 'shell', 'am', 'force-stop', rp.WATCH_PKG)
-    rp.adb(rp.WATCH, 'shell', 'run-as', rp.WATCH_PKG, 'rm', '-f', 'shared_prefs/versions_report.xml', check=False)
+    # The watch, which no longer knows that it reported, syncs: the report must arrive and show on the open screen.
     if not rp.synced():
         sys.exit('[versions] the watch did not sync from the phone')
     deadline = time.monotonic() + 60
