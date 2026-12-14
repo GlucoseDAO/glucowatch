@@ -8,6 +8,7 @@
   All glucose data comes from the GlucoWatch app through complications:
     slot 0  value + trend      (GlucoseValueComplicationService, SMALL_IMAGE)
     slot 1  glucose chart      (GlucoseChartComplicationService, SMALL_IMAGE or PHOTO_IMAGE)
+    slot 5, 6  the forecast words as an image: at the left (clocks 1 to 4) or in the bottom middle (Classic)
     slot 2  optional forecast  (PredictionComplicationService, empty unless enabled in the app)
     slot 3  IOB / COB          (LoopComplicationService, Nightscout with a loop only)
     slot 4  last bolus / carbs (TreatmentComplicationService, Nightscout only)
@@ -607,6 +608,70 @@
                         </Font>
                     </Text>
                 </PartText>
+            </Complication>
+            <Complication type="EMPTY" />
+        </ComplicationSlot>
+
+        <!-- The forecast words under the age, at the left. Painted by the app, shown by the clocks that want it there. Not a choice in the editor. -->
+        <ComplicationSlot slotId="5" displayName="Forecast words" x="0" y="0" width="450" height="450"
+            supportedTypes="SMALL_IMAGE" isCustomizable="FALSE">
+            <DefaultProviderPolicy
+                defaultSystemProvider="EMPTY" defaultSystemProviderType="SMALL_IMAGE"
+                primaryProvider="io.github.antonkulaga.glucowatch/io.github.antonkulaga.glucowatch.complications.ForecastWordsComplicationService"
+                primaryProviderType="SMALL_IMAGE" />
+            <BoundingBox x="0" y="0" width="450" height="450" />
+            <Complication type="SMALL_IMAGE">
+                <Group name="words5" x="0" y="0" width="450" height="450">
+                    <ListConfiguration id="clock">
+                        <ListOption id="1">
+                            <PartImage x="0" y="0" width="450" height="450">
+                                <Variant mode="AMBIENT" target="alpha" value="160" />
+                                <Image resource="[COMPLICATION.SMALL_IMAGE]" />
+                            </PartImage>
+                        </ListOption>
+                        <ListOption id="2">
+                            <PartImage x="0" y="0" width="450" height="450">
+                                <Variant mode="AMBIENT" target="alpha" value="160" />
+                                <Image resource="[COMPLICATION.SMALL_IMAGE]" />
+                            </PartImage>
+                        </ListOption>
+                        <ListOption id="3">
+                            <PartImage x="0" y="0" width="450" height="450">
+                                <Variant mode="AMBIENT" target="alpha" value="160" />
+                                <Image resource="[COMPLICATION.SMALL_IMAGE]" />
+                            </PartImage>
+                        </ListOption>
+                        <ListOption id="4">
+                            <PartImage x="0" y="0" width="450" height="450">
+                                <Variant mode="AMBIENT" target="alpha" value="160" />
+                                <Image resource="[COMPLICATION.SMALL_IMAGE]" />
+                            </PartImage>
+                        </ListOption>
+                    </ListConfiguration>
+                </Group>
+            </Complication>
+            <Complication type="EMPTY" />
+        </ComplicationSlot>
+
+        <!-- The forecast words in the bottom middle, for Classic. Painted by the app, shown by the clocks that want it there. Not a choice in the editor. -->
+        <ComplicationSlot slotId="6" displayName="Forecast words, Classic" x="0" y="0" width="450" height="450"
+            supportedTypes="SMALL_IMAGE" isCustomizable="FALSE">
+            <DefaultProviderPolicy
+                defaultSystemProvider="EMPTY" defaultSystemProviderType="SMALL_IMAGE"
+                primaryProvider="io.github.antonkulaga.glucowatch/io.github.antonkulaga.glucowatch.complications.ForecastWordsCentredComplicationService"
+                primaryProviderType="SMALL_IMAGE" />
+            <BoundingBox x="0" y="0" width="450" height="450" />
+            <Complication type="SMALL_IMAGE">
+                <Group name="words6" x="0" y="0" width="450" height="450">
+                    <ListConfiguration id="clock">
+                        <ListOption id="0">
+                            <PartImage x="0" y="0" width="450" height="450">
+                                <Variant mode="AMBIENT" target="alpha" value="160" />
+                                <Image resource="[COMPLICATION.SMALL_IMAGE]" />
+                            </PartImage>
+                        </ListOption>
+                    </ListConfiguration>
+                </Group>
             </Complication>
             <Complication type="EMPTY" />
         </ComplicationSlot>

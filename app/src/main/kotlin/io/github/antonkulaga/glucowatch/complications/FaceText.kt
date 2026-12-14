@@ -19,8 +19,8 @@ import io.github.antonkulaga.glucowatch.data.GlucoseState
  * One copy of each word. The glucose image, behind the clock, carries the reading, its arrow, the change and the age
  * with a black outline ([top] false). The chart image, in front of everything, carries no second copy (the two images
  * are updated one after the other, and two copies of different moments would show through each other): it only wipes
- * its line away under those glyphs and a margin around them, so a green line never runs through a green number, and
- * adds the forecast words ([top] true). A face whose chart slot was given to something else still shows the reading.
+ * its line away under those glyphs and a margin around them, so a green line never runs through a green number
+ * ([top] true). The forecast words are an image of their own ([forecastImage]). A face whose chart slot was given to something else still shows the reading.
  */
 internal object FaceText {
     /** Where every line begins: the reading, the change, the age and the forecast share one visible left edge. */
@@ -40,8 +40,27 @@ internal object FaceText {
         canvas.scale(0.5f, 0.5f)
         digits(context, canvas, 300f, 192f, state, unit.format(latest.mgdl.toDouble()), latest.trend.arrow, stale, top)
         canvas.restore()
-        val below = caption(canvas, state, delta, stale, top)
-        if (top) forecast(canvas, state, below)
+        caption(canvas, state, delta, stale, top)
+    }
+
+    /**
+     * The forecast words alone, on a clear 450 px image the face lays over everything. Two places, and the face shows
+     * the one its clock wants (the app cannot see which clock is chosen): [centred] at the bottom middle for Classic,
+     * as it was before 0.1.36, else under the age at the common left edge for the clocks that take the right half.
+     */
+    fun forecastImage(state: GlucoseState, centred: Boolean): android.graphics.Bitmap {
+        val bitmap = android.graphics.Bitmap.createBitmap(450, 450, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        if (state.latest == null) return bitmap
+        if (centred) forecast(canvas, state, 378f, centred = true)
+        else {
+            val stale = state.settings.source != DataSource.DEMO && state.isStale()
+            val demo = state.settings.demo || state.relayedSource?.startsWith("Demo") == true
+            val delta = if (demo) "DEMO" else state.readings.lastDelta()?.let(state.settings.unit::formatDelta)
+            // Only measured here: erasing on a clear image draws nothing, and gives the line under the age.
+            forecast(canvas, state, caption(canvas, state, delta, stale, erase = true), centred = false)
+        }
+        return bitmap
     }
 
     private val bounds = android.graphics.Rect()
@@ -99,7 +118,7 @@ internal object FaceText {
     }
 
     /** "85 in 30 min" in the forecast's colour, under the age. The dial is narrow there: the type shrinks to fit. */
-    private fun forecast(canvas: Canvas, state: GlucoseState, baseline: Float) {
+    private fun forecast(canvas: Canvas, state: GlucoseState, baseline: Float, centred: Boolean) {
         val point = state.prediction?.points?.lastOrNull() ?: return
         val words = "${state.settings.unit.format(point.mgdl)} in ${state.settings.horizonMinutes} min"
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -107,6 +126,11 @@ internal object FaceText {
             textAlign = Paint.Align.LEFT
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textSize = 22f
+        }
+        if (centred) {
+            paint.textSize = 26f; paint.textAlign = Paint.Align.CENTER
+            text(canvas, words, 225f, baseline, paint, erase = false, ink = false)
+            return
         }
         while (paint.textSize > 16f && LEFT + paint.measureText(words) > 218f) paint.textSize -= 1f
         text(canvas, words, LEFT, baseline, paint, erase = false)

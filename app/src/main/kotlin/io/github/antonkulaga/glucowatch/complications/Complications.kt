@@ -72,6 +72,17 @@ abstract class GlucoseComplicationService : SuspendingComplicationDataSourceServ
 
     protected fun plain(text: String) = PlainComplicationText.Builder(text).build()
 
+    /** The forecast words as a clear full-face image; a tap opens the app, as on the chart under it. */
+    protected fun forecastWords(type: ComplicationType, state: GlucoseState, centred: Boolean): ComplicationData? {
+        if (type != ComplicationType.SMALL_IMAGE) return null
+        val point = state.prediction?.points?.lastOrNull()
+        val said = plain(if (point == null) "No forecast"
+            else "Forecast ${state.settings.unit.format(point.mgdl)} ${state.settings.unit.label} in ${state.settings.horizonMinutes} minutes")
+        return SmallImageComplicationData.Builder(
+            SmallImage.Builder(pngIcon(FaceText.forecastImage(state, centred)), SmallImageType.PHOTO).build(), said,
+        ).setTapAction(tapAction()).build()
+    }
+
     /** "35m", "3h 26m": counts up on the watch face by itself between refreshes. */
     protected fun since(timeMillis: Long) = TimeDifferenceComplicationText.Builder(
         TimeDifferenceStyle.SHORT_DUAL_UNIT,
@@ -162,6 +173,16 @@ class GlucoseChartComplicationService : GlucoseComplicationService() {
         const val CHART_WIDTH = 450
         const val CHART_PLOT_HEIGHT = 450
     }
+}
+
+/** The forecast words for the face's side clocks: under the age, at the left. See [FaceText.forecastImage]. */
+class ForecastWordsComplicationService : GlucoseComplicationService() {
+    override fun build(type: ComplicationType, state: GlucoseState): ComplicationData? = forecastWords(type, state, centred = false)
+}
+
+/** The forecast words for the face's Classic clock: in the bottom middle. See [FaceText.forecastImage]. */
+class ForecastWordsCentredComplicationService : GlucoseComplicationService() {
+    override fun build(type: ComplicationType, state: GlucoseState): ComplicationData? = forecastWords(type, state, centred = true)
 }
 
 /** PNG keeps the complication IPC payload small compared with a raw bitmap. */

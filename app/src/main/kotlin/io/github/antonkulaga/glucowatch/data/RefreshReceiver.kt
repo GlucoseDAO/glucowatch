@@ -107,6 +107,8 @@ class RefreshReceiver : BroadcastReceiver() {
                 PredictionComplicationService::class.java,
                 LoopComplicationService::class.java,
                 TreatmentComplicationService::class.java,
+                io.github.antonkulaga.glucowatch.complications.ForecastWordsComplicationService::class.java,
+                io.github.antonkulaga.glucowatch.complications.ForecastWordsCentredComplicationService::class.java,
             ).forEach {
                 ComplicationDataSourceUpdateRequester.create(context, ComponentName(context, it)).requestUpdateAll()
             }
