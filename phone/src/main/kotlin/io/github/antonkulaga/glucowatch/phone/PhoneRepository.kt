@@ -11,6 +11,7 @@ import glucowatch.core.ConnectionStatus
 import glucowatch.core.ExportCsv
 import glucowatch.core.ExportLog
 import glucowatch.core.ExportRow
+import glucowatch.core.DebugDefaults
 import glucowatch.core.ForecastLog
 import glucowatch.core.GlucoseReport
 import glucowatch.core.SyncSource
@@ -295,16 +296,17 @@ class PhoneRepository(context: Context) {
     private fun repairHistoryLater() {
         val settings = settingsStore.load()
         if (!settings.usesDexcomNotifications || settings.username.isBlank() || settings.password.isBlank()) return
+        val identity = repairIdentity(settings)
         if (!repairing.compareAndSet(false, true)) return
         Thread {
             try {
                 val now = System.currentTimeMillis()
                 val source = syncCache(settings)
                 val seed = runBlocking { lock.withLock {
-                    if (settingsStore.load().configurationKey != settings.configurationKey) return@withLock null
+                    if (repairIdentity(settingsStore.load()) != identity) return@withLock null
                     val old = source.get(SourceSync.READINGS).orEmpty()
                     val holes = recoverableHoles(CacheFormat.decodeReadings(old), now)
-                    val tried = settings.configurationKey + "|" + holes
+                    val tried = identity + "|" + holes
                     if (holes.isEmpty() || (repairTried?.first == tried && now - repairTried!!.second in 0 until REPAIR_AGAIN_MS)) return@withLock null
                     repairTried = tried to now
                     old
@@ -319,7 +321,7 @@ class PhoneRepository(context: Context) {
                 val filled = CacheFormat.decodeReadings(fetched[SourceSync.READINGS] ?: return@Thread)
                 runBlocking { lock.withLock {
                     // Settings that moved on get nothing of the old account's; readings that arrived meanwhile stay.
-                    if (settingsStore.load().configurationKey != settings.configurationKey) return@withLock
+                    if (repairIdentity(settingsStore.load()) != identity) return@withLock
                     val latest = CacheFormat.decodeReadings(source.get(SourceSync.READINGS).orEmpty())
                     source.put(fetched.filterKeys { it != SourceSync.READINGS } + (SourceSync.READINGS to
                         CacheFormat.encodeReadings(SourceSync.merge(filled, latest, System.currentTimeMillis(), HISTORY_MS))))
@@ -330,6 +332,13 @@ class PhoneRepository(context: Context) {
             } finally { repairing.set(false) }
         }.start()
     }
+
+    /**
+     * Whose history a repair fills: every G6 notification login shares one configuration key, so the Share login is
+     * part of it, as a digest (never the login itself). A repair in flight when the login changed is dropped.
+     */
+    private fun repairIdentity(settings: PhoneSettings) = settings.configurationKey + "|" +
+        DebugDefaults.fingerprint(settings.region.name + "\u0000" + settings.username + "\u0000" + settings.password)
 
     /** How far the phone forecasts now: the person's chosen length, held to what the selected predictor supports. */
     fun defaultForecastMinutes(state: PhoneState): Int = glucowatch.core.ForecastLength.minutes(
