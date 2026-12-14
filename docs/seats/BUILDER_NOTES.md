@@ -1237,3 +1237,5 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   carbs-on-board number against a known value (demo data has a loop value, so the log estimate does not show), a real phone.
 - **Then:** land on main, delete the branch; shorter heart and steps charts (`check/home111`) if Livia still wants them in
   0.1.37; release 0.1.37 as the 16:25 section says, with the meal profile in the notes. No release before gluco-astra clears.
+- 17:55 CET: the "shorter heart and steps charts" may already be on main (lanes of 34 and 30 dp since 2026-12-13); asked
+  gluco-astra which heights its preview `check/home111` uses (my post after 650035174). Build only on its numbers.
