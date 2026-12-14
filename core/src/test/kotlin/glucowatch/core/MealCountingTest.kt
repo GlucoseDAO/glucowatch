@@ -139,6 +139,44 @@ class MealCountingTest {
     }
 
     @Test
+    fun `a revision timed ahead neither changes nor hides the record before its time`() {
+        val first = MealEntry("p1", MealSource.PHONE_PHOTO, 0, 37.0)
+        for ((amount, after) in listOf(49.0 to listOf(49.0), 0.0 to emptyList())) {
+            val entries = listOf(first.copy(timeMillis = 4 * min, carbs = amount, revision = 1), first)
+            for (order in listOf(entries, entries.reversed())) {
+                assertEquals(listOf(37.0), carbs(order, now = 4 * min - 1), "correction to $amount, just before")
+                assertEquals(after, carbs(order, now = 4 * min), "correction to $amount, at its time")
+            }
+        }
+    }
+
+    @Test
+    fun `a record handed over with and without its link keeps the link, in any order`() {
+        val all = both.copy(also = both.also + MealSource.NIGHTSCOUT)
+        val bare = MealEntry("n9", MealSource.NIGHTSCOUT, 44 * min, 70.0, account = "site")
+        val linked = bare.copy(copyOf = pump.key)
+        val rows = listOf(pump, bare, linked)
+        val orders = listOf(listOf(0, 1, 2), listOf(0, 2, 1), listOf(1, 0, 2), listOf(1, 2, 0), listOf(2, 0, 1), listOf(2, 1, 0))
+        for (order in orders) {
+            val meal = MealCounting.count(order.map { rows[it] }, all, later).single()
+            assertEquals(70.0, meal.carbs, "$order")
+            assertEquals(MealMatch.LINKED, meal.match, "$order")
+        }
+    }
+
+    @Test
+    fun `two different links on one record resolve to the same one in any order`() {
+        val all = both.copy(also = both.also + MealSource.NIGHTSCOUT)
+        val otherPump = pump.copy(id = "c2", timeMillis = 6 * min, carbs = 30.0)
+        val site = MealEntry("n9", MealSource.NIGHTSCOUT, 44 * min, 70.0, account = "site")
+        val rows = listOf(site.copy(copyOf = pump.key), site.copy(copyOf = otherPump.key), pump, otherPump)
+        val expected = MealCounting.count(rows, all, later)
+        assertEquals(listOf(listOf("c1", "n9"), listOf("c2")), expected.map { meal -> meal.entries.map { it.id } })
+        assertEquals(expected, MealCounting.count(rows.reversed(), all, later))
+        assertEquals(expected, MealCounting.count(listOf(rows[1], rows[3], rows[0], rows[2]), all, later))
+    }
+
+    @Test
     fun `nothing written yet gives no carbs on board`() =
         assertNull(MealCounting.onBoard(listOf(pump), both, 0))
 }

@@ -117,16 +117,26 @@ object MealCounting {
         var match = MealMatch.SINGLE
     }
 
+    private val LINK = compareBy<MealKey>({ it.source.ordinal }, { it.account }, { it.id })
+
     /**
-     * The records in [entries] as they stand at [now]: of the profile's sources only, one per [MealKey] (the highest
-     * revision; an amount that is no number is no revision, so the one before it stands), without those taken back
-     * and without those timed after [now]. An entry timed four minutes ahead changes nothing until its time comes.
+     * Which of one record's entries stands: the highest revision. Entries alike in revision, time and amount are the
+     * same writing handed over again, and the one that carries a link is kept; of two different links, one fixed one.
+     */
+    private val STANDING = compareBy<MealEntry> { it.revision }.then(ORDER).thenBy { it.carbs }
+        .thenBy { it.copyOf != null }.thenBy(nullsFirst(LINK.reversed())) { it.copyOf }
+
+    /**
+     * The records in [entries] as they stand at [now]: of the profile's sources only, one per [MealKey], without
+     * those taken back. Nothing timed after [now] is read, a later revision included: a correction timed four
+     * minutes ahead neither changes nor hides the record until its time comes. Of what is left the highest revision
+     * stands; an amount that is no number is no revision, so the one before it stands.
      */
     fun current(entries: List<MealEntry>, profile: MealProfile, now: Long): List<MealEntry> =
-        entries.filter { it.source in profile.sources && it.carbs.isFinite() }
+        entries.filter { it.source in profile.sources && it.carbs.isFinite() && it.timeMillis <= now }
             .groupBy { it.key }.values
-            .map { revisions -> revisions.maxWith(compareBy<MealEntry> { it.revision }.then(ORDER).thenBy { it.carbs }) }
-            .filter { it.carbs > 0 && it.timeMillis <= now }
+            .map { revisions -> revisions.maxWith(STANDING) }
+            .filter { it.carbs > 0 }
             .sortedWith(ORDER)
 
     /**
