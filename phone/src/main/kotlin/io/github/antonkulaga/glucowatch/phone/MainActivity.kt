@@ -248,8 +248,11 @@ open class MainActivity : Activity() {
 
     /** Where the camera app is writing the meal photo being taken, if any. */
     private var pendingPhoto: File? = null
-    /** The photo awaited was an extra one for a meal whose editor was lost when the screen was rebuilt. */
-    private var photoWasForOpenMeal = false
+    /**
+     * A photo is being added to a meal open in its editor (taken, picked, or waiting on the camera permission). Kept
+     * with the screen's state: the editor does not survive a rebuild, and the photo must then not start another meal.
+     */
+    private var addingToOpenMeal = false
 
     /** Bytes waiting for the system save dialog, and the sentence to show once they are written. */
     private var pendingExport: ByteArray? = null
@@ -285,7 +288,7 @@ open class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         savedInstanceState?.getString("pendingPhoto")?.let { pendingPhoto = FoodLog(this).newPhotoFile().resolveSibling(it) }
-        photoWasForOpenMeal = savedInstanceState?.getBoolean("pendingPhotoForOpenMeal") == true
+        addingToOpenMeal = savedInstanceState?.getBoolean("addingToOpenMeal") == true
         io.github.antonkulaga.glucowatch.extras.PhoneExtras.start(this)
         if (BuildConfig.DEBUG && intent.getBooleanExtra("importCareLink", false)) {
             // adb writes to this debug app's private files through stdin; tokens never enter an Intent or BuildConfig.
@@ -1426,8 +1429,7 @@ open class MainActivity : Activity() {
         // phone turned, or short of memory). Without this the photo came back to a screen that had forgotten it, and
         // nothing happened after OK (Livia, 0.1.35).
         pendingPhoto?.let { out.putString("pendingPhoto", it.name) }
-        // Whether that photo was for a meal already open in its editor: the editor does not survive a rebuild.
-        out.putBoolean("pendingPhotoForOpenMeal", pendingPhoto != null && mealPhotoSink != null)
+        out.putBoolean("addingToOpenMeal", addingToOpenMeal)
         super.onSaveInstanceState(out)
     }
 
@@ -1813,8 +1815,22 @@ open class MainActivity : Activity() {
     private var mealPhotoSink: ((File) -> Unit)? = null
 
     private fun mealPhotoReady(photo: File?) {
+        if (lostOpenMeal()) { photo?.delete(); return }
         val sink = mealPhotoSink
         if (sink == null) askCarbs(photo) else if (photo != null) sink(photo)
+    }
+
+    /**
+     * True, with a dialog that says so, when a photo was on its way to a meal whose editor the phone has closed
+     * meanwhile: that photo, from the camera or the picker, starts no second meal.
+     */
+    private fun lostOpenMeal(tell: Boolean = true): Boolean {
+        if (!addingToOpenMeal || mealPhotoSink != null) return false
+        addingToOpenMeal = false
+        if (tell) AlertDialog.Builder(this).setTitle("Photo not added")
+            .setMessage("The phone closed the meal you were editing while you were away from it, so this photo was not added and what you had typed was not saved. Open the meal again and add the photo.")
+            .setPositiveButton("OK", null).show()
+        return true
     }
 
     /** The main button of the moment is a white pill, the other an outline (the v3 mockup). */
@@ -2207,11 +2223,12 @@ open class MainActivity : Activity() {
                     contentDescription = "Add another photo of this meal"; isClickable = true; isFocusable = true
                     background = GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setColor(android.graphics.Color.TRANSPARENT); setStroke(dp(1), Brand.MUTED, dp(4).toFloat(), dp(3).toFloat()) }
                     setOnClickListener {
-                        mealPhotoSink = { file -> mealPhotoSink = null; added += file; showPhotos(); arrange(); changed("the photos") }
+                        addingToOpenMeal = true
+                        mealPhotoSink = { file -> mealPhotoSink = null; addingToOpenMeal = false; added += file; showPhotos(); arrange(); changed("the photos") }
                         AlertDialog.Builder(this@MainActivity).setTitle("Another photo of this meal")
                             .setItems(arrayOf("Take a photo", "Choose an image")) { _, which -> if (which == 0) takeMealPhoto() else chooseMealImage() }
-                            .setNegativeButton("Cancel") { _, _ -> mealPhotoSink = null }
-                            .setOnCancelListener { mealPhotoSink = null }
+                            .setNegativeButton("Cancel") { _, _ -> mealPhotoSink = null; addingToOpenMeal = false }
+                            .setOnCancelListener { mealPhotoSink = null; addingToOpenMeal = false }
                             .show()
                     }
                 }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, height).apply { marginEnd = dp(8) })
@@ -2425,7 +2442,7 @@ open class MainActivity : Activity() {
         }
         dialog.setOnDismissListener {
             revision++
-            mealPhotoSink = null
+            mealPhotoSink = null; addingToOpenMeal = false
             // A meal that was not saved keeps no photo: the new one, and any added here.
             if (!saved) { if (existing == null) photo?.delete(); added.forEach { it.delete() } }
         }
@@ -3522,7 +3539,10 @@ open class MainActivity : Activity() {
         }
         if (requestCode == REQUEST_CAMERA_PHOTO) {
             // Allowed: take the photo now. Refused: carbs alone are still useful.
-            if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) takeMealPhoto() else askCarbs(null)
+            // A meal's editor that is still open stays as it is on a refusal; one the phone closed meanwhile is said so.
+            val granted = grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (lostOpenMeal()) return
+            if (granted) takeMealPhoto() else if (mealPhotoSink == null) askCarbs(null) else { mealPhotoSink = null; addingToOpenMeal = false }
             return
         }
         if (requestCode != REQUEST_BLUETOOTH) return
@@ -3577,22 +3597,18 @@ open class MainActivity : Activity() {
                 target.removeAllViews()
                 modelImport = scope.launch { installModel { modelStore.importFile(uri) } }
             }
-            REQUEST_MEAL_IMAGE -> data?.data?.takeIf { resultCode == RESULT_OK }?.let(::mealImageChosen)
+            REQUEST_MEAL_IMAGE -> {
+                val uri = data?.data?.takeIf { resultCode == RESULT_OK }
+                if (uri == null) lostOpenMeal(tell = false) else if (!lostOpenMeal()) mealImageChosen(uri)
+            }
             REQUEST_FOOD_PHOTO -> {
                 val photo = pendingPhoto
                 pendingPhoto = null
-                val lostEditor = photoWasForOpenMeal && mealPhotoSink == null
-                photoWasForOpenMeal = false
                 val readable = resultCode == RESULT_OK && photo != null && photo.isFile && android.graphics.BitmapFactory.Options().let {
                     it.inJustDecodeBounds = true; android.graphics.BitmapFactory.decodeFile(photo.path, it); it.outWidth > 0 && it.outHeight > 0 }
                 when {
-                    // The meal being edited is gone with the rebuilt screen: the photo must not start another meal.
-                    lostEditor -> {
-                        photo?.delete()
-                        if (resultCode == RESULT_OK) AlertDialog.Builder(this).setTitle("Photo not added")
-                            .setMessage("The phone closed the meal you were editing while the camera was open, so this photo was not added and what you had typed was not saved. Open the meal again and add the photo.")
-                            .setPositiveButton("OK", null).show()
-                    }
+                    // The meal being edited is gone with the rebuilt screen: nothing is said for a cancelled camera.
+                    resultCode != RESULT_OK && lostOpenMeal(tell = false) -> photo?.delete()
                     readable -> mealPhotoReady(photo!!)
                     // A photo was taken and did not arrive: say so, and the meal can still be logged without it.
                     resultCode == RESULT_OK -> {
