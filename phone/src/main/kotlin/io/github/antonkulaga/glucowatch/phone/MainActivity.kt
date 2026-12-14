@@ -248,6 +248,8 @@ open class MainActivity : Activity() {
 
     /** Where the camera app is writing the meal photo being taken, if any. */
     private var pendingPhoto: File? = null
+    /** The photo awaited was an extra one for a meal whose editor was lost when the screen was rebuilt. */
+    private var photoWasForOpenMeal = false
 
     /** Bytes waiting for the system save dialog, and the sentence to show once they are written. */
     private var pendingExport: ByteArray? = null
@@ -283,6 +285,7 @@ open class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         savedInstanceState?.getString("pendingPhoto")?.let { pendingPhoto = FoodLog(this).newPhotoFile().resolveSibling(it) }
+        photoWasForOpenMeal = savedInstanceState?.getBoolean("pendingPhotoForOpenMeal") == true
         io.github.antonkulaga.glucowatch.extras.PhoneExtras.start(this)
         if (BuildConfig.DEBUG && intent.getBooleanExtra("importCareLink", false)) {
             // adb writes to this debug app's private files through stdin; tokens never enter an Intent or BuildConfig.
@@ -1423,6 +1426,8 @@ open class MainActivity : Activity() {
         // phone turned, or short of memory). Without this the photo came back to a screen that had forgotten it, and
         // nothing happened after OK (Livia, 0.1.35).
         pendingPhoto?.let { out.putString("pendingPhoto", it.name) }
+        // Whether that photo was for a meal already open in its editor: the editor does not survive a rebuild.
+        out.putBoolean("pendingPhotoForOpenMeal", pendingPhoto != null && mealPhotoSink != null)
         super.onSaveInstanceState(out)
     }
 
@@ -3576,8 +3581,19 @@ open class MainActivity : Activity() {
             REQUEST_FOOD_PHOTO -> {
                 val photo = pendingPhoto
                 pendingPhoto = null
+                val lostEditor = photoWasForOpenMeal && mealPhotoSink == null
+                photoWasForOpenMeal = false
+                val readable = resultCode == RESULT_OK && photo != null && photo.isFile && android.graphics.BitmapFactory.Options().let {
+                    it.inJustDecodeBounds = true; android.graphics.BitmapFactory.decodeFile(photo.path, it); it.outWidth > 0 && it.outHeight > 0 }
                 when {
-                    resultCode == RESULT_OK && photo != null && photo.isFile && photo.length() > 0 -> mealPhotoReady(photo)
+                    // The meal being edited is gone with the rebuilt screen: the photo must not start another meal.
+                    lostEditor -> {
+                        photo?.delete()
+                        if (resultCode == RESULT_OK) AlertDialog.Builder(this).setTitle("Photo not added")
+                            .setMessage("The phone closed the meal you were editing while the camera was open, so this photo was not added and what you had typed was not saved. Open the meal again and add the photo.")
+                            .setPositiveButton("OK", null).show()
+                    }
+                    readable -> mealPhotoReady(photo!!)
                     // A photo was taken and did not arrive: say so, and the meal can still be logged without it.
                     resultCode == RESULT_OK -> {
                         photo?.delete()
