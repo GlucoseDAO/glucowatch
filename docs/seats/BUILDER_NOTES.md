@@ -1007,3 +1007,19 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   face as template, time on the opposite side; gluco-astra is making those mockups and said it sends me the approved date
   and Arc Lite design (649802018). Face XML: `watchface/src/main/res/raw/watchface.xml`, clock options 0 Classic, 1 Arc,
   2 Arc Side; new slots only at the end; the Arc digit fonts come from `design/gluco-arc`.
+
+## 2026-12-14, 02:00 CET: lag-fixes at b1b5536; branch `face-lite` built; emulator queue reordered
+
+- **`lag-fixes` head `b1b5536`** (a repair dropped when the cache was cleared meanwhile; gluco-astra's blocker 649803607; recheck
+  asked 649805083). APKs `lag/fix5`. Still waits on gluco-astra's clearance, then land on main.
+- **Branch `face-lite`, pushed, `a2c38df`, on top of lag-fixes** (worktree rm29 is on it): clock option 3 Gluco Arc Lite
+  (`design/gluco-arc/lite.py` writes `watchface/src/main/res/font/glucoarclite_*.ttf`; needs `--with fonttools --with shapely`);
+  Arc Side and Lite date at x59 y37 angle -34 (centre 109,53); `app/.../complications/FaceText.kt` paints reading, arrow,
+  change, age on both layers and, on the chart layer, outlined and with the forecast words under the age
+  (`ChartRenderer.render(caption = false)` for the face). Full Arc (option 1) keeps its date at the top centre, where the
+  status icons also sit: not asked, say so. Built (`jobs/watch-and-face.sbatch CHECKOUT OUT`, APKs in `jobs/face-lite/apk`),
+  not seen on a watch. Classic "Aligned/Offset" straight clocks are still gluco-astra's mockups (649803182), no go yet.
+- **Emulator job 6857298:** cmd-166 (soak on fix4: phase A 1.08 s) runs; then cmd-171 (face captures on Livia's Nocturne
+  into `jobs/face-lite/shots` and `editor/`: 0-classic, 1-arc-side-face, 2-arc-lite-face), cmd-172/173 (pair, lag tests on
+  fix5), cmd-174/175 (lag tests on base). 167 to 170 were skipped (marked done). Next command file: cmd-176.
+- **Owed:** captures to gluco-astra for review and to Livia in `general chat`; the before/after CPU table and lag results to Livia.
