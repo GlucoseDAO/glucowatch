@@ -1267,3 +1267,21 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   value carried through partial reports); a known-value check of carbs on board with a profile beyond the phone on a screen.
   `.worktrees/meal-profile` (local branch `short-lanes`, landed) can be removed.
 - Next version commit: `43L to "0.1.38"`. Nothing of mine runs. Emulator command files: next is cmd-205.
+
+## 2026-12-14, 23:10 CET: 0.1.38 is published (Livia's steps, heart rate, trials, Customize)
+
+- **Published 23:02 CET** (`gh release view`: not a draft, latest, seven files). Version commit d4f2fde on main, tag `v0.1.38` on
+  the F-Droid commit 86ff68d, `full-v0.1.38` on d4f2fde, `fdroid` pushed. Jobs 6870220 (free + core check), 6870221 (full +
+  check_builds), `jobs/sign-release-0.1.38.sh` (five "compare ok"), files and `NOTES.md` in `release-0.1.38/`. Told Livia
+  (650129712) with what was not checked: real steps and a watch's heart rate through Health Connect, the steps prompt.
+- **What it holds** (Livia 650118452, 650118583; gluco-astra cleared 5bd2858, 650125610): `StepsSource` (Health Connect
+  aggregate per 15 min, `READ_STEPS`, asked from Edit Home's Steps switch, nothing kept); heart rate drawn from kept values
+  first, read again on return and every 5 min, a failed read keeps the screen, Health Connect start = last finished read
+  minus an overlap (`track-health` pref `syncedAt`); Trials: the open page refreshed after each round, a stopped chart ends
+  at its last reading (`TrialCurveView.live`), no drafts while stopped; Back through `OnBackInvokedDispatcher` on Trials, Any
+  model and Workouts (target SDK 36 no longer calls `onBackPressed`); the Customize chip beside the unit removed.
+- **Open:** gluco-astra's small follow-up (650126441): a stopped chart with no readings should say "No readings yet" to a
+  screen reader, without a time or scrolling hint. Livia's word on whether her trial fills on 0.1.38 (asked for the grey line
+  under its title if not). Issues 46 and 47 as before. The emulator on gpu1 did not reach the Nocturne site this evening
+  (`trialwalk/noct.out`: server unreachable); the walk ran on demo data (`jobs/trialwalk/walk2.py`, `demo3` 8 of 8).
+- Next version commit: `44L to "0.1.39"`. Nothing of mine runs. Emulator command files: next is cmd-209.
