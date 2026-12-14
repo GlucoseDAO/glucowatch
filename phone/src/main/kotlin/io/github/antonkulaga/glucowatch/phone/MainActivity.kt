@@ -1716,6 +1716,7 @@ open class MainActivity : Activity() {
 
     /** A meal starts from a new photo, an image already on the phone, or no picture at all. */
     private fun logMeal() {
+        extraPhotoEnded() // a new meal owes nothing to an earlier, unfinished request for a photo
         // Without a key (and no food model on this phone) a photo gets no estimate: say so before the camera
         // opens, not after the photo is taken.
         if (!store.load().foodService.ready && anyModels.foodModel() == null) {
@@ -1778,7 +1779,7 @@ open class MainActivity : Activity() {
                     require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Not an image" }
                 }.isSuccess
             }
-            if (copied) mealPhotoReady(photo) else { photo.delete(); android.widget.Toast.makeText(this@MainActivity, "That image could not be opened", android.widget.Toast.LENGTH_LONG).show() }
+            if (copied) mealPhotoReady(photo) else { photo.delete(); extraPhotoEnded(); android.widget.Toast.makeText(this@MainActivity, "That image could not be opened", android.widget.Toast.LENGTH_LONG).show() }
         }
     }
 
@@ -1817,13 +1818,16 @@ open class MainActivity : Activity() {
     private fun mealPhotoReady(photo: File?) {
         if (lostOpenMeal()) { photo?.delete(); return }
         val sink = mealPhotoSink
-        if (sink == null) askCarbs(photo) else if (photo != null) sink(photo)
+        if (sink == null) askCarbs(photo) else if (photo != null) sink(photo) else extraPhotoEnded()
     }
 
     /**
      * True, with a dialog that says so, when a photo was on its way to a meal whose editor the phone has closed
      * meanwhile: that photo, from the camera or the picker, starts no second meal.
      */
+    /** A request for one more photo ended without one (cancelled, failed, unreadable): the editor, if open, stays as it is. */
+    private fun extraPhotoEnded() { mealPhotoSink = null; addingToOpenMeal = false }
+
     private fun lostOpenMeal(tell: Boolean = true): Boolean {
         if (!addingToOpenMeal || mealPhotoSink != null) return false
         addingToOpenMeal = false
@@ -3542,7 +3546,7 @@ open class MainActivity : Activity() {
             // A meal's editor that is still open stays as it is on a refusal; one the phone closed meanwhile is said so.
             val granted = grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED
             if (lostOpenMeal()) return
-            if (granted) takeMealPhoto() else if (mealPhotoSink == null) askCarbs(null) else { mealPhotoSink = null; addingToOpenMeal = false }
+            if (granted) takeMealPhoto() else if (mealPhotoSink == null) askCarbs(null) else extraPhotoEnded()
             return
         }
         if (requestCode != REQUEST_BLUETOOTH) return
@@ -3599,7 +3603,7 @@ open class MainActivity : Activity() {
             }
             REQUEST_MEAL_IMAGE -> {
                 val uri = data?.data?.takeIf { resultCode == RESULT_OK }
-                if (uri == null) lostOpenMeal(tell = false) else if (!lostOpenMeal()) mealImageChosen(uri)
+                if (uri == null) { lostOpenMeal(tell = false); extraPhotoEnded() } else if (!lostOpenMeal()) mealImageChosen(uri)
             }
             REQUEST_FOOD_PHOTO -> {
                 val photo = pendingPhoto
@@ -3608,7 +3612,7 @@ open class MainActivity : Activity() {
                     it.inJustDecodeBounds = true; android.graphics.BitmapFactory.decodeFile(photo.path, it); it.outWidth > 0 && it.outHeight > 0 }
                 when {
                     // The meal being edited is gone with the rebuilt screen: nothing is said for a cancelled camera.
-                    resultCode != RESULT_OK && lostOpenMeal(tell = false) -> photo?.delete()
+                    resultCode != RESULT_OK -> { lostOpenMeal(tell = false); extraPhotoEnded(); photo?.delete() }
                     readable -> mealPhotoReady(photo!!)
                     // A photo was taken and did not arrive: say so, and the meal can still be logged without it.
                     resultCode == RESULT_OK -> {
@@ -3616,7 +3620,6 @@ open class MainActivity : Activity() {
                         android.widget.Toast.makeText(this, "The photo did not arrive. You can add it in the meal.", android.widget.Toast.LENGTH_LONG).show()
                         mealPhotoReady(null)
                     }
-                    else -> photo?.delete()
                 }
             }
             REQUEST_EXPORT -> {
