@@ -1653,7 +1653,7 @@ open class MainActivity : Activity() {
         toggle("Insulin on board", null, homeChoices.insulinOnBoard) { homeChoices.insulinOnBoard = it }
         toggle("Carbs on board", null, homeChoices.carbsOnBoard) { homeChoices.carbsOnBoard = it }
         toggle("Forecast", null, homeChoices.forecast) { homeChoices.forecast = it }
-        section("Side menu")
+        section("Shortcuts under the chart")
         toggle("Log food", null, homeChoices.logFood) { homeChoices.logFood = it }
         toggle("Log insulin", null, homeChoices.logInsulin) { homeChoices.logInsulin = it }
         AlertDialog.Builder(this).setTitle("Customize Home").setView(ScrollView(this).apply { addView(box) })

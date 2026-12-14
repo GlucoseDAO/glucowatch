@@ -404,7 +404,7 @@ glucose screen of gluco-astra's simulation:
 - **Chart:** the glucose chart, with thin heart rate and steps lanes under it.
 - **Side menu:** beside the chart, the same height, with Food, Insulin and Edit. It opens and closes from a Log
   button or a swipe.
-- **Customize Home:** chooses the lanes, the summary fields and the side menu.
+- **Customize Home:** chooses the lanes, the summary fields and the side menu (since D39: the shortcut row).
 
 The My view tab and its Home choice (D35) are removed. Text sizes and formatting stay those of the current Home.
 Rejected: D35's choice between the glucose screen and My view as Home.

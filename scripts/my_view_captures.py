@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture Home (D37: the glucose screen with its summary, lanes, side menu and Customize Home) on the Galaxy
+"""Capture Home (D37: the glucose screen with its summary, lanes, shortcut row and Customize Home) on the Galaxy
 S22-sized emulator, on its own AVD and port so the shared phone AVDs stay free. Also the helpers other capture
 scripts import (find a text, tap, scroll, install, launch, give Android the cluster's proxy).
 
@@ -177,34 +177,27 @@ def android_proxy():
 
 
 def home():
-    """The new Home: real data first, then demo with the lanes, the side menu by swipe and Customize Home."""
+    """Home: real data first, with its shortcut row, then demo with the lanes and Customize Home."""
     android_proxy()
     install(APK)
     if ps.dotenv().get('NOCTURNE_URL'):
         ps.start_source('nocturne'); time.sleep(5); top()
         ps.shot('home-real')
+        # The shortcut row (Food, Insulin, Edit) sits under the chart: a short scroll brings it into view.
+        adb('shell', 'input', 'swipe', '540', '1500', '540', '1000', '300'); time.sleep(1.5)
+        ps.shot('home-real-row'); top()
     launch('--es', 'source', 'DEMO'); time.sleep(4)
     ps.shot('home-demo-heart-off')
     tap(bring_up('Add heart rate track', y=900), wait=2)
     top(); time.sleep(1)
     ps.shot('home-demo')
-    log = find(text='▴ Log', required=False)
-    if log:
-        cx, cy = (log[0] + log[2]) // 2, (log[1] + log[3]) // 2
-        adb('shell', 'input', 'swipe', str(cx), str(cy), str(cx), str(cy - 500), '400'); time.sleep(1.5)
-        ps.shot('home-side-menu-swiped-up')
-        down = find(text='▾ Log', required=False)
-        if down:
-            cx, cy = (down[0] + down[2]) // 2, (down[1] + down[3]) // 2
-            adb('shell', 'input', 'swipe', str(cx), str(cy), str(cx), str(cy + 150), '400'); time.sleep(1.5)
-            ps.shot('home-side-menu-swiped-down')
     tap(find(text='Customize'), wait=1.5)
     ps.shot('home-customize')
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); time.sleep(1)
     adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3'); time.sleep(2)
     launch(); time.sleep(6); top()
     ps.shot('home-demo-1.3')
-    frames = ['home-real', 'home-demo', 'home-side-menu-swiped-up', 'home-customize', 'home-demo-1.3']
+    frames = ['home-real', 'home-real-row', 'home-demo', 'home-customize', 'home-demo-1.3']
     overview([name for name in frames if (OUT / f'{name}.png').is_file()], 'overview-home')
 
 
