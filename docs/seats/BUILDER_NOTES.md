@@ -1280,8 +1280,8 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   minus an overlap (`track-health` pref `syncedAt`); Trials: the open page refreshed after each round, a stopped chart ends
   at its last reading (`TrialCurveView.live`), no drafts while stopped; Back through `OnBackInvokedDispatcher` on Trials, Any
   model and Workouts (target SDK 36 no longer calls `onBackPressed`); the Customize chip beside the unit removed.
-- **Open:** gluco-astra's small follow-up (650126441): a stopped chart with no readings should say "No readings yet" to a
-  screen reader, without a time or scrolling hint. Livia's word on whether her trial fills on 0.1.38 (asked for the grey line
+- gluco-astra's follow-up (650126441) landed after the release, a023e1c (not in 0.1.38): an empty stopped chart says "No readings yet" to a
+  screen reader, without a time or scrolling hint. **Open:** Livia's word on whether her trial fills on 0.1.38 (asked for the grey line
   under its title if not). Issues 46 and 47 as before. The emulator on gpu1 did not reach the Nocturne site this evening
   (`trialwalk/noct.out`: server unreachable); the walk ran on demo data (`jobs/trialwalk/walk2.py`, `demo3` 8 of 8).
 - Next version commit: `44L to "0.1.39"`. Nothing of mine runs. Emulator command files: next is cmd-209.
