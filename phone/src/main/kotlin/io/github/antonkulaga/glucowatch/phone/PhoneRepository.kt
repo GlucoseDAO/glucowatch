@@ -89,7 +89,7 @@ class PhoneRepository(context: Context) {
     }
 
     /** Fetches unless the last fetch for this account is younger than [maxAgeMs]. Never throws. */
-    suspend fun refresh(maxAgeMs: Long = 0): PhoneState = fetch(maxAgeMs).also { freshForExtras() }
+    suspend fun refresh(maxAgeMs: Long = 0): PhoneState = fetch(maxAgeMs).also { freshForExtras(); repairHistoryLater() }
 
     /**
      * The full build's extras (D17) hear of each refresh, off this call: a bridge to another watch (Garmin) sends
@@ -106,7 +106,7 @@ class PhoneRepository(context: Context) {
         }.start()
     }
 
-    private suspend fun fetch(maxAgeMs: Long, repairHistory: Boolean = true): PhoneState = lock.withLock {
+    private suspend fun fetch(maxAgeMs: Long): PhoneState = lock.withLock {
         withContext(Dispatchers.IO) {
             modelStore.prepareDefault()
             val settings = settingsStore.load()
@@ -136,7 +136,6 @@ class PhoneRepository(context: Context) {
                     val failures = CombinedSourceSync(retainMs = HISTORY_MS, includeProfiles = settings.predictorId == OnnxPredictor.ID)
                         .failures(primary, extras.values.toList(), CHART_HOURS, now)
                     fun failure(of: SyncSource?) = failures.firstOrNull { it.first === of }?.second
-                    if (repairHistory) backfillNotifications(settings, now)
                     store(settings) {
                         putString("error", failures.joinToString("\n") { (source, message) -> "${source.label}: $message" }.ifEmpty { null })
                         // Kept per source, so each Connect card can say which connection failed.
@@ -233,28 +232,30 @@ class PhoneRepository(context: Context) {
         val predictor = if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor() ?: if(allowFallback)glucowatch.core.LinearTrendPredictor()else null
             else Predictors.byId(state.settings.predictorId)
         // The same question gets the same answer without running the model again: Home, the warnings and each watch
-        // ask separately, and an imported model takes seconds on a phone. Whatever the model reads is in the key.
-        val announced = predictor is GlucoseDaoPredictor && "carbs" in predictor.contract.futureChannels
-        val key = listOf(state.settings.accountKey, state.settings.predictorId, predictor?.let(System::identityHashCode), horizonMinutes,
-            state.readings.hashCode(), if (predictor is GlucoseDaoPredictor) forecastLog(state, announced).hashCode() else 0,
-            state.therapy.hashCode()).joinToString("|")
-        synchronized(forecasts) { forecasts[key] }?.let { return it }
+        // ask separately, and an imported model takes seconds on a phone. The key holds everything the model reads,
+        // itself and not a hash of it, so a corrected or restored earlier reading is another question.
+        val now = System.currentTimeMillis()
+        val log = (predictor as? GlucoseDaoPredictor)?.let { forecastLog(state, "carbs" in it.contract.futureChannels, now) }
+        val key = ForecastKey(state.settings.accountKey, state.settings.predictorId, predictor, horizonMinutes, state.readings, log, state.therapy)
+        synchronized(forecasts) { forecasts.firstOrNull { it.first == key } }?.let { return it.second }
         // A forecast that failed is not kept: the next call tries again, as before.
-        return forecastNow(state, horizonMinutes, predictor)?.also { made ->
-            synchronized(forecasts) { forecasts[key] = made; while (forecasts.size > 6) forecasts.remove(forecasts.keys.first()) }
-        }
-    }
-
-    private fun forecastNow(state: PhoneState, horizonMinutes: Int, predictor: glucowatch.core.GlucosePredictor?): Prediction? {
         return predictor?.let { runCatching {
             val minutes = if (state.settings.predictorId == OnnxPredictor.ID) minOf(horizonMinutes, it.defaultHorizonMinutes) else horizonMinutes
-            if (it is GlucoseDaoPredictor) System.currentTimeMillis().let { now ->
-                val log = forecastLog(state, "carbs" in it.contract.futureChannels, now)
-                it.predict(state.readings, log.treatments, minutes, state.therapy, log.plan, madeAt = now) }
+            if (it is GlucoseDaoPredictor) it.predict(state.readings, log!!.treatments, minutes, state.therapy, log.plan, madeAt = now)
                 else it.predict(state.readings, minutes)
         }
             .onFailure { Log.w(TAG, "Predictor ${state.settings.predictorId} failed", it) }
-            .getOrNull() }?.let(::present)
+            .getOrNull() }?.let(::present)?.also { made ->
+                synchronized(forecasts) { forecasts.addLast(key to made); while (forecasts.size > 6) forecasts.removeFirst() }
+            }
+    }
+
+    /** [model] is compared by identity (a predictor has no equality of its own): a model loaded again is another one. */
+    private class ForecastKey(val account: String, val predictorId: String, val model: glucowatch.core.GlucosePredictor?, val horizon: Int,
+                              val readings: List<GlucoseReading>, val log: ForecastLog?, val therapy: glucowatch.core.ForecastTherapy) {
+        override fun equals(other: Any?) = other is ForecastKey && account == other.account && predictorId == other.predictorId &&
+            model === other.model && horizon == other.horizon && log == other.log && therapy == other.therapy && readings == other.readings
+        override fun hashCode() = account.hashCode() * 31 + horizon
     }
 
     /**
@@ -283,18 +284,51 @@ class PhoneRepository(context: Context) {
     }
 
     /**
-     * G6 notifications only carry the latest value. When a Dexcom login is saved, a hole in that
-     * series is filled from Share, which is where the official app uploads the points it recovered
-     * after the transmitter was out of range. A Share failure leaves the notification points as they are.
+     * G6 notifications only carry the latest value. When a Dexcom login is saved, a hole in that series is filled
+     * from Share, which is where the official app uploads the points it recovered after the transmitter was out of
+     * range. A Share failure leaves the notification points as they are.
+     *
+     * Off the caller, one at a time, and with the lock held only to read the series and to merge the answer: a
+     * watch's sync, a new notification and the screen never wait for Dexcom. Share serves one day, so only a hole
+     * that ends within it is asked for, and the same holes at most every [REPAIR_AGAIN_MS] (Share may not have them).
      */
-    private fun backfillNotifications(settings: PhoneSettings, now: Long) {
+    private fun repairHistoryLater() {
+        val settings = settingsStore.load()
         if (!settings.usesDexcomNotifications || settings.username.isBlank() || settings.password.isBlank()) return
-        val source = syncCache(settings)
-        val old = CacheFormat.decodeReadings(source.get(SourceSync.READINGS).orEmpty())
-        if (SourceSync.refetchFrom(old, now) == null) return
-        runCatching {
-            SourceSync(source, retainMs = HISTORY_MS).fetch(settings.account(LinkSource.SHARE, carelink)!!, CHART_HOURS, now)
-        }.onFailure { Log.w(TAG, "Dexcom Share backfill failed", it) }
+        if (!repairing.compareAndSet(false, true)) return
+        Thread {
+            try {
+                val now = System.currentTimeMillis()
+                val source = syncCache(settings)
+                val seed = runBlocking { lock.withLock {
+                    if (settingsStore.load().configurationKey != settings.configurationKey) return@withLock null
+                    val old = source.get(SourceSync.READINGS).orEmpty()
+                    val holes = recoverableHoles(CacheFormat.decodeReadings(old), now)
+                    val tried = settings.configurationKey + "|" + holes
+                    if (holes.isEmpty() || (repairTried?.first == tried && now - repairTried!!.second in 0 until REPAIR_AGAIN_MS)) return@withLock null
+                    repairTried = tried to now
+                    old
+                } } ?: return@Thread
+                // The request works on a copy of the series; the login's session is read from the cache as it is.
+                val fetched = HashMap<String, String?>()
+                val scratch = object : SyncCache {
+                    override fun get(key: String) = if (key == SourceSync.READINGS) seed else source.get(key)
+                    override fun put(values: Map<String, String?>) { fetched.putAll(values) }
+                }
+                SourceSync(scratch, retainMs = HISTORY_MS).fetch(settings.account(LinkSource.SHARE, carelink)!!, CHART_HOURS, now)
+                val filled = CacheFormat.decodeReadings(fetched[SourceSync.READINGS] ?: return@Thread)
+                runBlocking { lock.withLock {
+                    // Settings that moved on get nothing of the old account's; readings that arrived meanwhile stay.
+                    if (settingsStore.load().configurationKey != settings.configurationKey) return@withLock
+                    val latest = CacheFormat.decodeReadings(source.get(SourceSync.READINGS).orEmpty())
+                    source.put(fetched.filterKeys { it != SourceSync.READINGS } + (SourceSync.READINGS to
+                        CacheFormat.encodeReadings(SourceSync.merge(filled, latest, System.currentTimeMillis(), HISTORY_MS))))
+                    state().also { archiveAvailable(it); PhoneAlerts.evaluate(appContext, it) }
+                } }
+            } catch (e: Exception) {
+                Log.w(TAG, "Dexcom Share backfill failed", e)
+            } finally { repairing.set(false) }
+        }.start()
     }
 
     /** How far the phone forecasts now: the person's chosen length, held to what the selected predictor supports. */
@@ -306,18 +340,10 @@ class PhoneRepository(context: Context) {
     fun snapshot(horizonMinutes: Int): LinkSnapshot {
         // fetch, not refresh: an extra builds its message from this snapshot, so telling the extras of fresh data
         // from here would have them ask for a snapshot again, without end (seen with the Garmin simulator, 2026-12-12).
-        // A watch is answered with what the phone holds. Filling a hole in the G6 notification history from Share can
-        // take longer than the watch waits (45 s), and it then kept its old reading though the phone had a fresh one:
-        // the repair runs after the answer, off it, at most one at a time.
-        val state = runBlocking { fetch(FRESH_MS, repairHistory = false) }
-        if (state.settings.usesDexcomNotifications && repairing.compareAndSet(false, true)) Thread {
-            try { runBlocking { lock.withLock { withContext(Dispatchers.IO) {
-                val settings = settingsStore.load()
-                if (settings.configurationKey == state.settings.configurationKey) {
-                    backfillNotifications(settings, System.currentTimeMillis()); archiveAvailable(state())
-                }
-            } } } } catch (e: Exception) { Log.w(TAG, "History repair failed", e) } finally { repairing.set(false) }
-        }.start()
+        // A watch is answered with what the phone holds; a hole in the G6 notification history is filled after the
+        // answer ([repairHistoryLater]). Until 0.1.35 the answer waited for that, longer than the watch waits (45 s).
+        val state = runBlocking { fetch(FRESH_MS) }
+        repairHistoryLater()
         val settings = state.settings
         // The watch asks for as much as it can draw; the person's chosen length on the phone caps it, so the
         // watch shows the same window as the phone's chart.
@@ -338,21 +364,10 @@ class PhoneRepository(context: Context) {
     }
 
     /**
-     * The forecast for a watch's sync. A watch asks every few minutes, and every minute while a reading is late,
-     * but the forecast changes only with a new reading, a new treatment or another model: the last one is reused
-     * until then, so the model runs once per reading, not once per sync.
+     * The forecast for a watch's sync. A watch asks every few minutes, and every minute while a reading is late;
+     * [forecast] runs the model once for the same readings, treatments and model, whoever asks.
      */
-    private fun watchForecast(state: PhoneState, horizonMinutes: Int): Prediction? {
-        val latest = state.readings.last()
-        if (System.currentTimeMillis() - latest.timeMillis > 15 * 60_000L) return null // as forecast() says
-        val predictor = if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor() else null
-        val model = predictor?.let(System::identityHashCode)
-        val announce = predictor is GlucoseDaoPredictor && "carbs" in predictor.contract.futureChannels
-        val key = listOf(state.settings.accountKey, state.settings.predictorId, model, horizonMinutes, latest.timeMillis, latest.mgdl,
-            forecastLog(state, announce).hashCode(), state.therapy.hashCode()).joinToString("|")
-        lastWatchForecast?.takeIf { it.first == key }?.let { return it.second }
-        return forecast(state, horizonMinutes).also { lastWatchForecast = key to it }
-    }
+    private fun watchForecast(state: PhoneState, horizonMinutes: Int): Prediction? = forecast(state, horizonMinutes)
 
     /** The last fetch's failure for [of], only while it belongs to the current settings. */
     private fun sourceError(settings: PhoneSettings, of: LinkSource): String? =
@@ -518,12 +533,11 @@ class PhoneRepository(context: Context) {
             Log.w(TAG,"Could not retain health history",it)
         }
     }
-    /** The account and every cached text [availableRows] reads, by identity of content: equal means the same rows. */
-    private fun archiveSignature(settings:PhoneSettings):String {
+    /** The account and every cached text [availableRows] reads, the texts themselves: equal means the same rows. */
+    private fun archiveSignature(settings:PhoneSettings):Map<String,String?> {
         val parts=listOf(SourceSync.READINGS,SourceSync.TREATMENTS,SourceSync.LOOP,SourceSync.CARELINK_EXPORT,SourceSync.CARELINK_DEVICE)
-        return ExerciseHistoryStore(appContext).accountKey(settings)+"|"+settings.dexcomNotifications+"|"+cache.all.entries
-            .filter {(key,_)->key==ACCOUNT||parts.any {key==it||key.endsWith(":"+it)}}.sortedBy {it.key}
-            .joinToString("|") {(key,value)->key+"="+(value as? String)?.let {text->text.length.toString()+":"+text.hashCode()}}
+        return cache.all.filter {(key,_)->key==ACCOUNT||parts.any {key==it||key.endsWith(":"+it)}}.mapValues {it.value as? String}+
+            ("\u0000settings" to ExerciseHistoryStore(appContext).accountKey(settings)+"|"+settings.source+"|"+settings.extras+"|"+settings.dexcomNotifications)
     }
     suspend fun historyRows(from:Long,until:Long):List<ExportRow> = lock.withLock {
         withContext(Dispatchers.IO) {
@@ -565,11 +579,24 @@ class PhoneRepository(context: Context) {
         private const val FRESH_MS = 30_000L
         private val tellingExtras = java.util.concurrent.atomic.AtomicBoolean(false)
         private val repairing = java.util.concurrent.atomic.AtomicBoolean(false)
-        @Volatile private var lastWatchForecast: Pair<String, Prediction?>? = null
+        /** The holes the last repair asked Share for, and when. */
+        @Volatile private var repairTried: Pair<String, Long>? = null
+        private const val REPAIR_AGAIN_MS = 30 * 60_000L
+
+        /**
+         * Where the series has a hole that ends within the day Dexcom Share serves: each hole's start, or the newest
+         * reading when it has fallen behind [now]. A hole wholly older than a day is not listed: Share cannot fill it.
+         */
+        internal fun recoverableHoles(readings: List<GlucoseReading>, now: Long): List<Long> {
+            val times = readings.map { it.timeMillis }.filter { it <= now }.distinct().sorted()
+            if (times.isEmpty()) return emptyList()
+            val gap = glucowatch.core.GlucoseHistory.GAP_MS
+            return (times + now).zipWithNext().filter { (from, until) -> until - from > gap && until > now - SourceSync.DAY_MS }.map { it.first }
+        }
         /** The last few forecasts by what they were made from, oldest first; see [forecast]. */
-        private val forecasts = LinkedHashMap<String, Prediction>()
+        private val forecasts = ArrayDeque<Pair<ForecastKey, Prediction>>()
         /** What [archiveAvailable] last saved or found saved, in this process. */
-        @Volatile private var archived: String? = null
+        @Volatile private var archived: Map<String, String?>? = null
         private val lock = Mutex()
     }
 }
