@@ -49,6 +49,7 @@ open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
         }
         text("A date range does not imply complete coverage. A calendar marker records an activity; it does not establish that glucose or pump history was collected on that day.",14f)
         button("Browse stored history"){startActivity(Intent(this,TrackHistoryActivity::class.java))}
+        button("Meals as counted"){startActivity(Intent(this,MealHistoryActivity::class.java))}
         button("Export stored tracks (Parquet)"){startActivity(Intent(this,TrackExportActivity::class.java))}
         title("Track archive",21f)
         val trackSection=WorkoutDisclosure(this,"Signals & sources","Counts from the committed track archive. Open to inspect each source.").also(body::addView)

@@ -135,6 +135,7 @@ open class MainActivity : Activity() {
     private var sourceTouched = false
     private var fillingSource = false
     private val foodLog by lazy { FoodLog(this) }
+    private val mealStore by lazy { MealStore(this) }
     private val anyModels by lazy { AnyModelStore(this) }
 
     private lateinit var value: TextView
@@ -2622,6 +2623,7 @@ open class MainActivity : Activity() {
         pumpLamp = lampChoice(connectMenu, "Pump", "Insulin sources, pump sign-in and device dates.") { showConnectPage("pump") }
         watchLamp = lampChoice(connectMenu, "Watch", "Pair, sync and manage communication with GlucoWatch.") { showSection(3) }
         foodLamp = lampChoice(connectMenu, "Food photos", "Meal estimates from a photo: a model on this phone, or a key for an online service.") { showConnectPage("food") }
+        menuChoice(connectMenu, "Meal profile", "Where you write down carbs, and how a meal written in two places is counted.") { startActivity(Intent(this, MealProfileActivity::class.java)) }
         connectFood = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }.also(connect::addView)
         connectFood.addView(foodCard(s))
         // A fresh install has no source: nothing is ticked, so tapping "Demo data" is a real choice (D23).
@@ -3900,11 +3902,17 @@ open class MainActivity : Activity() {
         val loop = state.loop?.takeUnless { it.isStale(now) }
         val bolus = chart.treatments.lastManualBolus(now)
         iobValue.text = loop?.iob?.let { "${formatAmount(it, 1)} U" } ?: "—"
-        // A loop's own estimate when there is one. Without it, the meals logged on this phone alone, each counted down
-        // over three hours (LoggedCarbs), marked as an estimate from the log. The source's own carbohydrate entries
-        // are left out: matching them to the log by time lost a snack beside a meal and doubled a meal entered twice.
-        val logged = if (loop?.cob != null) null else glucowatch.core.LoggedCarbs.onBoard(
-            foodLog.all().filter { it.carbs > 0 }.map { Treatment(it.timeMillis, carbs = it.carbs) }, now)
+        // A loop's own estimate when there is one. Without it, the meals of the places the person's meal profile names
+        // (D41), each meal counted once and counted down over three hours (LoggedCarbs), marked as an estimate from
+        // the log. With no profile saved that is the phone's own log alone, as before.
+        val logged = if (loop?.cob != null) null else {
+            val profile = mealStore.profile() ?: glucowatch.core.MealProfile()
+            val beyondPhone = profile.sources.any { it.place != "phone" }
+            val key = PhoneMeals.historyKey(this, state.settings)
+            if (beyondPhone) refreshStoredMeals(key, now)
+            val entries = PhoneMeals.logged(foodLog) + if (beyondPhone) repository.meals(state.settings, storedRows[key].orEmpty(), now) else emptyList()
+            glucowatch.core.MealCounting.onBoard(entries, profile, now, mealStore.corrections())
+        }
         cobValue.text = loop?.cob?.let { "${formatAmount(it, 0)} g" } ?: logged?.let { "≈ ${formatAmount(it, 0)} g" } ?: "—"
         cobNote.text = "Log estimate · ${glucowatch.core.LoggedCarbs.ABSORB_MINUTES / 60} h"
         cobNote.visibility = if (logged != null) View.VISIBLE else View.GONE
@@ -3916,6 +3924,36 @@ open class MainActivity : Activity() {
         )
         insulinLine.text = parts.joinToString("  ·  ").replaceFirstChar { it.uppercase() }
         insulinLine.visibility = if (parts.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    /** When stored history was last read for carbs on board, and for which accounts; see [glucowatch.core.StoredMealCache]. */
+    private val storedMeals = glucowatch.core.StoredMealCache()
+
+    /** The carbohydrate rows of the last half day from stored history, under the one history key they were read for. */
+    private var storedRows: Map<String, List<glucowatch.core.ExportRow>> = emptyMap()
+
+    /**
+     * Reads [storedRows] again off the main thread when they are due for the accounts [key] names. A switch of
+     * account empties them at once; what a read brings back after such a switch is dropped before anything is kept
+     * or drawn; a read that is kept draws the line anew from the state as it is then, never the one this call saw.
+     */
+    private fun refreshStoredMeals(key: String, now: Long) {
+        if (key !in storedRows) storedRows = emptyMap()
+        if (!storedMeals.due(key, now)) return
+        scope.launch {
+            val settings = PhoneSettingsStore(this@MainActivity).load()
+            if (PhoneMeals.historyKey(this@MainActivity, settings) != key) return@launch
+            val rows = runCatching {
+                repository.historyRows(now - glucowatch.core.LoggedCarbs.LOGGING_MINUTES * 60_000L, now + 1)
+                    .filter { it.kind == glucowatch.core.ExportRow.KIND_MEAL }
+            }.getOrNull() ?: return@launch
+            val current = repository.state()
+            if (PhoneMeals.historyKey(this@MainActivity, current.settings) != key) return@launch
+            if (storedMeals.put(key, glucowatch.core.MealGathering.stored(rows, PhoneMeals.account(current.settings))) || key !in storedRows) {
+                storedRows = mapOf(key to rows)
+                updateInsulinLine(current, System.currentTimeMillis())
+            }
+        }
     }
 
     // ---------------------------------------------------------------- source, pairing
