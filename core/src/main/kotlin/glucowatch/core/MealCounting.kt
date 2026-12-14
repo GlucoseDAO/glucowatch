@@ -225,3 +225,70 @@ object MealCounting {
         corrections: MealCorrections = MealCorrections(),
     ): Double? = LoggedCarbs.onBoard(count(entries, profile, now, corrections).map { Treatment(it.timeMillis, carbs = it.carbs) }, now)
 }
+
+/**
+ * Meal entries made from what the phone already holds. None of these places hands out an id of its own that the
+ * phone keeps, so an entry's id is its time in milliseconds: the phone's log already names its entries so, and a
+ * source's entry read again, live or from stored history, is the same record. Two entries of one source in the
+ * same millisecond are therefore one record, and an entry whose time was changed at its source is a new one.
+ */
+object MealGathering {
+    /** An entry of the phone's own log; [fromPhoto] when it has a picture or began as a model's estimate. */
+    fun phone(timeMillis: Long, carbs: Double, fromPhoto: Boolean) =
+        MealEntry(timeMillis.toString(), if (fromPhoto) MealSource.PHONE_PHOTO else MealSource.PHONE_MANUAL, timeMillis, carbs)
+
+    /** The carbohydrate entries among a source's [treatments], read under [account] (the source's account key). */
+    fun source(source: MealSource, account: String, treatments: List<Treatment>): List<MealEntry> =
+        treatments.filter { it.carbs > 0 }.map { MealEntry(it.timeMillis.toString(), source, it.timeMillis, it.carbs, account) }
+
+    /** Which place a stored row's source is, or null for one that carries no meals (a sensor's own readings). */
+    fun place(rowSource: String): MealSource? = when (rowSource) {
+        ExportRow.SOURCE_CARELINK -> MealSource.PUMP
+        ExportRow.SOURCE_DEXCOM_CLARITY -> MealSource.SENSOR_CSV
+        "nightscout" -> MealSource.NIGHTSCOUT
+        else -> null
+    }
+
+    /** The meals among stored history [rows]; [account] gives the account key a place's rows were read under. */
+    fun stored(rows: List<ExportRow>, account: (MealSource) -> String): List<MealEntry> = rows.mapNotNull { row ->
+        val source = place(row.source) ?: return@mapNotNull null
+        val carbs = row.carbsG?.takeIf { row.kind == ExportRow.KIND_MEAL } ?: return@mapNotNull null
+        MealEntry(row.timeMillis.toString(), source, row.timeMillis, carbs, account(source))
+    }
+}
+
+/** A person's meal profile and corrections as text, for the phone's private settings. Unknown text reads as nothing. */
+object MealFormat {
+    private const val FIELD = '\u001f'
+    private const val KEY = '\u001e'
+
+    fun encode(profile: MealProfile): String =
+        listOf(profile.setup.name, profile.main.name, profile.also.map { it.name }.sorted().joinToString(","), profile.rule.name).joinToString("|")
+
+    fun decodeProfile(text: String?): MealProfile? = runCatching {
+        val (setup, main, also, rule) = text!!.split('|')
+        MealProfile(InsulinSetup.valueOf(setup), MealSource.valueOf(main),
+            also.split(',').filter { it.isNotEmpty() }.map(MealSource::valueOf).toSet() - MealSource.valueOf(main), CountingRule.valueOf(rule))
+    }.getOrNull()
+
+    private fun key(key: MealKey) = listOf(key.source.name, key.account, key.id).joinToString(FIELD.toString())
+    private fun key(text: String): MealKey = text.split(FIELD).let { (source, account, id) -> MealKey(MealSource.valueOf(source), account, id) }
+    private fun pairs(pairs: Set<Set<MealKey>>) = pairs.filter { it.size == 2 }.map { pair -> pair.map(::key).sorted().joinToString(KEY.toString()) }.sorted()
+
+    /** One line per pair, "s" for separate and "j" for joined (the same meal). */
+    fun encode(corrections: MealCorrections): String =
+        (pairs(corrections.separate).map { "s$KEY$it" } + pairs(corrections.same).map { "j$KEY$it" }).joinToString("\n")
+
+    fun decodeCorrections(text: String?): MealCorrections {
+        val separate = mutableSetOf<Set<MealKey>>()
+        val same = mutableSetOf<Set<MealKey>>()
+        text.orEmpty().lines().forEach { line ->
+            runCatching {
+                val (kind, a, b) = line.split(KEY)
+                val pair = setOf(key(a), key(b))
+                if (kind == "s") separate += pair else if (kind == "j") same += pair
+            }
+        }
+        return MealCorrections(separate, same)
+    }
+}

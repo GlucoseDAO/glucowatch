@@ -89,6 +89,19 @@ class PhoneRepository(context: Context) {
         )
     }
 
+    /**
+     * The carbohydrate entries each connected source holds in its live cache, as meal entries under that source's own
+     * account key (D41). Only the accounts in use now are read. Demo data's meals stand in as a Nightscout site's.
+     */
+    fun liveMeals(settings: PhoneSettings = settingsStore.load(), now: Long = System.currentTimeMillis()): List<glucowatch.core.MealEntry> {
+        if (settings.demo) return glucowatch.core.MealGathering.source(glucowatch.core.MealSource.NIGHTSCOUT, settings.keyOf(LinkSource.DEMO), DemoData.treatments(now, HISTORY_HOURS))
+        if (!settings.connected) return emptyList()
+        return (listOf(settings.source) + settings.extras).flatMap { of ->
+            val place = when (of) { LinkSource.NIGHTSCOUT -> glucowatch.core.MealSource.NIGHTSCOUT; LinkSource.CARELINK -> glucowatch.core.MealSource.PUMP; else -> return@flatMap emptyList() }
+            glucowatch.core.MealGathering.source(place, settings.keyOf(of), CacheFormat.decodeTreatments(syncCache(settings, of).get(SourceSync.TREATMENTS).orEmpty()))
+        }
+    }
+
     /** Fetches unless the last fetch for this account is younger than [maxAgeMs]. Never throws. */
     suspend fun refresh(maxAgeMs: Long = 0): PhoneState = fetch(maxAgeMs).also { freshForExtras(); repairHistoryLater() }
 

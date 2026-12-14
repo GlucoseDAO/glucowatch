@@ -461,3 +461,26 @@ cross. The reading, its change and age, the forecast words and a small Classic c
 Lite keeps its first curve as it was, and the stronger curve is a clock of its own, Gluco Arc Lite Curved. Rejected:
 the graph across the face on this clock; a scale that stretches to the day's range (the shape would not compare
 between looks); replacing the first Arc Lite curve.
+
+## D41 — A meal profile: where a person writes carbs, and one rule for a meal written twice (2026-12-14; amends D39)
+
+Livia, 2026-12-14, in `#glucowatch > general chat`: "let user decide the main food input or if the sources are
+combined ... in my case i have no loop so i have to manual bolus so i will have to put carbs in pump so it knows what
+to inject- that would mean there is a certain doubling there- like if estimates at 37 and i bolused for 70 then the
+final amount will be 70 ... you have to have in setting some sort of finding what user is- where he or she computes
+the food ... cob will then be computed from the inputs recieved"; "we will not ask for every food- you make a profile
+of the user- what he uses mainly if he is looping, pens, pump without loop then you allow multiple selction of food
+sources"; "the menu with food doubel counting sounds good- be sure to have clear logs aslo in stored data"; and, of
+the release, "why can't we have the food in 1.37?".
+
+Decided: under Connect, a **meal profile** asked once in three steps: how the person takes insulin (a loop, a pump
+without a loop, pens, other) with the log they use most; the other places they also write carbohydrates (the phone
+by hand, the phone by photo, the pump through CareLink, Nightscout or Nocturne, a sensor app's imported file); and
+one rule for a meal written in two places, the larger amount or the main log's. Entries of two places within fifteen
+minutes are taken for one meal, counted once; two entries of one place are always two meals. Joining by time is a
+guess and is shown as one: stored history lists each meal with every original entry and why its amount was taken,
+and "These were separate meals" parts them there, with no question at mealtime. Carbs on board, when no loop reports
+it, comes from the meals so counted. With no profile saved, only the phone's log counts, as D39 left it. D39 rejected
+counting a source's entries by matching times because it lost a snack and doubled a meal; this rule keeps the snack
+(one entry of a place per meal, the partner nearest in amount) and can be corrected. Rejected: asking at every meal;
+adding the amounts of every place; a prompt when two entries look alike.

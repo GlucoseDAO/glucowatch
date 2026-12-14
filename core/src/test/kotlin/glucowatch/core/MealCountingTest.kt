@@ -179,4 +179,37 @@ class MealCountingTest {
     @Test
     fun `nothing written yet gives no carbs on board`() =
         assertNull(MealCounting.onBoard(listOf(pump), both, 0))
+
+    @Test
+    fun `entries are gathered from the phone's log, a source's treatments and stored rows as the same records`() {
+        assertEquals(MealSource.PHONE_PHOTO, MealGathering.phone(5, 37.0, fromPhoto = true).source)
+        assertEquals(MealKey(MealSource.PHONE_MANUAL, "", "5"), MealGathering.phone(5, 20.0, fromPhoto = false).key)
+        val live = MealGathering.source(MealSource.PUMP, "carelink:a", listOf(Treatment(4 * min, carbs = 70.0), Treatment(5 * min, insulin = 2.0)))
+        assertEquals(listOf(MealEntry("240000", MealSource.PUMP, 4 * min, 70.0, "carelink:a")), live)
+        val rows = listOf(
+            ExportRow(4 * min, ExportRow.SOURCE_CARELINK, ExportRow.KIND_MEAL, carbsG = 70.0),
+            ExportRow(40 * min, ExportRow.SOURCE_DEXCOM_CLARITY, ExportRow.KIND_MEAL, carbsG = 12.0),
+            ExportRow(9 * min, ExportRow.SOURCE_DEXCOM_SHARE, ExportRow.KIND_GLUCOSE, glucoseMgdl = 110),
+            ExportRow(9 * min, ExportRow.SOURCE_CARELINK, ExportRow.KIND_BOLUS, insulinU = 3.0),
+        )
+        val stored = MealGathering.stored(rows) { if (it == MealSource.PUMP) "carelink:a" else "clarity" }
+        assertEquals(listOf(MealSource.PUMP, MealSource.SENSOR_CSV), stored.map { it.source })
+        // The pump's meal read live and again from stored history is one record, counted once.
+        val all = both.copy(also = both.also + MealSource.SENSOR_CSV)
+        assertEquals(listOf(70.0, 12.0), carbs(live + stored + photo, all))
+    }
+
+    @Test
+    fun `a profile and corrections come back from their text as they went in`() {
+        val profile = MealProfile(InsulinSetup.LOOP, MealSource.NIGHTSCOUT, setOf(MealSource.PHONE_PHOTO, MealSource.SENSOR_CSV), CountingRule.MAIN_LOG)
+        assertEquals(profile, MealFormat.decodeProfile(MealFormat.encode(profile)))
+        assertEquals(MealProfile(main = MealSource.PUMP, also = emptySet()), MealFormat.decodeProfile(MealFormat.encode(MealProfile(main = MealSource.PUMP, also = emptySet()))))
+        assertNull(MealFormat.decodeProfile(null))
+        assertNull(MealFormat.decodeProfile("LOOP|NOWHERE||LARGER"))
+        val site = MealKey(MealSource.NIGHTSCOUT, "nightscout:https://example.org:V1", "240000")
+        val corrections = MealCorrections(separate = setOf(setOf(photo.key, pump.key)), same = setOf(setOf(photo.key, site)))
+        assertEquals(corrections, MealFormat.decodeCorrections(MealFormat.encode(corrections)))
+        assertEquals(MealCorrections(), MealFormat.decodeCorrections("nonsense\n\n"))
+        assertEquals(MealCorrections(), MealFormat.decodeCorrections(null))
+    }
 }

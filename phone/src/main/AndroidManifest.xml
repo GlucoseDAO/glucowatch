@@ -81,6 +81,8 @@
         <activity android:name=".InsulinAnalysisActivity" android:exported="false" />
         <activity android:name=".AboutDetailsActivity" android:exported="false" />
         <activity android:name=".TrackHistoryActivity" android:exported="false" />
+        <activity android:name=".MealProfileActivity" android:exported="false" />
+        <activity android:name=".MealHistoryActivity" android:exported="false" />
         <activity android:name=".TrackExportActivity" android:exported="false" />
         <activity android:name=".GlucoseAlertsActivity" android:exported="false" />
         <activity android:name=".AlarmCustomizationActivity" android:exported="false" />
