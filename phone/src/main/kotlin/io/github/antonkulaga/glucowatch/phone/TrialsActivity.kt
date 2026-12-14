@@ -875,9 +875,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             val chart = TrialCurveView(this).apply { unit = PhoneSettingsStore(this@TrialsActivity).load().unit }
             charts[rules.track] = chart
             body.addView(chart, LinearLayout.LayoutParams(-1, dp(220)))
+            chart.live = session.running
             chart.show(rules, session.readings(rules.track), chartEnd(session, rules.track), session.openCurve(rules.track))
             stoppedNote(session, rules.track)?.let { body.addView(note(it)) }
-            chart.live = session.running
             // A drawing belongs to the running trial's own columns: none is kept or brought back on a stopped chart.
             if (session.running) drafts["${entry.id}/${rules.track}"]?.let(chart::restore) else drafts.remove("${entry.id}/${rules.track}")
             // A follower's chart is the host's: this phone's doses and meals do not belong on it.
