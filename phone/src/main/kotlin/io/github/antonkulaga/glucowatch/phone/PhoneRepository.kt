@@ -121,6 +121,7 @@ class PhoneRepository(context: Context) {
             // nothing changed since the last archive, and a watch asks every few minutes.
             if (fetching || switched) archiveAvailable(before)
             if (switched) {
+                cleared.incrementAndGet()
                 store(settings) { clear() }
             }
             when {
@@ -156,6 +157,7 @@ class PhoneRepository(context: Context) {
     }
 
     fun clearCache() {
+        cleared.incrementAndGet()
         cache.edit().clear().apply()
     }
 
@@ -177,6 +179,7 @@ class PhoneRepository(context: Context) {
             CombinedSourceSync.read(syncCache(old), emptyList()).readings
         } else emptyList()
         settingsStore.save(new)
+        cleared.incrementAndGet()
         cache.edit().clear().putString(ACCOUNT, new.accountKey).apply()
         if (history.isNotEmpty()) {
             syncCache(new).put(mapOf(SourceSync.READINGS to CacheFormat.encodeReadings(history)))
@@ -188,7 +191,7 @@ class PhoneRepository(context: Context) {
     suspend fun acceptNotification(settings: PhoneSettings, packageName: String, reading: GlucoseReading?): Boolean = lock.withLock {
         if (!settings.usesDexcomNotifications || settingsStore.load().configurationKey != settings.configurationKey ||
             !DexcomNotificationService.hasAccess(appContext)) return@withLock false
-        if (cache.getString(ACCOUNT, null) != settings.accountKey) store(settings) { clear() }
+        if (cache.getString(ACCOUNT, null) != settings.accountKey) { cleared.incrementAndGet(); store(settings) { clear() } }
         val origin = cached(settings, "notificationPackage")
         if (origin.isNotEmpty() && origin != packageName) {
             store(settings) { putString("notificationError", "More than one G6 app is sending readings. Keep Quick Glance enabled in only one app.") }
@@ -302,11 +305,13 @@ class PhoneRepository(context: Context) {
             try {
                 val now = System.currentTimeMillis()
                 val source = syncCache(settings)
+                var generation = -1L
                 val seed = runBlocking { lock.withLock {
+                    generation = cleared.get()
                     if (repairIdentity(settingsStore.load()) != identity) return@withLock null
                     val old = source.get(SourceSync.READINGS).orEmpty()
                     val holes = recoverableHoles(CacheFormat.decodeReadings(old), now)
-                    val tried = identity + "|" + holes
+                    val tried = identity + "|" + generation + "|" + holes
                     if (holes.isEmpty() || (repairTried?.first == tried && now - repairTried!!.second in 0 until REPAIR_AGAIN_MS)) return@withLock null
                     repairTried = tried to now
                     old
@@ -321,7 +326,9 @@ class PhoneRepository(context: Context) {
                 val filled = CacheFormat.decodeReadings(fetched[SourceSync.READINGS] ?: return@Thread)
                 runBlocking { lock.withLock {
                     // Settings that moved on get nothing of the old account's; readings that arrived meanwhile stay.
-                    if (repairIdentity(settingsStore.load()) != identity) return@withLock
+                    // A cache cleared since the series was read (history cleared, another account, even one that came
+                    // back to this login) takes nothing of what was read before it.
+                    if (repairIdentity(settingsStore.load()) != identity || cleared.get() != generation) return@withLock
                     val latest = CacheFormat.decodeReadings(source.get(SourceSync.READINGS).orEmpty())
                     source.put(fetched.filterKeys { it != SourceSync.READINGS } + (SourceSync.READINGS to
                         CacheFormat.encodeReadings(SourceSync.merge(filled, latest, System.currentTimeMillis(), HISTORY_MS))))
@@ -588,6 +595,8 @@ class PhoneRepository(context: Context) {
         private const val FRESH_MS = 30_000L
         private val tellingExtras = java.util.concurrent.atomic.AtomicBoolean(false)
         private val repairing = java.util.concurrent.atomic.AtomicBoolean(false)
+        /** Counts every clearing of the cache, in this process: a repair started before one is dropped at its merge. */
+        private val cleared = java.util.concurrent.atomic.AtomicLong()
         /** The holes the last repair asked Share for, and when. */
         @Volatile private var repairTried: Pair<String, Long>? = null
         private const val REPAIR_AGAIN_MS = 30 * 60_000L
