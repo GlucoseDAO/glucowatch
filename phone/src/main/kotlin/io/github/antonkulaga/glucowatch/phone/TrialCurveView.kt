@@ -119,6 +119,7 @@ internal class TrialCurveView(context: Context) : View(context) {
         }
         this.rules = rules; this.readings = readings; this.nowMs = nowMs; this.open = open; grid = newGrid
         contentDescription = if (open != null) "Your locked guess for ${rules.track} and the real line so far"
+            else if (!live && readings.isEmpty()) "Chart of ${rules.track}. No readings yet."
             else if (!live) "Chart of ${rules.track}, stopped. It ends at the last reading kept, ${clock.format(Instant.ofEpochMilli(nowMs))}. Drag sideways for earlier readings."
             else "Chart of ${rules.track}. Drag across the right part to draw your guess."
         invalidate()
