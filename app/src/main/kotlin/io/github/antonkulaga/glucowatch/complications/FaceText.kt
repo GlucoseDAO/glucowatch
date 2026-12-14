@@ -43,7 +43,8 @@ internal object FaceText {
         canvas.scale(0.395f, 0.445f)
         digits(context, canvas, 300f, 192f, state, unit.format(latest.mgdl.toDouble()), latest.trend.arrow, stale, erase = false)
         canvas.restore()
-        caption(canvas, state, delta, stale, erase = false, left = 111f, size = 23f, maxWidth = 105f, first = 242f, second = 251f)
+        // 92 px keeps a change in mmol/L clear of the clock; the type may shrink to 15 px for it.
+        caption(canvas, state, delta, stale, erase = false, left = 111f, size = 23f, maxWidth = 92f, first = 242f, second = 251f, smallest = 15f)
         forecast(canvas, state, 327f, centred = true, size = 23f)
     }
 
@@ -108,7 +109,8 @@ internal object FaceText {
 
     /** Change and age under the reading, one line each. Returns the baseline for a line under them. */
     private fun caption(canvas: Canvas, state: GlucoseState, delta: String?, stale: Boolean, erase: Boolean,
-                        left: Float = LEFT, size: Float = 26f, maxWidth: Float = MAX_WIDTH, first: Float = 268f, second: Float? = null): Float {
+                        left: Float = LEFT, size: Float = 26f, maxWidth: Float = MAX_WIDTH, first: Float = 268f, second: Float? = null,
+                        smallest: Float = 18f): Float {
         val minutes = state.ageMinutes() ?: 0
         val age = if (minutes < 1) "now" else "${formatAge(minutes)} ago"
         val change = when {
@@ -122,7 +124,7 @@ internal object FaceText {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textSize = size
         }
-        while (paint.textSize > 18f && (
+        while (paint.textSize > smallest && (
             (change != null && paint.measureText(change) > maxWidth) || paint.measureText(age) > maxWidth
         )) {
             paint.textSize -= 1f
