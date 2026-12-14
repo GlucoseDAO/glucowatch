@@ -1118,3 +1118,23 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   (`jobs/arc-curve/panel.png`), shown to Livia. **Waits on gluco-astra's check (649968545)**, then lands.
 - Both land on main on clearance; a release only on Livia's or Anton's word. Next version commit: `42L to "0.1.37"`.
 - Emulator command files: next is cmd-190; cancel any runner before writing one (or expect the live one to take it).
+
+## 2026-12-14, 15:10 CET: carbs on board landed (0351bcb); Home bar built; Livia's new asks (quota at 97 % here)
+
+- **Main = 0351bcb + notes, not released:** Classic forecast and carbs on board (phone log only, "Log estimate · 3 h"). Issue 46: a
+  loop value carried through partial reports (add the insulin case to it; promised gluco-astra).
+- **Branch `home-bar` in rm29, NOT pushed yet, two commits on main:** Food / Insulin / Edit as one row under the chart, side menu,
+  Log toggle, Keep shortcuts open and the two duplicate rows removed; D39 in DECISIONS; `scripts/my_view_captures.py` takes
+  `home-real-row`. Build and `:core:check` pass (job 6865475); captures in `rm29/data/output/screenshots/my-view/` (job
+  6865476, `jobs/home-shots.sbatch CHECKOUT`, its own AVD). **To do: look at `home-real-row.png`, push, show Livia, ask
+  gluco-astra, land.** Not in it: swipe the chart to earlier readings with a Now button; shorter heart and steps charts.
+- **Arc Lite (Livia 649972203, gluco-astra 649972533): keep BOTH curves.** Clock 3 stays the original; the stronger curve becomes
+  a new clock 5 (new font family, e.g. `glucoarclitecurve_*`; `lite.py` must export both; slot 5's word list needs option 5).
+  Branch `arc-lite-curve` (5169af1, cleared as a replacement) must be reworked that way before landing.
+- **Iris face: Livia passed it (649972203).** To build; gluco-astra's source `data/output/gluco-astra/check/iris110/`. One spike
+  per 5 minutes. Not started.
+- **Meal sources (Livia 649974489):** a setting where the person says where they enter food, several allowed; combined
+  means overlapping entries count once at the larger amount (her example: estimate 37 g, bolused for 70 g: 70 g). COB from
+  the inputs chosen. Needs a screen shown to her first. Not started.
+- **She asked for a complete list of watch faces for this release:** gluco-astra sends the visual list; mine to confirm
+  which are in: Classic, Gluco Arc, Gluco Arc Side, Gluco Arc Lite, Classic Side on main; Arc Lite curved and Iris when built.
