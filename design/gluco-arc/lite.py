@@ -1,7 +1,7 @@
-"""Gluco Arc Lite: thin numerals for the right half of a round dial, for the watch face.
+"""Gluco Arc Lite and Classic Side: thin numerals for the right half of a round dial, for the watch face.
 
 One stroke per digit, drawn on a 100 by 170 box and bent into its corner of the half dial so the outer digits lean
-with the rim; the stroke is then widened into an outline. Writes four single-digit fonts (hour tens, hour units,
+with the rim; the stroke is then widened into an outline. Classic Side is the same strokes left upright, in two straight rows. Writes four single-digit fonts per clock (hour tens, hour units,
 minute tens, minute units), each glyph already in its place, in the form `positioned.py` writes for Gluco Arc Side:
 2000 units to the em, drawn at the dial's diameter from the dial's centre, baseline at 90 % of the diameter.
 
@@ -78,8 +78,16 @@ def place(point, digit, column, bottom):
     return x, y
 
 
-def glyph(digit, column, bottom):
-    strokes = [LineString([place(p, digit, column, bottom) for p in sub]).buffer(STROKE / 2, quad_segs=8)
+def straight(point, digit, column, bottom):
+    """The same digits unbent: two upright rows in the right half, as on a plain digital face (Classic Side)."""
+    u, v = point[0] / 100, point[1] / 170
+    if digit == 1:
+        u, v = .66 - (.58 - u) * .90, (v * .48 if v < .224 else v)
+    return 242 + 79 * column + 61 * u, (238 if bottom else 89) + 123 * v
+
+
+def glyph(digit, column, bottom, put=place, stroke=STROKE):
+    strokes = [LineString([put(p, digit, column, bottom) for p in sub]).buffer(stroke / 2, quad_segs=8)
                for sub in flatten(PATHS[digit])]
     shape = unary_union(strokes).simplify(0.05)
     pen = TTGlyphPen(None)
@@ -97,16 +105,16 @@ def glyph(digit, column, bottom):
     return pen.glyph()
 
 
-def export(output):
+def export(output, base='glucoarclite', title='Gluco Arc Lite', put=place, stroke=STROKE):
     output.mkdir(exist_ok=True, parents=True)
     for position, corner in enumerate(('nw', 'ne', 'sw', 'se')):
         fb = FontBuilder(2000, isTTF=True)
-        family = 'Gluco Arc Lite ' + corner.upper() + ' Dial'
+        family = title + ' ' + corner.upper() + ' Dial'
         name = family.replace(' ', '')
         empty = TTGlyphPen(None).glyph()
         glyphs, metrics, cmap = {'.notdef': empty}, {'.notdef': (1000, 0)}, {}
         for n in range(10):
-            made = glyph(n, position % 2, position >= 2)
+            made = glyph(n, position % 2, position >= 2, put, stroke)
             made.recalcBounds(None)
             assert 0 <= made.xMin < made.xMax <= 1000 and -200 <= made.yMin < made.yMax <= 1800, (corner, n, made.xMin, made.xMax, made.yMin, made.yMax)
             glyphs[f'd{n}'], metrics[f'd{n}'], cmap[48 + n] = made, (1000, made.xMin), f'd{n}'
@@ -121,8 +129,9 @@ def export(output):
         fb.setupPost()
         fb.font['head'].created = fb.font['head'].modified = 3_900_000_000  # fixed, so a rebuild gives the same bytes
         fb.font.recalcTimestamp = False
-        fb.save(output / f'glucoarclite_{corner}.ttf')
+        fb.save(output / f'{base}_{corner}.ttf')
 
 
 if __name__ == '__main__':
     export(Path(sys.argv[1]))
+    export(Path(sys.argv[1]), 'glucoclassicside', 'Gluco Classic Side', straight, 8.5)
