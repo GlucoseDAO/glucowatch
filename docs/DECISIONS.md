@@ -442,3 +442,22 @@ on the phone, each counted down in a straight line over three hours, marked "≈
 smaller side tabs; counting the source's own carbohydrate entries into the estimate by matching times (it lost a snack
 beside a meal and doubled a meal entered twice). Still open from the same picture: swiping the chart to earlier
 readings with a Now button, and shorter heart and steps charts.
+
+## D40 — The Iris clock; both Arc Lite curves are kept (2026-12-14)
+
+Livia, 2026-12-14, in `#glucowatch > general chat`: "I have a new face idea ... Display the graph around the
+perimeter. Imagine like the whole time duration we have now plus prediction would have points equally distributed
+across a circle (+5 more segments to have some space) ... next to bezel it is the lowest while to the center highest";
+"it should be one peak for each 5 min"; "i would make the spikes even longer and i would have a fine transparent line
+connect the dots"; then "ok i am passing the iris face" and "approve all the watch faces above- that would be also
+iris ... for the next release". Of Arc Lite: "can we have the curve i approved and the previous curve as well? let
+users select the curviness".
+
+Decided: a seventh clock, **Iris**. Thirty-five five-minute places go clockwise round the dial from the lower left:
+twenty-four past readings, the latest at three o'clock with a white ring, six for the forecast, five left empty at the
+bottom for the battery. Each place has one spike from the rim inward, deeper for higher glucose on a scale that does
+not change (40 mg/dL at the rim, 400 the deepest); a fine line joins neighbouring tips; a missing reading is a small
+cross. The reading, its change and age, the forecast words and a small Classic clock sit inside the ring. Gluco Arc
+Lite keeps its first curve as it was, and the stronger curve is a clock of its own, Gluco Arc Lite Curved. Rejected:
+the graph across the face on this clock; a scale that stretches to the day's range (the shape would not compare
+between looks); replacing the first Arc Lite curve.

@@ -1171,3 +1171,51 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
 - **Open from gluco-astra:** after panning Home's chart, the summary and meal list still follow "now" (649987558): not filed yet.
   Issue 46 needs the insulin case.
 - Emulator command files: next is cmd-194. The clock list in the editor does not wrap: `pick N` counts from the current clock.
+
+## 2026-12-14, 16:25 CET: Iris landed (main = c5d58fb); the release question is with Livia
+
+- **Main = c5d58fb, not released.** In it since 0.1.36: Classic forecast centred (slots 5, 6), carbs on board from the phone log,
+  both Arc Lite curves (clock 3 and 5), the Home row (D39), Iris (D40: clock 6, slot 7, `IrisFace.kt`, `core/IrisPlaces`,
+  `FaceText.drawCompact`, `FaceText.forecastWords`: the words now say the minutes left and vanish beside a stale reading).
+  gluco-astra cleared Iris at f866de8 with one fix (502766b, built, in the merge). Landed branches are deleted.
+- **Asked Livia (650004069; copy in `human decisions`): release 0.1.37 now or hold for the meal profile and shorter charts.
+  Default after an hour (about 17:25 CET): release now.** Release as 0.1.36 went: version 0.1.37 / code 42 in the three build
+  files, `42L to "0.1.37"`, three changelogs `42.txt`, `make_fdroid.py SHA`, `release-build.sbatch` on `.worktrees/fdroid-0.1.32`
+  (reset --hard fdroid first), `full-both.sbatch` on `.worktrees/install-watch` (ff to the version commit),
+  `sign-release-0.1.36.sh` copied with the version changed, tags, `gh release create` with every path written out and the
+  notes file written in an earlier call, `gh release view`. Notes must say: update the watch app and the face together;
+  seven clocks; not checked on a real watch, 438/480 px, Iris with in-range or low readings, mg/dL.
+- **Branch `meal-profile` (worktree `.worktrees/meal-profile`, pushed, 7b2fb1c):** `core/MealCounting.kt` + seven tests,
+  `:core:check` passes; review asked of gluco-astra inside 650000465, no answer yet. Next: settings screens (three steps,
+  preview `profile121`), entries gathered from the food log (photo or manual), CareLink, Nightscout and a Clarity CSV with
+  stable ids, COB through `MealCounting.onBoard`, Stored history with "why" and "These were separate meals" (`stored123`); D41.
+- **Also owed:** shorter heart and steps charts on Home (preview home124); summary and meal list following the chart's visible
+  interval after a pan (649987558); issue 46 gets the insulin case.
+- Emulator command files: next is cmd-195. No job of mine runs.
+
+## 2026-12-14, 16:40 CET: meal counting fixed after gluco-astra's hold (c07823f); recheck asked
+
+- **gluco-astra held 7b2fb1c (650001185)** with three reproduced faults: the wrong meal joined (107 g or 90 g by where a snack
+  fell, list order at equal times), identity (a replayed pump id counted twice; bare ids shared across sources), an entry
+  timed ahead changing the count. It asked that these be answered before any settings screen is wired into Home.
+- **`meal-profile` = c07823f, pushed; `:core:check` passes (job 6866296, 15 cases).** `MealKey(source, account, id)`,
+  `MealEntry.revision` and `copyOf`, `MealMatch` (SINGLE, PERSON, LINKED, NEAR), `MealCorrections(separate, same)`,
+  `count(entries, profile, now, corrections)`, `onBoard(entries, profile, now, corrections)`. My readings, said to gluco-astra:
+  "profile" in its "scope ids by profile and source" taken as the source's account key; among several partners the nearest in
+  amount wins, then in time; a non-number amount is refused and the revision before it stands. **Waits on its recheck.**
+- The pan mismatch (649987558) is [issue 47](https://github.com/GlucoseDAO/glucowatch/issues/47). Issue 46 already names insulin on board.
+- gluco-astra's previews to build from: shorter chart `check/home111` (rightmost phone); `check/home124` holds the pan regression.
+- Still: Livia's release answer (650004069), default release 0.1.37 at about 17:25 CET without the meal profile.
+
+## 2026-12-14, 16:55 CET: the meal profile goes into 0.1.37 (Livia); no release at 17:25
+
+- **Livia (650008232): "why can't we have the food in 1.37?"** Answered (650012341): it goes in; 0.1.37 is published only when
+  the profile works end to end on the phone. **The 17:25 default release is off.** gluco-astra recommends the same (650008581).
+- **`meal-profile` = d2025d5, pushed, `:core:check` passes (job 6866451, 18 cases).** gluco-astra passed c07823f's three fixes
+  (650008248) and held for two cases in `current()`, both answered in d2025d5; second recheck asked (650013484).
+  Agreed with it: the caller hands only the active accounts' entries; amount before time for NEAR guesses; the screen shows
+  a guess as a guess, with a split in history.
+- **Next, in order:** D41 in DECISIONS; the three settings steps (`check/profile121`); entries gathered from the food log,
+  CareLink, Nightscout, a Clarity CSV, with stable ids and account keys; Home's carbs on board through `MealCounting.onBoard`;
+  Stored history with "why" and "These were separate meals" (`check/stored123`); emulator pictures of each to Livia; then
+  shorter heart and steps charts (`check/home111`), issue 47, and the release.

@@ -28,6 +28,27 @@ internal object FaceText {
     private const val MAX_WIDTH = 148f
     private const val BLACK = 0xFF000000.toInt()
 
+    /**
+     * The same words for the Iris clock, which keeps the rim for the graph: smaller, inside the ring, to the left of
+     * a smaller clock, with the forecast words centred under both. One image, so nothing is repeated or wiped.
+     */
+    fun drawCompact(context: Context, canvas: Canvas, state: GlucoseState) {
+        val latest = state.latest ?: return
+        val stale = state.settings.source != DataSource.DEMO && state.isStale()
+        val demo = state.settings.demo || state.relayedSource?.startsWith("Demo") == true
+        val unit = state.settings.unit
+        val delta = if (demo) "DEMO" else state.readings.lastDelta()?.let(unit::formatDelta)
+        canvas.save()
+        canvas.translate(111f, 162f)
+        canvas.scale(0.395f, 0.445f)
+        // 256 wide, not 300: a wide reading with a double arrow then stays clear of the clock's hour.
+        digits(context, canvas, 256f, 192f, state, unit.format(latest.mgdl.toDouble()), latest.trend.arrow, stale, erase = false)
+        canvas.restore()
+        // 92 px keeps a change in mmol/L clear of the clock; the type may shrink to 15 px for it.
+        caption(canvas, state, delta, stale, erase = false, left = 111f, size = 23f, maxWidth = 92f, first = 242f, second = 251f, smallest = 15f)
+        forecast(canvas, state, 327f, centred = true, size = 23f)
+    }
+
     fun draw(context: Context, canvas: Canvas, state: GlucoseState, top: Boolean) {
         val latest = state.latest ?: return
         val stale = state.settings.source != DataSource.DEMO && state.isStale()
@@ -88,7 +109,9 @@ internal object FaceText {
     }
 
     /** Change and age under the reading, one line each. Returns the baseline for a line under them. */
-    private fun caption(canvas: Canvas, state: GlucoseState, delta: String?, stale: Boolean, erase: Boolean): Float {
+    private fun caption(canvas: Canvas, state: GlucoseState, delta: String?, stale: Boolean, erase: Boolean,
+                        left: Float = LEFT, size: Float = 26f, maxWidth: Float = MAX_WIDTH, first: Float = 268f, second: Float? = null,
+                        smallest: Float = 18f): Float {
         val minutes = state.ageMinutes() ?: 0
         val age = if (minutes < 1) "now" else "${formatAge(minutes)} ago"
         val change = when {
@@ -100,27 +123,38 @@ internal object FaceText {
             color = if (stale) 0xFFF0B000.toInt() else 0xFFD5D8DA.toInt()
             textAlign = Paint.Align.LEFT
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textSize = 26f
+            textSize = size
         }
-        while (paint.textSize > 18f && (
-            (change != null && paint.measureText(change) > MAX_WIDTH) || paint.measureText(age) > MAX_WIDTH
+        while (paint.textSize > smallest && (
+            (change != null && paint.measureText(change) > maxWidth) || paint.measureText(age) > maxWidth
         )) {
             paint.textSize -= 1f
         }
-        var baseline = 268f
+        var baseline = first
         if (change != null) {
-            text(canvas, change, LEFT, baseline, paint, erase)
-            baseline += paint.textSize + 8f
-        }
+            text(canvas, change, left, baseline, paint, erase)
+            baseline = if (second != null) second + paint.textSize else baseline + paint.textSize + 8f
+        } else if (second != null) baseline = 268f
         paint.color = 0xFFD5D8DA.toInt()
-        text(canvas, age, LEFT, baseline, paint, erase)
+        text(canvas, age, left, baseline, paint, erase)
         return baseline + paint.textSize + 6f
     }
 
+    /**
+     * The forecast's value in the person's unit and the minutes left until its own time, or null when there is
+     * nothing to say: no forecast, an old reading ("in 30 min" would count from a time long past), or a forecast
+     * whose time has come. What is painted and what is spoken both ask here, so they never disagree.
+     */
+    fun forecastWords(state: GlucoseState, now: Long = System.currentTimeMillis()): Pair<String, Int>? {
+        if (state.settings.source != DataSource.DEMO && state.isStale(now)) return null
+        val point = state.prediction?.points?.lastOrNull() ?: return null
+        val left = kotlin.math.round((point.timeMillis - now) / 60_000.0).toInt()
+        return if (left < 1) null else state.settings.unit.format(point.mgdl) to left
+    }
+
     /** "85 in 30 min" in the forecast's colour, under the age. The dial is narrow there: the type shrinks to fit. */
-    private fun forecast(canvas: Canvas, state: GlucoseState, baseline: Float, centred: Boolean) {
-        val point = state.prediction?.points?.lastOrNull() ?: return
-        val words = "${state.settings.unit.format(point.mgdl)} in ${state.forecastMinutes} min"
+    private fun forecast(canvas: Canvas, state: GlucoseState, baseline: Float, centred: Boolean, size: Float = 26f) {
+        val words = forecastWords(state)?.let { (value, left) -> "$value in $left min" } ?: return
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ChartRenderer.Palette.DARK.forecast
             textAlign = Paint.Align.LEFT
@@ -128,7 +162,7 @@ internal object FaceText {
             textSize = 22f
         }
         if (centred) {
-            paint.textSize = 26f; paint.textAlign = Paint.Align.CENTER
+            paint.textSize = size; paint.textAlign = Paint.Align.CENTER
             text(canvas, words, 225f, baseline, paint, erase = false, ink = false)
             return
         }

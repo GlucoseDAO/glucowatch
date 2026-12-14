@@ -75,9 +75,7 @@ abstract class GlucoseComplicationService : SuspendingComplicationDataSourceServ
     /** The forecast words as a clear full-face image; a tap opens the app, as on the chart under it. */
     protected fun forecastWords(type: ComplicationType, state: GlucoseState, centred: Boolean): ComplicationData? {
         if (type != ComplicationType.SMALL_IMAGE) return null
-        val point = state.prediction?.points?.lastOrNull()
-        val said = plain(if (point == null) "No forecast"
-            else "Forecast ${state.settings.unit.format(point.mgdl)} ${state.settings.unit.label} in ${state.forecastMinutes} minutes")
+        val said = plain(FaceText.forecastWords(state)?.let { (value, left) -> "Forecast $value ${state.settings.unit.label} in $left minutes" } ?: "No forecast")
         return SmallImageComplicationData.Builder(
             SmallImage.Builder(pngIcon(FaceText.forecastImage(state, centred)), SmallImageType.PHOTO).build(), said,
         ).setTapAction(tapAction()).build()
@@ -172,6 +170,17 @@ class GlucoseChartComplicationService : GlucoseComplicationService() {
         // The face canvas. One pixel of the bitmap is one pixel of the design, so the line stays thick.
         const val CHART_WIDTH = 450
         const val CHART_PLOT_HEIGHT = 450
+    }
+}
+
+/** The Iris clock's whole picture: the glucose ring and the words in its middle. See [IrisFace]. */
+class IrisComplicationService : GlucoseComplicationService() {
+    override fun build(type: ComplicationType, state: GlucoseState): ComplicationData? {
+        if (type != ComplicationType.SMALL_IMAGE) return null
+        return SmallImageComplicationData.Builder(
+            SmallImage.Builder(pngIcon(IrisFace.render(this, state)), SmallImageType.PHOTO).build(),
+            plain("Glucose of the last two hours and the forecast, around the dial"),
+        ).setTapAction(tapAction()).build()
     }
 }
 
