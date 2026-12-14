@@ -286,7 +286,7 @@ class GlucoseChartView(context: Context) : View(context) {
         // axis, only while the window has data for them.
         val heartOn = showHeart && heart.any { it.timeMillis in start..end }
         val stepsOn = showSteps && steps.any { it.startMillis in start..end && it.count > 0 }
-        val laneGap = dp(8f)
+        val laneGap = dp(5f)
         val lanes = (if (heartOn) dp(HEART_LANE) + laneGap else 0f) + (if (stepsOn) dp(STEPS_LANE) + laneGap else 0f)
         val bottom = height - dp(22f) - mealRow - lanes
         val laneBottom = bottom + lanes
@@ -992,8 +992,8 @@ class GlucoseChartView(context: Context) : View(context) {
         /** The height in dp of the row under the time axis that holds the meals' pictures. */
         const val MEAL_ROW = 30f
         /** The heights in dp of the heart rate and steps lanes under the glucose (Livia's three graphs). */
-        const val HEART_LANE = 34f
-        const val STEPS_LANE = 30f
+        const val HEART_LANE = 27f
+        const val STEPS_LANE = 23f
 
         val MGDL_LEVELS = listOf(50.0, 100.0, 150.0, 220.0, 250.0, 300.0, 350.0)
         val MMOL_LEVELS = listOf(3.0, 6.0, 8.0, 12.0, 14.0, 17.0, 19.0)
