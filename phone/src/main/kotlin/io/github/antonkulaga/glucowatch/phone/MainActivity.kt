@@ -131,6 +131,7 @@ open class MainActivity : Activity() {
         return runCatching { answer.get(10, java.util.concurrent.TimeUnit.MINUTES) }.getOrDefault(false)
     }
     private val heartSource by lazy { HeartRateSource(this) }
+    private val stepsSource by lazy { StepsSource(this) }
     /** The person changed the source in Connect themselves; only then is "Demo data" their choice (D23). */
     private var sourceTouched = false
     private var fillingSource = false
@@ -164,6 +165,9 @@ open class MainActivity : Activity() {
     /** Customize's Heart rate switch while it waits for access: the choice is saved only once access is given. */
     private var heartSwitch: android.widget.Switch? = null
     private var heartOnPending = false
+    /** Edit Home's Steps switch, and whether it waits for Health Connect's answer. */
+    private var stepsSwitch: android.widget.Switch? = null
+    private var stepsOnPending = false
     private lateinit var forecastNote: TextView
     private lateinit var mealSummary: TextView
     private lateinit var heartState: TextView
@@ -284,6 +288,8 @@ open class MainActivity : Activity() {
 
     /** Heart rate for the chart's track and the current value: Health Connect, or demo data. */
     private var heartSamples: List<HeartSample> = emptyList()
+    private var heartRead: Job? = null
+    private var heartReadAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1511,11 +1517,6 @@ open class MainActivity : Activity() {
             addView(nowChip, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(10) })
             addView(chartUnit)
-            addView(TextView(this@MainActivity).apply {
-                text = "Customize"; textSize = 12f; setTextColor(Brand.TEXT); typeface = Typeface.DEFAULT_BOLD
-                background = rounded(Brand.ROW, 12); setPadding(dp(11), dp(5), dp(11), dp(5))
-                setOnClickListener { openCustomizeHome() }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(10) })
         }
 
         rangeValue = metricValue()
@@ -1638,6 +1639,17 @@ open class MainActivity : Activity() {
         }
     }
 
+    /** Steps can show: demo data has its own, an older Android has only saved steps, otherwise Health Connect allows it. */
+    private fun stepsReadable() = store.load().demo || !stepsSource.supported() || stepsSource.permitted()
+
+    /** Edit Home's Steps switch: on asks Health Connect for steps where that is still missing, and goes back off on a refusal. */
+    private fun chooseSteps(want: Boolean) {
+        if (!want) { stepsOnPending = false; homeChoices.steps = false; return }
+        if (stepsReadable() || Build.VERSION.SDK_INT < 34) { homeChoices.steps = true; refreshSteps(); return }
+        stepsOnPending = true
+        requestPermissions(arrayOf(HealthPermissions.READ_STEPS), REQUEST_STEPS)
+    }
+
     /** Customize Home: what appears with the glucose. */
     private fun openCustomizeHome() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(8)) }
@@ -1650,7 +1662,11 @@ open class MainActivity : Activity() {
         box.addView(TextView(this).apply { text = "Glucose stays visible. Choose what appears with it."; textSize = 14f; setTextColor(Brand.MUTED) })
         section("Charts")
         heartSwitch = toggle("Heart rate", null, store.load().heartTrack) { want -> chooseHeartTrack(want) }
-        toggle("Steps", "Each bar covers 15 minutes", homeChoices.steps) { homeChoices.steps = it }
+        stepsSwitch = toggle("Steps", "Each bar covers 15 minutes · " + when {
+            store.load().demo -> "demo data"
+            stepsSource.supported() -> "read from Health Connect"
+            else -> "Health Connect steps need Android 14 or later"
+        }, homeChoices.steps && stepsReadable()) { want -> chooseSteps(want) }
         section("Glucose summary")
         toggle("Insulin on board", null, homeChoices.insulinOnBoard) { homeChoices.insulinOnBoard = it }
         toggle("Carbs on board", null, homeChoices.carbsOnBoard) { homeChoices.carbsOnBoard = it }
@@ -3476,6 +3492,8 @@ open class MainActivity : Activity() {
                 val state = repository.refresh(maxAgeMs = 60_000)
                 val minute = System.currentTimeMillis() / 60_000
                 if (shown?.first != state || shown?.second != minute) {
+                    // Back on Home, and each minute on it: heart rate and steps were read only once, when the app opened.
+                    if (shown?.second != minute) tickHeart()
                     render(state)
                     shown = state to minute
                 } else updateLamps(state)
@@ -3508,6 +3526,13 @@ open class MainActivity : Activity() {
                 if (heartSource.permitted()) setHeartTrack(true) else heartSwitch?.isChecked = false
             }
             refreshHeartRate(); return
+        }
+        if (requestCode == REQUEST_STEPS) {
+            if (stepsOnPending) {
+                stepsOnPending = false
+                if (stepsSource.permitted()) { homeChoices.steps = true; applyHomeChoices() } else stepsSwitch?.isChecked = false
+            }
+            refreshSteps(); return
         }
         if (requestCode == REQUEST_CAMERA_PHOTO) {
             // Allowed: take the photo now. Refused: carbs alone are still useful.
@@ -3654,33 +3679,46 @@ open class MainActivity : Activity() {
      * Loads heart rate for the value in the hero and the chart's track. Demo data has its own,
      * so the demo shows both with no watch and no Health Connect.
      */
-    private fun refreshHeartRate() {
+    private fun refreshHeartRate(restart: Boolean = true) {
         refreshSteps()
         updateHeartRow()
         val settings = store.load()
         chart.showHeart = settings.heartTrack
         val now = System.currentTimeMillis()
         if (settings.demo) {
+            heartRead?.cancel()
             showHeart(DemoData.heartRate(now, HEART_HOURS))
             return
         }
-        scope.launch {
-            val saved=runCatching { heartSource.samples(now - HEART_HOURS * 3_600_000L) }.getOrDefault(emptyList())
-            val current = store.load()
-            if (current.configurationKey == settings.configurationKey && current.demo == settings.demo) showHeart(saved)
+        // A read still running is left to finish on the minute's tick: the first one of an install goes through 14 days.
+        if (heartRead?.isActive == true) { if (restart) heartRead?.cancel() else return }
+        heartReadAt = now
+        heartRead = scope.launch {
+            fun same() = store.load().let { it.configurationKey == settings.configurationKey && it.demo == settings.demo }
+            val from = now - HEART_HOURS * 3_600_000L
+            // What the phone already keeps shows at once (Livia, 2026-12-14: a red heart with no number while the read ran).
+            runCatching { heartSource.saved(from) }.getOrNull()?.takeIf { it.isNotEmpty() && same() }?.let(::showHeart)
+            // A read that failed keeps what is shown; only a finished one may say there is nothing.
+            val read = try { heartSource.samples(from) } catch (e: CancellationException) { throw e } catch (_: Exception) { return@launch }
+            if (same()) showHeart(read)
         }
     }
 
-    /** Steps per 15 minutes for the chart's steps lane: the demo's own, or the source's saved steps. */
+    /** Home's minute: the pulse's age and the lanes follow the clock, and Health Connect is asked again every five minutes. */
+    private fun tickHeart() {
+        if (store.load().demo || System.currentTimeMillis() - heartReadAt >= HEART_REFRESH_MS) refreshHeartRate(restart = false)
+        else if (heartSamples.isNotEmpty()) showHeart(heartSamples)
+    }
+
+    /** Steps per 15 minutes for the chart's steps lane: the demo's own, Health Connect's where allowed, else the source's saved steps. */
     private fun refreshSteps() {
         val settings = store.load()
         val now = System.currentTimeMillis()
         val from = now - HEART_HOURS * 3_600_000L
         if (settings.demo) { chart.steps = DemoData.steps(now, HEART_HOURS); return }
-        if (!settings.connected) { chart.steps = emptyList(); return }
         scope.launch {
             val bins = runCatching {
-                withContext(Dispatchers.IO) {
+                runCatching { stepsSource.bins(from, now) }.getOrDefault(emptyList()).ifEmpty { null } ?: withContext(Dispatchers.IO) {
                     val read = PhoneTracks(this@MainActivity).source(settings, from, now).read("steps", from, now)
                     glucowatch.core.MyViewSeries.stepBins(read.rows.mapNotNull { row ->
                         row.value?.let { glucowatch.core.StepInterval(row.time, row.end ?: row.time, it) } }, from, now)
@@ -4429,6 +4467,7 @@ open class MainActivity : Activity() {
         const val REQUEST_BLUETOOTH = 1
         const val REQUEST_MODEL = 2
         const val REQUEST_HEART = 3
+        const val REQUEST_STEPS = 31
         const val REQUEST_FOOD_PHOTO = 4
         const val REQUEST_CONFIG = 5
         const val REQUEST_EXPORT = 6
@@ -4443,6 +4482,7 @@ open class MainActivity : Activity() {
 
         /** How much heart rate to load: enough for the widest window the chart can be pinched to. */
         const val HEART_HOURS = 48
+        const val HEART_REFRESH_MS = 5 * 60_000L
 
 
         /** A repo can hold dozens of exports; more than this is noise in a phone-sized list. */

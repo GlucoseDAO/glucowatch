@@ -1239,3 +1239,31 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   0.1.37; release 0.1.37 as the 16:25 section says, with the meal profile in the notes. No release before gluco-astra clears.
 - 17:55 CET: the "shorter heart and steps charts" may already be on main (lanes of 34 and 30 dp since 2026-12-13); asked
   gluco-astra which heights its preview `check/home111` uses (my post after 650035174). Build only on its numbers.
+
+## 2026-12-14, 18:15 CET: everything for 0.1.37 is on main (37fab37); the release builds run
+
+- **Main = 37fab37 (version 0.1.37 / code 42).** Landed since 16:25: the meal profile (merge bf842f7, cleared by gluco-astra at
+  41aa0aa, 650035834, with its two wording fixes in 4804687), shorter heart and steps lanes (8238f3e, its numbers), the
+  version commit with `docs/usage.md` "Meals written in more than one place". Branch `meal-profile` deleted on GitHub;
+  `.worktrees/meal-profile` is on a local branch `short-lanes` (landed; the worktree can go).
+- **Release in flight:** `fdroid` = 2f50e67 (local, not pushed yet); jobs 6867618 (free + core check, on
+  `.worktrees/fdroid-0.1.32`) then 6867619 (full + check_builds, on `.worktrees/install-watch`); `jobs/sign-release-0.1.37.sh`
+  is ready; notes written in `release-0.1.37/NOTES.md` under the data folder. **To do when both end with exit 0:** run the
+  signing script (every "compare ok"), tag `v0.1.37` on 2f50e67 and `full-v0.1.37` on 37fab37, push tags and `fdroid`,
+  `gh release create v0.1.37` with the seven paths written out and `--notes-file`, `gh release view`, tell Livia.
+- Emulator checks of the day: `jobs/mealprofile/` (`demo7.out` 14 of 14; `cob60.py`: 60 g 30 min ago, no loop, ≈ 50 g).
+- Next version commit: `43L to "0.1.38"`. Emulator command files: next is cmd-205; no emulator job of mine runs.
+
+## 2026-12-14, 18:25 CET: 0.1.37 is published
+
+- **Published 18:22 CET** (`gh release view`: not a draft, latest, seven files). Version commit 37fab37 on main, tag `v0.1.37` on
+  the F-Droid commit 2f50e67, `full-v0.1.37` on 37fab37, branch `fdroid` pushed. Jobs 6867618 (free + core check) and 6867619
+  (full + check_builds), `jobs/sign-release-0.1.37.sh` (five "compare ok"), files and `NOTES.md` in `release-0.1.37/`.
+  gluco-astra: no remaining hold (650041923). Told Livia under 650024535, with what was not checked.
+- **Not done:** signed files on an emulator, F-Droid scanner, any real phone or watch. JVM only: an account switch, a meal in
+  three places, a source's correction, CareLink or a Clarity file as a meal source (Livia's own case is photo + pump: asked
+  her to send the Original entries screen if the pump's entry is missing).
+- **Open:** [issue 47](https://github.com/GlucoseDAO/glucowatch/issues/47) (summary and meal list after a pan); issue 46 (loop
+  value carried through partial reports); a known-value check of carbs on board with a profile beyond the phone on a screen.
+  `.worktrees/meal-profile` (local branch `short-lanes`, landed) can be removed.
+- Next version commit: `43L to "0.1.38"`. Nothing of mine runs. Emulator command files: next is cmd-205.

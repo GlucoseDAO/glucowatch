@@ -39,6 +39,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Optional foreground-only Health Connect heart-rate display on Android 14+. -->
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <!-- Optional foreground-only Health Connect steps for Home's steps lane on Android 14+; read for display, not kept. -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
     <!-- Heart rate for a trial that goes on with the screen closed (Android 14+ Health Connect asks for this apart). -->
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 

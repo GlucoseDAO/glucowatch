@@ -102,6 +102,13 @@ internal class TrialCurveView(context: Context) : View(context) {
      * Shows [readings] of a track up to [nowMs]. With [open] set, that locked curve is drawn at its own
      * moments and nothing can be drawn; without it the columns start from now and wait for a finger.
      */
+    /**
+     * False for a trial that is not running: its chart ends at the last kept reading, a moment in the past, so that
+     * moment carries its clock time instead of "now" and nothing can be drawn from it. Scrolling back still works.
+     */
+    var live: Boolean = true
+        set(value) { if (field != value) { field = value; if (!value) { drawn = arrayOfNulls(drawn.size); lastColumn = -1 }; invalidate() } }
+
     fun show(rules: TrialRules, readings: List<TrialReading>, nowMs: Long, open: OpenCurve?) {
         val newGrid = rules.grid(open?.lockedMs ?: nowMs)
         // A drawing in progress is kept while the clock moves on; it is dropped only when the columns change shape.
@@ -112,6 +119,7 @@ internal class TrialCurveView(context: Context) : View(context) {
         }
         this.rules = rules; this.readings = readings; this.nowMs = nowMs; this.open = open; grid = newGrid
         contentDescription = if (open != null) "Your locked guess for ${rules.track} and the real line so far"
+            else if (!live) "Chart of ${rules.track}, stopped. It ends at the last reading kept, ${clock.format(Instant.ofEpochMilli(nowMs))}. Drag sideways for earlier readings."
             else "Chart of ${rules.track}. Drag across the right part to draw your guess."
         invalidate()
     }
@@ -187,9 +195,9 @@ internal class TrialCurveView(context: Context) : View(context) {
         val nowX = x(nowMs)
         canvas.drawLine(nowX, top, nowX, bottom, dashed)
         // "now" sits left of its line and the guess's end time right of it, so a short guess never prints one over the other.
-        val nowText = "now"
+        val nowText = if (live) "now" else clock.format(Instant.ofEpochMilli(nowMs))
         canvas.drawText(nowText, nowX - label.measureText(nowText) - dp(3f), height - dp(6f), label)
-        grid.lastOrNull()?.let {
+        if (live || open != null) grid.lastOrNull()?.let {
             val end = clock.format(Instant.ofEpochMilli(it))
             val at = (x(it) - label.measureText(end) / 2).coerceAtLeast(nowX + dp(3f)).coerceAtMost(width - label.measureText(end) - dp(1f))
             canvas.drawText(end, at, height - dp(6f), label)
@@ -238,8 +246,8 @@ internal class TrialCurveView(context: Context) : View(context) {
             canvas.drawCircle(px, py, dp(3.2f), dot)
         }
         canvas.drawPath(curve, guess)
-        if (panMs > 0) canvas.drawText("Earlier readings · drag to the left to come back to now", left + dp(6f), top + dp(16f), label)
-        else if (open == null && values.all { it == null } && grid.isNotEmpty()) {
+        if (panMs > 0) canvas.drawText(if (live) "Earlier readings · drag to the left to come back to now" else "Earlier readings · drag to the left to come back", left + dp(6f), top + dp(16f), label)
+        else if (live && open == null && values.all { it == null } && grid.isNotEmpty()) {
             // A short guess leaves a narrow strip: the hint moves left so it is never cut at the edge.
             val hint = "Draw your guess here"
             canvas.drawText(hint, (x(grid.first()) + dp(6f)).coerceAtMost(width - label.measureText(hint) - dp(2f)), top + dp(16f), label)
@@ -254,7 +262,7 @@ internal class TrialCurveView(context: Context) : View(context) {
         // A touch that starts on the past, or on a locked chart, stays a scroll for its whole length; only one that
         // starts ahead of now draws.
         if (event.actionMasked == MotionEvent.ACTION_DOWN)
-            onPast = event.x < (if (grid.isEmpty()) right else firstColumnEdge()) || open != null
+            onPast = event.x < (if (grid.isEmpty()) right else firstColumnEdge()) || open != null || !live
         if (onPast) return pan(event)
         if (open != null || grid.isEmpty() || panMs > 0) return false
         when (event.actionMasked) {

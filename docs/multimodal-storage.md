@@ -23,12 +23,13 @@ requirements for the models are folded in. The open decisions are at the end.
 | Retained health history (glucose, insulin, carbs, pump events) | `filesDir/exercise-history/<account>-<UTC day>.json.gz` (`ExerciseHistoryStore`) | until deleted | `ExportRow` lists, the reports, forecast comparisons |
 | Workouts, with their heart rate, speed, elevation and distance | `filesDir/workouts/strava/`, native originals plus compressed JSON; body-owned tracks indexed on import or range read | retained | workout viewer/PDF and stored tracks |
 | Heart rate outside workouts | Health Connect pages retained as body-owned tracks (`HeartRateSource`, Android 14 and later, foreground permission) | retained after collection | heart-rate card and stored history |
-| Steps, sleep | not read | none | nothing |
+| Steps | read from Health Connect while Home is open (`StepsSource`, Android 14 and later, its own permission), summed per 15 minutes by Health Connect | not kept | Home's steps lane |
+| Sleep | not read | none | nothing |
 | Stored forecasts | forecast tracks with model revision and origin (`PhonePredictionArchive`); old 40-entry file remains a compatibility index | durable tracks, paged history | forecast history and comparisons |
 
 Provider and workout originals retain rich native metadata. Numeric history is exposed through
 `PhoneTracks` and `HealthHistoryRepository` so history, comparisons and exports share reads rather
-than creating a separate chart archive. Steps and sleep still have no collector; the live model-input
+than creating a separate chart archive. Steps are shown but not collected into tracks, and sleep has no collector; the live model-input
 path has not been migrated to manifest-driven multimodal queries.
 
 As of **0.1.22**, retention follows [D19](DECISIONS.md#d19-nothing-on-the-phone-expires-data-goes-only-when-the-person-deletes-it-2026-12-10).

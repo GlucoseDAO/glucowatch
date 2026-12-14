@@ -1,0 +1,1 @@
+Same version as the phone app, which now reads steps and keeps heart rate on Home. No change to the watch app itself.

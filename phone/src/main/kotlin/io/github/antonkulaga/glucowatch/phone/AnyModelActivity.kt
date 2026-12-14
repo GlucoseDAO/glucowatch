@@ -81,6 +81,9 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        // Android 13 and later hand Back to this callback; an app built for Android 16 no longer gets onBackPressed.
+        if (android.os.Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(
+            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, android.window.OnBackInvokedCallback { if (!up()) finish() })
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(4), dp(18), dp(28)) }
         scroll = ScrollView(this).apply { setBackgroundColor(Brand.BACKGROUND); addView(body) }
         setContentView(scroll)
@@ -141,7 +144,13 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (page != "list") { clearPhone(); page = "list"; current = null; turns.clear(); attached = null; show() } else @Suppress("DEPRECATION") super.onBackPressed()
+        if (!up()) @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    /** Back inside Any model: from a model's page to the list. False on the list, where Back leaves the screen. */
+    private fun up(): Boolean {
+        if (page == "list") return false
+        clearPhone(); page = "list"; current = null; turns.clear(); attached = null; show(); return true
     }
 
     private fun show() {

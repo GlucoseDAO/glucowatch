@@ -1,0 +1,1 @@
+Steps on Home are read from Health Connect: turn Steps on under Edit and allow the access. Heart rate shows the saved readings at once and is read again while Home is open. Trials: an opened trial fills at once, a stopped one keeps its chart, and Back returns to the list of trials. The Customize button beside the chart is gone; Edit under the chart opens the same choices.
