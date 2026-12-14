@@ -733,8 +733,12 @@ def log_meal(fixture, path='fast'):
     The taps on the app are counted from here on: the caller taps Save meal and stops the count."""
     tab('Home')
     TAPS.update(on=True, app=0, agreement=0)
-    # Home's row says Food since 0.1.37; an older build had a row that said Log a meal: photo or image.
-    tap('Food' if find(lambda t: t == 'Food', 4) is not None else 'Log a meal: photo or image', swipes=4, wait=2)
+    # Home's row says Food since 0.1.37; an older build had a row that said Log a meal: photo or image. One pass
+    # down the page for either, so the older row is not scrolled past while looking for the newer one.
+    row = find(lambda t: t in ('Food', 'Log a meal: photo or image'), 4)
+    if row is None:
+        raise RuntimeError('No Food or Log a meal on Home: ' + ' | '.join(texts())[:400])
+    tap_node(row, 2)
     tap('Choose an image', swipes=0, wait=4)
     tap('Albums', swipes=0, wait=2)
     entry = None
