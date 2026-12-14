@@ -1239,3 +1239,17 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   0.1.37; release 0.1.37 as the 16:25 section says, with the meal profile in the notes. No release before gluco-astra clears.
 - 17:55 CET: the "shorter heart and steps charts" may already be on main (lanes of 34 and 30 dp since 2026-12-13); asked
   gluco-astra which heights its preview `check/home111` uses (my post after 650035174). Build only on its numbers.
+
+## 2026-12-14, 18:15 CET: everything for 0.1.37 is on main (37fab37); the release builds run
+
+- **Main = 37fab37 (version 0.1.37 / code 42).** Landed since 16:25: the meal profile (merge bf842f7, cleared by gluco-astra at
+  41aa0aa, 650035834, with its two wording fixes in 4804687), shorter heart and steps lanes (8238f3e, its numbers), the
+  version commit with `docs/usage.md` "Meals written in more than one place". Branch `meal-profile` deleted on GitHub;
+  `.worktrees/meal-profile` is on a local branch `short-lanes` (landed; the worktree can go).
+- **Release in flight:** `fdroid` = 2f50e67 (local, not pushed yet); jobs 6867618 (free + core check, on
+  `.worktrees/fdroid-0.1.32`) then 6867619 (full + check_builds, on `.worktrees/install-watch`); `jobs/sign-release-0.1.37.sh`
+  is ready; notes written in `release-0.1.37/NOTES.md` under the data folder. **To do when both end with exit 0:** run the
+  signing script (every "compare ok"), tag `v0.1.37` on 2f50e67 and `full-v0.1.37` on 37fab37, push tags and `fdroid`,
+  `gh release create v0.1.37` with the seven paths written out and `--notes-file`, `gh release view`, tell Livia.
+- Emulator checks of the day: `jobs/mealprofile/` (`demo7.out` 14 of 14; `cob60.py`: 60 g 30 min ago, no loop, ≈ 50 g).
+- Next version commit: `43L to "0.1.38"`. Emulator command files: next is cmd-205; no emulator job of mine runs.
