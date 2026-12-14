@@ -3936,12 +3936,13 @@ open class MainActivity : Activity() {
         val loop = state.loop?.takeUnless { it.isStale(now) }
         val bolus = chart.treatments.lastManualBolus(now)
         iobValue.text = loop?.iob?.let { "${formatAmount(it, 1)} U" } ?: "—"
-        // A loop's own estimate when there is one. Without it, the meals logged here and the source's carbohydrates,
-        // each counted down over three hours (LoggedCarbs), marked as an estimate from the log.
-        val logged = if (loop?.cob != null) null else glucowatch.core.LoggedCarbs.onBoard(glucowatch.core.LoggedTreatments.merge(state.treatments,
-            foodLog.all().filter { it.carbs > 0 }.map { Treatment(it.timeMillis, carbs = it.carbs) }), now)
+        // A loop's own estimate when there is one. Without it, the meals logged on this phone alone, each counted down
+        // over three hours (LoggedCarbs), marked as an estimate from the log. The source's own carbohydrate entries
+        // are left out: matching them to the log by time lost a snack beside a meal and doubled a meal entered twice.
+        val logged = if (loop?.cob != null) null else glucowatch.core.LoggedCarbs.onBoard(
+            foodLog.all().filter { it.carbs > 0 }.map { Treatment(it.timeMillis, carbs = it.carbs) }, now)
         cobValue.text = loop?.cob?.let { "${formatAmount(it, 0)} g" } ?: logged?.let { "≈ ${formatAmount(it, 0)} g" } ?: "—"
-        cobNote.text = "from your log, over ${glucowatch.core.LoggedCarbs.ABSORB_MINUTES / 60} h"
+        cobNote.text = "Log estimate · ${glucowatch.core.LoggedCarbs.ABSORB_MINUTES / 60} h"
         cobNote.visibility = if (logged != null) View.VISIBLE else View.GONE
         val parts = listOfNotNull(
             bolus?.let { "last bolus ${formatAmount(it.insulin, 1)} U, ${formatAge((now - it.timeMillis) / 60_000)} ago" },
