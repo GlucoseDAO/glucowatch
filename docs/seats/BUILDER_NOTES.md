@@ -1075,3 +1075,167 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   layout with small side tabs and no dead lower row (gluco-astra's preview 649928160, not approved yet); "why no carbs on
   board" after a logged meal (gluco-astra answered 649930230, preview 649930733); the iris face (preview stage).
 - Emulator command files: next is cmd-185. Runner 6864130 ends by itself (IDLE 600).
+
+## 2026-12-14, 13:40 CET: 0.1.36 is published
+
+- **Published 13:32 CET** (`gh release view`: not a draft, latest, seven files). Version commit 5ce8099 on main (meal-photo merged
+  at df77c4c, cleared by gluco-astra 649938548), tag `v0.1.36` on the F-Droid commit 7e8be8f, `full-v0.1.36` on 5ce8099, branch
+  `fdroid` pushed. Jobs 6864517 (free + core check) and 6864518 (full + check_builds), `jobs/sign-release-0.1.36.sh`, files
+  and `NOTES.md` in `release-0.1.36/`. The forge gate wants every path in `gh release create` written out, no shell variable.
+  Not done: signed files on an emulator, F-Droid scanner, a Samsung. Told Livia under 649929043.
+- **Next version commit:** add `42L to "0.1.37"` to `WatchVersions.NAMES`.
+- **Owed to Livia, in her order of urgency as I read it (mine, not hers):** (1) Home: small side tabs, remove the dead lower row
+  (gluco-astra's preview 649928160; D28 wants her yes on the picture first); (2) carbs on board after a logged meal
+  (649930230, 649930733); (3) forecast centred on Classic only; (4) stronger curve for Arc Lite; (5) the iris face (previews).
+- Worktrees: `rm29` is on `meal-photo` (landed; can go back to detached main); `fdroid-0.1.32` on `fdroid`; `install-watch` at 5ce8099.
+  Branches `lag-fixes`, `face-lite`, `meal-photo` are landed and can be deleted here and on origin.
+- No job of mine runs. Emulator command files: next is cmd-186.
+
+## 2026-12-14, 14:15 CET: Classic forecast landed (51ce8fc); summary sent to Livia
+
+- **Main = 51ce8fc, not released:** branch `classic-forecast` (cleared by gluco-astra at b9b102e, 649957882): the forecast words
+  are two clear images (`FaceText.forecastImage`, `ForecastWordsComplicationService`, `...CentredComplicationService`), face slots
+  5 and 6 at the end, not customizable, each with a `ListConfiguration id="clock"` inside its Complication (Wear OS accepts
+  it: seen on the emulator, also after an update over an installed face; `jobs/face-words/panel.png`). Words use
+  `state.forecastMinutes`. The app and the face must be updated together (in the guide; say it in the release notes).
+  Not seen: Gluco Arc and Arc Side on this build, ambient, a tap, a custom provider in slot 1, a filled slot 2 on Classic.
+- **Livia asked for a summary (649957499): sent**, with a table of her asks and the question which of four to build first
+  (default: Home side tabs, then carbs on board; both need her yes on gluco-astra's pictures, D28).
+- Next version commit: `42L to "0.1.37"`. No job of mine runs. Emulator command files: next is cmd-187.
+
+## 2026-12-14, 15:00 CET: carbs on board and Arc Lite curve in review; branches deleted; Livia's answers
+
+- **Livia (649960734, 649967519):** approved the stronger Arc Lite curve; carbs on board must come from logged meals when
+  no loop; merged branches are to be deleted when they land (done: ten deleted on GitHub; left `builder`, `fdroid`, seven
+  unmerged); bottom tabs for Home and the iris face (one peak per 5 minutes, longer spikes, a fine connecting line) are
+  gluco-astra's previews first. She proposed a setting for where a person enters meals: I offered "Where I enter my meals"
+  (GlucoPhone / my glucose source / both, same carbs within 15 min once) and wait for her yes (649968496).
+- **Branch `carbs-on-board`, pushed:** `core/LoggedCarbs` (linear over 180 min, five tests) and Home's fallback from the phone's
+  food log alone, "≈ N g" with "Log estimate · 3 h". Emulator at 52664c7: 70 g logged shows ≈ 70 g (`jobs/cob/cob_check.py`,
+  `shots2/`). gluco-astra held 52664c7 (649965360): merge-before-filter fixed in the next commit; its second point, a loop value
+  carried through partial reports, is filed as issue 46 and argued as not this change's (649968305). **Waits on its answer.**
+- **Branch `arc-lite-curve`, pushed, 5169af1:** `lite.py`'s `place` is gluco-astra's arcPro; captured awake and ambient
+  (`jobs/arc-curve/panel.png`), shown to Livia. **Waits on gluco-astra's check (649968545)**, then lands.
+- Both land on main on clearance; a release only on Livia's or Anton's word. Next version commit: `42L to "0.1.37"`.
+- Emulator command files: next is cmd-190; cancel any runner before writing one (or expect the live one to take it).
+
+## 2026-12-14, 15:10 CET: carbs on board landed (0351bcb); Home bar built; Livia's new asks (quota at 97 % here)
+
+- **Main = 0351bcb + notes, not released:** Classic forecast and carbs on board (phone log only, "Log estimate · 3 h"). Issue 46: a
+  loop value carried through partial reports (add the insulin case to it; promised gluco-astra).
+- **Branch `home-bar` in rm29, NOT pushed yet, two commits on main:** Food / Insulin / Edit as one row under the chart, side menu,
+  Log toggle, Keep shortcuts open and the two duplicate rows removed; D39 in DECISIONS; `scripts/my_view_captures.py` takes
+  `home-real-row`. Build and `:core:check` pass (job 6865475); captures in `rm29/data/output/screenshots/my-view/` (job
+  6865476, `jobs/home-shots.sbatch CHECKOUT`, its own AVD). **To do: look at `home-real-row.png`, push, show Livia, ask
+  gluco-astra, land.** Not in it: swipe the chart to earlier readings with a Now button; shorter heart and steps charts.
+- **Arc Lite (Livia 649972203, gluco-astra 649972533): keep BOTH curves.** Clock 3 stays the original; the stronger curve becomes
+  a new clock 5 (new font family, e.g. `glucoarclitecurve_*`; `lite.py` must export both; slot 5's word list needs option 5).
+  Branch `arc-lite-curve` (5169af1, cleared as a replacement) must be reworked that way before landing.
+- **Iris face: Livia passed it (649972203).** To build; gluco-astra's source `data/output/gluco-astra/check/iris110/`. One spike
+  per 5 minutes. Not started.
+- **Meal sources (Livia 649974489):** a setting where the person says where they enter food, several allowed; combined
+  means overlapping entries count once at the larger amount (her example: estimate 37 g, bolused for 70 g: 70 g). COB from
+  the inputs chosen. Needs a screen shown to her first. Not started.
+- **She asked for a complete list of watch faces for this release:** gluco-astra sends the visual list; mine to confirm
+  which are in: Classic, Gluco Arc, Gluco Arc Side, Gluco Arc Lite, Classic Side on main; Arc Lite curved and Iris when built.
+
+## 2026-12-14, 15:25 CET: stopped on the usage limit; two branches in review, one capture running
+
+- **`home-bar` (pushed, 7d63eb6):** built, `:core:check` passes, capture `home-real-row.png` matches the approved mockup and was
+  shown to Livia (649975021). Review asked of gluco-astra (649975052). Land on its clearance, delete the branch.
+- **`arc-lite-both` (pushed, 73dd1a4; rm29 is on it):** clock 3 = the original Arc Lite fonts (identical to main), clock 5 =
+  "Gluco Arc Lite Curved" (`glucoarclitecurved_*`, `lite.py` `curved`), rim and slot 5's word list extended, guide says six
+  clocks. Build job 6865550 and emulator job 6865551 (cmd-190, captures into `jobs/arc-both/up/`: 2-arc-lite-face,
+  3-arc-lite-curved-face, 3c-curved-ambient) were running. To do: look at them, show Livia, ask gluco-astra for the XML,
+  land, then delete `arc-lite-curve` and `arc-lite-both` on GitHub (a force push of the old branch was refused by the
+  permission check, hence the new name). `rm29/scripts/_shots_linear.py` is an untracked temp file: delete.
+- **Not started, in Livia's order:** the meal-sources setting (screen to her first); the Iris face; chart swipe with Now;
+  shorter heart and steps charts. Issue 46 needs the insulin case added.
+- Emulator command files: next is cmd-191. Next version commit: `42L to "0.1.37"`.
+
+## 2026-12-14, 16:05 CET: for 0.1.37: Arc Lite both and the Home row landed; Iris built and in review
+
+- **Main = 9377743 + notes, not released:** Classic forecast centred, carbs on board from the phone log, both Arc Lite curves
+  (clock 3 original, 5 Gluco Arc Lite Curved), the Home row (D39). Landed branches are deleted on GitHub.
+- **Livia: everything approved goes into 0.1.37, Iris included (649977468, 649980015, 649981949).** She must not be left waiting
+  on credits ("i will not tolerate missing implementation", 649986148).
+- **Branch `iris-face`, pushed (rm29 is on it):** D40; `IrisFace.kt`, `FaceText.drawCompact`, `IrisComplicationService`, face slot 7
+  + an option-6 block (clock choice 6 "Iris"). Build and `:core:check` pass. Emulator captures `jobs/iris/panel.png` (awake,
+  later, ambient) and `jobs/iris2/up/` (after the text fix; stale state). Shown to Livia (649996534). **Waits on gluco-astra
+  (649996599).** Then land, then release 0.1.37 as 0.1.36 went: version 0.1.37 / code 42, `42L to "0.1.37"`, three changelogs
+  `42.txt`, release notes must say the watch app and the face go together. I asked Livia whether to hold 0.1.37 for the meal
+  profile; default: release without it.
+- **Meal profile setting (Livia 649974489, 649978126, 649981949):** a profile (looping / pens / pump without loop), main meal
+  log plus extra sources, one counting rule, clear logs in stored data. gluco-astra's previews: `data/output/gluco-astra/check/`
+  `profile121`, `stored123` (pictures 649980592, 649982877). Not started.
+- **Open from gluco-astra:** after panning Home's chart, the summary and meal list still follow "now" (649987558): not filed yet.
+  Issue 46 needs the insulin case.
+- Emulator command files: next is cmd-194. The clock list in the editor does not wrap: `pick N` counts from the current clock.
+
+## 2026-12-14, 16:25 CET: Iris landed (main = c5d58fb); the release question is with Livia
+
+- **Main = c5d58fb, not released.** In it since 0.1.36: Classic forecast centred (slots 5, 6), carbs on board from the phone log,
+  both Arc Lite curves (clock 3 and 5), the Home row (D39), Iris (D40: clock 6, slot 7, `IrisFace.kt`, `core/IrisPlaces`,
+  `FaceText.drawCompact`, `FaceText.forecastWords`: the words now say the minutes left and vanish beside a stale reading).
+  gluco-astra cleared Iris at f866de8 with one fix (502766b, built, in the merge). Landed branches are deleted.
+- **Asked Livia (650004069; copy in `human decisions`): release 0.1.37 now or hold for the meal profile and shorter charts.
+  Default after an hour (about 17:25 CET): release now.** Release as 0.1.36 went: version 0.1.37 / code 42 in the three build
+  files, `42L to "0.1.37"`, three changelogs `42.txt`, `make_fdroid.py SHA`, `release-build.sbatch` on `.worktrees/fdroid-0.1.32`
+  (reset --hard fdroid first), `full-both.sbatch` on `.worktrees/install-watch` (ff to the version commit),
+  `sign-release-0.1.36.sh` copied with the version changed, tags, `gh release create` with every path written out and the
+  notes file written in an earlier call, `gh release view`. Notes must say: update the watch app and the face together;
+  seven clocks; not checked on a real watch, 438/480 px, Iris with in-range or low readings, mg/dL.
+- **Branch `meal-profile` (worktree `.worktrees/meal-profile`, pushed, 7b2fb1c):** `core/MealCounting.kt` + seven tests,
+  `:core:check` passes; review asked of gluco-astra inside 650000465, no answer yet. Next: settings screens (three steps,
+  preview `profile121`), entries gathered from the food log (photo or manual), CareLink, Nightscout and a Clarity CSV with
+  stable ids, COB through `MealCounting.onBoard`, Stored history with "why" and "These were separate meals" (`stored123`); D41.
+- **Also owed:** shorter heart and steps charts on Home (preview home124); summary and meal list following the chart's visible
+  interval after a pan (649987558); issue 46 gets the insulin case.
+- Emulator command files: next is cmd-195. No job of mine runs.
+
+## 2026-12-14, 16:40 CET: meal counting fixed after gluco-astra's hold (c07823f); recheck asked
+
+- **gluco-astra held 7b2fb1c (650001185)** with three reproduced faults: the wrong meal joined (107 g or 90 g by where a snack
+  fell, list order at equal times), identity (a replayed pump id counted twice; bare ids shared across sources), an entry
+  timed ahead changing the count. It asked that these be answered before any settings screen is wired into Home.
+- **`meal-profile` = c07823f, pushed; `:core:check` passes (job 6866296, 15 cases).** `MealKey(source, account, id)`,
+  `MealEntry.revision` and `copyOf`, `MealMatch` (SINGLE, PERSON, LINKED, NEAR), `MealCorrections(separate, same)`,
+  `count(entries, profile, now, corrections)`, `onBoard(entries, profile, now, corrections)`. My readings, said to gluco-astra:
+  "profile" in its "scope ids by profile and source" taken as the source's account key; among several partners the nearest in
+  amount wins, then in time; a non-number amount is refused and the revision before it stands. **Waits on its recheck.**
+- The pan mismatch (649987558) is [issue 47](https://github.com/GlucoseDAO/glucowatch/issues/47). Issue 46 already names insulin on board.
+- gluco-astra's previews to build from: shorter chart `check/home111` (rightmost phone); `check/home124` holds the pan regression.
+- Still: Livia's release answer (650004069), default release 0.1.37 at about 17:25 CET without the meal profile.
+
+## 2026-12-14, 16:55 CET: the meal profile goes into 0.1.37 (Livia); no release at 17:25
+
+- **Livia (650008232): "why can't we have the food in 1.37?"** Answered (650012341): it goes in; 0.1.37 is published only when
+  the profile works end to end on the phone. **The 17:25 default release is off.** gluco-astra recommends the same (650008581).
+- **`meal-profile` = d2025d5, pushed, `:core:check` passes (job 6866451, 18 cases).** gluco-astra passed c07823f's three fixes
+  (650008248) and held for two cases in `current()`, both answered in d2025d5; second recheck asked (650013484).
+  Agreed with it: the caller hands only the active accounts' entries; amount before time for NEAR guesses; the screen shows
+  a guess as a guess, with a split in history.
+- **Next, in order:** D41 in DECISIONS; the three settings steps (`check/profile121`); entries gathered from the food log,
+  CareLink, Nightscout, a Clarity CSV, with stable ids and account keys; Home's carbs on board through `MealCounting.onBoard`;
+  Stored history with "why" and "These were separate meals" (`check/stored123`); emulator pictures of each to Livia; then
+  shorter heart and steps charts (`check/home111`), issue 47, and the release.
+
+## 2026-12-14, 17:50 CET: the meal profile is built on `meal-profile` (41aa0aa); pictures posted; waits on gluco-astra
+
+- **`meal-profile` = 41aa0aa, pushed, not on main.** `:core:check` (23 cases in `MealCountingTest`) and the phone debug build pass
+  (job 6867251). In it: D41; `MealProfileActivity` (Connect › Meal profile, three steps), `MealHistoryActivity` (Files & storage ›
+  Meals as counted), `MealStore`, `PhoneMeals`, `PhoneRepository.meals` / `liveMeals`, Home's carbs on board through
+  `MealCounting.onBoard`; core `MealGathering` (an entry's id is its time), `MealFormat`, `MealCorrections.split` / `rejoined`,
+  `StoredMealCache`. gluco-astra's three phone findings (old account's carbs on board, a three-place split undone to 140 g, a
+  source's downward correction coming back from stored history) are fixed in it; it passed them locally on the JVM (650032567).
+- **Emulator:** `scripts/meal_profile_check.py APK` passes 14 of 14 on demo data (`jobs/mealprofile/demo6.out`, pictures `demo6/`,
+  panels `panel-profile.png`, `panel-history.png`). The worktree has a `.env` link for `--source nocturne`; Livia's public record
+  has no carbohydrate entry in its last 7 days, so that run stops at step 4. Rig: cmd files into `jobs/iow/`, next is cmd-204;
+  runner 6866778 ends by itself.
+- **Posted:** pictures to Livia (650035132, 650035174), review asked of gluco-astra in the second. **Waits on both.**
+- **Not run on a screen:** an account switch, three places, a source's correction, CareLink or a Clarity file as a source, Home's
+  carbs-on-board number against a known value (demo data has a loop value, so the log estimate does not show), a real phone.
+- **Then:** land on main, delete the branch; shorter heart and steps charts (`check/home111`) if Livia still wants them in
+  0.1.37; release 0.1.37 as the 16:25 section says, with the meal profile in the notes. No release before gluco-astra clears.
+- 17:55 CET: the "shorter heart and steps charts" may already be on main (lanes of 34 and 30 dp since 2026-12-13); asked
+  gluco-astra which heights its preview `check/home111` uses (my post after 650035174). Build only on its numbers.

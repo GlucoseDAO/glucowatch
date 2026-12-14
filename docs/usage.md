@@ -87,6 +87,20 @@ The file starts on the device day when the interval reaches further back. [Expor
 describes each column. The CSV is the form to use
 for a model: a basal rate is a setting, not a dose.
 
+### Meals written in more than one place
+
+If you write carbohydrates in more than one place (an estimate from a photo on the phone, the amount you give
+your pump for a bolus, a loop's uploads, a sensor app), open **Connect → Meal profile** once. It asks how you take
+insulin and which log you use most, which other places to include, and one rule for a meal written twice: the
+larger amount, or your main log's. Entries in two places within 15 minutes are taken for one meal and counted
+once; two entries in the same place are always two meals. You are not asked at each meal.
+
+**About → Files & storage → Meals as counted** lists each meal with every original entry and why its amount was
+taken. A match by time is a guess and says so: open the meal and tap **These were separate meals** to part it, or
+**Count them as one meal again** to undo that. When no loop reports carbs on board, Home estimates it from these
+meals, each counted down in a straight line over three hours, marked "≈" and "Log estimate · 3 h". With no profile
+set, only meals logged on the phone are counted.
+
 You can also import an existing configuration with **Connect → Upload .env / YAML** or
 **Import from URL**. See [configuration import](configuration-import.md) and the
 [YAML example](../config.example.yaml). A filled configuration contains credentials; keep it private.

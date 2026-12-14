@@ -1,0 +1,1 @@
+The forecast words say how many minutes are left and vanish beside an old reading. Update the watch app and the watch face together: the face's new clocks need this version.

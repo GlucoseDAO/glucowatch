@@ -3,11 +3,13 @@
   GlucoWatch face (Watch Face Format v1, 450x450 design canvas, laid out for a round screen).
   Back to front: a light gray in-range tint, then the type, then a thin glucose line.
   The clock is a choice in the watch's face editor: Classic (translucent white Modak digits, stacked in the
-  middle), Gluco Arc (digits that fill the dial), Gluco Arc Side (digits that fill its right half) Gluco Arc Lite (thin digits there) or Classic Side (thin upright digits there).
+  middle), Gluco Arc (digits that fill the dial), Gluco Arc Side (digits that fill its right half) Gluco Arc Lite (thin digits there), Classic Side (thin upright digits there) Gluco Arc Lite Curved (thin digits bent along the rim) or Iris (glucose around the rim, a small clock inside).
   The reading, its change and age and the forecast words are painted by the app, left of the centre. Date, heart rate and battery sit on the rim.
   All glucose data comes from the GlucoWatch app through complications:
     slot 0  value + trend      (GlucoseValueComplicationService, SMALL_IMAGE)
     slot 1  glucose chart      (GlucoseChartComplicationService, SMALL_IMAGE or PHOTO_IMAGE)
+    slot 7  the Iris clock's whole picture: glucose around the rim, the words in the middle (IrisComplicationService)
+    slot 5, 6  the forecast words as an image: at the left (clocks 1 to 5) or in the bottom middle (Classic)
     slot 2  optional forecast  (PredictionComplicationService, empty unless enabled in the app)
     slot 3  IOB / COB          (LoopComplicationService, Nightscout with a loop only)
     slot 4  last bolus / carbs (TreatmentComplicationService, Nightscout only)
@@ -30,6 +32,8 @@
             <ListOption id="2" displayName="clock_arc_side" />
             <ListOption id="3" displayName="clock_arc_lite" />
             <ListOption id="4" displayName="clock_classic_side" />
+            <ListOption id="5" displayName="clock_arc_lite_curved" />
+            <ListOption id="6" displayName="clock_iris" />
         </ListConfiguration>
     </UserConfigurations>
 
@@ -200,6 +204,41 @@
                     <Variant mode="AMBIENT" target="alpha" value="110" />
                     <Text align="START">
                         <Font family="glucoclassicside_se" size="450" weight="NORMAL" color="#FFFFFFFF">
+                            <Template>%d<Parameter expression="[MINUTE] % 10" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </ListOption>
+            <ListOption id="5">
+                <!-- Gluco Arc Lite Curved: the thin digits with both rows bent along the rim (design/gluco-arc/lite.py). Added last, so earlier choices keep their numbers. -->
+                <PartText x="225" y="0" width="260" height="450">
+                    <Variant mode="AMBIENT" target="alpha" value="110" />
+                    <Text align="START">
+                        <Font family="glucoarclitecurved_nw" size="450" weight="NORMAL" color="#FFFFFFFF">
+                            <Template>%d<Parameter expression="floor([HOUR_0_23] / 10)" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="225" y="0" width="260" height="450">
+                    <Variant mode="AMBIENT" target="alpha" value="110" />
+                    <Text align="START">
+                        <Font family="glucoarclitecurved_ne" size="450" weight="NORMAL" color="#FFFFFFFF">
+                            <Template>%d<Parameter expression="[HOUR_0_23] % 10" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="225" y="0" width="260" height="450">
+                    <Variant mode="AMBIENT" target="alpha" value="110" />
+                    <Text align="START">
+                        <Font family="glucoarclitecurved_sw" size="450" weight="NORMAL" color="#FFFFFFFF">
+                            <Template>%d<Parameter expression="floor([MINUTE] / 10)" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="225" y="0" width="260" height="450">
+                    <Variant mode="AMBIENT" target="alpha" value="110" />
+                    <Text align="START">
+                        <Font family="glucoarclitecurved_se" size="450" weight="NORMAL" color="#FFFFFFFF">
                             <Template>%d<Parameter expression="[MINUTE] % 10" /></Template>
                         </Font>
                     </Text>
@@ -533,6 +572,61 @@
                     </PartText>
                 </Group>
             </ListOption>
+            <ListOption id="5">
+                <!-- The date on the rim, turned to follow it, left of the status icons the watch draws at the top. -->
+                <PartText x="59" y="37" width="100" height="32" pivotX="0.5" pivotY="0.5" angle="-34">
+                    <Text align="CENTER">
+                        <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#FFFFFFFF">
+                            <Template><![CDATA[%02d.%02d]]><Parameter expression="[DAY]" /><Parameter expression="[MONTH]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+
+                <!-- The heart rate on the rim. A missing sensor is a dash. -->
+                <Group name="heart" x="7" y="104" width="100" height="32" pivotX="0.5" pivotY="0.5" angle="-58">
+                    <PartText x="0" y="0" width="28" height="32">
+                        <Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="22" color="#FFF0525A"><Template>♥</Template></Font></Text>
+                    </PartText>
+                    <Condition>
+                        <Expressions>
+                            <Expression name="hasHeartRate"><![CDATA[[HEART_RATE] > 0]]></Expression>
+                        </Expressions>
+                        <Compare expression="hasHeartRate">
+                            <PartText x="28" y="0" width="72" height="32">
+                                <Text align="START" ellipsis="TRUE">
+                                    <Font family="SYNC_TO_DEVICE" size="22" weight="MEDIUM" color="#FFF0525A">
+                                        <Template>%d<Parameter expression="round([HEART_RATE])" /></Template>
+                                    </Font>
+                                </Text>
+                            </PartText>
+                        </Compare>
+                        <Default>
+                            <PartText x="28" y="0" width="72" height="32">
+                                <Text align="START"><Font family="SYNC_TO_DEVICE" size="22" color="#FFF0525A"><Template>--</Template></Font></Text>
+                            </PartText>
+                        </Default>
+                    </Condition>
+                </Group>
+
+                <!-- The battery on the lower rim. -->
+                <Group name="battery" x="103" y="404" width="110" height="32" pivotX="0.5" pivotY="0.5" angle="19">
+                    <PartDraw x="0" y="4" width="28" height="22">
+                        <RoundRectangle x="0" y="3" width="20" height="14" cornerRadiusX="2" cornerRadiusY="2">
+                            <Stroke color="#FFFFFFFF" thickness="2" />
+                        </RoundRectangle>
+                        <Rectangle x="21" y="7" width="3" height="6">
+                            <Fill color="#FFFFFFFF" />
+                        </Rectangle>
+                    </PartDraw>
+                    <PartText x="32" y="0" width="120" height="32">
+                        <Text align="START" ellipsis="TRUE">
+                            <Font family="SYNC_TO_DEVICE" size="22" weight="MEDIUM" color="#FFFFFFFF">
+                                <Template>%d%%<Parameter expression="[BATTERY_PERCENT]" /></Template>
+                            </Font>
+                        </Text>
+                    </PartText>
+                </Group>
+            </ListOption>
         </ListConfiguration>
 
         <!-- The line and the forecast, painted last so they cross the type. -->
@@ -610,5 +704,176 @@
             </Complication>
             <Complication type="EMPTY" />
         </ComplicationSlot>
+
+        <!-- The forecast words under the age, at the left. Painted by the app, shown by the clocks that want it there. Not a choice in the editor. -->
+        <ComplicationSlot slotId="5" displayName="Forecast words" x="0" y="0" width="450" height="450"
+            supportedTypes="SMALL_IMAGE" isCustomizable="FALSE">
+            <DefaultProviderPolicy
+                defaultSystemProvider="EMPTY" defaultSystemProviderType="SMALL_IMAGE"
+                primaryProvider="io.github.antonkulaga.glucowatch/io.github.antonkulaga.glucowatch.complications.ForecastWordsComplicationService"
+                primaryProviderType="SMALL_IMAGE" />
+            <BoundingBox x="0" y="0" width="450" height="450" />
+            <Complication type="SMALL_IMAGE">
+                <Group name="words5" x="0" y="0" width="450" height="450">
+                    <ListConfiguration id="clock">
+                        <ListOption id="1">
+                            <PartImage x="0" y="0" width="450" height="450">
+                                <Variant mode="AMBIENT" target="alpha" value="160" />
+                                <Image resource="[COMPLICATION.SMALL_IMAGE]" />
+                            </PartImage>
+                        </ListOption>
+                        <ListOption id="2">
+                            <PartImage x="0" y="0" width="450" height="450">
+                                <Variant mode="AMBIENT" target="alpha" value="160" />
+                                <Image resource="[COMPLICATION.SMALL_IMAGE]" />
+                            </PartImage>
+                        </ListOption>
+                        <ListOption id="3">
+                            <PartImage x="0" y="0" width="450" height="450">
+                                <Variant mode="AMBIENT" target="alpha" value="160" />
+                                <Image resource="[COMPLICATION.SMALL_IMAGE]" />
+                            </PartImage>
+                        </ListOption>
+                        <ListOption id="4">
+                            <PartImage x="0" y="0" width="450" height="450">
+                                <Variant mode="AMBIENT" target="alpha" value="160" />
+                                <Image resource="[COMPLICATION.SMALL_IMAGE]" />
+                            </PartImage>
+                        </ListOption>
+                        <ListOption id="5">
+                            <PartImage x="0" y="0" width="450" height="450">
+                                <Variant mode="AMBIENT" target="alpha" value="160" />
+                                <Image resource="[COMPLICATION.SMALL_IMAGE]" />
+                            </PartImage>
+                        </ListOption>
+                    </ListConfiguration>
+                </Group>
+            </Complication>
+            <Complication type="EMPTY" />
+        </ComplicationSlot>
+
+        <!-- The forecast words in the bottom middle, for Classic. Painted by the app, shown by the clocks that want it there. Not a choice in the editor. -->
+        <ComplicationSlot slotId="6" displayName="Forecast words, Classic" x="0" y="0" width="450" height="450"
+            supportedTypes="SMALL_IMAGE" isCustomizable="FALSE">
+            <DefaultProviderPolicy
+                defaultSystemProvider="EMPTY" defaultSystemProviderType="SMALL_IMAGE"
+                primaryProvider="io.github.antonkulaga.glucowatch/io.github.antonkulaga.glucowatch.complications.ForecastWordsCentredComplicationService"
+                primaryProviderType="SMALL_IMAGE" />
+            <BoundingBox x="0" y="0" width="450" height="450" />
+            <Complication type="SMALL_IMAGE">
+                <Group name="words6" x="0" y="0" width="450" height="450">
+                    <ListConfiguration id="clock">
+                        <ListOption id="0">
+                            <PartImage x="0" y="0" width="450" height="450">
+                                <Variant mode="AMBIENT" target="alpha" value="160" />
+                                <Image resource="[COMPLICATION.SMALL_IMAGE]" />
+                            </PartImage>
+                        </ListOption>
+                    </ListConfiguration>
+                </Group>
+            </Complication>
+            <Complication type="EMPTY" />
+        </ComplicationSlot>
+
+        <!-- Iris (D40): the app's picture of glucose around the rim with the words in the middle, opaque, laid over
+             the layers the other clocks use; shown by the Iris clock only. Not a choice in the editor. -->
+        <ComplicationSlot slotId="7" displayName="Iris ring" x="0" y="0" width="450" height="450"
+            supportedTypes="SMALL_IMAGE" isCustomizable="FALSE">
+            <DefaultProviderPolicy
+                defaultSystemProvider="EMPTY" defaultSystemProviderType="SMALL_IMAGE"
+                primaryProvider="io.github.antonkulaga.glucowatch/io.github.antonkulaga.glucowatch.complications.IrisComplicationService"
+                primaryProviderType="SMALL_IMAGE" />
+            <BoundingBox x="0" y="0" width="450" height="450" />
+            <Complication type="SMALL_IMAGE">
+                <Group name="iris" x="0" y="0" width="450" height="450">
+                    <ListConfiguration id="clock">
+                        <ListOption id="6">
+                            <PartImage x="0" y="0" width="450" height="450">
+                                <Image resource="[COMPLICATION.SMALL_IMAGE]" />
+                            </PartImage>
+                        </ListOption>
+                    </ListConfiguration>
+                </Group>
+            </Complication>
+            <Complication type="EMPTY" />
+        </ComplicationSlot>
+
+        <!-- The Iris clock's own parts, over its picture: a dimmer for the always-on state (the picture is opaque, so
+             it cannot be dimmed by its own transparency without the other layers showing through), the time small
+             on the right of the middle, date and heart rate above it, the battery in the ring's gap at the bottom. -->
+        <ListConfiguration id="clock">
+            <ListOption id="6">
+                <PartDraw x="0" y="0" width="450" height="450" alpha="0">
+                    <Variant mode="AMBIENT" target="alpha" value="95" />
+                    <Rectangle x="0" y="0" width="450" height="450">
+                        <Fill color="#FF000000" />
+                    </Rectangle>
+                </PartDraw>
+                <PartText x="169" y="127" width="214" height="108" alpha="160">
+                    <Variant mode="AMBIENT" target="alpha" value="100" />
+                    <Text align="CENTER">
+                        <Font family="modak" size="110" weight="NORMAL" color="#FFFFFFFF">
+                            <Template>%02d<Parameter expression="[HOUR_0_23]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="169" y="202" width="214" height="108" alpha="160">
+                    <Variant mode="AMBIENT" target="alpha" value="100" />
+                    <Text align="CENTER">
+                        <Font family="modak" size="110" weight="NORMAL" color="#FFFFFFFF">
+                            <Template>%02d<Parameter expression="[MINUTE]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="205" y="112" width="80" height="28">
+                    <Text align="CENTER">
+                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="#FFFFFFFF">
+                            <Template><![CDATA[%02d.%02d]]><Parameter expression="[DAY]" /><Parameter expression="[MONTH]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <Group name="irisheart" x="150" y="112" width="60" height="28">
+                    <PartText x="0" y="0" width="24" height="28">
+                        <Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="19" color="#FFF0525A"><Template>♥</Template></Font></Text>
+                    </PartText>
+                    <Condition>
+                        <Expressions>
+                            <Expression name="hasHeartRate"><![CDATA[[HEART_RATE] > 0]]></Expression>
+                        </Expressions>
+                        <Compare expression="hasHeartRate">
+                            <PartText x="24" y="0" width="36" height="28">
+                                <Text align="START" ellipsis="TRUE">
+                                    <Font family="SYNC_TO_DEVICE" size="19" weight="MEDIUM" color="#FFF0525A">
+                                        <Template>%d<Parameter expression="round([HEART_RATE])" /></Template>
+                                    </Font>
+                                </Text>
+                            </PartText>
+                        </Compare>
+                        <Default>
+                            <PartText x="24" y="0" width="36" height="28">
+                                <Text align="START"><Font family="SYNC_TO_DEVICE" size="19" color="#FFF0525A"><Template>--</Template></Font></Text>
+                            </PartText>
+                        </Default>
+                    </Condition>
+                </Group>
+                <Group name="irisbattery" x="181" y="390" width="100" height="28">
+                    <PartDraw x="0" y="3" width="26" height="20">
+                        <RoundRectangle x="0" y="3" width="19" height="13" cornerRadiusX="2" cornerRadiusY="2">
+                            <Stroke color="#FFFFFFFF" thickness="2" />
+                        </RoundRectangle>
+                        <Rectangle x="20" y="7" width="3" height="5">
+                            <Fill color="#FFFFFFFF" />
+                        </Rectangle>
+                    </PartDraw>
+                    <PartText x="29" y="0" width="70" height="28">
+                        <Text align="START" ellipsis="TRUE">
+                            <Font family="SYNC_TO_DEVICE" size="19" weight="MEDIUM" color="#FFFFFFFF">
+                                <Template>%d%%<Parameter expression="[BATTERY_PERCENT]" /></Template>
+                            </Font>
+                        </Text>
+                    </PartText>
+                </Group>
+            </ListOption>
+        </ListConfiguration>
     </Scene>
 </WatchFace>

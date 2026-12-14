@@ -404,7 +404,7 @@ glucose screen of gluco-astra's simulation:
 - **Chart:** the glucose chart, with thin heart rate and steps lanes under it.
 - **Side menu:** beside the chart, the same height, with Food, Insulin and Edit. It opens and closes from a Log
   button or a swipe.
-- **Customize Home:** chooses the lanes, the summary fields and the side menu.
+- **Customize Home:** chooses the lanes, the summary fields and the side menu (since D39: the shortcut row).
 
 The My view tab and its Home choice (D35) are removed. Text sizes and formatting stay those of the current Home.
 Rejected: D35's choice between the glucose screen and My view as Home.
@@ -426,3 +426,61 @@ are painted left of the centre, one under the other from one left edge (x 40 of 
 top of the line; only the line crosses the face. Why: the icons hid the date, the forecast words ran under the time,
 and a line in the reading's own colour ran through the number. Rejected: the offset rows; the forecast words in the
 bottom middle; the number centred in its box. The existing Classic keeps its place and its name.
+
+## D39 — Home's shortcuts are one row under the chart; the estimate of carbs on board comes from the phone's log (2026-12-14; amends D37)
+
+Livia, 2026-12-14, in `#glucowatch > general chat`: of 0.1.35, "I still have the log meal button down but it is
+disabled because we have the side menu ... remove the non functional buttons and arrange things properly"; then "remove
+side tab make the height of the secondary charts smaller and add them as a separate one row on the bottom (still tabs
+but not on side)"; of gluco-astra's picture of that row, "for the bar it is perfect". And of carbs on board: "if i am
+not using loop but i do input my carbs then the carbs on board should be taken from there".
+
+Decided: Food, Insulin and Edit are one row under the chart and its period buttons, always visible; the side menu, its
+Log button and "Keep shortcuts open" go, and so do the two rows lower on Home that did the same. The chart takes the
+full width. Carbs on board shows a loop's own value when there is one, and otherwise an estimate from the meals logged
+on the phone, each counted down in a straight line over three hours, marked "≈" and "Log estimate · 3 h". Rejected:
+smaller side tabs; counting the source's own carbohydrate entries into the estimate by matching times (it lost a snack
+beside a meal and doubled a meal entered twice). Still open from the same picture: swiping the chart to earlier
+readings with a Now button, and shorter heart and steps charts.
+
+## D40 — The Iris clock; both Arc Lite curves are kept (2026-12-14)
+
+Livia, 2026-12-14, in `#glucowatch > general chat`: "I have a new face idea ... Display the graph around the
+perimeter. Imagine like the whole time duration we have now plus prediction would have points equally distributed
+across a circle (+5 more segments to have some space) ... next to bezel it is the lowest while to the center highest";
+"it should be one peak for each 5 min"; "i would make the spikes even longer and i would have a fine transparent line
+connect the dots"; then "ok i am passing the iris face" and "approve all the watch faces above- that would be also
+iris ... for the next release". Of Arc Lite: "can we have the curve i approved and the previous curve as well? let
+users select the curviness".
+
+Decided: a seventh clock, **Iris**. Thirty-five five-minute places go clockwise round the dial from the lower left:
+twenty-four past readings, the latest at three o'clock with a white ring, six for the forecast, five left empty at the
+bottom for the battery. Each place has one spike from the rim inward, deeper for higher glucose on a scale that does
+not change (40 mg/dL at the rim, 400 the deepest); a fine line joins neighbouring tips; a missing reading is a small
+cross. The reading, its change and age, the forecast words and a small Classic clock sit inside the ring. Gluco Arc
+Lite keeps its first curve as it was, and the stronger curve is a clock of its own, Gluco Arc Lite Curved. Rejected:
+the graph across the face on this clock; a scale that stretches to the day's range (the shape would not compare
+between looks); replacing the first Arc Lite curve.
+
+## D41 — A meal profile: where a person writes carbs, and one rule for a meal written twice (2026-12-14; amends D39)
+
+Livia, 2026-12-14, in `#glucowatch > general chat`: "let user decide the main food input or if the sources are
+combined ... in my case i have no loop so i have to manual bolus so i will have to put carbs in pump so it knows what
+to inject- that would mean there is a certain doubling there- like if estimates at 37 and i bolused for 70 then the
+final amount will be 70 ... you have to have in setting some sort of finding what user is- where he or she computes
+the food ... cob will then be computed from the inputs recieved"; "we will not ask for every food- you make a profile
+of the user- what he uses mainly if he is looping, pens, pump without loop then you allow multiple selction of food
+sources"; "the menu with food doubel counting sounds good- be sure to have clear logs aslo in stored data"; and, of
+the release, "why can't we have the food in 1.37?".
+
+Decided: under Connect, a **meal profile** asked once in three steps: how the person takes insulin (a loop, a pump
+without a loop, pens, other) with the log they use most; the other places they also write carbohydrates (the phone
+by hand, the phone by photo, the pump through CareLink, Nightscout or Nocturne, a sensor app's imported file); and
+one rule for a meal written in two places, the larger amount or the main log's. Entries of two places within fifteen
+minutes are taken for one meal, counted once; two entries of one place are always two meals. Joining by time is a
+guess and is shown as one: stored history lists each meal with every original entry and why its amount was taken,
+and "These were separate meals" parts them there, with no question at mealtime. Carbs on board, when no loop reports
+it, comes from the meals so counted. With no profile saved, only the phone's log counts, as D39 left it. D39 rejected
+counting a source's entries by matching times because it lost a snack and doubled a meal; this rule keeps the snack
+(one entry of a place per meal, the partner nearest in amount) and can be corrected. Rejected: asking at every meal;
+adding the amounts of every place; a prompt when two entries look alike.

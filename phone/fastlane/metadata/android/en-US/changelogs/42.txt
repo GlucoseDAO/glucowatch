@@ -1,0 +1,1 @@
+A meal profile under Connect: say where you write down carbs (the phone, a pump, Nightscout, a sensor app's file); a meal written in two places is counted once, and stored history shows every entry and why. Carbs on board from logged meals when no loop reports it. Home: Food, Insulin and Edit in one row; shorter heart and steps charts.

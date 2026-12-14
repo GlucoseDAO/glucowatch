@@ -264,7 +264,7 @@ are excluded from "last bolus". Previously logged doses keep their original bolu
 
 ## Meals
 
-The Today tab can log what the user ate: **Log a meal: photo or image** offers **Take a photo**, which opens
+Home can log what the user ate: **Food**, in the row under the chart, offers **Take a photo**, which opens
 whatever camera app the phone has, **Choose an image**, which opens the system's photo picker (no storage
 permission; the app copies the one picked image into its own files), or **Without a picture**. It then asks
 for the carbohydrates and an optional note. The entry appears on the chart as a

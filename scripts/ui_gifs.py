@@ -109,6 +109,20 @@ def wait_for(done, seconds):
     return seen
 
 
+def tap_meal_row(swipes=5):
+    """Home's way into a meal: the Food button of the row under the chart, or an older build's Log a meal row."""
+    for _ in range(swipes + 1):
+        seen = texts()
+        if 'Food' in seen:
+            return tap_text('Food', wait=2)
+        old = next((text for text in seen if 'Log a meal' in text), None)
+        if old:
+            return tap_text(old, wait=2)
+        phone.adb('shell', 'input', 'swipe', '540', '1700', '540', '800', '400')
+        time.sleep(1.5)
+    return False
+
+
 def tap_containing(part, swipes=5):
     for _ in range(swipes + 1):
         for text in texts():
@@ -202,7 +216,8 @@ def meal(rec):
     time.sleep(3)
     start()
     rec.frame(1500)
-    if not tap_containing('Log a meal'):
+    # Home's row says Food since 0.1.37; an older build had a row that said Log a meal.
+    if not tap_meal_row():
         raise RuntimeError('No Log a meal: ' + ' | '.join(texts())[:300])
     rec.frame()
     if not tap_text('Choose an image', wait=4):
@@ -578,7 +593,8 @@ def foodkey(rec):
     rec.frame(2500)
     phone.select_tab('Home')
     time.sleep(1)
-    if not tap_containing('Log a meal'):
+    # Home's row says Food since 0.1.37; an older build had a row that said Log a meal.
+    if not tap_meal_row():
         raise RuntimeError('No Log a meal: ' + ' | '.join(texts())[:300])
     time.sleep(1.5)
     rec.frame(3000)

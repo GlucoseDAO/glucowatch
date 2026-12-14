@@ -89,6 +89,37 @@ class PhoneRepository(context: Context) {
         )
     }
 
+    /**
+     * The carbohydrate entries each connected source holds in its live cache, as meal entries under that source's own
+     * account key (D41). Only the accounts in use now are read. Demo data's meals stand in as a Nightscout site's.
+     */
+    fun liveMeals(settings: PhoneSettings = settingsStore.load(), now: Long = System.currentTimeMillis()): List<glucowatch.core.MealEntry> {
+        if (settings.demo) return glucowatch.core.MealGathering.source(glucowatch.core.MealSource.NIGHTSCOUT, settings.keyOf(LinkSource.DEMO), DemoData.treatments(now, HISTORY_HOURS))
+        if (!settings.connected) return emptyList()
+        return (listOf(settings.source) + settings.extras).flatMap { of ->
+            val place = mealPlace(of) ?: return@flatMap emptyList()
+            glucowatch.core.MealGathering.source(place, settings.keyOf(of), CacheFormat.decodeTreatments(syncCache(settings, of).get(SourceSync.TREATMENTS).orEmpty()))
+        }
+    }
+
+    private fun mealPlace(of: LinkSource) = when (of) {
+        LinkSource.NIGHTSCOUT -> glucowatch.core.MealSource.NIGHTSCOUT
+        LinkSource.CARELINK -> glucowatch.core.MealSource.PUMP
+        else -> null
+    }
+
+    /**
+     * Every meal entry the phone holds now for the accounts in use: the sources' live caches, and [stored] history
+     * rows where no live cache was refreshed (see [glucowatch.core.MealGathering.merged]). The intervals are each
+     * account's own record of what it fetched successfully, so they hold offline too. The phone's log is not in it.
+     */
+    fun meals(settings: PhoneSettings, stored: List<ExportRow>, now: Long = System.currentTimeMillis()): List<glucowatch.core.MealEntry> {
+        val refreshed = if (settings.demo || !settings.connected) emptyMap() else (listOf(settings.source) + settings.extras).mapNotNull { of ->
+            mealPlace(of)?.let { place -> place to glucowatch.core.ForecastTherapy.read(listOf(syncCache(settings, of))).ranges.map { it.start..it.end } }
+        }.toMap()
+        return glucowatch.core.MealGathering.merged(liveMeals(settings, now), glucowatch.core.MealGathering.stored(stored, PhoneMeals.account(settings)), refreshed)
+    }
+
     /** Fetches unless the last fetch for this account is younger than [maxAgeMs]. Never throws. */
     suspend fun refresh(maxAgeMs: Long = 0): PhoneState = fetch(maxAgeMs).also { freshForExtras(); repairHistoryLater() }
 
