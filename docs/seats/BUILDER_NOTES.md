@@ -1219,3 +1219,21 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   CareLink, Nightscout, a Clarity CSV, with stable ids and account keys; Home's carbs on board through `MealCounting.onBoard`;
   Stored history with "why" and "These were separate meals" (`check/stored123`); emulator pictures of each to Livia; then
   shorter heart and steps charts (`check/home111`), issue 47, and the release.
+
+## 2026-12-14, 17:50 CET: the meal profile is built on `meal-profile` (41aa0aa); pictures posted; waits on gluco-astra
+
+- **`meal-profile` = 41aa0aa, pushed, not on main.** `:core:check` (23 cases in `MealCountingTest`) and the phone debug build pass
+  (job 6867251). In it: D41; `MealProfileActivity` (Connect › Meal profile, three steps), `MealHistoryActivity` (Files & storage ›
+  Meals as counted), `MealStore`, `PhoneMeals`, `PhoneRepository.meals` / `liveMeals`, Home's carbs on board through
+  `MealCounting.onBoard`; core `MealGathering` (an entry's id is its time), `MealFormat`, `MealCorrections.split` / `rejoined`,
+  `StoredMealCache`. gluco-astra's three phone findings (old account's carbs on board, a three-place split undone to 140 g, a
+  source's downward correction coming back from stored history) are fixed in it; it passed them locally on the JVM (650032567).
+- **Emulator:** `scripts/meal_profile_check.py APK` passes 14 of 14 on demo data (`jobs/mealprofile/demo6.out`, pictures `demo6/`,
+  panels `panel-profile.png`, `panel-history.png`). The worktree has a `.env` link for `--source nocturne`; Livia's public record
+  has no carbohydrate entry in its last 7 days, so that run stops at step 4. Rig: cmd files into `jobs/iow/`, next is cmd-204;
+  runner 6866778 ends by itself.
+- **Posted:** pictures to Livia (650035132, 650035174), review asked of gluco-astra in the second. **Waits on both.**
+- **Not run on a screen:** an account switch, three places, a source's correction, CareLink or a Clarity file as a source, Home's
+  carbs-on-board number against a known value (demo data has a loop value, so the log estimate does not show), a real phone.
+- **Then:** land on main, delete the branch; shorter heart and steps charts (`check/home111`) if Livia still wants them in
+  0.1.37; release 0.1.37 as the 16:25 section says, with the meal profile in the notes. No release before gluco-astra clears.
