@@ -1544,14 +1544,15 @@ open class MainActivity : Activity() {
         fun side(drawable: Int, text: String, said: String, action: () -> Unit) = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
             contentDescription = said
-            addView(icon(drawable, Brand.TEXT, 22))
-            addView(TextView(this@MainActivity).apply { this.text = text; textSize = 16f; setTextColor(Brand.TEXT); maxLines = 1; setPadding(dp(10), 0, 0, 0) })
+            // Narrow enough for a 320 dp phone at 150 % text: 'Insulin' with its icon is the widest of the three.
+            addView(icon(drawable, Brand.TEXT, 20))
+            addView(TextView(this@MainActivity).apply { this.text = text; textSize = 16f; setTextColor(Brand.TEXT); maxLines = 1; setPadding(dp(6), 0, 0, 0) })
             setOnClickListener { action() }
         }
         sideFood = side(R.drawable.ic_camera, "Food", "Log a meal: photo or image") { logMeal() }
         sideInsulin = side(R.drawable.ic_plus, "Insulin", "Log insulin") { askInsulin() }
-        listOf(sideFood, sideInsulin, side(R.drawable.ic_more, "Edit", "Edit Home") { openCustomizeHome() })
-            .forEach { sideMenu.addView(it, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)) }
+        listOf(sideFood to 1f, sideInsulin to 1.25f, side(R.drawable.ic_more, "Edit", "Edit Home") { openCustomizeHome() } to 0.9f)
+            .forEach { (view, weight) -> sideMenu.addView(view, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, weight)) }
         val metrics = LinearLayout(this).apply {
             setPadding(0, dp(10), 0, dp(14))
             addView(metricColumn("Time in range", rangeValue))

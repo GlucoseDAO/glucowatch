@@ -733,7 +733,8 @@ def log_meal(fixture, path='fast'):
     The taps on the app are counted from here on: the caller taps Save meal and stops the count."""
     tab('Home')
     TAPS.update(on=True, app=0, agreement=0)
-    tap('Log a meal: photo or image', swipes=4, wait=2)
+    # Home's row says Food since 0.1.37; an older build had a row that said Log a meal: photo or image.
+    tap('Food' if find(lambda t: t == 'Food', 4) is not None else 'Log a meal: photo or image', swipes=4, wait=2)
     tap('Choose an image', swipes=0, wait=4)
     tap('Albums', swipes=0, wait=2)
     entry = None
