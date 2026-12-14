@@ -856,6 +856,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                     entry.sourceKey = settings.accountKey
                 } else if (!entry.acceptsSource(settings.accountKey)) return@button
                 session.start(now)
+                entry.trial.tracks.forEach { drafts.remove("${entry.id}/${it.track}") }
                 askBackgroundHealth(entry)
             }
             store.save(entry)
@@ -876,7 +877,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             body.addView(chart, LinearLayout.LayoutParams(-1, dp(220)))
             chart.show(rules, session.readings(rules.track), chartEnd(session, rules.track), session.openCurve(rules.track))
             stoppedNote(session, rules.track)?.let { body.addView(note(it)) }
-            drafts["${entry.id}/${rules.track}"]?.let(chart::restore)
+            chart.live = session.running
+            // A drawing belongs to the running trial's own columns: none is kept or brought back on a stopped chart.
+            if (session.running) drafts["${entry.id}/${rules.track}"]?.let(chart::restore) else drafts.remove("${entry.id}/${rules.track}")
             // A follower's chart is the host's: this phone's doses and meals do not belong on it.
             chart.marks = if (session.follows) emptyList() else doseAndMealMarks()
             if (!choice.predict) { body.addView(note(if (entry.localOnly) "Kept on this phone while the trial runs. No guesses for this one." else "Shared while the trial runs. No guesses for this one.")); continue }
@@ -887,7 +890,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             lock.isEnabled = false
             chart.onDrawn = { drawnAny ->
                 lock.isEnabled = drawnAny && session.running && sameSource && session.openCurve(rules.track) == null
-                drafts["${entry.id}/${rules.track}"] = chart.draft
+                if (session.running) drafts["${entry.id}/${rules.track}"] = chart.draft
             }
             lock.setOnClickListener { lockGuess(entry, session, rules, chart, hint) }
             val waiting = session.openCurve(rules.track) != null

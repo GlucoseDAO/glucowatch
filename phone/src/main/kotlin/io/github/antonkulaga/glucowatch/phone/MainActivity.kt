@@ -1640,7 +1640,7 @@ open class MainActivity : Activity() {
     }
 
     /** Steps can show: demo data has its own, an older Android has only saved steps, otherwise Health Connect allows it. */
-    private fun stepsReadable() = store.load().source == LinkSource.DEMO || !stepsSource.supported() || stepsSource.permitted()
+    private fun stepsReadable() = store.load().demo || !stepsSource.supported() || stepsSource.permitted()
 
     /** Edit Home's Steps switch: on asks Health Connect for steps where that is still missing, and goes back off on a refusal. */
     private fun chooseSteps(want: Boolean) {
@@ -1662,7 +1662,11 @@ open class MainActivity : Activity() {
         box.addView(TextView(this).apply { text = "Glucose stays visible. Choose what appears with it."; textSize = 14f; setTextColor(Brand.MUTED) })
         section("Charts")
         heartSwitch = toggle("Heart rate", null, store.load().heartTrack) { want -> chooseHeartTrack(want) }
-        stepsSwitch = toggle("Steps", "Each bar covers 15 minutes · read from Health Connect", homeChoices.steps && stepsReadable()) { want -> chooseSteps(want) }
+        stepsSwitch = toggle("Steps", "Each bar covers 15 minutes · " + when {
+            store.load().demo -> "demo data"
+            stepsSource.supported() -> "read from Health Connect"
+            else -> "Health Connect steps need Android 14 or later"
+        }, homeChoices.steps && stepsReadable()) { want -> chooseSteps(want) }
         section("Glucose summary")
         toggle("Insulin on board", null, homeChoices.insulinOnBoard) { homeChoices.insulinOnBoard = it }
         toggle("Carbs on board", null, homeChoices.carbsOnBoard) { homeChoices.carbsOnBoard = it }
