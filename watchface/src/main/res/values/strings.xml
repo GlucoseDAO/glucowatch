@@ -5,4 +5,5 @@
     <string name="clock_classic">Classic</string>
     <string name="clock_arc">Gluco Arc</string>
     <string name="clock_arc_side">Gluco Arc Side</string>
+    <string name="clock_arc_lite">Gluco Arc Lite</string>
 </resources>

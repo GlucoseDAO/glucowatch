@@ -1,0 +1,163 @@
+package io.github.antonkulaga.glucowatch.complications
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import glucowatch.core.formatAge
+import glucowatch.core.lastDelta
+import io.github.antonkulaga.glucowatch.R
+import io.github.antonkulaga.glucowatch.chart.ChartRenderer
+import io.github.antonkulaga.glucowatch.data.DataSource
+import io.github.antonkulaga.glucowatch.data.GlucoseState
+
+/**
+ * Everything the face says about glucose in words: the reading with its trend arrow, the change, the age and the
+ * forecast, one under the other in the left of the 450 px face. A clock that takes the right half (Gluco Arc Side,
+ * Gluco Arc Lite) leaves that side to them; only the line crosses the whole face.
+ *
+ * Drawn twice. The glucose image, behind the clock, carries the reading, change and age plain ([top] false), so a
+ * face whose chart slot was given to something else still shows them. The chart image, in front of everything,
+ * repeats them in the same place with a black outline and adds the forecast: the line is drawn in the reading's
+ * own colours, and without the outline a green line through a green number is hard to read.
+ */
+internal object FaceText {
+    private const val LEFT = 26f
+    private const val MAX_WIDTH = 148f
+    private const val BLACK = 0xFF000000.toInt()
+
+    fun draw(context: Context, canvas: Canvas, state: GlucoseState, top: Boolean) {
+        val latest = state.latest ?: return
+        val stale = state.settings.source != DataSource.DEMO && state.isStale()
+        // Made-up numbers say so on the face itself (D23): the watch's own demo data, or the phone relaying its demo.
+        val demo = state.settings.demo || state.relayedSource?.startsWith("Demo") == true
+        val unit = state.settings.unit
+        val delta = if (demo) "DEMO" else state.readings.lastDelta()?.let(unit::formatDelta)
+        canvas.save()
+        canvas.translate(22f, 178f)
+        canvas.scale(0.5f, 0.5f)
+        digits(context, canvas, 300f, 192f, state, unit.format(latest.mgdl.toDouble()), latest.trend.arrow, stale, top)
+        canvas.restore()
+        val below = caption(canvas, state, delta, stale, top)
+        if (top) forecast(canvas, state, below)
+    }
+
+    private fun text(canvas: Canvas, text: String, x: Float, y: Float, paint: Paint, outline: Boolean) {
+        if (outline) {
+            val color = paint.color
+            paint.style = Paint.Style.STROKE; paint.strokeJoin = Paint.Join.ROUND
+            paint.strokeWidth = (paint.textSize * 0.16f).coerceAtLeast(4f); paint.color = BLACK
+            canvas.drawText(text, x, y, paint)
+            paint.style = Paint.Style.FILL; paint.color = color
+        }
+        canvas.drawText(text, x, y, paint)
+    }
+
+    /** Change and age under the reading, one line each. Returns the baseline for a line under them. */
+    private fun caption(canvas: Canvas, state: GlucoseState, delta: String?, stale: Boolean, outline: Boolean): Float {
+        val minutes = state.ageMinutes() ?: 0
+        val age = if (minutes < 1) "now" else "${formatAge(minutes)} ago"
+        val change = when {
+            stale -> "OLD DATA"
+            delta != null -> "$delta ${state.settings.unit.label}"
+            else -> null
+        }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (stale) 0xFFF0B000.toInt() else 0xFFD5D8DA.toInt()
+            textAlign = Paint.Align.LEFT
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = 26f
+        }
+        while (paint.textSize > 18f && (
+            (change != null && paint.measureText(change) > MAX_WIDTH) || paint.measureText(age) > MAX_WIDTH
+        )) {
+            paint.textSize -= 1f
+        }
+        var baseline = 268f
+        if (change != null) {
+            text(canvas, change, LEFT, baseline, paint, outline)
+            baseline += paint.textSize + 8f
+        }
+        paint.color = 0xFFD5D8DA.toInt()
+        text(canvas, age, LEFT, baseline, paint, outline)
+        return baseline + paint.textSize + 6f
+    }
+
+    /** "85 in 30 min" in the forecast's colour, under the age. The dial is narrow there: the type shrinks to fit. */
+    private fun forecast(canvas: Canvas, state: GlucoseState, baseline: Float) {
+        val point = state.prediction?.points?.lastOrNull() ?: return
+        val words = "${state.settings.unit.format(point.mgdl)} in ${state.settings.horizonMinutes} min"
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ChartRenderer.Palette.DARK.forecast
+            textAlign = Paint.Align.LEFT
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = 22f
+        }
+        // Where the round dial begins at this height, plus a margin.
+        val dy = baseline - 8f - 225f
+        val left = maxOf(LEFT, 225f - kotlin.math.sqrt(maxOf(0f, 225f * 225f - dy * dy)) + 14f)
+        while (paint.textSize > 16f && left + paint.measureText(words) > 218f) paint.textSize -= 1f
+        text(canvas, words, left, baseline, paint, outline = true)
+    }
+
+    /** Digits in a 300 by 192 box. The face scales that box into the left of the middle band. */
+    private fun digits(
+        context: Context, canvas: Canvas, width: Float, height: Float, state: GlucoseState,
+        number: String, arrow: String, stale: Boolean, outline: Boolean,
+    ) {
+        val latest = state.latest ?: return
+        val color = if (stale) 0xFF858989.toInt()
+            else ChartRenderer.glanceColorFor(latest.mgdl.toDouble(), state, latest.trend)
+        val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            textAlign = Paint.Align.LEFT
+            typeface = roundedDigits(context)
+            textSize = 128f
+        }
+        val squash = 0.62f
+        val gap = 4f
+        // The rounded face has no arrow glyphs, so the trend mark stays in the system font.
+        val arrowPaint = Paint(valuePaint).apply {
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        var size = valuePaint.textSize
+        var valueWidth = valuePaint.measureText(number)
+        var rawArrow = 0f
+        var arrowVisual = 0f
+        fun measureArrow() {
+            if (arrow.isEmpty()) {
+                rawArrow = 0f
+                arrowVisual = 0f
+            } else {
+                arrowPaint.textSize = size * 0.72f
+                rawArrow = arrowPaint.measureText(arrow)
+                arrowVisual = rawArrow * squash
+            }
+        }
+        measureArrow()
+        while (size > 64f && valueWidth + (if (arrow.isEmpty()) 0f else gap + arrowVisual) > width - 8f) {
+            size -= 4f
+            valuePaint.textSize = size
+            valueWidth = valuePaint.measureText(number)
+            measureArrow()
+        }
+        val extras = if (arrow.isEmpty()) 0f else gap + arrowVisual
+        val left = ((width - valueWidth - extras) / 2f).coerceAtLeast(0f)
+        val baseline = height * 0.62f
+        text(canvas, number, left, baseline, valuePaint, outline)
+        if (arrow.isNotEmpty()) {
+            val center = left + valueWidth + gap + arrowVisual / 2f
+            val arrowBaseline = baseline - (size - arrowPaint.textSize) * 0.22f
+            canvas.save()
+            canvas.scale(squash, 1f, center, arrowBaseline)
+            text(canvas, arrow, center - rawArrow / 2f, arrowBaseline, arrowPaint, outline)
+            canvas.restore()
+        }
+    }
+
+    /** Baloo 2 ExtraBold, the open rounded face used for the reading. */
+    private fun roundedDigits(context: Context): Typeface =
+        rounded ?: Typeface.create(context.resources.getFont(R.font.baloo2), 800, false).also { rounded = it }
+
+    @Volatile private var rounded: Typeface? = null
+}

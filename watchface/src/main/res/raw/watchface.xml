@@ -3,8 +3,8 @@
   GlucoWatch face (Watch Face Format v1, 450x450 design canvas, laid out for a round screen).
   Back to front: a light gray in-range tint, then the type, then a thin glucose line.
   The clock is a choice in the watch's face editor: Classic (translucent white Modak digits, stacked in the
-  middle), Gluco Arc (digits that fill the dial) or Gluco Arc Side (digits that fill its right half).
-  The forecast words sit between that pair and the battery. Date, heart rate and battery sit on the rim.
+  middle), Gluco Arc (digits that fill the dial), Gluco Arc Side (digits that fill its right half) or Gluco Arc Lite (thin digits there).
+  The reading, its change and age and the forecast words are painted by the app, left of the centre. Date, heart rate and battery sit on the rim.
   All glucose data comes from the GlucoWatch app through complications:
     slot 0  value + trend      (GlucoseValueComplicationService, SMALL_IMAGE)
     slot 1  glucose chart      (GlucoseChartComplicationService, SMALL_IMAGE or PHOTO_IMAGE)
@@ -28,6 +28,7 @@
             <ListOption id="0" displayName="clock_classic" />
             <ListOption id="1" displayName="clock_arc" />
             <ListOption id="2" displayName="clock_arc_side" />
+            <ListOption id="3" displayName="clock_arc_lite" />
         </ListConfiguration>
     </UserConfigurations>
 
@@ -109,6 +110,41 @@
                     <Variant mode="AMBIENT" target="alpha" value="110" />
                     <Text align="START">
                         <Font family="glucoarcside_se" size="450" weight="NORMAL" color="#FFFFFFFF">
+                            <Template>%d<Parameter expression="[MINUTE] % 10" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </ListOption>
+            <ListOption id="3">
+                <!-- Gluco Arc Lite: thin digits in the right half (design/gluco-arc/lite.py), placed as Gluco Arc Side's are. -->
+                <PartText x="225" y="0" width="260" height="450">
+                    <Variant mode="AMBIENT" target="alpha" value="110" />
+                    <Text align="START">
+                        <Font family="glucoarclite_nw" size="450" weight="NORMAL" color="#FFFFFFFF">
+                            <Template>%d<Parameter expression="floor([HOUR_0_23] / 10)" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="225" y="0" width="260" height="450">
+                    <Variant mode="AMBIENT" target="alpha" value="110" />
+                    <Text align="START">
+                        <Font family="glucoarclite_ne" size="450" weight="NORMAL" color="#FFFFFFFF">
+                            <Template>%d<Parameter expression="[HOUR_0_23] % 10" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="225" y="0" width="260" height="450">
+                    <Variant mode="AMBIENT" target="alpha" value="110" />
+                    <Text align="START">
+                        <Font family="glucoarclite_sw" size="450" weight="NORMAL" color="#FFFFFFFF">
+                            <Template>%d<Parameter expression="floor([MINUTE] / 10)" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="225" y="0" width="260" height="450">
+                    <Variant mode="AMBIENT" target="alpha" value="110" />
+                    <Text align="START">
+                        <Font family="glucoarclite_se" size="450" weight="NORMAL" color="#FFFFFFFF">
                             <Template>%d<Parameter expression="[MINUTE] % 10" /></Template>
                         </Font>
                     </Text>
@@ -296,8 +332,63 @@
                 </Group>
             </ListOption>
             <ListOption id="2">
-                <!-- The date on the rim, turned to follow it. -->
-                <PartText x="107" y="23" width="100" height="32" pivotX="0.5" pivotY="0.5" angle="-20">
+                <!-- The date on the rim, turned to follow it, left of the status icons the watch draws at the top. -->
+                <PartText x="59" y="37" width="100" height="32" pivotX="0.5" pivotY="0.5" angle="-34">
+                    <Text align="CENTER">
+                        <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#FFFFFFFF">
+                            <Template><![CDATA[%02d.%02d]]><Parameter expression="[DAY]" /><Parameter expression="[MONTH]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+
+                <!-- The heart rate on the rim. A missing sensor is a dash. -->
+                <Group name="heart" x="7" y="104" width="100" height="32" pivotX="0.5" pivotY="0.5" angle="-58">
+                    <PartText x="0" y="0" width="28" height="32">
+                        <Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="22" color="#FFF0525A"><Template>♥</Template></Font></Text>
+                    </PartText>
+                    <Condition>
+                        <Expressions>
+                            <Expression name="hasHeartRate"><![CDATA[[HEART_RATE] > 0]]></Expression>
+                        </Expressions>
+                        <Compare expression="hasHeartRate">
+                            <PartText x="28" y="0" width="72" height="32">
+                                <Text align="START" ellipsis="TRUE">
+                                    <Font family="SYNC_TO_DEVICE" size="22" weight="MEDIUM" color="#FFF0525A">
+                                        <Template>%d<Parameter expression="round([HEART_RATE])" /></Template>
+                                    </Font>
+                                </Text>
+                            </PartText>
+                        </Compare>
+                        <Default>
+                            <PartText x="28" y="0" width="72" height="32">
+                                <Text align="START"><Font family="SYNC_TO_DEVICE" size="22" color="#FFF0525A"><Template>--</Template></Font></Text>
+                            </PartText>
+                        </Default>
+                    </Condition>
+                </Group>
+
+                <!-- The battery on the lower rim. -->
+                <Group name="battery" x="103" y="404" width="110" height="32" pivotX="0.5" pivotY="0.5" angle="19">
+                    <PartDraw x="0" y="4" width="28" height="22">
+                        <RoundRectangle x="0" y="3" width="20" height="14" cornerRadiusX="2" cornerRadiusY="2">
+                            <Stroke color="#FFFFFFFF" thickness="2" />
+                        </RoundRectangle>
+                        <Rectangle x="21" y="7" width="3" height="6">
+                            <Fill color="#FFFFFFFF" />
+                        </Rectangle>
+                    </PartDraw>
+                    <PartText x="32" y="0" width="120" height="32">
+                        <Text align="START" ellipsis="TRUE">
+                            <Font family="SYNC_TO_DEVICE" size="22" weight="MEDIUM" color="#FFFFFFFF">
+                                <Template>%d%%<Parameter expression="[BATTERY_PERCENT]" /></Template>
+                            </Font>
+                        </Text>
+                    </PartText>
+                </Group>
+            </ListOption>
+            <ListOption id="3">
+                <!-- The date on the rim, turned to follow it, left of the status icons the watch draws at the top. -->
+                <PartText x="59" y="37" width="100" height="32" pivotX="0.5" pivotY="0.5" angle="-34">
                     <Text align="CENTER">
                         <Font family="SYNC_TO_DEVICE" size="22" weight="BOLD" color="#FFFFFFFF">
                             <Template><![CDATA[%02d.%02d]]><Parameter expression="[DAY]" /><Parameter expression="[MONTH]" /></Template>

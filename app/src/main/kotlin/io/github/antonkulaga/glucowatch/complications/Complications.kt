@@ -99,7 +99,7 @@ class GlucoseValueComplicationService : GlucoseComplicationService() {
 
         return when (type) {
             ComplicationType.SMALL_IMAGE -> SmallImageComplicationData.Builder(
-                SmallImage.Builder(pngIcon(glucoseImage(state, value, latest.trend.arrow, if (demo) "DEMO" else delta, stale)), SmallImageType.PHOTO).build(),
+                SmallImage.Builder(pngIcon(glucoseImage(state)), SmallImageType.PHOTO).build(),
                 description,
             ).setTapAction(tapAction()).build()
             ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(plain(text), description)
@@ -120,125 +120,15 @@ class GlucoseValueComplicationService : GlucoseComplicationService() {
         }
     }
 
-    /**
-     * The reading on the left of the middle band, between the big hour and the big minute.
-     * The trend arrow sits just to the right of the number, drawn a little narrower.
-     */
-    private fun glucoseImage(state: GlucoseState, number: String, arrow: String, delta: String?, stale: Boolean): Bitmap {
-        // Full face: the in-range wash behind, the reading in the left of the middle band on top of it.
-        val width = 450
-        val height = 450
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    /** The in-range wash, and on it the reading in the left of the face ([FaceText]). */
+    private fun glucoseImage(state: GlucoseState): Bitmap {
+        val bitmap = Bitmap.createBitmap(450, 450, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawBitmap(ChartRenderer.rangeWash(state, width, height), 0f, 0f, null)
-        canvas.save()
-        canvas.translate(22f, 178f)
-        canvas.scale(0.5f, 0.5f)
-        drawGlucoseDigits(canvas, 300f, 192f, state, number, arrow, stale)
-        canvas.restore()
-        drawGlucoseCaption(canvas, state, delta, stale)
+        canvas.drawBitmap(ChartRenderer.rangeWash(state, 450, 450), 0f, 0f, null)
+        FaceText.draw(this, canvas, state, top = false)
         return bitmap
     }
-
-    /**
-     * Change and age under the reading, one line each. Drawn on the full face so the type
-     * stays large enough to read; the digit box above is scaled down.
-     */
-    private fun drawGlucoseCaption(canvas: Canvas, state: GlucoseState, delta: String?, stale: Boolean) {
-        val minutes = state.ageMinutes() ?: 0
-        val age = if (minutes < 1) "now" else "${formatAge(minutes)} ago"
-        val change = when {
-            stale -> "OLD DATA"
-            delta != null -> "$delta ${state.settings.unit.label}"
-            else -> null
-        }
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (stale) 0xFFF0B000.toInt() else 0xFFD5D8DA.toInt()
-            textAlign = Paint.Align.LEFT
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textSize = 26f
-        }
-        val left = 26f
-        val maxWidth = 148f
-        while (paint.textSize > 18f && (
-            (change != null && paint.measureText(change) > maxWidth) || paint.measureText(age) > maxWidth
-        )) {
-            paint.textSize -= 1f
-        }
-        var baseline = 268f
-        if (change != null) {
-            canvas.drawText(change, left, baseline, paint)
-            baseline += paint.textSize + 8f
-        }
-        paint.color = 0xFFD5D8DA.toInt()
-        canvas.drawText(age, left, baseline, paint)
-    }
-
-    /** Digits in a 300 by 192 box. The face scales that box into the left of the middle band. */
-    private fun drawGlucoseDigits(
-        canvas: Canvas, width: Float, height: Float, state: GlucoseState,
-        number: String, arrow: String, stale: Boolean,
-    ) {
-        val latest = state.latest ?: return
-        val color = if (stale) 0xFF858989.toInt()
-            else ChartRenderer.glanceColorFor(latest.mgdl.toDouble(), state, latest.trend)
-        val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color
-            textAlign = Paint.Align.LEFT
-            typeface = roundedDigits()
-            textSize = 128f
-        }
-        val squash = 0.62f
-        val gap = 4f
-        // The rounded face has no arrow glyphs, so the trend mark stays in the system font.
-        val arrowPaint = Paint(valuePaint).apply {
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        var size = valuePaint.textSize
-        var valueWidth = valuePaint.measureText(number)
-        var rawArrow = 0f
-        var arrowVisual = 0f
-        fun measureArrow() {
-            if (arrow.isEmpty()) {
-                rawArrow = 0f
-                arrowVisual = 0f
-            } else {
-                arrowPaint.textSize = size * 0.72f
-                rawArrow = arrowPaint.measureText(arrow)
-                arrowVisual = rawArrow * squash
-            }
-        }
-        measureArrow()
-        while (size > 64f && valueWidth + (if (arrow.isEmpty()) 0f else gap + arrowVisual) > width - 8f) {
-            size -= 4f
-            valuePaint.textSize = size
-            valueWidth = valuePaint.measureText(number)
-            measureArrow()
-        }
-        val extras = if (arrow.isEmpty()) 0f else gap + arrowVisual
-        val left = ((width - valueWidth - extras) / 2f).coerceAtLeast(0f)
-        val baseline = height * 0.62f
-        canvas.drawText(number, left, baseline, valuePaint)
-        if (arrow.isNotEmpty()) {
-            val center = left + valueWidth + gap + arrowVisual / 2f
-            val arrowBaseline = baseline - (size - arrowPaint.textSize) * 0.22f
-            canvas.save()
-            canvas.scale(squash, 1f, center, arrowBaseline)
-            canvas.drawText(arrow, center - rawArrow / 2f, arrowBaseline, arrowPaint)
-            canvas.restore()
-        }
-    }
-
-    /** Baloo 2 ExtraBold, the open rounded face used for the reading. */
-    private fun roundedDigits(): Typeface {
-        rounded?.let { return it }
-        val face = Typeface.create(resources.getFont(R.font.baloo2), 800, false)
-        return face.also { rounded = it }
-    }
-
-    private var rounded: Typeface? = null
 }
-
 class GlucoseChartComplicationService : GlucoseComplicationService() {
     override fun build(type: ComplicationType, state: GlucoseState): ComplicationData? {
         val description = plain("Glucose chart, last ${state.settings.chartHours} hours")
@@ -260,9 +150,10 @@ class GlucoseChartComplicationService : GlucoseComplicationService() {
      * layer behind the type. The right side of the plot is the forecast horizon.
      */
     private fun faceChart(state: GlucoseState): Bitmap {
+        // The reading and the forecast words go on last, outlined in black, so the line never runs into them.
         return ChartRenderer.render(
-            state, CHART_WIDTH, CHART_PLOT_HEIGHT, labels = false, overlay = true,
-        )
+            state, CHART_WIDTH, CHART_PLOT_HEIGHT, labels = false, overlay = true, caption = false,
+        ).also { FaceText.draw(this, Canvas(it), state, top = true) }
     }
 
     /** PNG keeps the IPC payload small compared to a raw bitmap. */

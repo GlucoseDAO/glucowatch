@@ -126,6 +126,7 @@ object ChartRenderer {
         overlay: Boolean = false,
         washOnly: Boolean = false,
         amounts: Boolean = true,
+        caption: Boolean = true,
     ): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -425,7 +426,7 @@ object ChartRenderer {
         if (overlay) {
             drawFaceBoluses(c, state.treatments.filter { it.isBolus && it.timeMillis in start..now }, ::x, ::y, ::readingAt, palette, width)
             val point = forecast.lastOrNull()
-            if (point != null) {
+            if (point != null && caption) {
                 val caption = "${s.unit.format(point.mgdl)} in ${s.horizonMinutes} min"
                 val captionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = palette.forecast
