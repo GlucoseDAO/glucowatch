@@ -1171,3 +1171,24 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
 - **Open from gluco-astra:** after panning Home's chart, the summary and meal list still follow "now" (649987558): not filed yet.
   Issue 46 needs the insulin case.
 - Emulator command files: next is cmd-194. The clock list in the editor does not wrap: `pick N` counts from the current clock.
+
+## 2026-12-14, 16:25 CET: Iris landed (main = c5d58fb); the release question is with Livia
+
+- **Main = c5d58fb, not released.** In it since 0.1.36: Classic forecast centred (slots 5, 6), carbs on board from the phone log,
+  both Arc Lite curves (clock 3 and 5), the Home row (D39), Iris (D40: clock 6, slot 7, `IrisFace.kt`, `core/IrisPlaces`,
+  `FaceText.drawCompact`, `FaceText.forecastWords`: the words now say the minutes left and vanish beside a stale reading).
+  gluco-astra cleared Iris at f866de8 with one fix (502766b, built, in the merge). Landed branches are deleted.
+- **Asked Livia (650004069; copy in `human decisions`): release 0.1.37 now or hold for the meal profile and shorter charts.
+  Default after an hour (about 17:25 CET): release now.** Release as 0.1.36 went: version 0.1.37 / code 42 in the three build
+  files, `42L to "0.1.37"`, three changelogs `42.txt`, `make_fdroid.py SHA`, `release-build.sbatch` on `.worktrees/fdroid-0.1.32`
+  (reset --hard fdroid first), `full-both.sbatch` on `.worktrees/install-watch` (ff to the version commit),
+  `sign-release-0.1.36.sh` copied with the version changed, tags, `gh release create` with every path written out and the
+  notes file written in an earlier call, `gh release view`. Notes must say: update the watch app and the face together;
+  seven clocks; not checked on a real watch, 438/480 px, Iris with in-range or low readings, mg/dL.
+- **Branch `meal-profile` (worktree `.worktrees/meal-profile`, pushed, 7b2fb1c):** `core/MealCounting.kt` + seven tests,
+  `:core:check` passes; review asked of gluco-astra inside 650000465, no answer yet. Next: settings screens (three steps,
+  preview `profile121`), entries gathered from the food log (photo or manual), CareLink, Nightscout and a Clarity CSV with
+  stable ids, COB through `MealCounting.onBoard`, Stored history with "why" and "These were separate meals" (`stored123`); D41.
+- **Also owed:** shorter heart and steps charts on Home (preview home124); summary and meal list following the chart's visible
+  interval after a pan (649987558); issue 46 gets the insulin case.
+- Emulator command files: next is cmd-195. No job of mine runs.
