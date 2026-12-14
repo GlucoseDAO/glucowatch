@@ -1102,3 +1102,19 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
 - **Livia asked for a summary (649957499): sent**, with a table of her asks and the question which of four to build first
   (default: Home side tabs, then carbs on board; both need her yes on gluco-astra's pictures, D28).
 - Next version commit: `42L to "0.1.37"`. No job of mine runs. Emulator command files: next is cmd-187.
+
+## 2026-12-14, 15:00 CET: carbs on board and Arc Lite curve in review; branches deleted; Livia's answers
+
+- **Livia (649960734, 649967519):** approved the stronger Arc Lite curve; carbs on board must come from logged meals when
+  no loop; merged branches are to be deleted when they land (done: ten deleted on GitHub; left `builder`, `fdroid`, seven
+  unmerged); bottom tabs for Home and the iris face (one peak per 5 minutes, longer spikes, a fine connecting line) are
+  gluco-astra's previews first. She proposed a setting for where a person enters meals: I offered "Where I enter my meals"
+  (GlucoPhone / my glucose source / both, same carbs within 15 min once) and wait for her yes (649968496).
+- **Branch `carbs-on-board`, pushed:** `core/LoggedCarbs` (linear over 180 min, five tests) and Home's fallback from the phone's
+  food log alone, "≈ N g" with "Log estimate · 3 h". Emulator at 52664c7: 70 g logged shows ≈ 70 g (`jobs/cob/cob_check.py`,
+  `shots2/`). gluco-astra held 52664c7 (649965360): merge-before-filter fixed in the next commit; its second point, a loop value
+  carried through partial reports, is filed as issue 46 and argued as not this change's (649968305). **Waits on its answer.**
+- **Branch `arc-lite-curve`, pushed, 5169af1:** `lite.py`'s `place` is gluco-astra's arcPro; captured awake and ambient
+  (`jobs/arc-curve/panel.png`), shown to Livia. **Waits on gluco-astra's check (649968545)**, then lands.
+- Both land on main on clearance; a release only on Livia's or Anton's word. Next version commit: `42L to "0.1.37"`.
+- Emulator command files: next is cmd-190; cancel any runner before writing one (or expect the live one to take it).
