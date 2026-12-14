@@ -1039,3 +1039,19 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   `soak2.py` now wakes the screens before pairing and exits when unpaired (an unpaired run was wasted at 02:13).
 - `scripts/_shots_linear.py` in rm29 is an untracked temp copy of screenshots.py with the linear predictor: delete after the captures.
 - **Owed:** lag-test results to Livia; the Classic capture to gluco-astra; land face-lite on her yes.
+
+## 2026-12-14, 03:35 CET: face-lite is on main (421f674), on Livia's word (649814182)
+
+- **Main = 421f674**: lag fixes and all face changes. Not released. `:core:check` not rerun on the merge (builds passed per branch).
+- **Lag tests on the fix (fix5), `lag/lag-fix-1.out`:** undisturbed, kill-phone, update-phone, update-watch all FOLLOW (251 to 311 s,
+  the watch's 5-minute cadence). `lag-fix-2.out`: kill-watch-in-fetch FOLLOWS, but the test waited its whole 420 s for the alarm
+  count to reach 0 and never saw it (`pending_refresh` counted 2 throughout): the kill was not shown to be mid-fetch, so
+  **inconclusive**; fix the detection (compare the alarm's time, or kill right after a logcat "next refresh" gap) before quoting it.
+  watch-saver, phone-doze and the base runs (cmd-178, 179) and the capture cmd-180 still run in job 6858165.
+- **Livia's newer asks (649815882), at gluco-astra's preview stage, which asked me to leave them there (649816005):** forecast
+  centred on the old Classic; a stronger curve for Gluco Arc Lite ("feels more like an error"); a new face with the graph
+  around the perimeter. Buildability note for Classic: the app paints the forecast words and cannot see the face's clock
+  (no `faceStyle` in main's code); a per-clock position needs the words on the face side (slot 2, Forecast, default EMPTY) or
+  a second copy masked per clock. Not decided.
+- Panel of all faces with names: gluco-astra's (649814875).
+- **Owed:** lag results to Livia when the job ends; Classic capture (editor3) to gluco-astra; delete `scripts/_shots_linear.py` in rm29.
