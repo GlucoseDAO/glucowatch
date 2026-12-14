@@ -22,7 +22,8 @@ import io.github.antonkulaga.glucowatch.data.GlucoseState
  * own colours, and without the outline a green line through a green number is hard to read.
  */
 internal object FaceText {
-    private const val LEFT = 26f
+    /** Where every line begins: the reading, the change, the age and the forecast share one visible left edge. */
+    private const val LEFT = 32f
     private const val MAX_WIDTH = 148f
     private const val BLACK = 0xFF000000.toInt()
 
@@ -34,7 +35,7 @@ internal object FaceText {
         val unit = state.settings.unit
         val delta = if (demo) "DEMO" else state.readings.lastDelta()?.let(unit::formatDelta)
         canvas.save()
-        canvas.translate(22f, 178f)
+        canvas.translate(LEFT, 178f)
         canvas.scale(0.5f, 0.5f)
         digits(context, canvas, 300f, 192f, state, unit.format(latest.mgdl.toDouble()), latest.trend.arrow, stale, top)
         canvas.restore()
@@ -42,7 +43,11 @@ internal object FaceText {
         if (top) forecast(canvas, state, below)
     }
 
-    private fun text(canvas: Canvas, text: String, x: Float, y: Float, paint: Paint, outline: Boolean) {
+    private val bounds = android.graphics.Rect()
+
+    /** [text] with its first glyph's ink starting at [x]: a "1" or a "+" has space before it that would indent the line. */
+    private fun text(canvas: Canvas, text: String, at: Float, y: Float, paint: Paint, outline: Boolean, ink: Boolean = true) {
+        val x = if (ink) synchronized(bounds) { paint.getTextBounds(text, 0, text.length, bounds); at - bounds.left } else at
         if (outline) {
             val color = paint.color
             paint.style = Paint.Style.STROKE; paint.strokeJoin = Paint.Join.ROUND
@@ -93,11 +98,8 @@ internal object FaceText {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textSize = 22f
         }
-        // Where the round dial begins at this height, plus a margin.
-        val dy = baseline - 8f - 225f
-        val left = maxOf(LEFT, 225f - kotlin.math.sqrt(maxOf(0f, 225f * 225f - dy * dy)) + 14f)
-        while (paint.textSize > 16f && left + paint.measureText(words) > 218f) paint.textSize -= 1f
-        text(canvas, words, left, baseline, paint, outline = true)
+        while (paint.textSize > 16f && LEFT + paint.measureText(words) > 218f) paint.textSize -= 1f
+        text(canvas, words, LEFT, baseline, paint, outline = true)
     }
 
     /** Digits in a 300 by 192 box. The face scales that box into the left of the middle band. */
@@ -141,8 +143,7 @@ internal object FaceText {
             valueWidth = valuePaint.measureText(number)
             measureArrow()
         }
-        val extras = if (arrow.isEmpty()) 0f else gap + arrowVisual
-        val left = ((width - valueWidth - extras) / 2f).coerceAtLeast(0f)
+        val left = 0f
         val baseline = height * 0.62f
         text(canvas, number, left, baseline, valuePaint, outline)
         if (arrow.isNotEmpty()) {
@@ -150,7 +151,7 @@ internal object FaceText {
             val arrowBaseline = baseline - (size - arrowPaint.textSize) * 0.22f
             canvas.save()
             canvas.scale(squash, 1f, center, arrowBaseline)
-            text(canvas, arrow, center - rawArrow / 2f, arrowBaseline, arrowPaint, outline)
+            text(canvas, arrow, center - rawArrow / 2f, arrowBaseline, arrowPaint, outline, ink = false)
             canvas.restore()
         }
     }
