@@ -282,6 +282,7 @@ open class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.getString("pendingPhoto")?.let { pendingPhoto = FoodLog(this).newPhotoFile().resolveSibling(it) }
         io.github.antonkulaga.glucowatch.extras.PhoneExtras.start(this)
         if (BuildConfig.DEBUG && intent.getBooleanExtra("importCareLink", false)) {
             // adb writes to this debug app's private files through stdin; tokens never enter an Intent or BuildConfig.
@@ -1416,7 +1417,14 @@ open class MainActivity : Activity() {
     /** Home is section 0. */
     private fun homeSection() = PhoneDestination.HOME.section
 
-    override fun onSaveInstanceState(out: Bundle) { out.putInt("section", currentSection); super.onSaveInstanceState(out) }
+    override fun onSaveInstanceState(out: Bundle) {
+        out.putInt("section", currentSection)
+        // The camera app is in front while a meal photo is taken, and Android may rebuild this screen meanwhile (the
+        // phone turned, or short of memory). Without this the photo came back to a screen that had forgotten it, and
+        // nothing happened after OK (Livia, 0.1.35).
+        pendingPhoto?.let { out.putString("pendingPhoto", it.name) }
+        super.onSaveInstanceState(out)
+    }
 
     private fun alarmModel(): AlarmModel {
         val settings = store.load()
@@ -3562,8 +3570,16 @@ open class MainActivity : Activity() {
             REQUEST_FOOD_PHOTO -> {
                 val photo = pendingPhoto
                 pendingPhoto = null
-                if (resultCode == RESULT_OK && photo != null && photo.isFile) mealPhotoReady(photo)
-                else photo?.delete()
+                when {
+                    resultCode == RESULT_OK && photo != null && photo.isFile && photo.length() > 0 -> mealPhotoReady(photo)
+                    // A photo was taken and did not arrive: say so, and the meal can still be logged without it.
+                    resultCode == RESULT_OK -> {
+                        photo?.delete()
+                        android.widget.Toast.makeText(this, "The photo did not arrive. You can add it in the meal.", android.widget.Toast.LENGTH_LONG).show()
+                        mealPhotoReady(null)
+                    }
+                    else -> photo?.delete()
+                }
             }
             REQUEST_EXPORT -> {
                 val bytes = pendingExport; pendingExport = null
