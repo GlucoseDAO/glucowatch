@@ -140,16 +140,21 @@ internal object FaceText {
         return baseline + paint.textSize + 6f
     }
 
+    /**
+     * The forecast's value in the person's unit and the minutes left until its own time, or null when there is
+     * nothing to say: no forecast, an old reading ("in 30 min" would count from a time long past), or a forecast
+     * whose time has come. What is painted and what is spoken both ask here, so they never disagree.
+     */
+    fun forecastWords(state: GlucoseState, now: Long = System.currentTimeMillis()): Pair<String, Int>? {
+        if (state.settings.source != DataSource.DEMO && state.isStale(now)) return null
+        val point = state.prediction?.points?.lastOrNull() ?: return null
+        val left = kotlin.math.round((point.timeMillis - now) / 60_000.0).toInt()
+        return if (left < 1) null else state.settings.unit.format(point.mgdl) to left
+    }
+
     /** "85 in 30 min" in the forecast's colour, under the age. The dial is narrow there: the type shrinks to fit. */
     private fun forecast(canvas: Canvas, state: GlucoseState, baseline: Float, centred: Boolean, size: Float = 26f) {
-        // No forecast beside an old reading: "in 30 min" would count from a time long past.
-        if (state.settings.source != DataSource.DEMO && state.isStale()) return
-        val point = state.prediction?.points?.lastOrNull() ?: return
-        // The minutes left until the forecast's own time, not its length from the reading: beside a reading six
-        // minutes old a thirty-minute forecast is twenty-four minutes away.
-        val left = ((point.timeMillis - System.currentTimeMillis()) / 60_000.0).let { kotlin.math.round(it).toInt() }
-        if (left < 1) return
-        val words = "${state.settings.unit.format(point.mgdl)} in $left min"
+        val words = forecastWords(state)?.let { (value, left) -> "$value in $left min" } ?: return
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ChartRenderer.Palette.DARK.forecast
             textAlign = Paint.Align.LEFT

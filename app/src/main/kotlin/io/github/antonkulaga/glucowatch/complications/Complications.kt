@@ -75,9 +75,7 @@ abstract class GlucoseComplicationService : SuspendingComplicationDataSourceServ
     /** The forecast words as a clear full-face image; a tap opens the app, as on the chart under it. */
     protected fun forecastWords(type: ComplicationType, state: GlucoseState, centred: Boolean): ComplicationData? {
         if (type != ComplicationType.SMALL_IMAGE) return null
-        val point = state.prediction?.points?.lastOrNull()
-        val said = plain(if (point == null) "No forecast"
-            else "Forecast ${state.settings.unit.format(point.mgdl)} ${state.settings.unit.label} in ${maxOf(1, kotlin.math.round((point.timeMillis - System.currentTimeMillis()) / 60_000.0).toInt())} minutes")
+        val said = plain(FaceText.forecastWords(state)?.let { (value, left) -> "Forecast $value ${state.settings.unit.label} in $left minutes" } ?: "No forecast")
         return SmallImageComplicationData.Builder(
             SmallImage.Builder(pngIcon(FaceText.forecastImage(state, centred)), SmallImageType.PHOTO).build(), said,
         ).setTapAction(tapAction()).build()
