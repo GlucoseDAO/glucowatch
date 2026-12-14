@@ -985,3 +985,25 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   will not drain the battery, and the cause of the connection issues. Owed: one answer under her message with the numbers
   before and after, then commit, core check, review by gluco-astra, land on main; a release only on her or Anton's word.
 - 01:05 CET: fixes committed on `lag-fixes` as 05e44c8 (local, not pushed; the snapshot change, answer without the Share repair, is NOT compiled yet: build with `full-debug-pair.sbatch` into `lag/fix2`, run `:core:test`). First findings sent to Livia under 649794847; owed: the before/after numbers from the run outputs, gluco-astra's review, landing on main. The session stopped here on the usage limit; emulator job 6856528 runs on by itself and ends after IDLE.
+
+## 2026-12-14, 01:50 CET: lag-fixes reviewed twice, measurements restarted; Livia's face changes asked
+
+- **Branch `lag-fixes`, pushed, head `a17fb60`** (05e44c8 first fixes, 7a997a2 after gluco-astra's review 649798906, a17fb60
+  after its recheck 649800783: the repair tied to the Share login). Full debug builds pass (`lag/fix4`), `:core:check`
+  passed at 7a997a2. **Waits on gluco-astra's word on a17fb60** (asked 649803354); then land on main (push `lag-fixes:main`
+  after a merge of origin/main), no release without Livia's or Anton's word.
+- **Numbers so far (emulator, phone screen off, 14 days of history, CPU seconds of the phone app):** 0.1.35: 10 min of watch
+  syncs only 2.19; with the G6 notification repainted every 5 s 38.75; Home open 5 min 8.48. First fix build (05e44c8
+  without the snapshot change, WITH the early skip that the review removed): 1.19, 8.77, 4.92. The final build is not measured yet.
+- **The 01:01 to 01:40 runs were disturbed:** correspondence's job corr-pr31-shots (6857126, gpu1, 01:18) replaced the watch
+  app on my watch emulator (told it, 649803592; the watch AVD has no lock). `lag/disturbed/` holds that output.
+- **Emulator job 6857298** (gpu1) runs cmd-166 (uninstall watch app, install fix4, pair, soak A,B,C into `lag/run-fix4.out`),
+  167, 168 (lag tests on fix4: `lag-fix-1.out`, `lag-fix-2.out`), 169, 170 (the same on base: `lag-base-1.out`, `-2.out`).
+  About 2.5 hours; it ends by itself. Next command file: cmd-171. Then post Livia the before/after table and the lag tests.
+- **Livia's face asks (649797447, 649801809):** the date on the Arc faces moved sideways (left) so the status icons do not
+  hide it; "implement the arc lite" (gluco-astra's mockup B, thin digits, forecast under the reading: 649798280,
+  pictures in the seat's attachments); glucose text with outlines (Anton); on the half faces everything about glucose,
+  the forecast text included, on the side without the time, only the graph crossing. Classic: she means a Samsung
+  face as template, time on the opposite side; gluco-astra is making those mockups and said it sends me the approved date
+  and Arc Lite design (649802018). Face XML: `watchface/src/main/res/raw/watchface.xml`, clock options 0 Classic, 1 Arc,
+  2 Arc Side; new slots only at the end; the Arc digit fonts come from `design/gluco-arc`.
