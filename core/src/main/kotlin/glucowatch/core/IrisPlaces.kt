@@ -35,7 +35,7 @@ object IrisPlaces {
             val step = ((point.timeMillis - latestMillis).toDouble() / STEP_MS).roundToInt()
             if (step !in 1..AHEAD) continue
             val miss = abs(point.timeMillis - latestMillis - step * STEP_MS)
-            if (miss < off[step - 1]) { off[step - 1] = miss; result[step - 1] = point.mgdl }
+            if (miss <= off[step - 1]) { off[step - 1] = miss; result[step - 1] = point.mgdl }
         }
         return result.toList()
     }

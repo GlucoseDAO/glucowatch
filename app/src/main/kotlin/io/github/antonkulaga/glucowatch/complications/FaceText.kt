@@ -41,7 +41,8 @@ internal object FaceText {
         canvas.save()
         canvas.translate(111f, 162f)
         canvas.scale(0.395f, 0.445f)
-        digits(context, canvas, 300f, 192f, state, unit.format(latest.mgdl.toDouble()), latest.trend.arrow, stale, erase = false)
+        // 256 wide, not 300: a wide reading with a double arrow then stays clear of the clock's hour.
+        digits(context, canvas, 256f, 192f, state, unit.format(latest.mgdl.toDouble()), latest.trend.arrow, stale, erase = false)
         canvas.restore()
         // 92 px keeps a change in mmol/L clear of the clock; the type may shrink to 15 px for it.
         caption(canvas, state, delta, stale, erase = false, left = 111f, size = 23f, maxWidth = 92f, first = 242f, second = 251f, smallest = 15f)
@@ -144,7 +145,11 @@ internal object FaceText {
         // No forecast beside an old reading: "in 30 min" would count from a time long past.
         if (state.settings.source != DataSource.DEMO && state.isStale()) return
         val point = state.prediction?.points?.lastOrNull() ?: return
-        val words = "${state.settings.unit.format(point.mgdl)} in ${state.forecastMinutes} min"
+        // The minutes left until the forecast's own time, not its length from the reading: beside a reading six
+        // minutes old a thirty-minute forecast is twenty-four minutes away.
+        val left = ((point.timeMillis - System.currentTimeMillis()) / 60_000.0).let { kotlin.math.round(it).toInt() }
+        if (left < 1) return
+        val words = "${state.settings.unit.format(point.mgdl)} in $left min"
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ChartRenderer.Palette.DARK.forecast
             textAlign = Paint.Align.LEFT
