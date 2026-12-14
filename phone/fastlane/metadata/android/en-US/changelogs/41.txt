@@ -1,0 +1,1 @@
+A meal photo taken from Home now always opens the meal, also when Android rebuilds the screen behind the camera. Much less background work: a repainted G6 notification and an unchanged history are no longer reprocessed. A watch is answered at once, without waiting for history repair.
