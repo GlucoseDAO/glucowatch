@@ -1090,3 +1090,15 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
 - Worktrees: `rm29` is on `meal-photo` (landed; can go back to detached main); `fdroid-0.1.32` on `fdroid`; `install-watch` at 5ce8099.
   Branches `lag-fixes`, `face-lite`, `meal-photo` are landed and can be deleted here and on origin.
 - No job of mine runs. Emulator command files: next is cmd-186.
+
+## 2026-12-14, 14:15 CET: Classic forecast landed (51ce8fc); summary sent to Livia
+
+- **Main = 51ce8fc, not released:** branch `classic-forecast` (cleared by gluco-astra at b9b102e, 649957882): the forecast words
+  are two clear images (`FaceText.forecastImage`, `ForecastWordsComplicationService`, `...CentredComplicationService`), face slots
+  5 and 6 at the end, not customizable, each with a `ListConfiguration id="clock"` inside its Complication (Wear OS accepts
+  it: seen on the emulator, also after an update over an installed face; `jobs/face-words/panel.png`). Words use
+  `state.forecastMinutes`. The app and the face must be updated together (in the guide; say it in the release notes).
+  Not seen: Gluco Arc and Arc Side on this build, ambient, a tap, a custom provider in slot 1, a filled slot 2 on Classic.
+- **Livia asked for a summary (649957499): sent**, with a table of her asks and the question which of four to build first
+  (default: Home side tabs, then carbs on board; both need her yes on gluco-astra's pictures, D28).
+- Next version commit: `42L to "0.1.37"`. No job of mine runs. Emulator command files: next is cmd-187.
