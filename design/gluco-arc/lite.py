@@ -7,6 +7,7 @@ minute tens, minute units), each glyph already in its place, in the form `positi
 
     uv run --no-project --with fonttools --with shapely python lite.py ../../watchface/src/main/res/font
 """
+import math
 import re
 import sys
 from pathlib import Path
@@ -68,14 +69,16 @@ def flatten(path, step=1.0):
 
 
 def place(point, digit, column, bottom):
-    """A point of the digit's box, on the dial: column 0 or 1 of the right half, the top or the bottom row."""
+    """A point of the digit's box, on the dial: column 0 or 1 of the right half, the top or the bottom row.
+
+    Both rows follow the rim: a digit's height runs along an arc from the middle line outward, and its width along
+    the radius, so the top row leans one way and the bottom row the other (Livia, 2026-12-14: the first, slight
+    bend "feels more like an error not an intention")."""
     u, v = point[0] / 100, point[1] / 170
-    a = 327 + 80 * u if column else 243 + 65 * u
-    dy = v if bottom else 1 - v
-    offset = (a - 243) / 164
-    x = a - 3 if digit == 1 else a - 26 * dy ** 2 * offset ** 1.35
-    y = 225 + (1 if bottom else -1) * (16 + 135 * dy - 12 * dy * offset)
-    return x, y
+    t = v if bottom else 1 - v
+    extent = 115 + 94 * u if column else 21 + 72 * u
+    theta = .077 + .780 * t
+    return 225 + extent * math.cos(theta), 225 + (1 if bottom else -1) * 209 * math.sin(theta)
 
 
 def straight(point, digit, column, bottom):
