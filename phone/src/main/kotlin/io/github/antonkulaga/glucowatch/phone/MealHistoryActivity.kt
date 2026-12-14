@@ -159,11 +159,10 @@ class MealHistoryActivity : PhoneScreenActivity(PhoneDestination.ABOUT) {
         }
         if (meal.entries.size > 1) {
             text("Why one meal", 16f, bold = true)
-            val apart = (meal.entries.last().timeMillis - meal.entries.first().timeMillis) / 60_000
             text(when (meal.match) {
                 MealMatch.PERSON -> "You said these entries are the same meal."
                 MealMatch.LINKED -> "The source says one entry repeats the other."
-                else -> "These entries were written in different places, $apart minutes apart. That is a guess: if they were two meals, say so below."
+                else -> "These entries were written in different places within ${MealCounting.SAME_MEAL_MS / 60_000} minutes of each other. That is a guess: if they were two meals, say so below."
             }, 14f)
             text("Rule used for this meal", 16f, bold = true)
             text(if (profile.rule == CountingRule.MAIN_LOG) "Prefer the main log's amount when two entries refer to the same meal. Keep both originals in history."

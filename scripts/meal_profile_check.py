@@ -203,7 +203,7 @@ def main():
         detail = page()
         shot(s, args.out, '6-details')
         check('6 details', f'{grams} g counted' in detail and '2 entries for one meal' in detail and 'Counted · Larger amount' in detail
-              and any('That is a guess' in label for label in detail) and 'These were separate meals' in detail,
+              and any('within 15 minutes of each other. That is a guess' in label for label in detail) and 'These were separate meals' in detail,
               f'{[label for label in detail if "counted" in label.lower() or "guess" in label]}')
         tap('These were separate meals')
         time.sleep(2)

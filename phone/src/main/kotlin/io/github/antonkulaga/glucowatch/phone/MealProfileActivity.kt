@@ -175,11 +175,21 @@ class MealProfileActivity : PhoneScreenActivity(PhoneDestination.CONNECT) {
         }.also(body::addView)
         fun showExample() {
             example.removeAllViews()
-            // The rule itself counts the example, so the screen cannot say other than what will happen.
-            val other = if (draft.main.place == "phone") MealSource.PUMP else draft.main
-            val main = if (draft.main.place == "phone") MealSource.PHONE_PHOTO else draft.main
-            val entries = listOf(MealEntry("a", MealSource.PHONE_PHOTO, 0, 37.0), MealEntry("b", other, 4 * 60_000L, 70.0))
-            val meal = MealCounting.count(entries, MealProfile(draft.setup, main, setOf(MealSource.PHONE_PHOTO, other), draft.rule), 5 * 60_000L).single()
+            // The rule itself counts the example, so the screen cannot say other than what will happen. Only places
+            // the person chose are shown: the main log and one other place, or one entry when they write in one place.
+            val second = (listOf(MealSource.PHONE_PHOTO, MealSource.PHONE_MANUAL, MealSource.PUMP, MealSource.NIGHTSCOUT, MealSource.SENSOR_CSV))
+                .firstOrNull { it in draft.also && it.place != draft.main.place }
+            if (second == null) {
+                text("Example · One log", 13f, parent = example)
+                row(example, draft.main.label, "37 g")
+                row(example, "Counted", "37 g", bold = true)
+                text("You write meals in one place, so every entry is a meal of its own.", 13f, parent = example)
+                return
+            }
+            // The smaller amount stands in the phone's log when one of the two is the phone, as in a photo estimate.
+            val (small, large) = if (draft.main.place == "phone") draft.main to second else if (second.place == "phone") second to draft.main else draft.main to second
+            val entries = listOf(MealEntry("a", small, 0, 37.0), MealEntry("b", large, 4 * 60_000L, 70.0))
+            val meal = MealCounting.count(entries, draft, 5 * 60_000L).single()
             text("Example · One meal in two places", 13f, parent = example)
             entries.forEach { row(example, it.source.label, "${formatAmount(it.carbs, 0)} g") }
             row(example, "Counted once", "${formatAmount(meal.carbs, 0)} g", bold = true)
