@@ -59,7 +59,9 @@ object DexcomNotification {
 
     /** Reject redelivery and rapid notification repainting, but retain equal glucose on later samples. */
     fun isNew(reading: GlucoseReading, previous: GlucoseReading?) =
-        previous == null || reading.timeMillis - previous.timeMillis >= 60_000L
+        previous == null || reading.timeMillis - previous.timeMillis >= MIN_GAP_MS
+
+    const val MIN_GAP_MS = 60_000L
 
     const val MAX_AGE_MS = 10 * 60_000L
 }

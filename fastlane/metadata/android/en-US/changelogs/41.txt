@@ -1,0 +1,1 @@
+The watch sets its next refresh before it fetches, so a fetch cut short no longer leaves it without one. The glucose words on the face are outlined in black and start at one left edge.

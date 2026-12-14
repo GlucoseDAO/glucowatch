@@ -22,13 +22,18 @@ class DexcomNotificationService : NotificationListenerService() {
     private val repository by lazy { PhoneRepository(this) }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        // Every notification of every app on the phone comes through here: the package is looked at first, and the
+        // settings are read only for the G6 app's own.
+        if (!DexcomNotification.supports(sbn.packageName) || !sbn.isOngoing) return
         val settings = PhoneSettingsStore(this).load()
-        if (!settings.usesDexcomNotifications || !DexcomNotification.supports(sbn.packageName) || !sbn.isOngoing) return
+        if (!settings.usesDexcomNotifications) return
         val notification = sbn.notification
         val fields = runCatching { textFields(notification) }.getOrDefault(emptyList())
         // postTime is the time Android posted this update, not a guaranteed sensor timestamp.
         // Never import activeNotifications on reconnect or stamp an existing notification with 'now'.
         val reading = DexcomNotification.parse(sbn.packageName, fields, sbn.postTime, System.currentTimeMillis())
+        // A repaint between readings ends in the repository, before any history is archived: only there is it known
+        // to be the same reading from the same app into the same cache.
         scope.launch { repository.acceptNotification(settings, sbn.packageName, reading) }
     }
 
@@ -56,6 +61,16 @@ class DexcomNotificationService : NotificationListenerService() {
     }
 
     companion object {
+        /**
+         * Asks Android to bind the listener again, when the person allowed it. Android does not always do so by itself
+         * after the app was updated or its process was stopped, and until it does no reading arrives. Does nothing
+         * while the listener is bound.
+         */
+        fun rebind(context: Context) {
+            if (!hasAccess(context)) return
+            runCatching { requestRebind(ComponentName(context, DexcomNotificationService::class.java)) }
+        }
+
         fun hasAccess(context: Context): Boolean = context.getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(context, DexcomNotificationService::class.java))
     }

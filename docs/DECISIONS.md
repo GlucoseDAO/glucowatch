@@ -408,3 +408,21 @@ glucose screen of gluco-astra's simulation:
 
 The My view tab and its Home choice (D35) are removed. Text sizes and formatting stay those of the current Home.
 Rejected: D35's choice between the glucose screen and My view as Home.
+
+## D38 — The side clocks: glucose words left of the centre, outlined, on one left edge; Gluco Arc Lite and Classic Side (2026-12-14)
+
+Livia, 2026-12-14, in `#glucowatch > general chat`: "Reposition date so that it is not hidden by the icons"; "do the
+movement sideways, implement the arc lite"; "glucose text should have outlines. If they are same colour we might have
+issues reading it" (Anton's point, relayed by her); "for the half screens.... All things glucose related should be on
+the non time side, except the graph that goes across the screen. That includes prediction text"; of the straight clock
+modelled on a Samsung face, "I agree that we should go with aligned"; and of the mockups, "glucose, rate, diff and
+prediction not left aligned? They each start at a different point".
+
+Decided: the face gains two clocks beside Classic, Gluco Arc and Gluco Arc Side: **Gluco Arc Lite** (thin digits bent
+into the right half) and **Classic Side** (the same thin digits upright in two straight rows in the right half; the
+"aligned" mockup, not the one whose rows are offset). On the side clocks the date sits further left on the rim, clear
+of the status icons the watch draws at the top. The reading with its arrow, the change, the age and the forecast words
+are painted left of the centre, one under the other from one left edge (x 40 of the 450 dial), with a black outline, on
+top of the line; only the line crosses the face. Why: the icons hid the date, the forecast words ran under the time,
+and a line in the reading's own colour ran through the number. Rejected: the offset rows; the forecast words in the
+bottom middle; the number centred in its box. The existing Classic keeps its place and its name.

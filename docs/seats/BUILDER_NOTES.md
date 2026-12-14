@@ -931,3 +931,147 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   branch `versions` (landed; remove after the release), `.worktrees/rm29` is on `watch-self-update`.
 - Emulator command files: next is cmd-154. No job of mine runs.
 - 00:00 CET: gluco-astra cleared the version reporting at 4034a39 (two more fixes after its recheck: only a true answer marks sent; the pause is per pairing and versions). Watch info seen on the emulator with and without the face (`jobs/versions/watch-info.png`; a fresh runner needs a warm-up pass first, and the full debug app built inside `app/` is `glucowatch-app-debug.apk`). Posted to Livia 649788500 and after. Next command file: cmd-158. Still waiting for the merge of #45.
+
+## 2026-12-14, 00:20 CET: 0.1.35 is published
+
+- Anton merged #45 himself (angry that I did not: "why the fuck do you restrict Livia", 649789207; answered that this
+  machine refused my `gh pr merge` twice) and said "release please". **0.1.35 published 00:15 CET** (`gh release view`: not a
+  draft, latest, seven files): version commit 6549b3a, tag `v0.1.35` on the F-Droid commit d9d6fd8, `full-v0.1.35` on 6549b3a,
+  branch `fdroid` pushed. Jobs 6856236 (free + core check) and 6856297 (full + check_builds), `jobs/sign-release-0.1.35.sh`,
+  files and `NOTES.md` in `release-0.1.35/` under the data folder. Not done: signed files on an emulator, F-Droid scanner.
+- **Owed:** file the refused merge as a kit defect (`report-to-kit`; look at `bin/automode.py --check` first, memory
+  "Don't hand steps to Anton"), so a reviewed pull request is merged by a seat next time. The #45 clean-up: delete
+  `jobs/selfupdate/TEST-ONLY-glucowatch-full-0.1.32.9.apk`, remove branches `watch-self-update` (here and in extra, extra's
+  checkout back to main), `versions`, `face-arc` and `.worktrees/versions`; `.worktrees/rm29` back to a neutral branch.
+- Open on the Arc clocks: ambient contrast of the centred clock, a red reading, 438/480 px, Livia's word on the shade.
+- Next `WatchVersions.NAMES` entry with the next version commit: `41L to "0.1.36"`.
+- 00:30 CET: clean-up done: local and remote branches `face-arc`, `watch-self-update` (also in extra, its checkout is on main) and `versions` removed, `.worktrees/versions` removed, `.worktrees/rm29` detached at main, the test-only APK deleted. The refused merge is filed on the kit as issue 1249. Nothing of mine runs.
+
+## 2026-12-14, 00:45 CET: Livia's two investigations (649792908), taken 649793…; first findings owed by 12:00 CET
+
+- **Phone CPU:** Samsung Device care flags GlucoPhone "High CPU usage" (Fri 11, Sat 12, Mon 14 Dec; her screenshot is in
+  the seat's attachments folder for that message). To do: profile the phone app on the emulator, screen off, about an hour
+  (`adb shell top -H -p PID`, `dumpsys cpuinfo`, `dumpsys batterystats --charged PACKAGE`, wakelocks, alarms): suspects are
+  `LinkService`'s RFCOMM accept loop (`RETRY_MS = 2_000`), the Dexcom notification listener, Home chart redraws and
+  activity import, ONNX forecasts, the full build's update check and Garmin bridge. Name causes, fix each, show numbers.
+- **Watch behind the phone:** her set-up: the phone reads the official Dexcom app's notification and relays; the watch is in
+  energy saving on mobile data (no Wi-Fi); 12 h without readings overnight 12-13; lag after each new release; once
+  Nocturne sat between phone and watch. She now updates the phone from its own interface and the watch from the phone.
+  gluco-astra's review 649692769: no reconnect regression; two ways it recurs: the watch's next alarm is set only after
+  a fetch; the phone's notification listener is not rebound (after an update the process is replaced). To do: read
+  the watch's scheduling (`USE_EXACT_ALARM`, what happens when a fetch throws or the process is killed, Doze and Samsung
+  power saving), the phone link after either app is updated (the pairing survives, does `LinkService` restart on
+  `MY_PACKAGE_REPLACED` and boot?), then reproduce on paired emulators (`run_paired.py` helpers; `adb install -r` of the
+  phone app while the watch keeps syncing; `dumpsys deviceidle force-idle` on the watch) and fix what is found.
+- Asked her one fact: is GlucoPhone's battery setting Unrestricted.
+
+## 2026-12-14, 01:00 CET: the two investigations, in flight (branch `lag-fixes` in `.worktrees/rm29`, not committed yet)
+
+- **Rig:** `jobs/lag/` in the data folder: `stub/g6-stub.apk` (an emulator-only app under the G6 package name that posts the
+  ongoing notification; `build.sh`), `soak2.py` (CPU per phase: A sync only, B notification repainted every 5 s, C Home
+  open), `lagtest.py` (kill-phone, update-phone, update-watch, kill-watch-in-fetch, watch-saver, phone-doze),
+  `full-debug-pair.sbatch CHECKOUT OUT` (both full debug APKs; `lag/base` = main, `lag/fix` = the fixes without the snapshot one).
+- **Emulator job 6856528** (gpu1, IDLE=1500, CMD_TIMEOUT=3000) runs cmd-158 to cmd-165 in turn: outputs `lag/run-base.out`,
+  `run-base-C.out`, `run-fix.out`, `lag-fix-1.out`, `lag-fix-2.out`, `lag-base-1.out` .. `-3.out`. Next command file: cmd-166.
+  Cancel the job when the last is done. Baseline phase A: 2.19 s of phone CPU in 10 min, 2 watch syncs.
+- **Fixes written (uncommitted, built once, job 6856550):** watch `RefreshReceiver` arms the next alarm before the fetch and
+  guards each step; phone: the notification listener drops repaints before building views and reading history, `isNew`
+  before the archive, the archive skipped when the cached texts are unchanged, Home drawn only on change or a new minute,
+  forecasts reused for unchanged inputs, `DexcomNotificationService.rebind` on boot, update, service and app start.
+- **gluco-astra's findings (649794140, 649795297, 649795460):** with G6 notifications and a saved Share login, a gap in the
+  history makes every watch pull fetch a day from Share and the answer waits for it: 48 s of delay, the watch gives up at
+  45 s. To fix: `PhoneRepository.snapshot` answers from the cache and repairs history off the answer.
+- **Livia (649794669, 649794847):** her phone had GlucoPhone battery-optimized; she set Unrestricted; wants proof the CPU use
+  will not drain the battery, and the cause of the connection issues. Owed: one answer under her message with the numbers
+  before and after, then commit, core check, review by gluco-astra, land on main; a release only on her or Anton's word.
+- 01:05 CET: fixes committed on `lag-fixes` as 05e44c8 (local, not pushed; the snapshot change, answer without the Share repair, is NOT compiled yet: build with `full-debug-pair.sbatch` into `lag/fix2`, run `:core:test`). First findings sent to Livia under 649794847; owed: the before/after numbers from the run outputs, gluco-astra's review, landing on main. The session stopped here on the usage limit; emulator job 6856528 runs on by itself and ends after IDLE.
+
+## 2026-12-14, 01:50 CET: lag-fixes reviewed twice, measurements restarted; Livia's face changes asked
+
+- **Branch `lag-fixes`, pushed, head `a17fb60`** (05e44c8 first fixes, 7a997a2 after gluco-astra's review 649798906, a17fb60
+  after its recheck 649800783: the repair tied to the Share login). Full debug builds pass (`lag/fix4`), `:core:check`
+  passed at 7a997a2. **Waits on gluco-astra's word on a17fb60** (asked 649803354); then land on main (push `lag-fixes:main`
+  after a merge of origin/main), no release without Livia's or Anton's word.
+- **Numbers so far (emulator, phone screen off, 14 days of history, CPU seconds of the phone app):** 0.1.35: 10 min of watch
+  syncs only 2.19; with the G6 notification repainted every 5 s 38.75; Home open 5 min 8.48. First fix build (05e44c8
+  without the snapshot change, WITH the early skip that the review removed): 1.19, 8.77, 4.92. The final build is not measured yet.
+- **The 01:01 to 01:40 runs were disturbed:** correspondence's job corr-pr31-shots (6857126, gpu1, 01:18) replaced the watch
+  app on my watch emulator (told it, 649803592; the watch AVD has no lock). `lag/disturbed/` holds that output.
+- **Emulator job 6857298** (gpu1) runs cmd-166 (uninstall watch app, install fix4, pair, soak A,B,C into `lag/run-fix4.out`),
+  167, 168 (lag tests on fix4: `lag-fix-1.out`, `lag-fix-2.out`), 169, 170 (the same on base: `lag-base-1.out`, `-2.out`).
+  About 2.5 hours; it ends by itself. Next command file: cmd-171. Then post Livia the before/after table and the lag tests.
+- **Livia's face asks (649797447, 649801809):** the date on the Arc faces moved sideways (left) so the status icons do not
+  hide it; "implement the arc lite" (gluco-astra's mockup B, thin digits, forecast under the reading: 649798280,
+  pictures in the seat's attachments); glucose text with outlines (Anton); on the half faces everything about glucose,
+  the forecast text included, on the side without the time, only the graph crossing. Classic: she means a Samsung
+  face as template, time on the opposite side; gluco-astra is making those mockups and said it sends me the approved date
+  and Arc Lite design (649802018). Face XML: `watchface/src/main/res/raw/watchface.xml`, clock options 0 Classic, 1 Arc,
+  2 Arc Side; new slots only at the end; the Arc digit fonts come from `design/gluco-arc`.
+
+## 2026-12-14, 02:00 CET: lag-fixes at b1b5536; branch `face-lite` built; emulator queue reordered
+
+- **`lag-fixes` head `b1b5536`** (a repair dropped when the cache was cleared meanwhile; gluco-astra's blocker 649803607; recheck
+  asked 649805083). APKs `lag/fix5`. Still waits on gluco-astra's clearance, then land on main.
+- **Branch `face-lite`, pushed, `a2c38df`, on top of lag-fixes** (worktree rm29 is on it): clock option 3 Gluco Arc Lite
+  (`design/gluco-arc/lite.py` writes `watchface/src/main/res/font/glucoarclite_*.ttf`; needs `--with fonttools --with shapely`);
+  Arc Side and Lite date at x59 y37 angle -34 (centre 109,53); `app/.../complications/FaceText.kt` paints reading, arrow,
+  change, age on both layers and, on the chart layer, outlined and with the forecast words under the age
+  (`ChartRenderer.render(caption = false)` for the face). Full Arc (option 1) keeps its date at the top centre, where the
+  status icons also sit: not asked, say so. Built (`jobs/watch-and-face.sbatch CHECKOUT OUT`, APKs in `jobs/face-lite/apk`),
+  not seen on a watch. Classic "Aligned/Offset" straight clocks are still gluco-astra's mockups (649803182), no go yet.
+- **Emulator job 6857298:** cmd-166 (soak on fix4: phase A 1.08 s) runs; then cmd-171 (face captures on Livia's Nocturne
+  into `jobs/face-lite/shots` and `editor/`: 0-classic, 1-arc-side-face, 2-arc-lite-face), cmd-172/173 (pair, lag tests on
+  fix5), cmd-174/175 (lag tests on base). 167 to 170 were skipped (marked done). Next command file: cmd-176.
+- **Owed:** captures to gluco-astra for review and to Livia in `general chat`; the before/after CPU table and lag results to Livia.
+
+## 2026-12-14, 03:00 CET: lag-fixes landed; face-lite captured and shown; lag tests running
+
+- **`lag-fixes` is on main as 527bf43** (gluco-astra cleared b1b5536). CPU table posted to Livia (649809251): 0.1.35 vs fixes,
+  2.19/1.08 (10 min syncs only), 38.75/12.91 (repaints every 5 s), 8.48/5.08 (Home open 5 min). No release without her or Anton's word.
+- **`face-lite`, pushed, head 6cfa24c:** clocks 3 Gluco Arc Lite and 4 Classic Side (Livia's "aligned"; the name is mine,
+  asked her), date left on the three side clocks, `FaceText` (one copy: outlined on the glucose image, the chart wipes its line
+  under it and adds the forecast, left edge x 40), Classic digits moved behind Glucose (gluco-astra 649813788), D38 in DECISIONS.
+  Picture of the four clocks posted to Livia (649814107, `jobs/face-lite/all-clocks.png`, from `editor2/`, build apk5 = before
+  the Classic move). **Waits on Livia's word to land on main.** Not checked: real watch, 438/480 px, ambient on new clocks.
+- **Emulator job 6858165:** cmd-177 (pair, lag tests on fix5: `lag-fix-1.out`), 177.5 (`lag-fix-2.out`), 178/179 (base:
+  `lag-base-1.out`, `-2.out`), 180 (captures of 6cfa24c from `face-lite/apk6` into `editor3/`, for gluco-astra: a 4 in the
+  minutes over a signed mmol/L change, awake and ambient; ambient is NOT in the command yet). Next command file: cmd-181.
+  `soak2.py` now wakes the screens before pairing and exits when unpaired (an unpaired run was wasted at 02:13).
+- `scripts/_shots_linear.py` in rm29 is an untracked temp copy of screenshots.py with the linear predictor: delete after the captures.
+- **Owed:** lag-test results to Livia; the Classic capture to gluco-astra; land face-lite on her yes.
+
+## 2026-12-14, 03:35 CET: face-lite is on main (421f674), on Livia's word (649814182)
+
+- **Main = 421f674**: lag fixes and all face changes. Not released. `:core:check` not rerun on the merge (builds passed per branch).
+- **Lag tests on the fix (fix5), `lag/lag-fix-1.out`:** undisturbed, kill-phone, update-phone, update-watch all FOLLOW (251 to 311 s,
+  the watch's 5-minute cadence). `lag-fix-2.out`: kill-watch-in-fetch FOLLOWS, but the test waited its whole 420 s for the alarm
+  count to reach 0 and never saw it (`pending_refresh` counted 2 throughout): the kill was not shown to be mid-fetch, so
+  **inconclusive**; fix the detection (compare the alarm's time, or kill right after a logcat "next refresh" gap) before quoting it.
+  watch-saver, phone-doze and the base runs (cmd-178, 179) and the capture cmd-180 still run in job 6858165.
+- **Livia's newer asks (649815882), at gluco-astra's preview stage, which asked me to leave them there (649816005):** forecast
+  centred on the old Classic; a stronger curve for Gluco Arc Lite ("feels more like an error"); a new face with the graph
+  around the perimeter. Buildability note for Classic: the app paints the forecast words and cannot see the face's clock
+  (no `faceStyle` in main's code); a per-clock position needs the words on the face side (slot 2, Forecast, default EMPTY) or
+  a second copy masked per clock. Not decided.
+- Panel of all faces with names: gluco-astra's (649814875).
+- **Owed:** lag results to Livia when the job ends; Classic capture (editor3) to gluco-astra; delete `scripts/_shots_linear.py` in rm29.
+
+- 04:40 CET: all lag tests ended (lag-fix-1/2, lag-base-1/2): every test FOLLOWS on BOTH builds, so the emulator does not reproduce Livia's lag; told her so under 649794847 with the two facts to note next time. kill-watch-in-fetch never hit a fetch (detection waits its whole 420 s): fix before reuse. Job 6858165 runs cmd-180 (Classic capture into face-lite/editor3) and ends by itself; owed: that capture to gluco-astra, delete rm29's scripts/_shots_linear.py. The session stopped here on the usage limit.
+
+## 2026-12-14, 12:55 CET: Livia's meal bug (0.1.35: photo, OK, no editor); branch `meal-photo`; 0.1.36 asked
+
+- **Livia (649926384, 649929043):** Log a meal from the lower row, photo taken, OK, nothing; Log > Food worked. She asked for
+  a release with the fix; gluco-astra says prioritise it over the clocks.
+- **Cause:** `MainActivity.pendingPhoto` lived only in memory; a screen rebuilt behind the camera app dropped the photo.
+  Also found on the API 36 emulator: no `<queries>` for IMAGE_CAPTURE, so `resolveActivity` was null and the camera never opened.
+- **Branch `meal-photo`, pushed, on main:** state saved, the query declared and the camera started without the pre-check,
+  unreadable photo refused, `addingToOpenMeal` + `lostOpenMeal()` for + photo after a rebuild (gluco-astra's two reviews).
+  Emulator (`jobs/meal/meal_check.py OUT APK`, `fix4.out`): row > Take a photo > Shutter > Done > editor with the photo, with and
+  without "Don't keep activities". `:core:check` passed one commit before the head. **Waits on gluco-astra's recheck (649937210).**
+- **Then, without asking again (Livia asked for the release):** merge to main; version commit 0.1.36 / code 41 in the three build
+  files, three changelogs `41.txt`, `41L to "0.1.36"` in `WatchVersions.NAMES`; release as 0.1.35 went (section "0.1.35 is
+  published" and "How it went"); notes: meal photo fix, CPU and watch-lag fixes, Gluco Arc Lite, Classic Side, outlined words.
+- **Livia's other open asks:** forecast centred on Classic only (asked twice; needs a route, see 03:35 section); the Home
+  layout with small side tabs and no dead lower row (gluco-astra's preview 649928160, not approved yet); "why no carbs on
+  board" after a logged meal (gluco-astra answered 649930230, preview 649930733); the iris face (preview stage).
+- Emulator command files: next is cmd-185. Runner 6864130 ends by itself (IDLE 600).
