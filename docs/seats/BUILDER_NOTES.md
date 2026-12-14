@@ -1055,3 +1055,5 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   a second copy masked per clock. Not decided.
 - Panel of all faces with names: gluco-astra's (649814875).
 - **Owed:** lag results to Livia when the job ends; Classic capture (editor3) to gluco-astra; delete `scripts/_shots_linear.py` in rm29.
+
+- 04:40 CET: all lag tests ended (lag-fix-1/2, lag-base-1/2): every test FOLLOWS on BOTH builds, so the emulator does not reproduce Livia's lag; told her so under 649794847 with the two facts to note next time. kill-watch-in-fetch never hit a fetch (detection waits its whole 420 s): fix before reuse. Job 6858165 runs cmd-180 (Classic capture into face-lite/editor3) and ends by itself; owed: that capture to gluco-astra, delete rm29's scripts/_shots_linear.py. The session stopped here on the usage limit.
