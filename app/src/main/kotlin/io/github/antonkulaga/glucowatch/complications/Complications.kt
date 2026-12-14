@@ -150,7 +150,7 @@ class GlucoseChartComplicationService : GlucoseComplicationService() {
      * layer behind the type. The right side of the plot is the forecast horizon.
      */
     private fun faceChart(state: GlucoseState): Bitmap {
-        // The reading and the forecast words go on last, outlined in black, so the line never runs into them.
+        // The line is wiped away under the reading, which the glucose image shows, and the forecast words go on last.
         return ChartRenderer.render(
             state, CHART_WIDTH, CHART_PLOT_HEIGHT, labels = false, overlay = true, caption = false,
         ).also { FaceText.draw(this, Canvas(it), state, top = true) }
