@@ -40,12 +40,22 @@ class HeartRateSource(private val context: Context) {
      * Heart-rate samples since [fromMillis], averaged into one-minute buckets so a day of a
      * watch's high-rate samples stays small enough to draw. Previously retained data stays readable without permission.
      */
+    /** What this phone already keeps since [fromMillis], with no read of Health Connect: shown first, while [samples] reads. */
+    suspend fun saved(fromMillis: Long): List<HeartSample> =
+        withContext(Dispatchers.IO){PhoneTracks(context).heartSamples(fromMillis,System.currentTimeMillis()+1)}
+
     suspend fun samples(fromMillis: Long): List<HeartSample> {
         val tracks=PhoneTracks(context)
         if (!supported() || !permitted()) return withContext(Dispatchers.IO){tracks.heartSamples(fromMillis,System.currentTimeMillis()+1)}
-        val manager = context.getSystemService(HealthConnectManager::class.java) ?: return emptyList()
+        val manager = context.getSystemService(HealthConnectManager::class.java) ?: return saved(fromMillis)
         val now = Instant.now()
-        val from=minOf(fromMillis,now.toEpochMilli()-(if(backfilled)1L else 14L)*86_400_000)
+        // The first read of an install looks back 14 days. Later ones start a day before the last finished read (late
+        // changes), and two hours before it once this screen has read: Home asks again every few minutes.
+        val health=context.getSharedPreferences("track-health",Context.MODE_PRIVATE)
+        val synced=health.getLong("syncedAt",0L).takeIf {it in 1..now.toEpochMilli()}
+        val overlap=if(backfilled)2*3_600_000L else 86_400_000L
+        // Where Health Connect is read from is apart from [fromMillis], which only says how much kept history is returned.
+        val from=maxOf(now.toEpochMilli()-14L*86_400_000,synced?.minus(overlap)?:0L)
         var token=-1L
         val seen=mutableSetOf<Long>()
         try {
@@ -78,7 +88,7 @@ class HeartRateSource(private val context: Context) {
         check(token<0||seen.add(token)){"Health Connect repeated a page token."}
         }while(token>=0)
         backfilled=true
-        context.getSharedPreferences("track-health",Context.MODE_PRIVATE).edit().remove("error").apply()
+        health.edit().remove("error").putLong("syncedAt",now.toEpochMilli()).apply()
         }catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(e:Exception){context.getSharedPreferences("track-health",Context.MODE_PRIVATE).edit().putString("error","Collection paused (${e.javaClass.simpleName}); existing history is retained.").apply()}
         return withContext(Dispatchers.IO){tracks.heartSamples(fromMillis,now.toEpochMilli()+1)}

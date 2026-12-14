@@ -95,6 +95,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        // Android 13 and later hand Back to this callback; an app built for Android 16 no longer gets onBackPressed.
+        if (android.os.Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(
+            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, android.window.OnBackInvokedCallback { if (!up()) finish() })
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(4), dp(18), dp(28)) }
         setContentView(ScrollView(this).apply { setBackgroundColor(Brand.BACKGROUND); addView(body) })
         val auto = if (state == null && BuildConfig.DEBUG) intent.getStringExtra("trialAuto").orEmpty() else ""
@@ -145,8 +148,11 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (page != "list") { page = "list"; current = null; show() } else @Suppress("DEPRECATION") super.onBackPressed()
+        if (!up()) @Suppress("DEPRECATION") super.onBackPressed()
     }
+
+    /** Back inside Trials: from a trial or a form to the list. False on the list, where Back leaves the screen. */
+    private fun up(): Boolean { if (page == "list") return false; page = "list"; current = null; show(); return true }
 
     /** A trial string this screen was opened with: tapped in a chat, scanned by the camera, or shared to the app. */
     private fun linkFrom(intent: Intent): String? =
@@ -868,7 +874,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             val chart = TrialCurveView(this).apply { unit = PhoneSettingsStore(this@TrialsActivity).load().unit }
             charts[rules.track] = chart
             body.addView(chart, LinearLayout.LayoutParams(-1, dp(220)))
-            chart.show(rules, session.readings(rules.track), System.currentTimeMillis(), session.openCurve(rules.track))
+            chart.show(rules, session.readings(rules.track), chartEnd(session, rules.track), session.openCurve(rules.track))
+            stoppedNote(session, rules.track)?.let { body.addView(note(it)) }
             drafts["${entry.id}/${rules.track}"]?.let(chart::restore)
             // A follower's chart is the host's: this phone's doses and meals do not belong on it.
             chart.marks = if (session.follows) emptyList() else doseAndMealMarks()
@@ -912,6 +919,24 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             }
         })
         if (!entry.localOnly) body.addView(note("Only needed if the trial's host says data went missing on the server."))
+    }
+
+    /**
+     * Where a track's chart ends: now while the trial runs. A stopped trial keeps its readings, so its chart ends at
+     * the last of them instead of at now (or at Stop, which may come hours after the last reading), where the kept
+     * line had left the window and the chart stood empty.
+     */
+    private fun chartEnd(session: TrialSession, track: String): Long {
+        val now = System.currentTimeMillis()
+        if (session.running) return now
+        return session.readings(track).lastOrNull()?.timeMs?.coerceAtMost(now) ?: now
+    }
+
+    private fun stoppedNote(session: TrialSession, track: String): String? {
+        if (session.running || session.readings(track).isEmpty()) return null
+        val end = chartEnd(session, track)
+        val day = DateTimeFormatter.ofPattern("d MMM HH:mm").withZone(ZoneId.systemDefault())
+        return "Stopped: the chart ends at the last reading kept, ${day.format(Instant.ofEpochMilli(end))}."
     }
 
     /** The clock times a curve locked at [lockedMs] covers, as "02:41 to 02:56". */
@@ -975,8 +1000,11 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                     runner.round(entries.toList()).forEach { (id, round) -> status[id] = words(round, entries.firstOrNull { it.id == id }?.localOnly == true) }
                     reloadIfBehind()
                     // A finished guess changes the page; otherwise only the charts and the status line move.
-                    if (page == "trial" && shown != null && current === shown) {
-                        if (shown.session?.results?.size != before) show() else refresh(shown)
+                    // The page open now is the one refreshed: a trial opened while the round read (the first read of a
+                    // day takes seconds) would otherwise keep its empty chart until the next round.
+                    val open = current
+                    if (page == "trial" && open != null) {
+                        if (open === shown && open.session?.results?.size != before) show() else refresh(open)
                     }
                 } catch (e: CancellationException) { throw e } catch (e: Exception) { statusView?.text = "⚠ ${e.message ?: e.javaClass.simpleName}" }
                 delay(ROUND_MS)
@@ -990,7 +1018,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         if (System.currentTimeMillis() - boardReadMs >= 60_000L) boardReload?.invoke()
         val session = entry.session ?: return
         val now = System.currentTimeMillis()
-        charts.forEach { (track, chart) -> entry.trial.track(track)?.let { chart.show(it, session.readings(track), now, session.openCurve(track)) } }
+        charts.forEach { (track, chart) -> entry.trial.track(track)?.let { chart.show(it, session.readings(track), if (session.running) now else chartEnd(session, track), session.openCurve(track)) } }
         hints.forEach { (track, hint) -> entry.trial.track(track)?.let { hint.text = guessHint(session, it) } }
     }
 

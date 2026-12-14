@@ -17,12 +17,12 @@ class HealthPrivacyActivity : PhoneScreenActivity(PhoneDestination.ABOUT) {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(pad, pad, pad, pad)
             addView(TextView(this@HealthPrivacyActivity).apply {
-                text = "Heart-rate privacy"
+                text = "Heart-rate and steps privacy"
                 textSize = 26f
                 setTextColor(Brand.TEXT)
             })
             addView(TextView(this@HealthPrivacyActivity).apply {
-                text = "GlucoPhone reads heart rate from Health Connect while the phone dashboard is open, including all pages of available records. It retains those observations in the private track archive for history and exports. On the first read it looks back up to 14 days; later reads overlap the recent day to catch late changes. Display averages are computed when reading; source sample times are retained.\n\nBody tracks belong to this phone and remain available if you change glucose account. Revoking Health Connect access stops new collection; already retained history remains. Data leaves this phone only when you explicitly export or share it. No background Health Connect permission is requested. Clearing app data removes the private archive."
+                text = "GlucoPhone reads heart rate from Health Connect while the phone dashboard is open, including all pages of available records. It retains those observations in the private track archive for history and exports. On the first read it looks back up to 14 days; later reads overlap the recent day to catch late changes. Display averages are computed when reading; source sample times are retained.\n\nBody tracks belong to this phone and remain available if you change glucose account. Revoking Health Connect access stops new collection; already retained history remains. Data leaves this phone only when you explicitly export or share it. Steps, where you allow them, are read from Health Connect only to draw the steps lane on Home while it is open; they are not kept, exported or sent anywhere. No background Health Connect permission is requested. Clearing app data removes the private archive."
                 textSize = 16f
                 setTextColor(Brand.MUTED)
                 setPadding(0, pad, 0, 0)

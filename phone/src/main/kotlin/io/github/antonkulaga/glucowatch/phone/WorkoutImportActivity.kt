@@ -38,6 +38,9 @@ class WorkoutImportActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
     private var exportPage = 0
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        // Android 13 and later hand Back to this callback; an app built for Android 16 no longer gets onBackPressed.
+        if (android.os.Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(
+            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, android.window.OnBackInvokedCallback { back() })
         column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(12), dp(18), dp(24)); setBackgroundColor(Brand.BACKGROUND) }
         setContentView(ScrollView(this).apply {
             addView(column)
