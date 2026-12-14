@@ -23,7 +23,7 @@ import io.github.antonkulaga.glucowatch.data.GlucoseState
  */
 internal object FaceText {
     /** Where every line begins: the reading, the change, the age and the forecast share one visible left edge. */
-    private const val LEFT = 32f
+    private const val LEFT = 40f
     private const val MAX_WIDTH = 148f
     private const val BLACK = 0xFF000000.toInt()
 
