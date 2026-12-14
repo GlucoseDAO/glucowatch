@@ -1,12 +1,13 @@
 """Gluco Arc Lite and Classic Side: thin numerals for the right half of a round dial, for the watch face.
 
 One stroke per digit, drawn on a 100 by 170 box and bent into its corner of the half dial so the outer digits lean
-with the rim; the stroke is then widened into an outline. Classic Side is the same strokes left upright, in two straight rows. Writes four single-digit fonts per clock (hour tens, hour units,
+with the rim; the stroke is then widened into an outline. Gluco Arc Lite Curved bends both rows along the rim; Classic Side is the same strokes left upright, in two straight rows. Writes four single-digit fonts per clock (hour tens, hour units,
 minute tens, minute units), each glyph already in its place, in the form `positioned.py` writes for Gluco Arc Side:
 2000 units to the em, drawn at the dial's diameter from the dial's centre, baseline at 90 % of the diameter.
 
     uv run --no-project --with fonttools --with shapely python lite.py ../../watchface/src/main/res/font
 """
+import math
 import re
 import sys
 from pathlib import Path
@@ -68,7 +69,8 @@ def flatten(path, step=1.0):
 
 
 def place(point, digit, column, bottom):
-    """A point of the digit's box, on the dial: column 0 or 1 of the right half, the top or the bottom row."""
+    """A point of the digit's box, on the dial: column 0 or 1 of the right half, the top or the bottom row.
+    Gluco Arc Lite: upright digits whose outer side leans a little with the rim."""
     u, v = point[0] / 100, point[1] / 170
     a = 327 + 80 * u if column else 243 + 65 * u
     dy = v if bottom else 1 - v
@@ -76,6 +78,17 @@ def place(point, digit, column, bottom):
     x = a - 3 if digit == 1 else a - 26 * dy ** 2 * offset ** 1.35
     y = 225 + (1 if bottom else -1) * (16 + 135 * dy - 12 * dy * offset)
     return x, y
+
+
+def curved(point, digit, column, bottom):
+    """Gluco Arc Lite Curved: both rows follow the rim. A digit's height runs along an arc from the middle line
+    outward and its width along the radius, so the top row leans one way and the bottom row the other (Livia,
+    2026-12-14, of the slight bend above: "feels more like an error not an intention"; she kept both as choices)."""
+    u, v = point[0] / 100, point[1] / 170
+    t = v if bottom else 1 - v
+    extent = 115 + 94 * u if column else 21 + 72 * u
+    theta = .077 + .780 * t
+    return 225 + extent * math.cos(theta), 225 + (1 if bottom else -1) * 209 * math.sin(theta)
 
 
 def straight(point, digit, column, bottom):
@@ -135,3 +148,4 @@ def export(output, base='glucoarclite', title='Gluco Arc Lite', put=place, strok
 if __name__ == '__main__':
     export(Path(sys.argv[1]))
     export(Path(sys.argv[1]), 'glucoclassicside', 'Gluco Classic Side', straight, 8.5)
+    export(Path(sys.argv[1]), 'glucoarclitecurved', 'Gluco Arc Lite Curved', curved)
