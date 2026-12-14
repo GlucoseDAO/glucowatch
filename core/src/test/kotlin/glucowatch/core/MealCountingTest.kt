@@ -2,50 +2,143 @@ package glucowatch.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class MealCountingTest {
     private val min = 60_000L
+    private val later = 60 * min
     private val both = MealProfile(InsulinSetup.PUMP, MealSource.PUMP, setOf(MealSource.PHONE_PHOTO, MealSource.PHONE_MANUAL), CountingRule.LARGER)
     private val photo = MealEntry("p1", MealSource.PHONE_PHOTO, 0, 37.0)
-    private val pump = MealEntry("c1", MealSource.PUMP, 4 * min, 70.0)
+    private val pump = MealEntry("c1", MealSource.PUMP, 4 * min, 70.0, account = "pump-a")
+    private fun snack(minute: Long) = MealEntry("p2", MealSource.PHONE_MANUAL, minute * min, 20.0)
+    private fun carbs(entries: List<MealEntry>, profile: MealProfile = both, now: Long = later, corrections: MealCorrections = MealCorrections()) =
+        MealCounting.count(entries, profile, now, corrections).map { it.carbs }
 
     @Test
     fun `a photo estimate and the pump's entry for the same meal count once, at the larger amount`() {
-        val meals = MealCounting.count(listOf(photo, pump), both)
-        assertEquals(listOf(70.0), meals.map { it.carbs })
-        assertEquals(listOf(photo, pump), meals.single().entries)
-        assertEquals("Counted · Larger amount", meals.single().why)
+        val meal = MealCounting.count(listOf(photo, pump), both, later).single()
+        assertEquals(70.0, meal.carbs)
+        assertEquals(listOf(photo, pump), meal.entries)
+        assertEquals("Counted · Larger amount", meal.why)
+        assertEquals(MealMatch.NEAR, meal.match, "joined by time alone is a guess, and says so")
     }
 
     @Test
     fun `prefer my main log takes the main log's amount even when it is smaller`() {
         val phoneFirst = both.copy(main = MealSource.PHONE_PHOTO, also = setOf(MealSource.PUMP), rule = CountingRule.MAIN_LOG)
-        assertEquals(listOf(37.0), MealCounting.count(listOf(photo, pump), phoneFirst).map { it.carbs })
+        assertEquals(listOf(37.0), carbs(listOf(photo, pump), phoneFirst))
     }
 
     @Test
-    fun `a snack logged on the phone beside a meal stays a meal of its own`() {
-        val snack = MealEntry("p2", MealSource.PHONE_MANUAL, 6 * min, 20.0)
-        assertEquals(listOf(70.0, 20.0), MealCounting.count(listOf(photo, pump, snack), both).map { it.carbs })
+    fun `a snack on the phone stays its own meal wherever it falls beside the meal's two entries`() {
+        for (minute in listOf(2L, 6L)) {
+            val entries = listOf(photo, snack(minute), pump)
+            for (order in listOf(entries, entries.reversed(), listOf(pump, photo, snack(minute)))) {
+                assertEquals(90.0, carbs(order).sum(), "snack at minute $minute, order ${order.map { it.id }}")
+            }
+        }
+        val meals = MealCounting.count(listOf(photo, snack(2), pump), both, later)
+        assertEquals(listOf(listOf("p1", "c1"), listOf("p2")), meals.map { meal -> meal.entries.map { it.id } })
     }
 
     @Test
-    fun `entries the person called separate are two meals`() {
-        val meals = MealCounting.count(listOf(photo, pump), both, separate = setOf(setOf("p1", "c1")))
-        assertEquals(listOf(37.0, 70.0), meals.map { it.carbs })
+    fun `entries of one moment give the same meals in any order of the list`() {
+        val entries = listOf(photo, snack(0), pump.copy(timeMillis = 0))
+        val expected = MealCounting.count(entries, both, later)
+        assertEquals(setOf(70.0, 20.0), expected.map { it.carbs }.toSet())
+        assertEquals(listOf(listOf("p2"), listOf("p1", "c1")), expected.map { meal -> meal.entries.map { it.id } })
+        assertEquals(expected, MealCounting.count(entries.reversed(), both, later))
+        assertEquals(expected, MealCounting.count(listOf(entries[1], entries[2], entries[0]), both, later))
+    }
+
+    @Test
+    fun `a pump entry near a lone phone snack is a guess the person can part in history`() {
+        val guessed = MealCounting.count(listOf(snack(2), pump), both, later).single()
+        assertEquals(70.0, guessed.carbs)
+        assertEquals(MealMatch.NEAR, guessed.match)
+        assertEquals(listOf(snack(2), pump), guessed.entries, "the snack is kept as an original")
+        val parted = MealCorrections(separate = setOf(setOf(snack(2).key, pump.key)))
+        assertEquals(listOf(20.0, 70.0), carbs(listOf(snack(2), pump), corrections = parted))
+    }
+
+    @Test
+    fun `a source's own link joins a copy for certain, also far apart in time`() {
+        val all = both.copy(also = both.also + MealSource.NIGHTSCOUT)
+        val uploaded = MealEntry("n9", MealSource.NIGHTSCOUT, 40 * min, 70.0, account = "site", copyOf = pump.key)
+        val meal = MealCounting.count(listOf(uploaded, pump), all, later).single()
+        assertEquals(70.0, meal.carbs)
+        assertEquals(MealMatch.LINKED, meal.match)
+    }
+
+    @Test
+    fun `the person's word joins two entries nothing else joins, and parts two a source links`() {
+        val far = pump.copy(timeMillis = 30 * min)
+        val same = MealCorrections(same = setOf(setOf(photo.key, far.key)))
+        assertEquals(MealMatch.PERSON, MealCounting.count(listOf(photo, far), both, later, same).single().match)
+        val linked = photo.copy(copyOf = pump.key)
+        val parted = MealCorrections(separate = setOf(setOf(photo.key, pump.key)))
+        assertEquals(listOf(37.0, 70.0), carbs(listOf(linked, pump), corrections = parted))
     }
 
     @Test
     fun `entries more than a quarter of an hour apart are two meals`() =
-        assertEquals(2, MealCounting.count(listOf(photo, pump.copy(timeMillis = 16 * min)), both).size)
+        assertEquals(2, carbs(listOf(photo, pump.copy(timeMillis = 16 * min))).size)
 
     @Test
-    fun `a source the profile leaves out is not read`() {
-        val phoneOnly = MealProfile()
-        assertEquals(listOf(37.0), MealCounting.count(listOf(photo, pump), phoneOnly).map { it.carbs })
+    fun `a source the profile leaves out is not read`() =
+        assertEquals(listOf(37.0), carbs(listOf(photo, pump), MealProfile()))
+
+    @Test
+    fun `the same record handed over twice is one entry`() {
+        assertEquals(listOf(70.0), carbs(listOf(pump, pump)))
+        assertEquals(listOf(70.0), carbs(listOf(photo, pump, pump.copy())))
     }
 
     @Test
-    fun `carbs on board come from the counted meals`() =
-        assertEquals(70.0, MealCounting.onBoard(MealCounting.count(listOf(photo, pump), both), 0))
+    fun `a record's latest revision stands, and a revision of zero takes it back`() {
+        assertEquals(listOf(55.0), carbs(listOf(pump.copy(carbs = 55.0, revision = 2), pump.copy(revision = 1))))
+        assertEquals(emptyList(), carbs(listOf(pump, pump.copy(carbs = 0.0, revision = 1))))
+    }
+
+    @Test
+    fun `an amount that is no number is refused, and the revision before it stands`() {
+        for (broken in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY)) {
+            assertEquals(listOf(37.0), carbs(listOf(photo, pump.copy(carbs = broken))), "$broken")
+            assertEquals(listOf(70.0), carbs(listOf(pump, pump.copy(carbs = broken, revision = 1))), "$broken")
+        }
+        assertEquals(emptyList(), carbs(listOf(pump.copy(carbs = -5.0))))
+    }
+
+    @Test
+    fun `the same id in another source or account is another record`() {
+        val otherPump = pump.copy(account = "pump-b", timeMillis = 40 * min)
+        assertEquals(listOf(70.0, 70.0), carbs(listOf(pump, otherPump)))
+
+        // Nightscout reuses the pump's id "c1". Parting the photo from the pump's record says nothing of Nightscout's.
+        val phoneAndSite = MealProfile(InsulinSetup.LOOP, MealSource.NIGHTSCOUT, setOf(MealSource.PHONE_PHOTO))
+        val site = MealEntry("c1", MealSource.NIGHTSCOUT, 4 * min, 70.0, account = "site")
+        val partedFromPump = MealCorrections(separate = setOf(setOf(photo.key, pump.key)))
+        assertEquals(listOf(70.0), carbs(listOf(photo, site), phoneAndSite, corrections = partedFromPump))
+        val partedFromSite = MealCorrections(separate = setOf(setOf(photo.key, site.key)))
+        assertEquals(listOf(37.0, 70.0), carbs(listOf(photo, site), phoneAndSite, corrections = partedFromSite))
+    }
+
+    @Test
+    fun `an entry timed ahead changes nothing until its time comes`() {
+        val entries = listOf(photo, pump)
+        for (now in listOf(0L, 4 * min - 1)) {
+            val meal = MealCounting.count(entries, both, now).single()
+            assertEquals(37.0, meal.carbs, "at $now")
+            assertEquals(listOf(photo), meal.entries)
+            assertEquals(MealMatch.SINGLE, meal.match)
+        }
+        assertEquals(37.0, MealCounting.onBoard(entries, both, 0))
+        assertEquals(37.0 * (1 - (4 * min - 1) / (180.0 * min)), MealCounting.onBoard(entries, both, 4 * min - 1)!!, 1e-9)
+        for (now in listOf(4 * min, 5 * min)) assertEquals(listOf(70.0), carbs(entries, now = now), "at $now")
+        assertEquals(70.0 * (1 - 4.0 / 180), MealCounting.onBoard(entries, both, 4 * min)!!, 1e-9)
+    }
+
+    @Test
+    fun `nothing written yet gives no carbs on board`() =
+        assertNull(MealCounting.onBoard(listOf(pump), both, 0))
 }

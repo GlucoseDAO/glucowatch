@@ -1,5 +1,7 @@
 package glucowatch.core
 
+import kotlin.math.abs
+
 /**
  * Where a meal's carbohydrates were written down. A person may enter one meal in two places: an estimate from a
  * photo on the phone, and the amount the pump was told so it could dose. [place] says which belong together: the
@@ -13,8 +15,29 @@ enum class MealSource(val place: String, val label: String) {
     SENSOR_CSV("sensor", "Sensor app · Clarity"),
 }
 
-/** One written entry, kept as it was written. [id] is its own in its source, so a person's "separate meals" can name it. */
-data class MealEntry(val id: String, val source: MealSource, val timeMillis: Long, val carbs: Double)
+/**
+ * Which record an entry is: its [id] means something only inside its [source] and the [account] it was read under
+ * (the source's account key; empty for the phone's own log). Two sources that hand out the same id are two records.
+ */
+data class MealKey(val source: MealSource, val account: String, val id: String)
+
+/**
+ * One written entry, kept as it was written. A source may hand the same record over again, or changed: the entry
+ * with the highest [revision] is the record as it stands, and an amount of zero there means it was taken back.
+ * [copyOf] is set only when the source itself says this entry repeats another place's record (a pump event a
+ * Nightscout site uploaded under the pump's own id); nearness in time never sets it.
+ */
+data class MealEntry(
+    val id: String,
+    val source: MealSource,
+    val timeMillis: Long,
+    val carbs: Double,
+    val account: String = "",
+    val revision: Long = 0,
+    val copyOf: MealKey? = null,
+) {
+    val key: MealKey get() = MealKey(source, account, id)
+}
 
 /** How a person takes insulin: it suggests where their meals are most likely written, and decides nothing by itself. */
 enum class InsulinSetup(val label: String, val usualLog: MealSource) {
@@ -40,8 +63,39 @@ data class MealProfile(
     val sources: Set<MealSource> get() = also + main
 }
 
-/** One meal as it is counted: [counted] gives the amount, [entries] are every original, [why] says it in words. */
-data class CountedMeal(val timeMillis: Long, val counted: MealEntry, val entries: List<MealEntry>, val why: String) {
+/** How sure it is that a counted meal's entries are one meal. Listed from surest to least sure. */
+enum class MealMatch {
+    /** One entry: nothing was joined. */
+    SINGLE,
+
+    /** The person said so in history. */
+    PERSON,
+
+    /** The source says one entry repeats the other. */
+    LINKED,
+
+    /** Only close in time: a guess, shown as one in history, where the person can part the entries. */
+    NEAR,
+}
+
+/**
+ * What a person corrected in history, never asked for meal by meal: pairs of records that are [separate] meals
+ * although they lie close together, and pairs that are the [same] meal although nothing else says so. The person's
+ * word stands over a source's link and over nearness; where the two sets name one pair, separate wins.
+ */
+data class MealCorrections(val separate: Set<Set<MealKey>> = emptySet(), val same: Set<Set<MealKey>> = emptySet())
+
+/**
+ * One meal as it is counted: [counted] gives the amount, [entries] are every original in the order of time, [match]
+ * says how sure the joining is (the least sure step that built the meal), [why] says the amount in words.
+ */
+data class CountedMeal(
+    val timeMillis: Long,
+    val counted: MealEntry,
+    val entries: List<MealEntry>,
+    val match: MealMatch,
+    val why: String,
+) {
     val carbs: Double get() = counted.carbs
 }
 
@@ -49,36 +103,115 @@ object MealCounting {
     /** Entries of two places this close together are taken for one meal, unless the person said otherwise. */
     const val SAME_MEAL_MS = 15 * 60_000L
 
+    /** One order for everything, so that neither the order of a list nor an equal time decides a result. */
+    private val ORDER = compareBy<MealEntry>({ it.timeMillis }, { it.source.ordinal }, { it.account }, { it.id })
+
+    /** Two entries that may be one meal: how far [apart] in time, and how [unlike] in amount (0 is the same amount). */
+    private class Candidate(val a: MealEntry, val b: MealEntry, val match: MealMatch) {
+        val apart = abs(a.timeMillis - b.timeMillis)
+        val unlike = abs(a.carbs - b.carbs) / maxOf(a.carbs, b.carbs)
+    }
+
+    private class Group(first: MealEntry) {
+        val entries = mutableListOf(first)
+        var match = MealMatch.SINGLE
+    }
+
     /**
-     * The meals in [entries], each counted once. Only entries of the profile's sources are read. Two entries are one
-     * meal when they come from different places, lie within [SAME_MEAL_MS] of the meal's first entry, and the person
-     * has not marked them [separate] (pairs of ids). A place gives a meal at most one entry: a second entry from
-     * the same place is another meal. Every original stays in the result.
+     * The records in [entries] as they stand at [now]: of the profile's sources only, one per [MealKey] (the highest
+     * revision; an amount that is no number is no revision, so the one before it stands), without those taken back
+     * and without those timed after [now]. An entry timed four minutes ahead changes nothing until its time comes.
      */
-    fun count(entries: List<MealEntry>, profile: MealProfile, separate: Set<Set<String>> = emptySet()): List<CountedMeal> {
-        val groups = mutableListOf<MutableList<MealEntry>>()
-        for (entry in entries.filter { it.source in profile.sources && it.carbs > 0 }.sortedBy { it.timeMillis }) {
-            val group = groups.lastOrNull { open ->
-                entry.timeMillis - open.first().timeMillis <= SAME_MEAL_MS &&
-                    open.none { it.source.place == entry.source.place } &&
-                    open.none { setOf(it.id, entry.id) in separate }
-            }
-            if (group != null) group += entry else groups += mutableListOf(entry)
+    fun current(entries: List<MealEntry>, profile: MealProfile, now: Long): List<MealEntry> =
+        entries.filter { it.source in profile.sources && it.carbs.isFinite() }
+            .groupBy { it.key }.values
+            .map { revisions -> revisions.maxWith(compareBy<MealEntry> { it.revision }.then(ORDER).thenBy { it.carbs }) }
+            .filter { it.carbs > 0 && it.timeMillis <= now }
+            .sortedWith(ORDER)
+
+    /**
+     * The meals written down up to [now], each counted once. Entries are read as [current] gives them. Two entries
+     * can be one meal only when they come from different places, and a meal holds at most one entry of a place: two
+     * phone entries are always two meals. Entries are joined, surest first:
+     *
+     * 1. the person said in history that they are the same meal ([MealCorrections.same]);
+     * 2. the source says one repeats the other ([MealEntry.copyOf]);
+     * 3. they lie within [SAME_MEAL_MS] of each other. This is a guess, and the meal says so ([MealMatch.NEAR]).
+     *    Where one entry has several partners to choose from (a meal and a snack on the phone, one amount on the
+     *    pump), the partner nearest in amount is taken, then the nearest in time.
+     *
+     * A pair the person called separate is never in one meal. Every original stays in the result, and the result
+     * does not depend on the order of [entries].
+     */
+    fun count(
+        entries: List<MealEntry>,
+        profile: MealProfile,
+        now: Long,
+        corrections: MealCorrections = MealCorrections(),
+    ): List<CountedMeal> {
+        val records = current(entries, profile, now)
+        val byKey = records.associateBy { it.key }
+        fun parted(a: MealEntry, b: MealEntry) = setOf(a.key, b.key) in corrections.separate
+
+        val pairs = mutableListOf<Candidate>()
+        fun pair(a: MealEntry?, b: MealEntry?, match: MealMatch) {
+            if (a == null || b == null || a.source.place == b.source.place || parted(a, b)) return
+            pairs += if (ORDER.compare(a, b) <= 0) Candidate(a, b, match) else Candidate(b, a, match)
         }
-        return groups.map { group ->
-            val largest = group.maxBy { it.carbs }
-            val main = group.firstOrNull { it.source == profile.main }
-            val counted = if (profile.rule == CountingRule.MAIN_LOG && main != null) main else largest
+        for (same in corrections.same) if (same.size == 2) pair(byKey[same.first()], byKey[same.last()], MealMatch.PERSON)
+        for (entry in records) entry.copyOf?.let { pair(entry, byKey[it], MealMatch.LINKED) }
+        for ((i, a) in records.withIndex()) {
+            for (b in records.subList(i + 1, records.size)) {
+                if (b.timeMillis - a.timeMillis > SAME_MEAL_MS) break
+                pair(a, b, MealMatch.NEAR)
+            }
+        }
+        pairs.sortWith(
+            compareBy<Candidate>({ it.match }, { it.unlike }, { it.apart })
+                .thenBy(ORDER) { it.a }.thenBy(ORDER) { it.b },
+        )
+
+        val groupOf = records.associateWith { Group(it) }.toMutableMap()
+        for (p in pairs) {
+            val one = groupOf.getValue(p.a)
+            val other = groupOf.getValue(p.b)
+            if (one === other) continue
+            val fits = one.entries.all { a ->
+                other.entries.all { b ->
+                    a.source.place != b.source.place && !parted(a, b) &&
+                        (p.match != MealMatch.NEAR || abs(a.timeMillis - b.timeMillis) <= SAME_MEAL_MS)
+                }
+            }
+            if (!fits) continue
+            one.match = maxOf(p.match, one.match, other.match)
+            one.entries += other.entries
+            other.entries.forEach { groupOf[it] = one }
+        }
+
+        return records.map { groupOf.getValue(it) }.distinct().map { group ->
+            val originals = group.entries.sortedWith(ORDER)
+            val main = originals.firstOrNull { it.source == profile.main }
+            val counted = when {
+                profile.rule == CountingRule.MAIN_LOG && main != null -> main
+                else -> originals.sortedByDescending { it.source == profile.main }.maxBy { it.carbs }
+            }
             val why = when {
-                group.size == 1 -> "One entry"
+                originals.size == 1 -> "One entry"
                 profile.rule == CountingRule.MAIN_LOG && main != null -> "Counted · Main log"
                 else -> "Counted · Larger amount"
             }
-            CountedMeal(group.first().timeMillis, counted, group, why)
-        }
+            CountedMeal(originals.first().timeMillis, counted, originals, group.match, why)
+        }.sortedWith(compareBy<CountedMeal> { it.timeMillis }.thenBy(ORDER) { it.entries.first() })
     }
 
-    /** Carbohydrates on board from the counted meals, by the plain rule of [LoggedCarbs]. */
-    fun onBoard(meals: List<CountedMeal>, now: Long): Double? =
-        LoggedCarbs.onBoard(meals.map { Treatment(it.timeMillis, carbs = it.carbs) }, now)
+    /**
+     * Carbohydrates on board at [now] from the meals counted up to [now], by the plain rule of [LoggedCarbs]. It
+     * counts for itself, so that a caller cannot hand it meals counted at another moment.
+     */
+    fun onBoard(
+        entries: List<MealEntry>,
+        profile: MealProfile,
+        now: Long,
+        corrections: MealCorrections = MealCorrections(),
+    ): Double? = LoggedCarbs.onBoard(count(entries, profile, now, corrections).map { Treatment(it.timeMillis, carbs = it.carbs) }, now)
 }
