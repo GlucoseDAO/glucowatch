@@ -77,7 +77,7 @@ abstract class GlucoseComplicationService : SuspendingComplicationDataSourceServ
         if (type != ComplicationType.SMALL_IMAGE) return null
         val point = state.prediction?.points?.lastOrNull()
         val said = plain(if (point == null) "No forecast"
-            else "Forecast ${state.settings.unit.format(point.mgdl)} ${state.settings.unit.label} in ${state.settings.horizonMinutes} minutes")
+            else "Forecast ${state.settings.unit.format(point.mgdl)} ${state.settings.unit.label} in ${state.forecastMinutes} minutes")
         return SmallImageComplicationData.Builder(
             SmallImage.Builder(pngIcon(FaceText.forecastImage(state, centred)), SmallImageType.PHOTO).build(), said,
         ).setTapAction(tapAction()).build()
