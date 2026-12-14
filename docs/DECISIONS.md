@@ -426,3 +426,19 @@ are painted left of the centre, one under the other from one left edge (x 40 of 
 top of the line; only the line crosses the face. Why: the icons hid the date, the forecast words ran under the time,
 and a line in the reading's own colour ran through the number. Rejected: the offset rows; the forecast words in the
 bottom middle; the number centred in its box. The existing Classic keeps its place and its name.
+
+## D39 — Home's shortcuts are one row under the chart; the estimate of carbs on board comes from the phone's log (2026-12-14; amends D37)
+
+Livia, 2026-12-14, in `#glucowatch > general chat`: of 0.1.35, "I still have the log meal button down but it is
+disabled because we have the side menu ... remove the non functional buttons and arrange things properly"; then "remove
+side tab make the height of the secondary charts smaller and add them as a separate one row on the bottom (still tabs
+but not on side)"; of gluco-astra's picture of that row, "for the bar it is perfect". And of carbs on board: "if i am
+not using loop but i do input my carbs then the carbs on board should be taken from there".
+
+Decided: Food, Insulin and Edit are one row under the chart and its period buttons, always visible; the side menu, its
+Log button and "Keep shortcuts open" go, and so do the two rows lower on Home that did the same. The chart takes the
+full width. Carbs on board shows a loop's own value when there is one, and otherwise an estimate from the meals logged
+on the phone, each counted down in a straight line over three hours, marked "≈" and "Log estimate · 3 h". Rejected:
+smaller side tabs; counting the source's own carbohydrate entries into the estimate by matching times (it lost a snack
+beside a meal and doubled a meal entered twice). Still open from the same picture: swiping the chart to earlier
+readings with a Now button, and shorter heart and steps charts.

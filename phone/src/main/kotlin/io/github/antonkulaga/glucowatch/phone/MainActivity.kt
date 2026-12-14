@@ -159,8 +159,6 @@ open class MainActivity : Activity() {
     private lateinit var sideMenu: LinearLayout
     private lateinit var sideFood: View
     private lateinit var sideInsulin: View
-    private lateinit var logToggle: TextView
-    private var sideOpen = false
     private val homeChoices by lazy { HomeChoices(this) }
     /** Customize's Heart rate switch while it waits for access: the choice is saved only once access is given. */
     private var heartSwitch: android.widget.Switch? = null
@@ -1537,18 +1535,23 @@ open class MainActivity : Activity() {
                 setOnClickListener { cycleForecastReadout() }
             } to { homeChoices.forecast },
         )
-        sideMenu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = rounded(Brand.ROW, 18) }
-        fun side(drawable: Int, text: String, action: () -> Unit) = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; isClickable = true
-            contentDescription = text
-            addView(icon(drawable, Brand.TEXT, 24))
-            addView(TextView(this@MainActivity).apply { this.text = text; textSize = 12f; setTextColor(Brand.TEXT); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) })
-            setOnClickListener { if (!homeChoices.keepShortcutsOpen) showSideMenu(false); action() }
+        // The shortcuts are one row under the chart, always there (D39): Food, Insulin, Edit. Until 0.1.36 they were a
+        // menu beside the chart that had to be opened first, with two more rows lower down that did the same.
+        sideMenu = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = rounded(Brand.ROW, 18)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)).apply { topMargin = dp(8) }
         }
-        sideFood = side(R.drawable.ic_camera, "Food") { logMeal() }
-        sideInsulin = side(R.drawable.ic_plus, "Insulin") { askInsulin() }
-        listOf(sideFood, sideInsulin, side(R.drawable.ic_more, "Edit") { openCustomizeHome() })
-            .forEach { sideMenu.addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)) }
+        fun side(drawable: Int, text: String, said: String, action: () -> Unit) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
+            contentDescription = said
+            addView(icon(drawable, Brand.TEXT, 22))
+            addView(TextView(this@MainActivity).apply { this.text = text; textSize = 16f; setTextColor(Brand.TEXT); maxLines = 1; setPadding(dp(10), 0, 0, 0) })
+            setOnClickListener { action() }
+        }
+        sideFood = side(R.drawable.ic_camera, "Food", "Log a meal: photo or image") { logMeal() }
+        sideInsulin = side(R.drawable.ic_plus, "Insulin", "Log insulin") { askInsulin() }
+        listOf(sideFood, sideInsulin, side(R.drawable.ic_more, "Edit", "Edit Home") { openCustomizeHome() })
+            .forEach { sideMenu.addView(it, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)) }
         val metrics = LinearLayout(this).apply {
             setPadding(0, dp(10), 0, dp(14))
             addView(metricColumn("Time in range", rangeValue))
@@ -1576,14 +1579,8 @@ open class MainActivity : Activity() {
         mealSummary.setOnClickListener { showMeals() }
 
         val offer = defaultCard(today = true)
-        val mealAction = actionRow(R.drawable.ic_camera, "Log a meal: photo or image", Brand.TEXT) { logMeal() }
-        val insulinAction = actionRow(R.drawable.ic_plus, "Log insulin", Brand.TEXT) { askInsulin() }
         val disclaimer = hint("For information only. ${getString(R.string.app_name)} is not a medical device; keep using your CGM's official alerts.")
-        val chartRow = LinearLayout(this).apply {
-            addView(chart, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            addView(sideMenu, LinearLayout.LayoutParams(dp(72), LinearLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = dp(6) })
-        }
-        listOf(hero, summary, chartHeader, chartRow, periodPicker(), insulinLine, metrics, offer, mealAction, insulinAction,
+        listOf(hero, summary, chartHeader, chart, periodPicker(), sideMenu, insulinLine, metrics, offer,
             mealSummary, heartRow, disclaimer)
             .forEach(today::addView)
     }
@@ -1596,41 +1593,9 @@ open class MainActivity : Activity() {
                 setOnClickListener { chart.hours = hours.toDouble() }
             }, LinearLayout.LayoutParams(0, dp(36), 1f))
         }
-        logToggle = TextView(this).apply {
-            gravity = Gravity.CENTER; textSize = 13f; setTextColor(Brand.TEXT); typeface = Typeface.DEFAULT_BOLD
-            background = rounded(Brand.ROW, 14)
-            setOnClickListener { showSideMenu(!sideOpen) }
-        }
-        periodRow.addView(logToggle, LinearLayout.LayoutParams(0, dp(36), 1.2f).apply { leftMargin = dp(6) })
-        // A swipe up on Log opens the side menu, a swipe down hides it (D37). The gesture is Log's own: the page's
-        // scroll is kept from taking it, and a short touch stays a click (also for TalkBack).
-        var downY = 0f
-        logToggle.setOnTouchListener { view, e ->
-            when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> { downY = e.rawY; view.parent?.requestDisallowInterceptTouchEvent(true); true }
-                android.view.MotionEvent.ACTION_UP -> {
-                    view.parent?.requestDisallowInterceptTouchEvent(false)
-                    val dy = e.rawY - downY
-                    if (kotlin.math.abs(dy) > dp(40)) showSideMenu(dy < 0) else view.performClick()
-                    true
-                }
-                android.view.MotionEvent.ACTION_CANCEL -> { view.parent?.requestDisallowInterceptTouchEvent(false); true }
-                else -> true
-            }
-        }
         highlightPeriod(chart.hours)
         applyHomeChoices()
         return periodRow
-    }
-
-    /** Opens or hides the side menu; with Keep shortcuts open it stays. */
-    private fun showSideMenu(open: Boolean) {
-        // With both shortcuts off there is no side menu: Edit alone is the Customize button above the chart.
-        val any = homeChoices.logFood || homeChoices.logInsulin
-        sideOpen = any && (open || homeChoices.keepShortcutsOpen)
-        sideMenu.visibility = if (sideOpen) View.VISIBLE else View.GONE
-        logToggle.text = if (sideOpen) "▾ Log" else "▴ Log"
-        logToggle.visibility = if (!any || homeChoices.keepShortcutsOpen) View.GONE else View.VISIBLE
     }
 
     /** Home as Customize Home says: the steps lane, the summary's fields, the side menu's shortcuts (D37). */
@@ -1645,7 +1610,6 @@ open class MainActivity : Activity() {
         summary.visibility = if (summary.childCount == 0) View.GONE else View.VISIBLE
         sideFood.visibility = if (homeChoices.logFood) View.VISIBLE else View.GONE
         sideInsulin.visibility = if (homeChoices.logInsulin) View.VISIBLE else View.GONE
-        showSideMenu(sideOpen)
     }
 
     private fun setHeartTrack(on: Boolean) {
@@ -1692,7 +1656,6 @@ open class MainActivity : Activity() {
         section("Side menu")
         toggle("Log food", null, homeChoices.logFood) { homeChoices.logFood = it }
         toggle("Log insulin", null, homeChoices.logInsulin) { homeChoices.logInsulin = it }
-        toggle("Keep shortcuts open", "Otherwise, swipe up on Log to show them", homeChoices.keepShortcutsOpen) { homeChoices.keepShortcutsOpen = it }
         AlertDialog.Builder(this).setTitle("Customize Home").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Done", null).show()
     }
