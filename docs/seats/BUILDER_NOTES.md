@@ -1192,3 +1192,17 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
 - **Also owed:** shorter heart and steps charts on Home (preview home124); summary and meal list following the chart's visible
   interval after a pan (649987558); issue 46 gets the insulin case.
 - Emulator command files: next is cmd-195. No job of mine runs.
+
+## 2026-12-14, 16:40 CET: meal counting fixed after gluco-astra's hold (c07823f); recheck asked
+
+- **gluco-astra held 7b2fb1c (650001185)** with three reproduced faults: the wrong meal joined (107 g or 90 g by where a snack
+  fell, list order at equal times), identity (a replayed pump id counted twice; bare ids shared across sources), an entry
+  timed ahead changing the count. It asked that these be answered before any settings screen is wired into Home.
+- **`meal-profile` = c07823f, pushed; `:core:check` passes (job 6866296, 15 cases).** `MealKey(source, account, id)`,
+  `MealEntry.revision` and `copyOf`, `MealMatch` (SINGLE, PERSON, LINKED, NEAR), `MealCorrections(separate, same)`,
+  `count(entries, profile, now, corrections)`, `onBoard(entries, profile, now, corrections)`. My readings, said to gluco-astra:
+  "profile" in its "scope ids by profile and source" taken as the source's account key; among several partners the nearest in
+  amount wins, then in time; a non-number amount is refused and the revision before it stands. **Waits on its recheck.**
+- The pan mismatch (649987558) is [issue 47](https://github.com/GlucoseDAO/glucowatch/issues/47). Issue 46 already names insulin on board.
+- gluco-astra's previews to build from: shorter chart `check/home111` (rightmost phone); `check/home124` holds the pan regression.
+- Still: Livia's release answer (650004069), default release 0.1.37 at about 17:25 CET without the meal profile.
