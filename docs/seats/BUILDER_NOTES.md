@@ -1206,3 +1206,16 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
 - The pan mismatch (649987558) is [issue 47](https://github.com/GlucoseDAO/glucowatch/issues/47). Issue 46 already names insulin on board.
 - gluco-astra's previews to build from: shorter chart `check/home111` (rightmost phone); `check/home124` holds the pan regression.
 - Still: Livia's release answer (650004069), default release 0.1.37 at about 17:25 CET without the meal profile.
+
+## 2026-12-14, 16:55 CET: the meal profile goes into 0.1.37 (Livia); no release at 17:25
+
+- **Livia (650008232): "why can't we have the food in 1.37?"** Answered (650012341): it goes in; 0.1.37 is published only when
+  the profile works end to end on the phone. **The 17:25 default release is off.** gluco-astra recommends the same (650008581).
+- **`meal-profile` = d2025d5, pushed, `:core:check` passes (job 6866451, 18 cases).** gluco-astra passed c07823f's three fixes
+  (650008248) and held for two cases in `current()`, both answered in d2025d5; second recheck asked (650013484).
+  Agreed with it: the caller hands only the active accounts' entries; amount before time for NEAR guesses; the screen shows
+  a guess as a guess, with a split in history.
+- **Next, in order:** D41 in DECISIONS; the three settings steps (`check/profile121`); entries gathered from the food log,
+  CareLink, Nightscout, a Clarity CSV, with stable ids and account keys; Home's carbs on board through `MealCounting.onBoard`;
+  Stored history with "why" and "These were separate meals" (`check/stored123`); emulator pictures of each to Livia; then
+  shorter heart and steps charts (`check/home111`), issue 47, and the release.
