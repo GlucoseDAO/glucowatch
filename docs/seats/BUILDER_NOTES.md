@@ -1138,3 +1138,17 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   the inputs chosen. Needs a screen shown to her first. Not started.
 - **She asked for a complete list of watch faces for this release:** gluco-astra sends the visual list; mine to confirm
   which are in: Classic, Gluco Arc, Gluco Arc Side, Gluco Arc Lite, Classic Side on main; Arc Lite curved and Iris when built.
+
+## 2026-12-14, 15:25 CET: stopped on the usage limit; two branches in review, one capture running
+
+- **`home-bar` (pushed, 7d63eb6):** built, `:core:check` passes, capture `home-real-row.png` matches the approved mockup and was
+  shown to Livia (649975021). Review asked of gluco-astra (649975052). Land on its clearance, delete the branch.
+- **`arc-lite-both` (pushed, 73dd1a4; rm29 is on it):** clock 3 = the original Arc Lite fonts (identical to main), clock 5 =
+  "Gluco Arc Lite Curved" (`glucoarclitecurved_*`, `lite.py` `curved`), rim and slot 5's word list extended, guide says six
+  clocks. Build job 6865550 and emulator job 6865551 (cmd-190, captures into `jobs/arc-both/up/`: 2-arc-lite-face,
+  3-arc-lite-curved-face, 3c-curved-ambient) were running. To do: look at them, show Livia, ask gluco-astra for the XML,
+  land, then delete `arc-lite-curve` and `arc-lite-both` on GitHub (a force push of the old branch was refused by the
+  permission check, hence the new name). `rm29/scripts/_shots_linear.py` is an untracked temp file: delete.
+- **Not started, in Livia's order:** the meal-sources setting (screen to her first); the Iris face; chart swipe with Now;
+  shorter heart and steps charts. Issue 46 needs the insulin case added.
+- Emulator command files: next is cmd-191. Next version commit: `42L to "0.1.37"`.
