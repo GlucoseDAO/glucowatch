@@ -141,6 +141,8 @@ internal object FaceText {
 
     /** "85 in 30 min" in the forecast's colour, under the age. The dial is narrow there: the type shrinks to fit. */
     private fun forecast(canvas: Canvas, state: GlucoseState, baseline: Float, centred: Boolean, size: Float = 26f) {
+        // No forecast beside an old reading: "in 30 min" would count from a time long past.
+        if (state.settings.source != DataSource.DEMO && state.isStale()) return
         val point = state.prediction?.points?.lastOrNull() ?: return
         val words = "${state.settings.unit.format(point.mgdl)} in ${state.forecastMinutes} min"
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

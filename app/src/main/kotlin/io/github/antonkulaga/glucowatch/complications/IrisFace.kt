@@ -8,11 +8,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
-import glucowatch.core.GlucoseReading
 import io.github.antonkulaga.glucowatch.chart.ChartRenderer
 import io.github.antonkulaga.glucowatch.data.GlucoseState
 import kotlin.math.cos
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -27,10 +25,9 @@ import kotlin.math.sin
  * words. It is opaque black behind them, because the face lays it over the layers the other clocks use.
  */
 internal object IrisFace {
-    private const val PAST = 24
-    private const val AHEAD = 6
+    private const val PAST = glucowatch.core.IrisPlaces.PAST
+    private const val AHEAD = glucowatch.core.IrisPlaces.AHEAD
     private const val PLACES = 35
-    private const val STEP_MS = 5 * 60_000L
     private const val RIM = 218f
     private const val FORECAST = 0xFFAC90E0.toInt()
 
@@ -42,17 +39,6 @@ internal object IrisFace {
     private fun x(place: Float, r: Float) = (225 + r * sin(angle(place))).toFloat()
     private fun y(place: Float, r: Float) = (225 - r * cos(angle(place))).toFloat()
 
-    /** The reading nearest each five-minute place before the latest one, and null where there is none within half a step. */
-    fun places(readings: List<GlucoseReading>): Array<GlucoseReading?> {
-        val result = arrayOfNulls<GlucoseReading>(PAST + 1)
-        val latest = readings.lastOrNull() ?: return result
-        for (reading in readings) {
-            val back = ((latest.timeMillis - reading.timeMillis).toDouble() / STEP_MS).roundToInt()
-            if (back in 0..PAST && kotlin.math.abs(latest.timeMillis - back * STEP_MS - reading.timeMillis) <= STEP_MS / 2) result[PAST - back] = reading
-        }
-        return result
-    }
-
     fun render(context: Context, state: GlucoseState): Bitmap {
         val bitmap = Bitmap.createBitmap(450, 450, Bitmap.Config.ARGB_8888)
         val c = Canvas(bitmap)
@@ -60,13 +46,10 @@ internal object IrisFace {
         track(c, state)
         val latest = state.latest
         if (latest != null) {
-            val past = places(state.readings)
-            // The forecast's places: its point nearest each five minutes after the latest reading.
-            val ahead = (1..AHEAD).map { step ->
-                state.prediction?.points?.minByOrNull { kotlin.math.abs(it.timeMillis - latest.timeMillis - step * STEP_MS) }
-                    ?.takeIf { kotlin.math.abs(it.timeMillis - latest.timeMillis - step * STEP_MS) <= STEP_MS / 2 }?.mgdl
-            }
+            val past = glucowatch.core.IrisPlaces.past(state.readings)
             val stale = state.settings.source != io.github.antonkulaga.glucowatch.data.DataSource.DEMO && state.isStale()
+            // An old reading has no forecast to show: the six places stay empty, and the words are left out too.
+            val ahead = if (stale) List(AHEAD) { null } else glucowatch.core.IrisPlaces.ahead(state.prediction?.points.orEmpty(), latest.timeMillis)
             val values = past.map { it?.mgdl?.toDouble() } + ahead
             fun colour(place: Int): Int = when {
                 place > PAST -> FORECAST
