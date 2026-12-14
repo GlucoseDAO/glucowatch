@@ -1075,3 +1075,18 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   layout with small side tabs and no dead lower row (gluco-astra's preview 649928160, not approved yet); "why no carbs on
   board" after a logged meal (gluco-astra answered 649930230, preview 649930733); the iris face (preview stage).
 - Emulator command files: next is cmd-185. Runner 6864130 ends by itself (IDLE 600).
+
+## 2026-12-14, 13:40 CET: 0.1.36 is published
+
+- **Published 13:32 CET** (`gh release view`: not a draft, latest, seven files). Version commit 5ce8099 on main (meal-photo merged
+  at df77c4c, cleared by gluco-astra 649938548), tag `v0.1.36` on the F-Droid commit 7e8be8f, `full-v0.1.36` on 5ce8099, branch
+  `fdroid` pushed. Jobs 6864517 (free + core check) and 6864518 (full + check_builds), `jobs/sign-release-0.1.36.sh`, files
+  and `NOTES.md` in `release-0.1.36/`. The forge gate wants every path in `gh release create` written out, no shell variable.
+  Not done: signed files on an emulator, F-Droid scanner, a Samsung. Told Livia under 649929043.
+- **Next version commit:** add `42L to "0.1.37"` to `WatchVersions.NAMES`.
+- **Owed to Livia, in her order of urgency as I read it (mine, not hers):** (1) Home: small side tabs, remove the dead lower row
+  (gluco-astra's preview 649928160; D28 wants her yes on the picture first); (2) carbs on board after a logged meal
+  (649930230, 649930733); (3) forecast centred on Classic only; (4) stronger curve for Arc Lite; (5) the iris face (previews).
+- Worktrees: `rm29` is on `meal-photo` (landed; can go back to detached main); `fdroid-0.1.32` on `fdroid`; `install-watch` at 5ce8099.
+  Branches `lag-fixes`, `face-lite`, `meal-photo` are landed and can be deleted here and on origin.
+- No job of mine runs. Emulator command files: next is cmd-186.
