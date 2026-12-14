@@ -212,4 +212,67 @@ class MealCountingTest {
         assertEquals(MealCorrections(), MealFormat.decodeCorrections("nonsense\n\n"))
         assertEquals(MealCorrections(), MealFormat.decodeCorrections(null))
     }
+
+    @Test
+    fun `a meal of three places parted and joined again from any entry is one meal again, also after a reload`() {
+        val all = both.copy(also = both.also + MealSource.NIGHTSCOUT)
+        val site = MealEntry("n1", MealSource.NIGHTSCOUT, 0, 70.0, account = "site")
+        val three = listOf(photo, pump.copy(timeMillis = 0), site)
+        val keys = three.map { it.key }
+        assertEquals(listOf(70.0), carbs(three, all))
+        val unrelated = setOf(MealKey(MealSource.PHONE_PHOTO, "", "x"), MealKey(MealSource.PUMP, "pump-a", "y"))
+        val before = MealCorrections(separate = setOf(unrelated), same = setOf(setOf(keys[0], keys[1])))
+        val split = before.split(keys)
+        assertEquals(177.0, carbs(three, all, corrections = split).sum())
+        assertEquals(emptySet(), split.same, "a parting takes back an earlier 'same meal' among its entries")
+        for (key in keys) {
+            for (corrections in listOf(split, MealFormat.decodeCorrections(MealFormat.encode(split)))) {
+                val undone = corrections.rejoined(key)
+                assertEquals(listOf(70.0), carbs(three, all, corrections = undone), "undone from ${key.source}")
+                assertEquals(setOf(unrelated), undone.separate, "another correction stays")
+            }
+        }
+        assertEquals(split, MealFormat.decodeCorrections(MealFormat.encode(split)))
+        assertEquals(before, before.split(listOf(keys[0])), "one entry is nothing to part")
+    }
+
+    @Test
+    fun `stored meals of one account are never shown under another, nor written by a late read`() {
+        val cache = StoredMealCache(maxAgeMs = 5 * min)
+        val meal = listOf(MealEntry("1", MealSource.PUMP, 0, 72.0, "carelink:a"))
+        assertEquals(true, cache.due("a", 0))
+        assertEquals(false, cache.due("a", 1 * min), "one read at a time within the age")
+        assertEquals(true, cache.put("a", meal))
+        assertEquals(false, cache.put("a", meal), "nothing new, nothing to redraw")
+        assertEquals(meal, cache.meals("a"))
+        // The person switches to account B one minute later: nothing of A is shown, and a read starts at once.
+        assertEquals(emptyList(), cache.meals("b"))
+        assertEquals(true, cache.due("b", 1 * min))
+        assertEquals(emptyList(), cache.meals("a"), "A's meals are gone, not kept for a switch back")
+        // A read begun under A ends only now: it is refused.
+        assertEquals(false, cache.put("a", meal))
+        assertEquals(emptyList(), cache.meals("b"))
+        assertEquals(true, cache.put("b", emptyList<MealEntry>() + MealEntry("2", MealSource.PUMP, 0, 10.0, "carelink:b")))
+        assertEquals(true, cache.due("b", 7 * min))
+    }
+
+    @Test
+    fun `an amount corrected or removed at its source does not come back from stored history`() {
+        val site = MealProfile(InsulinSetup.LOOP, MealSource.NIGHTSCOUT, emptySet())
+        fun at(minute: Long, grams: Double) = MealGathering.source(MealSource.NIGHTSCOUT, "site", listOf(Treatment(minute * min, carbs = grams)))
+        // History kept the 70 g the site first gave; the site now says 37 g at the same time.
+        val stored = at(4, 70.0) + at(-300, 55.0)
+        val refreshed = mapOf(MealSource.NIGHTSCOUT to listOf(-120 * min..10 * min))
+        assertEquals(listOf(55.0, 37.0), carbs(MealGathering.merged(at(4, 37.0), stored, refreshed), site))
+        assertEquals(37.0 * (1 - 6.0 / 180), MealCounting.onBoard(MealGathering.merged(at(4, 37.0), stored, refreshed), site, 10 * min)!!, 1e-9)
+        // Then the site removes the entry: nothing is left of it; the older row outside the interval stays.
+        assertEquals(listOf(55.0), carbs(MealGathering.merged(emptyList(), stored, refreshed), site))
+        assertNull(MealCounting.onBoard(MealGathering.merged(emptyList(), stored.take(1), refreshed), site, 10 * min))
+        // A raised amount, and an imported file of a place with no live cache, are untouched by it.
+        assertEquals(listOf(55.0, 90.0), carbs(MealGathering.merged(at(4, 90.0), stored, refreshed), site))
+        val file = listOf(MealEntry("240000", MealSource.SENSOR_CSV, 4 * min, 12.0, "clarity"))
+        assertEquals(file, MealGathering.merged(emptyList(), file, refreshed))
+        // With no refresh known, stored history is all there is.
+        assertEquals(listOf(55.0, 70.0), carbs(MealGathering.merged(emptyList(), stored, emptyMap()), site))
+    }
 }

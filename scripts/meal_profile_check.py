@@ -130,9 +130,8 @@ def main():
         p.adb(s, 'shell', 'am', 'start', '-W', '-S', '-n', f'{PKG}/.MainActivity', *source, *extra)
 
     def history(tab):
-        start()
-        time.sleep(6)
-        tap('About')
+        start('--es', 'phoneDestination', 'ABOUT')
+        time.sleep(5)
         tap('Files & storage')
         tap('Meals as counted')
         p.wait_for(s, 'Original entries', timeout=40)
@@ -146,7 +145,8 @@ def main():
     time.sleep(45 if args.source == 'nocturne' else 20)
 
     def profile(prefix):
-        tap('Connect')
+        start('--es', 'phoneDestination', 'CONNECT')
+        time.sleep(5)
         tap('Meal profile')
         p.wait_for(s, 'How do you use insulin?', timeout=20)
         shot(s, args.out, f'{prefix}1-insulin')
@@ -195,9 +195,9 @@ def main():
         history('Meals')
         meals = texts()
         shot(s, args.out, '5-meals')
-        joined = next((label for label in meals if 'close in time, a guess' in label), '')
+        joined = next((label for label in meals if label.startswith('2 entries · close in time, a guess')), '')
         rows = entry_rows(meals)
-        check('5 counted once', joined.startswith('2 entries') and bool(rows) and rows[0][2] == grams,
+        check('5 counted once', joined != '' and bool(rows) and rows[0][2] == grams,
               f'first meal {rows[:1]}, said: {joined!r}')
         tap('Why ')
         detail = page()
@@ -210,7 +210,7 @@ def main():
         parted = entry_rows(texts())
         kept = [label for label in texts() if 'kept separate by you' in label]
         shot(s, args.out, '6-parted')
-        check('6 parted', sorted(row[2] for row in parted[:2]) == sorted([grams, half]) and len(kept) == 2,
+        check('6 parted', sorted(row[2] for row in parted[:2]) == sorted([grams, half]) and len(kept) >= 2,
               f'first meals {parted[:2]}, kept separate: {len(kept)}')
         tap('kept separate by you')
         again = page()
@@ -223,14 +223,13 @@ def main():
         check('7 joined again', bool(back) and back[0][2] == grams and any('close in time, a guess' in label for label in texts()), f'first meal {back[:1]}')
         tap('Why ')
         p.adb(s, 'shell', 'settings', 'put', 'system', 'font_scale', '1.3')
-        time.sleep(3)
+        time.sleep(5)   # the screen is rebuilt and reads its meals again; the open meal must still be open
         large = page()
         shot(s, args.out, '8-details-large')
         check('8 large details', 'These were separate meals' in large and 'Back to stored history' in large, f'{large[-4:]}')
 
     p.adb(s, 'shell', 'settings', 'put', 'system', 'font_scale', '1.3')
-    start()
-    time.sleep(6)
+    time.sleep(3)
     profile('8-')
     p.adb(s, 'shell', 'settings', 'put', 'system', 'font_scale', '1.0')
 

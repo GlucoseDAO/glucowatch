@@ -43,6 +43,10 @@ internal object PhoneMeals {
         }
     }
 
+    /** The complete key of the history the phone reads now: the stored archive's account and every account in use. */
+    fun historyKey(context: Context, settings: PhoneSettings): String =
+        ExerciseHistoryStore(context).accountKey(settings) + "|" + settings.configurationKey
+
     /** What a place is called beside one of its entries, shorter than the settings label. */
     fun kind(source: MealSource) = when (source) {
         MealSource.PHONE_MANUAL -> "Entered by hand"

@@ -32,10 +32,23 @@ class MealHistoryActivity : PhoneScreenActivity(PhoneDestination.ABOUT) {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        // A rebuilt screen (a turn, another text size) comes back to the same days, tab and open meal.
+        state?.let { saved ->
+            days = saved.getInt("days", days); originals = saved.getBoolean("originals")
+            open = saved.getStringArray("open")?.takeIf { it.size == 3 }?.let { (source, account, id) ->
+                runCatching { MealKey(MealSource.valueOf(source), account, id) }.getOrNull()
+            }
+        }
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(10), dp(18), dp(24)) }
         setContentView(ScrollView(this).apply { setBackgroundColor(Brand.BACKGROUND); addView(body) })
         if (android.os.Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, android.window.OnBackInvokedCallback { if (!up()) finish() })
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putInt("days", days); out.putBoolean("originals", originals)
+        open?.let { out.putStringArray("open", arrayOf(it.source.name, it.account, it.id)) }
     }
 
     override fun onStart() { super.onStart(); load() }
@@ -59,9 +72,11 @@ class MealHistoryActivity : PhoneScreenActivity(PhoneDestination.ABOUT) {
                 val from = now - days * 86_400_000L
                 val settings = PhoneSettingsStore(this@MealHistoryActivity).load()
                 val repository = PhoneRepository(this@MealHistoryActivity)
-                val stored = MealGathering.stored(repository.historyRows(from, now + 1), PhoneMeals.account(settings))
+                val key = PhoneMeals.historyKey(this@MealHistoryActivity, settings)
+                val rows = repository.historyRows(from, now + 1)
                 val logged = withContext(Dispatchers.IO) { PhoneMeals.logged(FoodLog(this@MealHistoryActivity)) }
-                entries = (logged + repository.liveMeals(settings) + stored).filter { it.timeMillis >= from }
+                check(PhoneMeals.historyKey(this@MealHistoryActivity, PhoneSettingsStore(this@MealHistoryActivity).load()) == key) { "Source changed. Reopen meal history." }
+                entries = (logged + repository.meals(settings, rows, now)).filter { it.timeMillis >= from }
                 render()
             } catch (e: CancellationException) { throw e } catch (e: Exception) { status.text = "Meal history unavailable: ${e.message}" }
         }
@@ -100,7 +115,7 @@ class MealHistoryActivity : PhoneScreenActivity(PhoneDestination.ABOUT) {
         var day = ""
         meals.forEach { meal ->
             date.format(Instant.ofEpochMilli(meal.timeMillis)).takeIf { it != day }?.let { day = it; text(it, 13f) }
-            val parted = corrections.separate.any { pair -> meal.entries.any { it.key in pair } }
+            val parted = meal.entries.any { corrections.parted(it.key) }
             val below = when {
                 meal.entries.size > 1 -> "${meal.entries.size} entries · ${matched(meal.match)}"
                 parted -> "${meal.counted.source.label} · kept separate by you"
@@ -138,7 +153,7 @@ class MealHistoryActivity : PhoneScreenActivity(PhoneDestination.ABOUT) {
             val note = when {
                 meal.entries.size == 1 -> PhoneMeals.kind(entry.source)
                 entry.key == meal.counted.key -> meal.why
-                else -> "Already covered by the ${PhoneMeals.kind(meal.counted.source).lowercase()}"
+                else -> "Already covered by the ${PhoneMeals.kind(meal.counted.source).replaceFirstChar { if (meal.counted.source == MealSource.NIGHTSCOUT) it else it.lowercaseChar() }}"
             }
             card("${clock.format(Instant.ofEpochMilli(entry.timeMillis))} · ${entry.source.label}", "${formatAmount(entry.carbs, 0)} g", note, null)
         }
@@ -154,16 +169,15 @@ class MealHistoryActivity : PhoneScreenActivity(PhoneDestination.ABOUT) {
             text(if (profile.rule == CountingRule.MAIN_LOG) "Prefer the main log's amount when two entries refer to the same meal. Keep both originals in history."
                 else "Use the larger amount when two entries refer to the same meal. Keep both originals in history.", 14f)
             button("These were separate meals") {
-                val keys = meal.entries.map { it.key }
-                val pairs = keys.flatMapIndexed { i, a -> keys.drop(i + 1).map { b -> setOf(a, b) } }.toSet()
-                store.save(corrections.copy(separate = corrections.separate + pairs, same = corrections.same - pairs))
+                store.save(corrections.split(meal.entries.map { it.key }))
                 open = null; render()
             }
         } else {
-            val mine = corrections.separate.filter { pair -> meal.entries.single().key in pair }.toSet()
-            if (mine.isNotEmpty()) {
-                text("You kept this entry separate from another one written close to it.", 14f)
-                button("Count them as one meal again") { store.save(corrections.copy(separate = corrections.separate - mine)); open = null; render() }
+            val key = meal.entries.single().key
+            if (corrections.parted(key)) {
+                text("You kept this entry separate from what was written close to it.", 14f)
+                // The whole parting is taken back, from whichever of its entries this is.
+                button("Count them as one meal again") { store.save(corrections.rejoined(key)); open = null; render() }
             }
         }
         button("Back to stored history", primary = true) { open = null; render() }
@@ -186,7 +200,6 @@ class MealHistoryActivity : PhoneScreenActivity(PhoneDestination.ABOUT) {
                 addView(TextView(context).apply { text = amount; textSize = 20f; setTextColor(Brand.TEXT); typeface = Typeface.DEFAULT_BOLD })
             })
             addView(TextView(context).apply { text = below; textSize = 13f; setTextColor(Brand.MUTED); setPadding(0, dp(4), 0, 0) })
-            contentDescription = "$title, $amount. $below"
             if (action != null) { isClickable = true; isFocusable = true; setOnClickListener { action() } }
         })
     }

@@ -79,11 +79,28 @@ enum class MealMatch {
 }
 
 /**
- * What a person corrected in history, never asked for meal by meal: pairs of records that are [separate] meals
- * although they lie close together, and pairs that are the [same] meal although nothing else says so. The person's
- * word stands over a source's link and over nearness; where the two sets name one pair, separate wins.
+ * What a person corrected in history, never asked for meal by meal: groups of records that are [separate] meals
+ * although they lie close together (one group per "These were separate meals", holding every entry of the meal
+ * that was parted, so that it can be taken back whole), and pairs that are the [same] meal although nothing else
+ * says so. The person's word stands over a source's link and over nearness; where both name two records, separate
+ * wins.
  */
-data class MealCorrections(val separate: Set<Set<MealKey>> = emptySet(), val same: Set<Set<MealKey>> = emptySet())
+data class MealCorrections(val separate: Set<Set<MealKey>> = emptySet(), val same: Set<Set<MealKey>> = emptySet()) {
+    /** Whether the person said these two records are separate meals. */
+    fun parted(a: MealKey, b: MealKey): Boolean = a != b && separate.any { a in it && b in it }
+
+    /** Whether [key] is in something the person parted. */
+    fun parted(key: MealKey): Boolean = separate.any { key in it }
+
+    /** The entries of one meal, parted: one group, and no earlier word that two of them are the same meal. */
+    fun split(meal: Collection<MealKey>): MealCorrections {
+        val keys = meal.toSet()
+        return if (keys.size < 2) this else copy(separate = separate + setOf(keys), same = same.filterNot { keys.containsAll(it) }.toSet())
+    }
+
+    /** Takes back, whole, every parting [key] is in, from whichever of its entries the person does it. Others stay. */
+    fun rejoined(key: MealKey): MealCorrections = copy(separate = separate.filterNot { key in it }.toSet())
+}
 
 /**
  * One meal as it is counted: [counted] gives the amount, [entries] are every original in the order of time, [match]
@@ -161,7 +178,7 @@ object MealCounting {
     ): List<CountedMeal> {
         val records = current(entries, profile, now)
         val byKey = records.associateBy { it.key }
-        fun parted(a: MealEntry, b: MealEntry) = setOf(a.key, b.key) in corrections.separate
+        fun parted(a: MealEntry, b: MealEntry) = corrections.parted(a.key, b.key)
 
         val pairs = mutableListOf<Candidate>()
         fun pair(a: MealEntry?, b: MealEntry?, match: MealMatch) {
@@ -255,6 +272,16 @@ object MealGathering {
         val carbs = row.carbsG?.takeIf { row.kind == ExportRow.KIND_MEAL } ?: return@mapNotNull null
         MealEntry(row.timeMillis.toString(), source, row.timeMillis, carbs, account(source))
     }
+
+    /**
+     * [live] entries and [stored] ones as one list, the live cache having the last word where it was refreshed:
+     * a stored entry of a place is left out when its time lies in an interval that place's account was refreshed
+     * for ([refreshed]), since the cache then says what the source holds there now. So an amount corrected at its
+     * source, or an entry removed there, no longer comes back from stored history, also offline after the refresh.
+     * Stored entries outside those intervals, and those of places with no live cache (an imported file), stay.
+     */
+    fun merged(live: List<MealEntry>, stored: List<MealEntry>, refreshed: Map<MealSource, List<LongRange>>): List<MealEntry> =
+        live + stored.filter { entry -> refreshed[entry.source].orEmpty().none { entry.timeMillis in it } }
 }
 
 /** A person's meal profile and corrections as text, for the phone's private settings. Unknown text reads as nothing. */
@@ -273,22 +300,51 @@ object MealFormat {
 
     private fun key(key: MealKey) = listOf(key.source.name, key.account, key.id).joinToString(FIELD.toString())
     private fun key(text: String): MealKey = text.split(FIELD).let { (source, account, id) -> MealKey(MealSource.valueOf(source), account, id) }
-    private fun pairs(pairs: Set<Set<MealKey>>) = pairs.filter { it.size == 2 }.map { pair -> pair.map(::key).sorted().joinToString(KEY.toString()) }.sorted()
+    private fun groups(groups: Set<Set<MealKey>>) = groups.filter { it.size >= 2 }.map { group -> group.map(::key).sorted().joinToString(KEY.toString()) }.sorted()
 
-    /** One line per pair, "s" for separate and "j" for joined (the same meal). */
+    /** One line per group, "s" for separate (two records or more) and "j" for joined (the same meal, two records). */
     fun encode(corrections: MealCorrections): String =
-        (pairs(corrections.separate).map { "s$KEY$it" } + pairs(corrections.same).map { "j$KEY$it" }).joinToString("\n")
+        (groups(corrections.separate).map { "s$KEY$it" } + groups(corrections.same.filter { it.size == 2 }.toSet()).map { "j$KEY$it" }).joinToString("\n")
 
     fun decodeCorrections(text: String?): MealCorrections {
         val separate = mutableSetOf<Set<MealKey>>()
         val same = mutableSetOf<Set<MealKey>>()
         text.orEmpty().lines().forEach { line ->
             runCatching {
-                val (kind, a, b) = line.split(KEY)
-                val pair = setOf(key(a), key(b))
-                if (kind == "s") separate += pair else if (kind == "j") same += pair
+                val parts = line.split(KEY)
+                val group = parts.drop(1).map(::key).toSet()
+                if (parts[0] == "s" && group.size >= 2) separate += group else if (parts[0] == "j" && group.size == 2) same += group
             }
         }
         return MealCorrections(separate, same)
+    }
+}
+
+/**
+ * Meals read from stored history for one account, kept a few minutes so that a screen need not read the files at
+ * every redraw. It belongs to one [key] (the complete history key: the accounts in use): asked under another key
+ * it holds nothing, starts over, and refuses what a read begun under the old key brings back late.
+ */
+class StoredMealCache(private val maxAgeMs: Long = 5 * 60_000L) {
+    private var key: String? = null
+    private var readAt = 0L
+    private var held: List<MealEntry> = emptyList()
+
+    /** What is held for [key]; nothing when the account changed since it was read. */
+    fun meals(key: String): List<MealEntry> = if (key == this.key) held else emptyList()
+
+    /** Whether a read for [key] should start at [now]; saying yes notes it as started, and a new key empties the cache. */
+    fun due(key: String, now: Long): Boolean {
+        if (key != this.key) { this.key = key; held = emptyList(); readAt = now; return true }
+        if (now - readAt < maxAgeMs) return false
+        readAt = now
+        return true
+    }
+
+    /** Takes what a read begun under [key] found. False, and nothing kept, when the account changed meanwhile or nothing differs. */
+    fun put(key: String, fresh: List<MealEntry>): Boolean {
+        if (key != this.key || fresh == held) return false
+        held = fresh
+        return true
     }
 }
