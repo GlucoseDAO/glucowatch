@@ -1152,3 +1152,22 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
 - **Not started, in Livia's order:** the meal-sources setting (screen to her first); the Iris face; chart swipe with Now;
   shorter heart and steps charts. Issue 46 needs the insulin case added.
 - Emulator command files: next is cmd-191. Next version commit: `42L to "0.1.37"`.
+
+## 2026-12-14, 16:05 CET: for 0.1.37: Arc Lite both and the Home row landed; Iris built and in review
+
+- **Main = 9377743 + notes, not released:** Classic forecast centred, carbs on board from the phone log, both Arc Lite curves
+  (clock 3 original, 5 Gluco Arc Lite Curved), the Home row (D39). Landed branches are deleted on GitHub.
+- **Livia: everything approved goes into 0.1.37, Iris included (649977468, 649980015, 649981949).** She must not be left waiting
+  on credits ("i will not tolerate missing implementation", 649986148).
+- **Branch `iris-face`, pushed (rm29 is on it):** D40; `IrisFace.kt`, `FaceText.drawCompact`, `IrisComplicationService`, face slot 7
+  + an option-6 block (clock choice 6 "Iris"). Build and `:core:check` pass. Emulator captures `jobs/iris/panel.png` (awake,
+  later, ambient) and `jobs/iris2/up/` (after the text fix; stale state). Shown to Livia (649996534). **Waits on gluco-astra
+  (649996599).** Then land, then release 0.1.37 as 0.1.36 went: version 0.1.37 / code 42, `42L to "0.1.37"`, three changelogs
+  `42.txt`, release notes must say the watch app and the face go together. I asked Livia whether to hold 0.1.37 for the meal
+  profile; default: release without it.
+- **Meal profile setting (Livia 649974489, 649978126, 649981949):** a profile (looping / pens / pump without loop), main meal
+  log plus extra sources, one counting rule, clear logs in stored data. gluco-astra's previews: `data/output/gluco-astra/check/`
+  `profile121`, `stored123` (pictures 649980592, 649982877). Not started.
+- **Open from gluco-astra:** after panning Home's chart, the summary and meal list still follow "now" (649987558): not filed yet.
+  Issue 46 needs the insulin case.
+- Emulator command files: next is cmd-194. The clock list in the editor does not wrap: `pick N` counts from the current clock.
