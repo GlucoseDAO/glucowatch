@@ -1253,3 +1253,17 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   `gh release create v0.1.37` with the seven paths written out and `--notes-file`, `gh release view`, tell Livia.
 - Emulator checks of the day: `jobs/mealprofile/` (`demo7.out` 14 of 14; `cob60.py`: 60 g 30 min ago, no loop, ≈ 50 g).
 - Next version commit: `43L to "0.1.38"`. Emulator command files: next is cmd-205; no emulator job of mine runs.
+
+## 2026-12-14, 18:25 CET: 0.1.37 is published
+
+- **Published 18:22 CET** (`gh release view`: not a draft, latest, seven files). Version commit 37fab37 on main, tag `v0.1.37` on
+  the F-Droid commit 2f50e67, `full-v0.1.37` on 37fab37, branch `fdroid` pushed. Jobs 6867618 (free + core check) and 6867619
+  (full + check_builds), `jobs/sign-release-0.1.37.sh` (five "compare ok"), files and `NOTES.md` in `release-0.1.37/`.
+  gluco-astra: no remaining hold (650041923). Told Livia under 650024535, with what was not checked.
+- **Not done:** signed files on an emulator, F-Droid scanner, any real phone or watch. JVM only: an account switch, a meal in
+  three places, a source's correction, CareLink or a Clarity file as a meal source (Livia's own case is photo + pump: asked
+  her to send the Original entries screen if the pump's entry is missing).
+- **Open:** [issue 47](https://github.com/GlucoseDAO/glucowatch/issues/47) (summary and meal list after a pan); issue 46 (loop
+  value carried through partial reports); a known-value check of carbs on board with a profile beyond the phone on a screen.
+  `.worktrees/meal-profile` (local branch `short-lanes`, landed) can be removed.
+- Next version commit: `43L to "0.1.38"`. Nothing of mine runs. Emulator command files: next is cmd-205.
