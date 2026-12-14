@@ -1783,16 +1783,22 @@ open class MainActivity : Activity() {
         val photo = foodLog.newPhotoFile()
         val capture = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
         val uri = runCatching { FileProvider.getUriForFile(this, "$packageName.photos", photo) }.getOrNull()
-        if (uri == null || capture.resolveActivity(packageManager) == null) {
-            // No camera app, or the photo file could not be prepared: carbs alone are still useful.
+        if (uri == null) {
+            // The photo file could not be prepared: carbs alone are still useful.
             mealPhotoReady(null)
             return
         }
         capture.putExtra(MediaStore.EXTRA_OUTPUT, uri)
         capture.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         pendingPhoto = photo
+        // Started without asking first whether a camera app exists: Android hides apps from that question on some
+        // phones, and the meal then silently opened without the camera. No camera app at all says so.
         @Suppress("DEPRECATION")
-        startActivityForResult(capture, REQUEST_FOOD_PHOTO)
+        runCatching { startActivityForResult(capture, REQUEST_FOOD_PHOTO) }.onFailure {
+            pendingPhoto = null
+            android.widget.Toast.makeText(this, "No camera app answered. The meal can be logged without a photo.", android.widget.Toast.LENGTH_LONG).show()
+            mealPhotoReady(null)
+        }
     }
 
     /** Asks for what goes with a new meal, and only then keeps the photo. */
