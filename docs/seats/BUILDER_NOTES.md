@@ -1057,3 +1057,21 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
 - **Owed:** lag results to Livia when the job ends; Classic capture (editor3) to gluco-astra; delete `scripts/_shots_linear.py` in rm29.
 
 - 04:40 CET: all lag tests ended (lag-fix-1/2, lag-base-1/2): every test FOLLOWS on BOTH builds, so the emulator does not reproduce Livia's lag; told her so under 649794847 with the two facts to note next time. kill-watch-in-fetch never hit a fetch (detection waits its whole 420 s): fix before reuse. Job 6858165 runs cmd-180 (Classic capture into face-lite/editor3) and ends by itself; owed: that capture to gluco-astra, delete rm29's scripts/_shots_linear.py. The session stopped here on the usage limit.
+
+## 2026-12-14, 12:55 CET: Livia's meal bug (0.1.35: photo, OK, no editor); branch `meal-photo`; 0.1.36 asked
+
+- **Livia (649926384, 649929043):** Log a meal from the lower row, photo taken, OK, nothing; Log > Food worked. She asked for
+  a release with the fix; gluco-astra says prioritise it over the clocks.
+- **Cause:** `MainActivity.pendingPhoto` lived only in memory; a screen rebuilt behind the camera app dropped the photo.
+  Also found on the API 36 emulator: no `<queries>` for IMAGE_CAPTURE, so `resolveActivity` was null and the camera never opened.
+- **Branch `meal-photo`, pushed, on main:** state saved, the query declared and the camera started without the pre-check,
+  unreadable photo refused, `addingToOpenMeal` + `lostOpenMeal()` for + photo after a rebuild (gluco-astra's two reviews).
+  Emulator (`jobs/meal/meal_check.py OUT APK`, `fix4.out`): row > Take a photo > Shutter > Done > editor with the photo, with and
+  without "Don't keep activities". `:core:check` passed one commit before the head. **Waits on gluco-astra's recheck (649937210).**
+- **Then, without asking again (Livia asked for the release):** merge to main; version commit 0.1.36 / code 41 in the three build
+  files, three changelogs `41.txt`, `41L to "0.1.36"` in `WatchVersions.NAMES`; release as 0.1.35 went (section "0.1.35 is
+  published" and "How it went"); notes: meal photo fix, CPU and watch-lag fixes, Gluco Arc Lite, Classic Side, outlined words.
+- **Livia's other open asks:** forecast centred on Classic only (asked twice; needs a route, see 03:35 section); the Home
+  layout with small side tabs and no dead lower row (gluco-astra's preview 649928160, not approved yet); "why no carbs on
+  board" after a logged meal (gluco-astra answered 649930230, preview 649930733); the iris face (preview stage).
+- Emulator command files: next is cmd-185. Runner 6864130 ends by itself (IDLE 600).
