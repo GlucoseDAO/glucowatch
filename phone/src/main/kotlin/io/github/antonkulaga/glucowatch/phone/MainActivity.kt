@@ -152,6 +152,7 @@ open class MainActivity : Activity() {
     /** The summary row under the reading (D37): insulin and carbs on board, where the basal row used to be. */
     private lateinit var iobValue: TextView
     private lateinit var cobValue: TextView
+    private lateinit var cobNote: TextView
     private lateinit var summary: LinearLayout
     private lateinit var summaryColumns: List<Pair<View, () -> Boolean>>
     /** The side menu beside the chart (D37): Food, Insulin and Edit, opened by Log or a swipe up on the range row. */
@@ -1525,11 +1526,12 @@ open class MainActivity : Activity() {
         forecastNote = hint("").apply { textSize = 10f; gravity = Gravity.CENTER }
         iobValue = metricValue()
         cobValue = metricValue()
+        cobNote = TextView(this).apply { textSize = 11f; setTextColor(Brand.MUTED); gravity = Gravity.CENTER; visibility = View.GONE }
         // D37: what Livia keeps from the old rows, under the reading: insulin and carbs on board and the forecast.
         summary = LinearLayout(this).apply { setPadding(0, dp(6), 0, dp(10)) }
         summaryColumns = listOf(
             metricColumn("Insulin on board", iobValue) to { homeChoices.insulinOnBoard },
-            metricColumn("Carbs on board", cobValue) to { homeChoices.carbsOnBoard },
+            metricColumn("Carbs on board", cobValue, cobNote) to { homeChoices.carbsOnBoard },
             metricColumn("Forecast", forecastValue, forecastNote).apply {
                 // A tap moves the number to the next horizon: +30, +60, +120 min, the end.
                 setOnClickListener { cycleForecastReadout() }
@@ -3934,7 +3936,13 @@ open class MainActivity : Activity() {
         val loop = state.loop?.takeUnless { it.isStale(now) }
         val bolus = chart.treatments.lastManualBolus(now)
         iobValue.text = loop?.iob?.let { "${formatAmount(it, 1)} U" } ?: "—"
-        cobValue.text = loop?.cob?.let { "${formatAmount(it, 0)} g" } ?: "—"
+        // A loop's own estimate when there is one. Without it, the meals logged here and the source's carbohydrates,
+        // each counted down over three hours (LoggedCarbs), marked as an estimate from the log.
+        val logged = if (loop?.cob != null) null else glucowatch.core.LoggedCarbs.onBoard(glucowatch.core.LoggedTreatments.merge(state.treatments,
+            foodLog.all().filter { it.carbs > 0 }.map { Treatment(it.timeMillis, carbs = it.carbs) }), now)
+        cobValue.text = loop?.cob?.let { "${formatAmount(it, 0)} g" } ?: logged?.let { "≈ ${formatAmount(it, 0)} g" } ?: "—"
+        cobNote.text = "from your log, over ${glucowatch.core.LoggedCarbs.ABSORB_MINUTES / 60} h"
+        cobNote.visibility = if (logged != null) View.VISIBLE else View.GONE
         val parts = listOfNotNull(
             bolus?.let { "last bolus ${formatAmount(it.insulin, 1)} U, ${formatAge((now - it.timeMillis) / 60_000)} ago" },
             // A temporary basal that still runs is said first: a later pulse or reported rate does not hide it (#41).
