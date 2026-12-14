@@ -175,6 +175,17 @@ class GlucoseChartComplicationService : GlucoseComplicationService() {
     }
 }
 
+/** The Iris clock's whole picture: the glucose ring and the words in its middle. See [IrisFace]. */
+class IrisComplicationService : GlucoseComplicationService() {
+    override fun build(type: ComplicationType, state: GlucoseState): ComplicationData? {
+        if (type != ComplicationType.SMALL_IMAGE) return null
+        return SmallImageComplicationData.Builder(
+            SmallImage.Builder(pngIcon(IrisFace.render(this, state)), SmallImageType.PHOTO).build(),
+            plain("Glucose of the last two hours and the forecast, around the dial"),
+        ).setTapAction(tapAction()).build()
+    }
+}
+
 /** The forecast words for the face's side clocks: under the age, at the left. See [FaceText.forecastImage]. */
 class ForecastWordsComplicationService : GlucoseComplicationService() {
     override fun build(type: ComplicationType, state: GlucoseState): ComplicationData? = forecastWords(type, state, centred = false)
