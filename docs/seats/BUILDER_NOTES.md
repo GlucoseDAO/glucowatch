@@ -1023,3 +1023,19 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   into `jobs/face-lite/shots` and `editor/`: 0-classic, 1-arc-side-face, 2-arc-lite-face), cmd-172/173 (pair, lag tests on
   fix5), cmd-174/175 (lag tests on base). 167 to 170 were skipped (marked done). Next command file: cmd-176.
 - **Owed:** captures to gluco-astra for review and to Livia in `general chat`; the before/after CPU table and lag results to Livia.
+
+## 2026-12-14, 03:00 CET: lag-fixes landed; face-lite captured and shown; lag tests running
+
+- **`lag-fixes` is on main as 527bf43** (gluco-astra cleared b1b5536). CPU table posted to Livia (649809251): 0.1.35 vs fixes,
+  2.19/1.08 (10 min syncs only), 38.75/12.91 (repaints every 5 s), 8.48/5.08 (Home open 5 min). No release without her or Anton's word.
+- **`face-lite`, pushed, head 6cfa24c:** clocks 3 Gluco Arc Lite and 4 Classic Side (Livia's "aligned"; the name is mine,
+  asked her), date left on the three side clocks, `FaceText` (one copy: outlined on the glucose image, the chart wipes its line
+  under it and adds the forecast, left edge x 40), Classic digits moved behind Glucose (gluco-astra 649813788), D38 in DECISIONS.
+  Picture of the four clocks posted to Livia (649814107, `jobs/face-lite/all-clocks.png`, from `editor2/`, build apk5 = before
+  the Classic move). **Waits on Livia's word to land on main.** Not checked: real watch, 438/480 px, ambient on new clocks.
+- **Emulator job 6858165:** cmd-177 (pair, lag tests on fix5: `lag-fix-1.out`), 177.5 (`lag-fix-2.out`), 178/179 (base:
+  `lag-base-1.out`, `-2.out`), 180 (captures of 6cfa24c from `face-lite/apk6` into `editor3/`, for gluco-astra: a 4 in the
+  minutes over a signed mmol/L change, awake and ambient; ambient is NOT in the command yet). Next command file: cmd-181.
+  `soak2.py` now wakes the screens before pairing and exits when unpaired (an unpaired run was wasted at 02:13).
+- `scripts/_shots_linear.py` in rm29 is an untracked temp copy of screenshots.py with the linear predictor: delete after the captures.
+- **Owed:** lag-test results to Livia; the Classic capture to gluco-astra; land face-lite on her yes.
