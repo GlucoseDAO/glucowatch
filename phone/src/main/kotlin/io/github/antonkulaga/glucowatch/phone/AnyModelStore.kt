@@ -62,6 +62,30 @@ class AnyModelStore(context: Context) {
         }.getOrNull()
     }
 
+    /**
+     * Takes in a newer card of a downloaded photo model when it differs only in the camera it asks for (issue 50):
+     * the face models gained "front" after people had downloaded them. Reads the card at the repository's latest
+     * commit, as a download does; the graph and its pinned revision stay. True when the card was replaced.
+     */
+    internal suspend fun refreshCamera(model: AnyModel): Boolean = withContext(Dispatchers.IO) {
+        val installed = installed(model) ?: return@withContext false
+        if (installed.manifest.input !is AnyManifest.ImageInput) return@withContext false
+        val repo = model.phoneRepository() ?: return@withContext false
+        val token = PhoneSettingsStore(app).load().otherModelToken
+        val newer = runCatching {
+            val revision = HuggingFaceDownload.commit(HuggingFaceDownload.read(URL(repo.listingUrl), token, MANIFEST_LIMIT).toString(Charsets.UTF_8))
+            val text = HuggingFaceDownload.read(URL(repo.copy(revision = revision).artifactUrl(MANIFEST)), token, MANIFEST_LIMIT).toString(Charsets.UTF_8)
+            text to AnyManifest.parse(text)
+        }.getOrNull() ?: return@withContext false
+        if (!installed.manifest.onlyCameraChanged(newer.second)) return@withContext false
+        synchronized(lock) {
+            val location = modelFolder(model.id) ?: return@withContext false
+            val next = location.resolve("$MANIFEST.next")
+            next.writeText(newer.first)
+            next.renameTo(location.resolve(MANIFEST))
+        }
+    }
+
     internal fun foodModel(): AnyPhoneModel? = foodModelNamed()?.second
 
     /** The food model on this phone with the name the person knows it by. */

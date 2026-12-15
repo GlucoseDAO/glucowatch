@@ -80,6 +80,16 @@ data class AnyManifest(
     /** A score per sample, `[1, T]` or `[T]`: an [event] is a peak above [threshold], at least [minGapSamples] from the next. */
     data class EventsOutput(override val tensor: String, val threshold: Float, val minGapSamples: Int, val event: String) : Output
 
+    /**
+     * Whether [newer] differs from this card only in which camera a photo is taken with first: a change the phone
+     * may take into a model already downloaded, since it leaves the graph and how it is fed alone (issue 50).
+     */
+    fun onlyCameraChanged(newer: AnyManifest): Boolean {
+        val mine = input as? ImageInput ?: return false
+        val theirs = newer.input as? ImageInput ?: return false
+        return mine.camera != theirs.camera && newer.copy(input = theirs.copy(camera = mine.camera)) == this
+    }
+
     companion object {
         const val MAX_BYTES = 200L * 1024 * 1024
         private const val MAX_CROP = 2048

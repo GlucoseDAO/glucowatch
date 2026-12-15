@@ -184,7 +184,11 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         body.addView(note("From an online service, or an ONNX model from Hugging Face."))
     }
 
-    private fun open(model: AnyModel) { clearPhone(); current = model; turns.clear(); attached = null; page = "model"; show() }
+    private fun open(model: AnyModel) {
+        clearPhone(); current = model; turns.clear(); attached = null; page = "model"; show()
+        // A photo model downloaded before its card named a camera takes the newer card in (issue 50), quietly.
+        if (model.place == AnyPlace.PHONE) scope.launch { store.refreshCamera(model) }
+    }
 
     // ---- add or change a model ----
 
