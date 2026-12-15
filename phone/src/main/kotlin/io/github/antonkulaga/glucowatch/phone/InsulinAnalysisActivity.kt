@@ -123,7 +123,8 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
                     (if(point.provisional)"Provisional: response is still evolving." else "Model window complete; remains a conditional estimate.")+" Method: ${point.method.replace('_',' ')}.",muted=true)
             }
         }
-        if(points.isEmpty())text(all.lastOrNull()?.let {"No response point in the last $span; the latest is from ${stamp(it.time)}. Pick more days above to see it."}
+        if(points.isEmpty())text(all.lastOrNull()?.let {"No response point in the last $span; the latest is from ${stamp(it.time)}."+
+                if(it.time>=now-spans.maxOf {s->s.first}*InsulinAnalytics.DAY&&days<spans.maxOf {s->s.first})" Pick more days above to see it." else ""}
             ?:data.response.noPointsReason?:"Waiting for observations.",muted=true)
         else {
             body.addView(InsulinResponseChart(this,points,since,now),LinearLayout.LayoutParams(-1,(320*resources.displayMetrics.density).toInt()))
