@@ -1392,3 +1392,7 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   fixed in bcc8745 (a miss retires the opening and reopens; preview start guarded; SAVING state, `.part` file renamed
   only if still current). Job 6883118 passes; emulator meal flow (`iow/cmd-224`) arrives upright. Sent 650467512;
   **waits on its recheck.** Next emulator command file is cmd-225.
+- 19:20 CET: **the photo camera is on main** (b7c8661, five commits rebased; job before landing passes). gluco-astra
+  lifted its hold on 58a2ed6 (650469957). Not released. Unchecked: a fresh face model opening on Front, a real
+  phone. The remote branch `photo-camera` still points at the pre-rebase head (a force push was refused); it can go.
+  Worktree removed.
