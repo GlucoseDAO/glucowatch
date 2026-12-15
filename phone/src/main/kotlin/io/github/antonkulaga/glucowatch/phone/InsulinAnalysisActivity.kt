@@ -16,12 +16,18 @@ import java.util.Locale
 
 /** Recomputes from this account's live caches, not the last imported report or pump settings. */
 open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYSIS) {
-    protected data class Sample(val response: InsulinResponse.Result, val sensorTime: Long?, val source: String)
+    /** [problem]: what the sources said when the refresh before this sample failed; the saved history is shown all the same. */
+    protected data class Sample(val response: InsulinResponse.Result, val sensorTime: Long?, val source: String, val problem: String? = null)
+    private var shown: Sample?=null
     private val scope=MainScope()
     private var updates: Job?=null
     private lateinit var body: LinearLayout
     private lateinit var status: TextView
-    /** How far back the points are worked out: the last 24 hours unless the person picks more, in whole days. */
+    /**
+     * How far back points are shown: the last 24 hours unless the person picks more, in whole days. The points are
+     * always worked out from the same fortnight of history, since a point depends on settings, exercise and earlier
+     * responses well before it; the span only chooses which of them are on screen, so a point is the same in every span.
+     */
     private var days=1
     private val spans=listOf(1 to "24 h",3 to "3 days",7 to "7 days",14 to "14 days")
     override fun onCreate(state: Bundle?) {
@@ -34,7 +40,7 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         val choice=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; setPadding(16,0,16,0) }
         val buttons=spans.map { (span,label)->Button(this).apply {
             text=label; isAllCaps=false; contentDescription="Show the last $label"
-            setOnClickListener { if(days!=span){ days=span; mark(); startUpdates() } }
+            setOnClickListener { if(days!=span){ days=span; mark(); shown?.let { show(it,System.currentTimeMillis()) } } }
         }.also { choice.addView(it,LinearLayout.LayoutParams(0,-2,1f)) } }
         mark={ spans.forEachIndexed { i,(span,_)->Brand.style(buttons[i],span==days); buttons[i].isSelected=span==days } }
         mark()
@@ -52,6 +58,7 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
     override fun onStart() { super.onStart();startUpdates() }
     override fun onStop() { updates?.cancel();super.onStop() }
     override fun onDestroy() { scope.cancel();super.onDestroy() }
+    private companion object { const val CONTEXT_DAYS=14 }
     private fun startUpdates() {
         updates?.cancel()
         updates=scope.launch {
@@ -70,35 +77,40 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
     }
     protected open suspend fun sample(now: Long, refresh: Boolean = true): Sample {
         val settings=PhoneSettingsStore(this).load()
-        val span=days
-        if(refresh)PhoneRepository(this).refresh(maxAgeMs=60_000)
+        val problem=if(refresh)PhoneRepository(this).refresh(maxAgeMs=60_000).lastError?.takeIf {it.isNotBlank()&&settings.source!=glucowatch.core.link.LinkSource.DEMO} else null
         val today=LocalDate.now();val zone=ZoneId.systemDefault()
-        val first=today.minusDays(span.toLong())
+        // One bound for the rows and the workouts: a fortnight, and 16 hours of context before its first point.
+        val from=now-CONTEXT_DAYS*InsulinAnalytics.DAY-16*3_600_000L
+        val first=Instant.ofEpochMilli(from).atZone(zone).toLocalDate()
         val window=ExportWindow(LatestDevice.MINIMED_PUMP,first,first,today,first,allowIncomplete=true)
         val shared=HealthHistoryRepository(this)
-        // A response window needs the hours before it: six hours of insulin action are read ahead of the span shown.
-        val rows=shared.rows(now-span*InsulinAnalytics.DAY-6*3_600_000L,now+1)
+        val rows=shared.rows(from,now+1)
         val glucose=shared.glucose(rows)
         val response=withContext(Dispatchers.Default) {
             val workouts=WorkoutStore(this@InsulinAnalysisActivity).inWindow(window,zone)
             InsulinResponse.analyse(WorkoutAnnotations.add(rows,workouts),glucose,now)
         }
         check(PhoneSettingsStore(this).load().configurationKey==settings.configurationKey) { "Source changed; refreshing the selected account." }
-        check(span==days) { "Another span was chosen." }
-        return Sample(response,glucose.maxOfOrNull {it.timeMillis},"Saved history + available live cache")
+        return Sample(response,glucose.maxOfOrNull {it.timeMillis},"Saved history + available live cache",problem)
     }
     private fun show(data: Sample,now: Long,reading: Boolean=false) {
+        shown=data
         val zone=ZoneId.systemDefault()
         fun stamp(t: Long)=DateTimeFormatter.ofPattern("dd MMM HH:mm",Locale.ENGLISH).format(Instant.ofEpochMilli(t).atZone(zone))
         val age=data.sensorTime?.let {(now-it)/60_000}
         val span=spans.first {it.first==days}.second
-        status.text=(if(reading)"Saved history, last $span; reading the sensor and pump now... " else "Updated ${stamp(now)}, last $span. ${data.source}. ")+
-            (data.sensorTime?.let {"Latest CGM ${stamp(it)} (${age} min ago)."}?:"No cached CGM.")+if(reading)"" else " Refreshes every minute while open."
+        status.text=(when {
+            reading -> "Saved history, last $span; reading the sensor and pump now... "
+            data.problem!=null -> "Saved history, last $span. The sources could not be read at ${stamp(now)}: ${data.problem.lineSequence().first()} "
+            else -> "Updated ${stamp(now)}, last $span. ${data.source}. "
+        })+(data.sensorTime?.let {"Latest CGM ${stamp(it)} (${age} min ago)."}?:"No cached CGM.")+if(reading)"" else " Refreshes every minute while open."
         body.removeAllViews()
         fun text(s: String,size: Float=15f,muted: Boolean=false) {body.addView(TextView(this).apply {text=s;textSize=size;setTextColor(if(muted)Brand.MUTED else Brand.TEXT);setPadding(0,10,0,10)})}
         text("Observed insulin response",24f)
         text("Calculated from CGM change, confirmed pump insulin and logged food. Points are dated observations; they are not an hourly schedule.",muted=true)
-        val points=data.response.estimates
+        val since=now-days*InsulinAnalytics.DAY
+        val all=data.response.estimates
+        val points=all.filter {it.time in since..now}
         for(isf in listOf(true,false)) {
             val point=points.lastOrNull {if(isf)it.isf!=null else it.icr!=null}
             val name=if(isf)"ISF" else "ICR";val unit=if(isf)"mg/dL/U" else "g/U"
@@ -109,10 +121,10 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
                     (if(point.provisional)"Provisional: response is still evolving." else "Model window complete; remains a conditional estimate.")+" Method: ${point.method.replace('_',' ')}.",muted=true)
             }
         }
-        if(points.isEmpty())text(data.response.noPointsReason?:"Waiting for observations.",muted=true)
+        if(points.isEmpty())text(all.lastOrNull()?.let {"No response point in the last $span; the latest is from ${stamp(it.time)}. Pick more days above to see it."}
+            ?:data.response.noPointsReason?:"Waiting for observations.",muted=true)
         else {
-            val end=points.maxOf {it.time};val from=end-days*InsulinAnalytics.DAY
-            body.addView(InsulinResponseChart(this,points.filter {it.time>=from},from,end),LinearLayout.LayoutParams(-1,(320*resources.displayMetrics.density).toInt()))
+            body.addView(InsulinResponseChart(this,points,since,now),LinearLayout.LayoutParams(-1,(320*resources.displayMetrics.density).toInt()))
             text("Hollow points are provisional. Drawing thins close points; values retain their actual observation times.",13f,true)
             text("Recent observation points",18f)
             points.takeLast(12).reversed().forEach { p->text("${stamp(p.time)}  "+if(p.isf!=null)"ISF %.1f mg/dL/U".format(Locale.US,p.isf) else "ICR %.1f g/U".format(Locale.US,p.icr),14f) }
@@ -143,7 +155,7 @@ internal class InsulinResponseChart(context: android.content.Context,private val
             }}
             visible.forEach { p->val v=if(panel==0)p.isf!! else p.icr!!
                 c.drawCircle(x(p.time),bottom-(bottom-top)*(v/max).toFloat(),2f*density,paint(Brand.TEXT).apply {if(p.provisional) {style=Paint.Style.STROKE;strokeWidth=density}}) }
-            for(i in 0..4) {val t=from+(until-from)*i/4;val label=DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()))
+            for(i in 0..4) {val t=from+(until-from)*i/4;val label=DateTimeFormatter.ofPattern(if(until-from>InsulinAnalytics.DAY)"d MMM" else "HH:mm",Locale.ENGLISH).format(Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()))
                 val p=paint(Brand.MUTED,9f);c.drawText(label,(x(t)-p.measureText(label)/2).coerceIn(0f,width-p.measureText(label)),bottom+16*density,p)}
         }
     }
