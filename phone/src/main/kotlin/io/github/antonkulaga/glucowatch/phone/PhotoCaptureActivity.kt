@@ -136,6 +136,15 @@ class PhotoCaptureActivity : Activity() {
             addView(FrameLayout(this@PhotoCaptureActivity).apply { addView(preview, FrameLayout.LayoutParams(-1, -1)) },
                 LinearLayout.LayoutParams(-1, 0, 1f))
             addView(bar, LinearLayout.LayoutParams(-1, dp(132)))
+            // Clear of the status and navigation bars, which Android draws over the screen from SDK 35.
+            setOnApplyWindowInsetsListener { view, insets ->
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    val b = insets.getInsets(android.view.WindowInsets.Type.systemBars()); view.setPadding(b.left, b.top, b.right, b.bottom)
+                } else {
+                    @Suppress("DEPRECATION") view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                }
+                insets
+            }
         })
         preview.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fit() }
         showSide()
@@ -270,8 +279,6 @@ class PhotoCaptureActivity : Activity() {
                 val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                     addTarget(stills.surface)
                     set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
-                    // Held upright, the photo is turned by the sensor's own angle; Android writes it into the JPEG.
-                    set(CaptureRequest.JPEG_ORIENTATION, sensorDegrees)
                 }
                 s.capture(request.build(), null, handler)
             } catch (e: Exception) {
@@ -287,7 +294,7 @@ class PhotoCaptureActivity : Activity() {
             val buffer = image.planes[0].buffer
             val bytes = ByteArray(buffer.remaining()).also { buffer.get(it) }
             output.parentFile?.mkdirs()
-            output.writeBytes(bytes)
+            upright(bytes, sensorDegrees)
             true
         } catch (e: Exception) {
             false
@@ -299,6 +306,20 @@ class PhotoCaptureActivity : Activity() {
             setResult(RESULT_OK)
             finish()
         }
+    }
+
+    /**
+     * The photo turned upright in its pixels, held upright as the screen is: not only marked so in the JPEG, since the
+     * meal log and a model read the pixels as they lie (the first capture came out on its side).
+     */
+    private fun upright(jpeg: ByteArray, degrees: Int) {
+        if (degrees % 360 == 0) { output.writeBytes(jpeg); return }
+        val picture = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: throw IllegalStateException("Not a JPEG")
+        val turned = android.graphics.Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height,
+            Matrix().apply { postRotate(degrees.toFloat()) }, true)
+        output.outputStream().use { turned.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+        if (turned !== picture) turned.recycle()
+        picture.recycle()
     }
 
     private fun close() {
