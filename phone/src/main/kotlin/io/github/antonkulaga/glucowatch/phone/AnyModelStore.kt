@@ -70,22 +70,35 @@ class AnyModelStore(context: Context) {
     internal suspend fun refreshCamera(model: AnyModel): Boolean = withContext(Dispatchers.IO) {
         val installed = installed(model) ?: return@withContext false
         if (installed.manifest.input !is AnyManifest.ImageInput) return@withContext false
-        // Once per model while the app runs, after a fetch that worked: opening its page again fetches nothing.
-        if (synchronized(cardsChecked) { model.id in cardsChecked }) return@withContext false
-        val repo = model.phoneRepository() ?: return@withContext false
+        // Once per model while the app runs: a second opening of its page waits on nothing and fetches nothing.
+        // A fetch that fails gives the model back, so the next opening tries again.
+        if (!synchronized(cardsChecked) { cardsChecked.add(model.id) }) return@withContext false
+        val repo = model.phoneRepository()
         val token = PhoneSettingsStore(app).load().otherModelToken
-        val newer = runCatching {
-            val revision = HuggingFaceDownload.commit(HuggingFaceDownload.read(URL(repo.listingUrl), token, MANIFEST_LIMIT).toString(Charsets.UTF_8))
-            val text = HuggingFaceDownload.read(URL(repo.copy(revision = revision).artifactUrl(MANIFEST)), token, MANIFEST_LIMIT).toString(Charsets.UTF_8)
-            text to AnyManifest.parse(text)
-        }.getOrNull() ?: return@withContext false
-        synchronized(cardsChecked) { cardsChecked.add(model.id) }
+        val newer = repo?.let {
+            runCatching {
+                val revision = HuggingFaceDownload.commit(HuggingFaceDownload.read(URL(it.listingUrl), token, MANIFEST_LIMIT).toString(Charsets.UTF_8))
+                val text = HuggingFaceDownload.read(URL(it.copy(revision = revision).artifactUrl(MANIFEST)), token, MANIFEST_LIMIT).toString(Charsets.UTF_8)
+                text to AnyManifest.parse(text)
+            }.getOrNull()
+        }
+        if (newer == null) {
+            synchronized(cardsChecked) { cardsChecked.remove(model.id) }
+            return@withContext false
+        }
         if (!installed.manifest.onlyCameraChanged(newer.second)) return@withContext false
         synchronized(lock) {
+            // The model may have been removed, moved to another repository or downloaded again while the card was
+            // fetched: the card is written only over the very installation it was compared with.
+            val entry = all().firstOrNull { it.id == model.id } ?: return@withContext false
+            val now = installed(entry) ?: return@withContext false
+            if (entry.hub != model.hub || now.graphFile != installed.graphFile || now.manifest != installed.manifest) return@withContext false
             val location = modelFolder(model.id) ?: return@withContext false
             val next = location.resolve("$MANIFEST.next")
-            next.writeText(newer.first)
-            next.renameTo(location.resolve(MANIFEST))
+            runCatching {
+                next.writeText(newer.first)
+                check(next.renameTo(location.resolve(MANIFEST)))
+            }.onFailure { next.delete() }.isSuccess
         }
     }
 

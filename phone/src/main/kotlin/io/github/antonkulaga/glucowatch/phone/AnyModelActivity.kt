@@ -184,10 +184,14 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         body.addView(note("From an online service, or an ONNX model from Hugging Face."))
     }
 
+    /** The look at the open model's card for a newer camera (issue 50); a photo taken meanwhile waits for it. */
+    private var cardRefresh: Job? = null
+    private var photoWaits = false
+
     private fun open(model: AnyModel) {
         clearPhone(); current = model; turns.clear(); attached = null; page = "model"; show()
         // A photo model downloaded before its card named a camera takes the newer card in (issue 50), quietly.
-        if (model.place == AnyPlace.PHONE) scope.launch { store.refreshCamera(model) }
+        cardRefresh = if (model.place == AnyPlace.PHONE) scope.launch { store.refreshCamera(model) } else null
     }
 
     // ---- add or change a model ----
@@ -777,6 +781,13 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     private fun takePhoto() {
         if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.CAMERA), REQUEST_CAMERA_PHOTO); return
+        }
+        // A card that names another camera may still be on its way: wait for it, a few seconds at most.
+        cardRefresh?.takeIf { it.isActive }?.let { pending ->
+            if (photoWaits) return
+            photoWaits = true
+            scope.launch { kotlinx.coroutines.withTimeoutOrNull(4000) { pending.join() }; photoWaits = false; cardRefresh = null; takePhoto() }
+            return
         }
         val file = photos.newPhotoFile()
         // The camera the model asks for, opened inside the app so its side can be chosen; the camera app otherwise.
