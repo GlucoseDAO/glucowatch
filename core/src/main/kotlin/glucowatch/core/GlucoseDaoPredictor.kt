@@ -118,6 +118,11 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
         private set
     private var previous: List<Any>? = null
     private var previousResult: Prediction? = null
+    // The model's own output for the last inputs. It does not depend on the length asked for, which only says how
+    // much of it is returned: Home, the warnings, a predictive alarm and each watch ask for their own length, and
+    // until 0.1.38 each of them ran the model again on the same reading.
+    private var rawKey: List<Any>? = null
+    private var rawValues: FloatArray? = null
 
     override fun predict(history: List<GlucoseReading>, horizonMinutes: Int): Prediction? = predict(history, emptyList(), horizonMinutes)
 
@@ -147,7 +152,9 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
             matchingTreatments.isNotEmpty() -> "Partial pump history · using available events"
             else -> "Glucose only · pump history unavailable"
         }
-        val raw = forecastValues(history, matchingTreatments, overlapping, known, made)
+        val inputKey = listOf(history, matchingTreatments, overlapping, known)
+        val raw = rawValues?.takeIf { inputKey == rawKey }
+            ?: forecastValues(history, matchingTreatments, overlapping, known, made).also { rawKey = inputKey; rawValues = it }
         previous = key
         val offset = contract.gapStart ?: 0
         require(raw.size >= offset + steps) { "Model forecast output is shorter than its metadata" }
