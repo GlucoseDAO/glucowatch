@@ -83,8 +83,30 @@ internal class PhoneTracks(private val context: Context) {
         }
     }
 
+    /** One Health Connect record's samples, as [heartRecords] takes them. */
+    class HeartRecord(val source:String,val id:String,val rows:List<TrackRow>,val covered:List<Span>)
+
+    private fun heartInput(rows:List<TrackRow>)=Workout.digest(rows.joinToString {it.copy(arrived=0).toString()}.toByteArray(Charsets.UTF_8))
+
+    /**
+     * A page of Health Connect records. Home reads the last hours again every few minutes, and nearly every record
+     * of such a page is kept already: the store is looked at once for the page, and a record kept from the same
+     * samples is passed over before any of its old rows are read (the same test [TrackImports.member] ends on).
+     * Until 0.1.38 each record looked the store up twice and read its old rows, changed or not.
+     */
+    fun heartRecords(records:List<HeartRecord>) {
+        if(records.isEmpty())return
+        val kept=store.refresh().segments.filter {it.spec.owner==BODY&&it.spec.member.isNotEmpty()}.groupBy {it.spec.source to it.spec.member}
+        records.forEach {record->
+            val input=heartInput(record.rows)
+            val older=kept[record.source to record.id]
+            if(older!=null&&older.all {it.spec.input==input})return@forEach
+            heartRecord(record.source,record.id,record.rows,record.covered)
+        }
+    }
+
     fun heartRecord(source:String,id:String,rows:List<TrackRow>,covered:List<Span>) {
-        val input=Workout.digest(rows.joinToString {it.copy(arrived=0).toString()}.toByteArray(Charsets.UTF_8))
+        val input=heartInput(rows)
         val from=minOf(rows.minOfOrNull {it.time}?:Long.MAX_VALUE,covered.minOfOrNull {it.from}?:Long.MAX_VALUE)
         val until=maxOf(rows.maxOfOrNull {it.time+1}?:Long.MIN_VALUE,covered.maxOfOrNull {it.until}?:Long.MIN_VALUE)
         val known=if(from<until)StoreTracks(store,store.refresh(),setOf(BODY)).read("heartrate",from,until,source=source).rows.associateBy {it.recordId}else emptyMap()
