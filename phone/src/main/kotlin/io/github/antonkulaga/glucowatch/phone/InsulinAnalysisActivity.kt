@@ -21,12 +21,24 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
     private var updates: Job?=null
     private lateinit var body: LinearLayout
     private lateinit var status: TextView
+    /** How far back the points are worked out: the last 24 hours unless the person picks more, in whole days. */
+    private var days=1
+    private val spans=listOf(1 to "24 h",3 to "3 days",7 to "7 days",14 to "14 days")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Brand.BACKGROUND) }
         status=TextView(this).apply { setTextColor(Brand.MUTED); setPadding(24,12,24,12); text="Reading live sensor and pump history..." }
         root.addView(status)
         root.addView(Button(this).apply { text="Refresh response points"; Brand.style(this,true); setOnClickListener { startUpdates() } })
+        days=state?.getInt("days",1)?.takeIf {d->spans.any {it.first==d}}?:1
+        val choice=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; setPadding(16,0,16,0) }
+        val buttons=spans.map { (span,label)->Button(this).apply {
+            text=label; isAllCaps=false; contentDescription="Show the last $label"
+            setOnClickListener { if(days!=span){ days=span; mark(); startUpdates() } }
+        }.also { choice.addView(it,LinearLayout.LayoutParams(0,-2,1f)) } }
+        mark={ spans.forEachIndexed { i,(span,_)->Brand.style(buttons[i],span==days); buttons[i].isSelected=span==days } }
+        mark()
+        root.addView(choice)
         body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(24,8,24,24) }
         root.addView(ScrollView(this).apply { addView(body) },LinearLayout.LayoutParams(-1,0,1f))
         root.setOnApplyWindowInsetsListener { view,insets ->
@@ -35,12 +47,19 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         }
         setContentView(root)
     }
+    private var mark:()->Unit={}
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out);out.putInt("days",days) }
     override fun onStart() { super.onStart();startUpdates() }
     override fun onStop() { updates?.cancel();super.onStop() }
     override fun onDestroy() { scope.cancel();super.onDestroy() }
     private fun startUpdates() {
         updates?.cancel()
         updates=scope.launch {
+            // What the phone already keeps is shown at once; the sources are asked after it, not before.
+            status.text="Reading saved history..."
+            try { val now=System.currentTimeMillis();show(sample(now,refresh=false),now,reading=true) }
+            catch(e: CancellationException) {throw e}
+            catch(e: Exception) { status.text="Reading live sensor and pump history..." }
             while(isActive) {
                 try { val now=System.currentTimeMillis(); val data=sample(now);show(data,now) }
                 catch(e: CancellationException) {throw e}
@@ -49,27 +68,32 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
             }
         }
     }
-    protected open suspend fun sample(now: Long): Sample {
+    protected open suspend fun sample(now: Long, refresh: Boolean = true): Sample {
         val settings=PhoneSettingsStore(this).load()
-        val repository=PhoneRepository(this)
-        repository.refresh(maxAgeMs=60_000)
+        val span=days
+        if(refresh)PhoneRepository(this).refresh(maxAgeMs=60_000)
         val today=LocalDate.now();val zone=ZoneId.systemDefault()
-        val window=ExportWindow(LatestDevice.MINIMED_PUMP,today.minusDays(14),today.minusDays(14),today,today.minusDays(14),allowIncomplete=true)
+        val first=today.minusDays(span.toLong())
+        val window=ExportWindow(LatestDevice.MINIMED_PUMP,first,first,today,first,allowIncomplete=true)
         val shared=HealthHistoryRepository(this)
-        val rows=shared.rows(today.minusDays(14).atStartOfDay(zone).toInstant().toEpochMilli(),now+1)
+        // A response window needs the hours before it: six hours of insulin action are read ahead of the span shown.
+        val rows=shared.rows(now-span*InsulinAnalytics.DAY-6*3_600_000L,now+1)
         val glucose=shared.glucose(rows)
         val response=withContext(Dispatchers.Default) {
             val workouts=WorkoutStore(this@InsulinAnalysisActivity).inWindow(window,zone)
             InsulinResponse.analyse(WorkoutAnnotations.add(rows,workouts),glucose,now)
         }
         check(PhoneSettingsStore(this).load().configurationKey==settings.configurationKey) { "Source changed; refreshing the selected account." }
+        check(span==days) { "Another span was chosen." }
         return Sample(response,glucose.maxOfOrNull {it.timeMillis},"Saved history + available live cache")
     }
-    private fun show(data: Sample,now: Long) {
+    private fun show(data: Sample,now: Long,reading: Boolean=false) {
         val zone=ZoneId.systemDefault()
         fun stamp(t: Long)=DateTimeFormatter.ofPattern("dd MMM HH:mm",Locale.ENGLISH).format(Instant.ofEpochMilli(t).atZone(zone))
         val age=data.sensorTime?.let {(now-it)/60_000}
-        status.text="Updated ${stamp(now)}. ${data.source}. "+(data.sensorTime?.let {"Latest CGM ${stamp(it)} (${age} min ago)."}?:"No cached CGM.")+" Refreshes every minute while open."
+        val span=spans.first {it.first==days}.second
+        status.text=(if(reading)"Saved history, last $span; reading the sensor and pump now... " else "Updated ${stamp(now)}, last $span. ${data.source}. ")+
+            (data.sensorTime?.let {"Latest CGM ${stamp(it)} (${age} min ago)."}?:"No cached CGM.")+if(reading)"" else " Refreshes every minute while open."
         body.removeAllViews()
         fun text(s: String,size: Float=15f,muted: Boolean=false) {body.addView(TextView(this).apply {text=s;textSize=size;setTextColor(if(muted)Brand.MUTED else Brand.TEXT);setPadding(0,10,0,10)})}
         text("Observed insulin response",24f)
@@ -87,7 +111,7 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         }
         if(points.isEmpty())text(data.response.noPointsReason?:"Waiting for observations.",muted=true)
         else {
-            val end=points.maxOf {it.time};val from=end-InsulinAnalytics.DAY
+            val end=points.maxOf {it.time};val from=end-days*InsulinAnalytics.DAY
             body.addView(InsulinResponseChart(this,points.filter {it.time>=from},from,end),LinearLayout.LayoutParams(-1,(320*resources.displayMetrics.density).toInt()))
             text("Hollow points are provisional. Drawing thins close points; values retain their actual observation times.",13f,true)
             text("Recent observation points",18f)
