@@ -710,15 +710,16 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private var lengthLine: (() -> Unit)? = null
     private fun showLength(entry: TrialEntry, session: TrialSession) {
         lengthLine = null
-        val how = when {
+        // Read each time it is said: the interval can change on this page, below.
+        fun how() = when {
             entry.backgroundSeconds == 0 -> "It works only while this screen is open."
             else -> "With the screen closed it goes on ${TrialRounds.label(entry.backgroundSeconds).lowercase()}, which uses some battery."
         }
         if (session.running) {
             val end = entry.endsAtMs
             val now = System.currentTimeMillis()
-            fun words() = if (end == null) "Runs until you stop it. $how"
-                else "Runs until ${stamp.format(Instant.ofEpochMilli(end))} (${left(end - System.currentTimeMillis())} left), then stops by itself. $how"
+            fun words() = if (end == null) "Runs until you stop it. ${how()}"
+                else "Runs until ${stamp.format(Instant.ofEpochMilli(end))} (${left(end - System.currentTimeMillis())} left), then stops by itself. ${how()}"
             val line = note(words()).apply { tag = "length" }
             // The time left moves with each round, as the charts do.
             lengthLine = { line.text = words() }
@@ -746,8 +747,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         }
         // Folded: most people keep two hours, and Start stays one tap.
         val line = note("").apply { tag = "length" }
-        fun say() { line.text = (if (entry.lengthS == 0) "Runs until you stop it. " else "Stops by itself after ${TrialRounds.span(entry.lengthS)}. ") + how }
-        say()
+        fun say() { line.text = (if (entry.lengthS == 0) "Runs until you stop it. " else "Stops by itself after ${TrialRounds.span(entry.lengthS)}. ") + how() }
+        say(); lengthLine = ::say
         body.addView(line)
         val group = android.widget.RadioGroup(this).apply { visibility = View.GONE }
         val change = button("Change trial duration", tag = "length-change") {}
@@ -808,6 +809,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             val seconds = (g.findViewById<android.widget.RadioButton>(checked)?.tag as? String)?.removePrefix("background:")?.toIntOrNull() ?: return@setOnCheckedChangeListener
             entry.backgroundSeconds = seconds
             store.save(entry)
+            lengthLine?.invoke()
             askBackgroundHealth(entry)
             TrialRounds.schedule(this)
         }
