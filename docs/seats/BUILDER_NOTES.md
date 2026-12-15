@@ -1409,3 +1409,10 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   model screen; the watch's green PPG and a simulated stream on the paired emulators (issue's last check). The
   picker grouping itself still waits on the owner's word on gluco-astra's mockup.
 - `jobs/core-test.sbatch CHECKOUT [filter]` runs core tests only. Next emulator command file is cmd-227.
+- 00:10 CET 16 Dec: the trainer gave `quality()` (650544663); ported as `PpgPrep.gate` (1000e40). Core tests with
+  `GLUCOWATCH_PPG_FIXTURES` set (needs `--rerun`, now in `jobs/core-test.sbatch`, or Gradle reports UP-TO-DATE): all
+  eight fixtures' verdicts, reasons and periodicity match for wrist `bec83c65` and finger `49e7be81`. Phone emulator
+  (`iow/cmd-227.sh`), the app's gate deciding: all eight ages within 0.01. The finger model's draft names
+  `onnx/stream.onnx`, which the manifest refuses; a flat copy in `models/kron-ppg-age/49e7be81-flat/` was used, and
+  the trainer is asked to put the graph at the top (650546483). Next: the model screen and picker group for a pulse
+  model, then the watch's green PPG. Next emulator command file is cmd-228.
