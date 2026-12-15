@@ -49,5 +49,27 @@ class PhotoTurnsTest {
         assertFalse(turns.arrived(opening, shot), "the first shot's late picture is not this one")
         assertTrue(turns.arrived(opening, again))
         assertFalse(turns.missed(opening, again), "a timeout after the picture changes nothing")
+        assertFalse(turns.canSwitch, "no switch while the picture is saved")
+        assertTrue(turns.saved(opening))
+    }
+
+    @Test fun `a picture of a retired opening is never returned`() {
+        val turns = PhotoTurns()
+        val first = turns.open(); turns.ready(first)
+        val a = turns.take()!!
+        // A times out: the screen retires the opening and opens again for the retry.
+        assertTrue(turns.missed(first, a)); turns.close()
+        val second = turns.open(); turns.ready(second)
+        val b = turns.take()!!
+        assertFalse(turns.arrived(first, b), "A's late picture comes through the old reader")
+        assertTrue(turns.arrived(second, b))
+    }
+
+    @Test fun `a cancel during the save discards the picture`() {
+        val turns = PhotoTurns()
+        val opening = turns.open(); turns.ready(opening)
+        assertTrue(turns.arrived(opening, turns.take()!!))
+        turns.close()
+        assertFalse(turns.saved(opening))
     }
 }

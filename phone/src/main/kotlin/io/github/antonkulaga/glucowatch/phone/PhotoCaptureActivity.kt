@@ -108,7 +108,7 @@ class PhotoCaptureActivity : Activity() {
         val cancel = TextView(this).apply {
             text = "Cancel"; setTextColor(Brand.TEXT); textSize = 17f; gravity = Gravity.CENTER
             setPadding(dp(14), dp(14), dp(14), dp(14))
-            setOnClickListener { setResult(RESULT_CANCELED); finished = true; finish() }
+            setOnClickListener { close(); setResult(RESULT_CANCELED); finished = true; finish() }
         }
         shutter = View(this).apply {
             background = GradientDrawable().apply {
@@ -235,7 +235,8 @@ class PhotoCaptureActivity : Activity() {
                 onMain { pictureArrived(mine, bytes, degrees) }
             }, handler)
             manager.openCamera(id, object : CameraDevice.StateCallback() {
-                override fun onOpened(camera: CameraDevice) = onMain {
+                // A camera that opens after the screen is gone is still closed.
+                override fun onOpened(camera: CameraDevice) = onMain(orElse = { camera.close() }) {
                     if (!turns.current(mine)) camera.close() else { device = camera; startPreview(mine, camera, stills) }
                 }
                 override fun onDisconnected(camera: CameraDevice) {
@@ -253,7 +254,7 @@ class PhotoCaptureActivity : Activity() {
     }
 
     /** Runs [block] on the main thread, unless the screen is gone. */
-    private fun onMain(block: () -> Unit) = runOnUiThread { if (!isDestroyed) block() }
+    private fun onMain(orElse: () -> Unit = {}, block: () -> Unit) = runOnUiThread { if (!isDestroyed) block() else orElse() }
 
     /** The camera went away while this opening was the current one: said, and the screen ends. */
     private fun lost(problem: String) {
@@ -270,16 +271,19 @@ class PhotoCaptureActivity : Activity() {
         fit()
         try {
             camera.createCaptureSession(listOf(surface, stills.surface), object : CameraCaptureSession.StateCallback() {
-                override fun onConfigured(s: CameraCaptureSession) = onMain {
-                    if (!turns.current(mine)) { s.close(); return@onMain }
+                override fun onConfigured(s: CameraCaptureSession) = onMain(orElse = { runCatching { s.close() } }) {
+                    if (!turns.current(mine)) { runCatching { s.close() }; return@onMain }
                     session = s
-                    val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-                        addTarget(surface)
-                        set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
-                    }
-                    val running = runCatching { s.setRepeatingRequest(request.build(), null, handler) }.isSuccess
+                    // The camera may have been closed by a disconnect queued behind this: request and start together.
+                    val running = runCatching {
+                        val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                            addTarget(surface)
+                            set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                        }
+                        s.setRepeatingRequest(request.build(), null, handler)
+                    }.isSuccess
                     if (!running) return@onMain lost("The camera could not start")
-                    if (turns.ready(mine)) shutter.isEnabled = true
+                    if (turns.ready(mine)) { shutter.isEnabled = true; flip.isEnabled = true }
                 }
                 override fun onConfigureFailed(s: CameraCaptureSession) {
                     s.close()
@@ -313,7 +317,9 @@ class PhotoCaptureActivity : Activity() {
         val mine = opening
         shot = number
         shutter.isEnabled = false
-        val missed = { onMain { if (turns.missed(mine, number)) shutter.isEnabled = true } }
+        // A shot that went wrong retires its whole opening, reader included, so a late picture of it can never be
+        // taken for the next one (gluco-astra on 2b33004); the camera opens afresh for the retry.
+        val missed = { onMain { if (turns.missed(mine, number)) { close(); open() } } }
         try {
             val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
                 addTarget(stills.surface)
@@ -332,12 +338,15 @@ class PhotoCaptureActivity : Activity() {
 
     /** The JPEG of a shot: kept when it is the one waited for, turned upright, and the screen returns it. */
     private fun pictureArrived(mine: Int, jpeg: ByteArray, degrees: Int) {
+        // Saving holds the screen: no switch or second shot, and a cancel or pause in the meantime discards it.
         if (!turns.arrived(mine, shot)) return
+        flip.isEnabled = false
+        val temporary = File(output.path + ".part")
         handler.post {
-            val written = runCatching { output.parentFile?.mkdirs(); upright(jpeg, degrees) }.getOrDefault(false)
-            onMain {
-                if (!written) return@onMain fail("The photo could not be saved")
-                if (finished) return@onMain
+            val written = runCatching { output.parentFile?.mkdirs(); upright(jpeg, degrees, temporary) }.getOrDefault(false)
+            onMain(orElse = { temporary.delete() }) {
+                if (!turns.saved(mine) || finished) { temporary.delete(); return@onMain }
+                if (!written || !temporary.renameTo(output)) { temporary.delete(); return@onMain fail("The photo could not be saved") }
                 finished = true
                 close()
                 setResult(RESULT_OK)
@@ -350,7 +359,7 @@ class PhotoCaptureActivity : Activity() {
      * The photo turned upright in its pixels, held upright as the screen is: not only marked so in the JPEG, since the
      * meal log and a model read the pixels as they lie (the first capture came out on its side).
      */
-    private fun upright(jpeg: ByteArray, degrees: Int): Boolean {
+    private fun upright(jpeg: ByteArray, degrees: Int, output: File): Boolean {
         if (degrees % 360 == 0) { output.writeBytes(jpeg); return true }
         val picture = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: throw IllegalStateException("Not a JPEG")
         val turned = android.graphics.Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height,

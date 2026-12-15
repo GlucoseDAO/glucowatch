@@ -8,7 +8,7 @@ package glucowatch.core.anymodel
  * Not thread-safe: the screen calls it from its main thread only.
  */
 class PhotoTurns {
-    enum class State { CLOSED, OPENING, READY, TAKING }
+    enum class State { CLOSED, OPENING, READY, TAKING, SAVING }
 
     var state = State.CLOSED
         private set
@@ -32,7 +32,7 @@ class PhotoTurns {
 
     val canTake get() = state == State.READY
     /** Side switching waits only for a shot in progress; an opening still on its way is simply replaced. */
-    val canSwitch get() = state != State.TAKING
+    val canSwitch get() = state != State.TAKING && state != State.SAVING
 
     /** The number of the shot started, or null when the shutter is not the person's now. */
     fun take(): Int? {
@@ -48,9 +48,16 @@ class PhotoTurns {
         return true
     }
 
-    /** The picture of shot [number] arrived: true when it is the one being waited for, which ends the screen. */
+    /** The picture of shot [number] arrived: true when it is the one being waited for; it is then being saved. */
     fun arrived(opening: Int, number: Int): Boolean {
         if (!current(opening) || state != State.TAKING || number != shot) return false
+        state = State.SAVING
+        return true
+    }
+
+    /** The saved picture of [opening] may be returned: false when a cancel, pause or loss came during the save. */
+    fun saved(opening: Int): Boolean {
+        if (!current(opening) || state != State.SAVING) return false
         state = State.CLOSED
         return true
     }
