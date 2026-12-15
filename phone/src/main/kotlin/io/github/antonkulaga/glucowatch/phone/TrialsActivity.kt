@@ -431,7 +431,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 })))
         }
         if (entry.session == null && entry.trial.streamed) {
-            val streamNote = note("")
+            val streamNote = note("Streaming stops by itself after ${TrialRounds.span(TrialRounds.DEFAULT_LENGTH_S)}; once it runs, Run longer extends it.")
             body.addView(button("Stream my readings", primary = true, tag = "stream") {
                 // Never a made-up curve as if it were the host's (D23): demo data streams only in a development build.
                 val own = PhoneSettingsStore(this).load()
@@ -441,6 +441,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 entry.mine = host
                 entry.session = TrialSession(entry.trial, TrialProtocol.HOST, entry.trial.tracks.associate { it.track to TrackChoice(share = true, predict = false) })
                     .apply { start(System.currentTimeMillis()) }
+                entry.began(System.currentTimeMillis())
                 store.save(entry)
                 TrialRounds.schedule(this)
                 show(); startLoop()
@@ -921,7 +922,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                     entry.sourceKey = settings.accountKey
                 } else if (!entry.acceptsSource(settings.accountKey)) return@button
                 session.start(now)
-                entry.endsAtMs = entry.lengthS.takeIf { it > 0 }?.let { now + it * 1000L }
+                entry.began(now)
                 entry.trial.tracks.forEach { drafts.remove("${entry.id}/${it.track}") }
                 askBackgroundHealth(entry)
             }
@@ -1152,7 +1153,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             val entry = current ?: entries.firstOrNull { it.session != null } ?: return@launch
             val session = entry.session ?: return@launch
             if (current !== entry) open(entry)
-            if ("start" in auto && !session.running) { session.start(System.currentTimeMillis()); store.save(entry); TrialRounds.schedule(this@TrialsActivity); show(); startLoop() }
+            if ("start" in auto && !session.running) { session.start(System.currentTimeMillis()); entry.began(System.currentTimeMillis()); store.save(entry); TrialRounds.schedule(this@TrialsActivity); show(); startLoop() }
             if ("guess" in auto) {
                 delay(6000)
                 for (rules in entry.trial.predicted) {

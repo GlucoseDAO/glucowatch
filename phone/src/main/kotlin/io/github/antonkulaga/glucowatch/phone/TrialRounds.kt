@@ -36,7 +36,7 @@ object TrialRounds {
     val LENGTHS = listOf(2 * 3600, 4 * 3600, 8 * 3600, 86_400, 3 * 86_400, 7 * 86_400, 0)
     /** What "Run longer" offers, in seconds added to the end; 0 is until the person stops it. */
     val EXTENSIONS = listOf(2 * 3600, 8 * 3600, 86_400, 7 * 86_400, 0)
-    /** A trial that was running when ends arrived (0.1.39) gets this long from the first look at it. */
+    /** A trial that was running when ends arrived (0.1.39) gets this long from the first read of it ([TrialStore]). */
     const val LEGACY_LENGTH_S = 7 * 86_400
     private const val ENDED_CHANNEL = "trial_ended"
 
@@ -57,11 +57,6 @@ object TrialRounds {
         for (entry in store.all()) {
             val session = entry.session ?: continue
             if (!session.running) continue
-            if (entry.endsAtMs == null && entry.beforeEnds) {
-                // Running since before trials had an end: a week from now, said on its page, and it can be run longer.
-                entry.endsAtMs = now + LEGACY_LENGTH_S * 1000L
-                store.saveIfCurrent(entry); continue
-            }
             val end = entry.endsAtMs ?: continue
             if (end > now) continue
             session.stop(end); entry.endsAtMs = null
@@ -74,7 +69,7 @@ object TrialRounds {
     }
 
     /** The notification that a trial stopped by itself. */
-    fun sayEnded(context: Context, ended: List<TrialEntry>) {
+    internal fun sayEnded(context: Context, ended: List<TrialEntry>) {
         if (ended.isEmpty()) return
         runCatching {
             val manager = context.getSystemService(android.app.NotificationManager::class.java)
