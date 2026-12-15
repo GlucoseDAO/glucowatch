@@ -70,15 +70,18 @@ class PhotoCaptureActivity : Activity() {
     private lateinit var flip: TextView
     private lateinit var output: File
     private var side = "rear"
-    private var thread: HandlerThread? = null
-    private var handler: Handler? = null
+    /** One camera thread for the screen's whole life, so a camera that opens after a pause still reports and is closed. */
+    private val thread = HandlerThread("photo-capture").also { it.start() }
+    private val handler = Handler(thread.looper)
+    /** Read and written on the main thread only; every camera callback comes back there and asks it first. */
+    private val turns = glucowatch.core.anymodel.PhotoTurns()
+    private var opening = 0
+    private var shot = 0
     private var device: CameraDevice? = null
     private var session: CameraCaptureSession? = null
     private var reader: ImageReader? = null
     private var previewSize: Size? = null
     private var sensorDegrees = 90
-    /** One shot at a time; set from the shutter until the picture is saved or the camera fails. */
-    private var taking = false
     private var finished = false
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
@@ -157,20 +160,29 @@ class PhotoCaptureActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        shown = true
         if (finished) return
-        thread = HandlerThread("photo-capture").also { it.start(); handler = Handler(it.looper) }
         if (preview.isAvailable) open() else preview.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-            override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) = open()
+            override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) { if (!finished && shown) open() }
             override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = fit()
             override fun onSurfaceTextureDestroyed(texture: SurfaceTexture) = true
             override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
         }
     }
 
+    /** Between onResume and onPause: a preview surface that comes later opens the camera only then. */
+    private var shown = false
+
     override fun onPause() {
+        shown = false
         close()
-        thread?.quitSafely(); thread = null; handler = null
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        close()
+        thread.quitSafely()
+        super.onDestroy()
     }
 
     private fun cameraId(want: String): String? = runCatching { manager.cameraIdList.firstOrNull { facing(manager, it) == want } }.getOrNull()
@@ -184,7 +196,7 @@ class PhotoCaptureActivity : Activity() {
     }
 
     private fun switchSide() {
-        if (taking || cameraId(other(side)) == null) return
+        if (!turns.canSwitch || cameraId(other(side)) == null) return
         close()
         side = other(side)
         showSide()
@@ -200,56 +212,82 @@ class PhotoCaptureActivity : Activity() {
 
     @SuppressLint("MissingPermission") // The caller asks for CAMERA before it starts this screen.
     private fun open() {
-        val handler = handler ?: return
         val id = cameraId(side) ?: cameraId(other(side))?.also { side = other(side); showSide() }
             ?: return fail("This phone has no camera")
+        val mine = turns.open()
+        opening = mine
         try {
             val characteristics = manager.getCameraCharacteristics(id)
             sensorDegrees = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
             val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return fail("The camera gives no pictures")
             val still = pick(map.getOutputSizes(android.graphics.ImageFormat.JPEG), MAX_PIXELS) ?: return fail("The camera gives no photos")
             previewSize = pick(map.getOutputSizes(SurfaceTexture::class.java), 1920 * 1080, still)
-            reader = ImageReader.newInstance(still.width, still.height, android.graphics.ImageFormat.JPEG, 2).apply {
-                setOnImageAvailableListener({ r -> save(r) }, handler)
-            }
+            val stills = ImageReader.newInstance(still.width, still.height, android.graphics.ImageFormat.JPEG, 2)
+            reader = stills
+            val degrees = sensorDegrees
+            stills.setOnImageAvailableListener({ r ->
+                val bytes = runCatching {
+                    r.acquireLatestImage()?.use { image ->
+                        val buffer = image.planes[0].buffer
+                        ByteArray(buffer.remaining()).also { buffer.get(it) }
+                    }
+                }.getOrNull() ?: return@setOnImageAvailableListener
+                onMain { pictureArrived(mine, bytes, degrees) }
+            }, handler)
             manager.openCamera(id, object : CameraDevice.StateCallback() {
-                override fun onOpened(camera: CameraDevice) { device = camera; startPreview(camera) }
-                override fun onDisconnected(camera: CameraDevice) { camera.close(); if (device === camera) device = null }
+                override fun onOpened(camera: CameraDevice) = onMain {
+                    if (!turns.current(mine)) camera.close() else { device = camera; startPreview(mine, camera, stills) }
+                }
+                override fun onDisconnected(camera: CameraDevice) {
+                    camera.close()
+                    onMain { if (turns.current(mine)) lost("Another app took the camera") }
+                }
                 override fun onError(camera: CameraDevice, error: Int) {
-                    camera.close(); if (device === camera) device = null
-                    fail("The camera could not be opened (error $error). Another app may be using it.")
+                    camera.close()
+                    onMain { if (turns.current(mine)) lost("The camera could not be opened (error $error). Another app may be using it") }
                 }
             }, handler)
         } catch (e: Exception) {
-            fail("The camera could not be opened: ${e.message ?: e.javaClass.simpleName}")
+            if (turns.current(mine)) fail("The camera could not be opened: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 
+    /** Runs [block] on the main thread, unless the screen is gone. */
+    private fun onMain(block: () -> Unit) = runOnUiThread { if (!isDestroyed) block() }
+
+    /** The camera went away while this opening was the current one: said, and the screen ends. */
+    private fun lost(problem: String) {
+        close()
+        fail(problem)
+    }
+
     @Suppress("DEPRECATION") // createCaptureSession(List<Surface>, ...) is the form API 29 has.
-    private fun startPreview(camera: CameraDevice) {
+    private fun startPreview(mine: Int, camera: CameraDevice, stills: ImageReader) {
         val size = previewSize ?: return
-        val texture = preview.surfaceTexture ?: return
-        val stills = reader ?: return
+        val texture = preview.surfaceTexture ?: return lost("The camera preview is not ready")
         texture.setDefaultBufferSize(size.width, size.height)
         val surface = Surface(texture)
-        runOnUiThread { fit() }
+        fit()
         try {
             camera.createCaptureSession(listOf(surface, stills.surface), object : CameraCaptureSession.StateCallback() {
-                override fun onConfigured(s: CameraCaptureSession) {
-                    if (device !== camera) { s.close(); return }
+                override fun onConfigured(s: CameraCaptureSession) = onMain {
+                    if (!turns.current(mine)) { s.close(); return@onMain }
                     session = s
                     val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                         addTarget(surface)
                         set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                     }
-                    runCatching { s.setRepeatingRequest(request.build(), null, handler) }
-                        .onFailure { return fail("The camera could not start: ${it.message}") }
-                    runOnUiThread { shutter.isEnabled = true }
+                    val running = runCatching { s.setRepeatingRequest(request.build(), null, handler) }.isSuccess
+                    if (!running) return@onMain lost("The camera could not start")
+                    if (turns.ready(mine)) shutter.isEnabled = true
                 }
-                override fun onConfigureFailed(s: CameraCaptureSession) = fail("The camera could not start")
+                override fun onConfigureFailed(s: CameraCaptureSession) {
+                    s.close()
+                    onMain { if (turns.current(mine)) lost("The camera could not start") }
+                }
             }, handler)
         } catch (e: Exception) {
-            fail("The camera could not start: ${e.message ?: e.javaClass.simpleName}")
+            lost("The camera could not start: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 
@@ -271,40 +309,40 @@ class PhotoCaptureActivity : Activity() {
         val camera = device ?: return
         val s = session ?: return
         val stills = reader ?: return
-        if (taking) return
-        taking = true
+        val number = turns.take() ?: return
+        val mine = opening
+        shot = number
         shutter.isEnabled = false
-        handler?.post {
-            try {
-                val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
-                    addTarget(stills.surface)
-                    set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
-                }
-                s.capture(request.build(), null, handler)
-            } catch (e: Exception) {
-                fail("The photo could not be taken: ${e.message ?: e.javaClass.simpleName}")
+        val missed = { onMain { if (turns.missed(mine, number)) shutter.isEnabled = true } }
+        try {
+            val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
+                addTarget(stills.surface)
+                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
             }
+            s.capture(request.build(), object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: android.hardware.camera2.CaptureFailure) { missed() }
+                override fun onCaptureSequenceAborted(session: CameraCaptureSession, sequenceId: Int) { missed() }
+            }, handler)
+            // A shot that reports nothing and brings no picture hands the shutter back after a while.
+            handler.postDelayed({ missed() }, 8_000)
+        } catch (e: Exception) {
+            missed()
         }
     }
 
-    private fun save(r: ImageReader) {
-        val image = r.acquireLatestImage() ?: return
-        if (!taking) { image.close(); return }
-        val written = try {
-            val buffer = image.planes[0].buffer
-            val bytes = ByteArray(buffer.remaining()).also { buffer.get(it) }
-            output.parentFile?.mkdirs()
-            upright(bytes, sensorDegrees)
-            true
-        } catch (e: Exception) {
-            false
-        } finally { image.close() }
-        if (!written) return fail("The photo could not be saved")
-        runOnUiThread {
-            if (finished) return@runOnUiThread
-            finished = true
-            setResult(RESULT_OK)
-            finish()
+    /** The JPEG of a shot: kept when it is the one waited for, turned upright, and the screen returns it. */
+    private fun pictureArrived(mine: Int, jpeg: ByteArray, degrees: Int) {
+        if (!turns.arrived(mine, shot)) return
+        handler.post {
+            val written = runCatching { output.parentFile?.mkdirs(); upright(jpeg, degrees) }.getOrDefault(false)
+            onMain {
+                if (!written) return@onMain fail("The photo could not be saved")
+                if (finished) return@onMain
+                finished = true
+                close()
+                setResult(RESULT_OK)
+                finish()
+            }
         }
     }
 
@@ -312,19 +350,22 @@ class PhotoCaptureActivity : Activity() {
      * The photo turned upright in its pixels, held upright as the screen is: not only marked so in the JPEG, since the
      * meal log and a model read the pixels as they lie (the first capture came out on its side).
      */
-    private fun upright(jpeg: ByteArray, degrees: Int) {
-        if (degrees % 360 == 0) { output.writeBytes(jpeg); return }
+    private fun upright(jpeg: ByteArray, degrees: Int): Boolean {
+        if (degrees % 360 == 0) { output.writeBytes(jpeg); return true }
         val picture = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: throw IllegalStateException("Not a JPEG")
         val turned = android.graphics.Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height,
             Matrix().apply { postRotate(degrees.toFloat()) }, true)
-        output.outputStream().use { turned.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+        val written = output.outputStream().use { turned.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
         if (turned !== picture) turned.recycle()
         picture.recycle()
+        if (!written) output.delete()
+        return written
     }
 
+    /** Lets the camera go; anything the opening reports afterwards is stale and closes itself. */
     private fun close() {
+        turns.close()
         if (::shutter.isInitialized) shutter.isEnabled = false
-        taking = false
         runCatching { session?.close() }; session = null
         runCatching { device?.close() }; device = null
         runCatching { reader?.close() }; reader = null
