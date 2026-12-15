@@ -707,7 +707,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
      * How often this trial goes on with the screen closed. Each send carries everything new since the last, so the choice
      * sets freshness and battery. Under five minutes it runs as a service with a notification, which uses more battery.
      */
+    private var lengthLine: (() -> Unit)? = null
     private fun showLength(entry: TrialEntry, session: TrialSession) {
+        lengthLine = null
         val how = when {
             entry.backgroundSeconds == 0 -> "It works only while this screen is open."
             else -> "With the screen closed it goes on ${TrialRounds.label(entry.backgroundSeconds).lowercase()}, which uses some battery."
@@ -715,8 +717,12 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         if (session.running) {
             val end = entry.endsAtMs
             val now = System.currentTimeMillis()
-            body.addView(note(if (end == null) "Runs until you stop it. $how"
-                else "Runs until ${stamp.format(Instant.ofEpochMilli(end))} (${left(end - now)} left), then stops by itself. $how").apply { tag = "length" })
+            fun words() = if (end == null) "Runs until you stop it. $how"
+                else "Runs until ${stamp.format(Instant.ofEpochMilli(end))} (${left(end - System.currentTimeMillis())} left), then stops by itself. $how"
+            val line = note(words()).apply { tag = "length" }
+            // The time left moves with each round, as the charts do.
+            lengthLine = { line.text = words() }
+            body.addView(line)
             body.addView(button("Run longer", tag = "length-more") {
                 val labels = TrialRounds.EXTENSIONS.map { if (it == 0) "Until I stop it" else "${TrialRounds.span(it)} more" }
                 AlertDialog.Builder(this).setTitle("Run this trial longer").setItems(labels.toTypedArray()) { _, which ->
@@ -1024,7 +1030,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             " ⚠ This trial stops at ${clock.format(Instant.ofEpochMilli(end))}, before this guess is scored: tap Run longer to keep it." else ""
         return when {
             open != null -> "Your guess is locked. It covers ${span(rules, open.lockedMs)}, and the result comes at about ${clock.format(Instant.ofEpochMilli(session.settlesAt(rules, open.lockedMs)))}. " +
-                "You can lock your phone: it is scored with the screen closed." + late(open.lockedMs)
+                (if (entries.firstOrNull { it.session === session }?.backgroundSeconds == 0) "Keep this screen open: this trial works only while it shows."
+                    else "You can lock your phone: it is scored with the screen closed.") + late(open.lockedMs)
             !session.running -> when {
                 session.localOnly -> "Start the trial to draw a guess."
                 session.follows -> "Start playing to draw a guess."
@@ -1107,6 +1114,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val now = System.currentTimeMillis()
         charts.forEach { (track, chart) -> entry.trial.track(track)?.let { chart.show(it, session.readings(track), if (session.running) now else chartEnd(session, track), session.openCurve(track)) } }
         hints.forEach { (track, hint) -> entry.trial.track(track)?.let { hint.text = guessHint(session, it) } }
+        lengthLine?.invoke()
     }
 
     private fun words(round: TrialRunner.Round, localOnly: Boolean = false): String = when {
