@@ -184,18 +184,14 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         body.addView(note("From an online service, or an ONNX model from Hugging Face."))
     }
 
-    /** The look at the open model's card for a newer camera (issue 50); a photo taken meanwhile waits for it. */
-    private var cardRefresh: Job? = null
-    private var cardRefreshFor: String? = null
-    private var photoWaits = false
+    /** A tapped photo waiting for its model's card (issue 50); cancelled by anything else the person does. */
+    private var photoWait: Job? = null
 
     private fun open(model: AnyModel) {
         clearPhone(); current = model; turns.clear(); attached = null; page = "model"; show()
-        // A photo model downloaded before its card named a camera takes the newer card in (issue 50), quietly.
-        // Reopened while its look is still on its way: keep that one, so a photo still waits for it.
-        if (cardRefresh?.isActive == true && cardRefreshFor == model.id) return
-        cardRefreshFor = model.id
-        cardRefresh = if (model.place == AnyPlace.PHONE) scope.launch { store.refreshCamera(model) } else null
+        // A photo model downloaded before its card named a camera takes the newer card in (issue 50), quietly;
+        // the store runs one look per model at a time, however often the page opens.
+        if (model.place == AnyPlace.PHONE) scope.launch { store.refreshCamera(model) }
     }
 
     // ---- add or change a model ----
@@ -697,6 +693,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     }
 
     private fun clearPhone() {
+        photoWait?.cancel(); photoWait = null
         videoJob?.cancel(); videoJob = null
         recordingTicker?.cancel(); recordingTicker = null
         recorder?.stop(); recorder = null
@@ -786,19 +783,23 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.CAMERA), REQUEST_CAMERA_PHOTO); return
         }
-        // A card that names another camera may still be on its way: wait for it, a few seconds at most.
-        cardRefresh?.takeIf { it.isActive }?.let { pending ->
-            if (photoWaits) return
-            photoWaits = true
-            val forModel = current
-            scope.launch {
-                kotlinx.coroutines.withTimeoutOrNull(4000) { pending.join() }
-                photoWaits = false
-                // Only if the person is still on the page they tapped on: never a camera they did not ask for.
-                if (current === forModel && page == "model" && !isFinishing) { if (cardRefresh === pending) cardRefresh = null; takePhoto() }
+        // A card that names another camera may still be on its way: wait for it, a few seconds at most, and only
+        // while the person stays on the page they tapped on.
+        val model = current
+        val pending = model?.let { store.cardPending(it.id) }
+        if (pending != null) {
+            if (photoWait?.isActive == true) return
+            photoWait = scope.launch {
+                kotlinx.coroutines.withTimeoutOrNull(4000) { pending.await() }
+                photoWait = null
+                if (current === model && page == "model" && !isFinishing) takePhotoNow()
             }
             return
         }
+        takePhotoNow()
+    }
+
+    private fun takePhotoNow() {
         val file = photos.newPhotoFile()
         // The camera the model asks for, opened inside the app so its side can be chosen; the camera app otherwise.
         val model = current
@@ -823,6 +824,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     }
 
     private fun pickPhoto() {
+        photoWait?.cancel(); photoWait = null
         val pick = Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
         @Suppress("DEPRECATION") runCatching { startActivityForResult(pick, REQUEST_PICK) }.onFailure { toastLine("No app to pick a photo with was found.") }
     }
