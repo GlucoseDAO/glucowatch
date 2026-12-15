@@ -166,3 +166,35 @@ its host's server after **Start sharing**. See [solo and shared trials](trials.m
 - **Phone sync stops:** check Nearby devices permission and the phone's battery restrictions.
   Some manufacturers stop background services; see [known limits](phone-link.md#known-limits).
 - **Empty face:** install both the watch app and face, open the app once, then check complication providers.
+
+### Battery and processor use
+
+If the phone's battery screen flags GlucoPhone (on Samsung: Device care, "High CPU usage"), do not put the app in
+deep sleep: that stops the glucose alarms, background trials and the watch link. Look at what is switched on instead.
+
+What each feature costs was measured on 15 December 2026 with version 0.1.38 on an Android emulator, reading a
+public Nightscout-type record. The figure is seconds of processor time the app used in the window. An emulator is
+not a phone and has no chip for neural models, so compare the rows with each other; they are not battery percent.
+
+| What was on | Window | Processor time |
+|---|---|---|
+| App in the background, no trial, simple forecast | 20 min | 0.01 s |
+| One trial, every 5 min (the default) | 20 min | 1.4 s |
+| Three trials, every 5 min | 20 min | 2.0 s |
+| One trial, every 30 s | 20 min | 7.7 s |
+| Home open, Linear trend | 10 min | 1.9 s |
+| Home open, KronLSTM (runs on the phone) | 10 min | 88 s |
+
+- **The forecast model is the largest cost.** KronLSTM used about 45 times what Linear trend did on an open Home
+  screen. That window began just after the app was installed again, so it includes loading the model once. Choose
+  Linear trend on the Model tab when battery matters more than the forecast.
+- **A trial at the default interval is cheap, and a second or third one adds little:** they share one read of the
+  source. A trial at 30 seconds costs about five times one at 5 minutes and keeps a notification. Stop trials you
+  no longer follow.
+- **The first minutes after an install or update cost more** (59 s in a 10-minute window in this measurement),
+  while saved history is read in.
+- **A forecast worked out on a server is not an option in the app:** every forecast model runs on the phone. Such a
+  model would cost the phone about one small request per reading; that is an estimate, nothing was measured.
+
+Not measured: a real phone, glucose warnings checking in the background with KronLSTM, a shared trial that sends
+to a server, and the screen itself, which usually uses more battery than any of the rows above.
