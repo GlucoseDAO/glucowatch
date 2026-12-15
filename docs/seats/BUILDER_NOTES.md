@@ -1416,3 +1416,8 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   `onnx/stream.onnx`, which the manifest refuses; a flat copy in `models/kron-ppg-age/49e7be81-flat/` was used, and
   the trainer is asked to put the graph at the top (650546483). Next: the model screen and picker group for a pulse
   model, then the watch's green PPG. Next emulator command file is cmd-228.
+- 00:25 CET 16 Dec: plan for the rest of issue 49 posted on it: (1) a `ppg` message in `docs/watch-link.md` first
+  (raw_ppg is reserved there with no v1 payload), (2) the watch's green PPG only from Samsung's closed SDK, so the live
+  source is full build only (RM20, as RM23's beat intervals), with a debug replay source on the watch emulator,
+  (3) the phone's pulse model screen and picker group, picture to the owner first (D28), wording from the card,
+  (4) the paired-emulator check.
