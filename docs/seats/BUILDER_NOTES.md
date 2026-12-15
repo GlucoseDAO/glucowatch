@@ -1296,3 +1296,27 @@ new reading can run a neural model once per horizon asked (Home, warnings, predi
 Asked of her in 650290770: the phone's per-app battery page, the selected model, whether a trial runs and its
 background interval. Next step on her answer: measure, then cut the repeated runs (one run at the longest horizon is
 the first idea, unchecked). She was told not to use "Put app in deep sleep".
+
+## 2026-12-15, 17:10 CET: after the maintainer's CPU report (state)
+
+On main since 0.1.38, none released: a023e1c (screen-reader text), 91813d1 (a heart-rate record already kept is
+skipped), b30d5e8 (Analysis: saved history first, 24 h by default with 3, 7, 14 days, indexed history merge),
+0f43608 (usage guide: "Battery and processor use"). In review, not landed: branch `one-run` 3fd4e3e (one model run per
+reading serves every forecast length), build 6881483, asked of gluco-astra in 650360857.
+
+Measured on the emulator (public Nocturne record, 0.1.38 debug build; scripts and logs in
+the data folder's `jobs/cpucost/`, `cpu.py` to `cpu5.py`): background idle 0.01 s per 20 min; one trial at
+5 min 1.4 s; three trials 2.0 s; one trial at 30 s 7.7 s; Home open 10 min with Linear trend 1.9 s, with KronLSTM
+88 s (began after a reinstall, so one model load is in it). Not measured: warnings in the background with KronLSTM
+(the script never got the warnings switched on: "Save warnings" was tapped and no `enabled` value appeared in the
+preferences, then Android's notification prompt came), a shared trial, a real phone, the number of model runs.
+An Analysis open from outside the app does not work (`am start` of InsulinAnalysisActivity lands on the launcher):
+go through the Analysis tab and "Insulin analysis".
+
+Waiting on the maintainer: the trial length (mockup in 650294273; she asked for hours; my proposal 3 h, 12 h, 1 day,
+3 days, 1 week, 2 weeks, until stopped, 1 day preselected; gluco-astra suggests 1, 2, 4, 8 hours and "Change trial
+duration"; copy in human decisions 650294321), whether trials already running get an end, and whether she wants a
+release now. Issue 48: basal as set and as changed, ISF and ICR against pump settings (gluco-astra posted a mockup,
+650319913). Follow-ups not filed yet: Analysis' saved pass waits on the repository lock while Home fetches; the
+trial page's interval caption is stale after "Change how often" until the page is drawn again.
+Next emulator command file is cmd-214; no job of mine runs except the build above.
