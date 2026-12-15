@@ -1285,3 +1285,14 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   under its title if not). Issues 46 and 47 as before. The emulator on gpu1 did not reach the Nocturne site this evening
   (`trialwalk/noct.out`: server unreachable); the walk ran on demo data (`jobs/trialwalk/walk2.py`, `demo3` 8 of 8).
 - Next version commit: `44L to "0.1.39"`. Nothing of mine runs. Emulator command files: next is cmd-209.
+
+## 2026-12-15, 13:10 CET: the phone flags GlucoPhone for high CPU (open)
+
+The maintainer's Device care screenshot (message 650290218) flags GlucoPhone "High CPU usage" on 11, 12, 14 and 15
+December, not on 9, 10 or 13. Nothing is measured yet. Read from the code only: the glucose warnings use the forecast
+in a five-minute background check since 11 December (b229cab), trials run with the screen closed since f8de7b1, and
+the Kron LSTM card came on 12 December (f994bf7). `PhoneRepository.forecast` caches by horizon and readings, so one
+new reading can run a neural model once per horizon asked (Home, warnings, predictive alarm, each watch).
+Asked of her in 650290770: the phone's per-app battery page, the selected model, whether a trial runs and its
+background interval. Next step on her answer: measure, then cut the repeated runs (one run at the longest horizon is
+the first idea, unchecked). She was told not to use "Put app in deep sleep".
