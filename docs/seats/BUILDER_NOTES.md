@@ -1342,3 +1342,20 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   offered to go through them. "Run longer" has fixed steps, no typed length. Analysis' saved pass still waits on the
   repository lock while Home fetches. Warnings in the background with KronLSTM were never measured.
 - Next version commit adds `45L to "0.1.40"`; next emulator command file is cmd-216; nothing of mine runs.
+
+## 2026-12-15, 18:20 CET: unmerged branches gone through; Clean and Bold as clocks, pictures posted
+
+- **Branches (the maintainer's 650367454), answered in 650447173; nothing merged or deleted.** `ui/forecast-mark` is
+  superseded by `ui/forecast-mark-v2` and can go, but `git push origin --delete` was refused by this machine's auto-mode
+  classifier: the command went to the maintainer in the post. `ui/forecast-mark-v2` and `lead/install-screen` wait on the
+  owner's verdict since 13 December; `build/format-trial` is an experiment never for main; `media/pr-44` holds the
+  pictures pull request 44's comments show; pull requests 31 and 21 both conflict with main.
+- **Pull request 31:** Dinu's Clean and Bold rebuilt as clock choices 7 and 8 on main's list: branch `face-styles`
+  40b0012 (worktree `.worktrees/face-styles`; face XML, strings, install guide; app unchanged). Built by job 6882461
+  (`jobs/face-clocks.sbatch`, `CLOCKS="7 8"`), captured on the watch emulator with the public Nocturne record
+  (`iow/cmd-216.sh`, job 6882504; `jobs/face-styles/clean-bold-1.png`). Posted 650450910. **Waits on the owner's or the
+  maintainer's word on the pictures (D28).** Then: gluco-astra's review, the face editor switch and the 438/480 px
+  watches, land, close pull request 31 with credit. Not asked of gluco-astra yet.
+- The model picker still waits on the owner's word on gluco-astra's mockup (650437308); none had come by 18:20.
+- `scripts/_shots_linear.py` in that worktree is the untracked linear-predictor copy of `screenshots.py` (in
+  `.git/info/exclude`). Next emulator command file is cmd-217; no job of mine runs.
