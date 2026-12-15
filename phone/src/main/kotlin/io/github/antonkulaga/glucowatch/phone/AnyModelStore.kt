@@ -67,7 +67,22 @@ class AnyModelStore(context: Context) {
      * the face models gained "front" after people had downloaded them. Reads the card at the repository's latest
      * commit, as a download does; the graph and its pinned revision stay. True when the card was replaced.
      */
-    internal suspend fun refreshCamera(model: AnyModel): Boolean = withContext(Dispatchers.IO) {
+    internal suspend fun refreshCamera(model: AnyModel): Boolean {
+        // One look per model at a time: a second opening, or a photo tapped meanwhile, waits on the same one.
+        val (look, mine) = synchronized(cardLooks) {
+            cardLooks[model.id]?.let { it to false } ?: (kotlinx.coroutines.CompletableDeferred<Boolean>().also { cardLooks[model.id] = it } to true)
+        }
+        if (!mine) return look.await()
+        val done = runCatching { lookAtCard(model) }.getOrDefault(false)
+        synchronized(cardLooks) { cardLooks.remove(model.id) }
+        look.complete(done)
+        return done
+    }
+
+    /** A look at a photo model's card that is still on its way, if one is. */
+    internal fun cardPending(id: String): kotlinx.coroutines.Deferred<Boolean>? = synchronized(cardLooks) { cardLooks[id] }
+
+    private suspend fun lookAtCard(model: AnyModel): Boolean = withContext(Dispatchers.IO) {
         val installed = installed(model) ?: return@withContext false
         if (installed.manifest.input !is AnyManifest.ImageInput) return@withContext false
         // Once per model while the app runs: a second opening of its page fetches nothing. Only a settled answer
@@ -274,6 +289,8 @@ class AnyModelStore(context: Context) {
     private companion object {
         /** The models whose card was looked at for a camera change while the app runs. */
         val cardsChecked = mutableSetOf<String>()
+        /** The looks at a card on their way, by model. */
+        val cardLooks = mutableMapOf<String, kotlinx.coroutines.CompletableDeferred<Boolean>>()
         const val MANIFEST = "anymodel.json"
         const val MANIFEST_LIMIT = 1024L * 1024
         val lock = Any()
