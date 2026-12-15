@@ -70,6 +70,8 @@ class AnyModelStore(context: Context) {
     internal suspend fun refreshCamera(model: AnyModel): Boolean = withContext(Dispatchers.IO) {
         val installed = installed(model) ?: return@withContext false
         if (installed.manifest.input !is AnyManifest.ImageInput) return@withContext false
+        // Once per model while the app runs, after a fetch that worked: opening its page again fetches nothing.
+        if (synchronized(cardsChecked) { model.id in cardsChecked }) return@withContext false
         val repo = model.phoneRepository() ?: return@withContext false
         val token = PhoneSettingsStore(app).load().otherModelToken
         val newer = runCatching {
@@ -77,6 +79,7 @@ class AnyModelStore(context: Context) {
             val text = HuggingFaceDownload.read(URL(repo.copy(revision = revision).artifactUrl(MANIFEST)), token, MANIFEST_LIMIT).toString(Charsets.UTF_8)
             text to AnyManifest.parse(text)
         }.getOrNull() ?: return@withContext false
+        synchronized(cardsChecked) { cardsChecked.add(model.id) }
         if (!installed.manifest.onlyCameraChanged(newer.second)) return@withContext false
         synchronized(lock) {
             val location = modelFolder(model.id) ?: return@withContext false
@@ -255,6 +258,8 @@ class AnyModelStore(context: Context) {
     fun newId() = "m" + System.currentTimeMillis().toString(36)
 
     private companion object {
+        /** The models whose card was looked at for a camera change while the app runs. */
+        val cardsChecked = mutableSetOf<String>()
         const val MANIFEST = "anymodel.json"
         const val MANIFEST_LIMIT = 1024L * 1024
         val lock = Any()
