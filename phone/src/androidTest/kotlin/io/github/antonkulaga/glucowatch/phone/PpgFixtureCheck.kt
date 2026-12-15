@@ -8,9 +8,8 @@ import kotlin.math.abs
 
 /**
  * A pulse model's published fixtures replayed by the phone's own runner and ONNX Runtime (issue 49): a model folder
- * pushed to the device with its draft manifest, `stream.onnx` and `fixtures/`, none of it in the repository. Until
- * the app computes the window gate's periodicity, the gate here takes the fixture's own verdicts, so this checks the
- * recipe, the graph and the state, not the gate.
+ * pushed to the device with its draft manifest, `stream.onnx` and `fixtures/`, none of it in the repository. The
+ * app's own gate decides each window, and its verdicts must be the fixture's.
  */
 internal object PpgFixtureCheck {
     fun verify(folder: File): String = runBlocking {
@@ -26,8 +25,7 @@ internal object PpgFixtureCheck {
             val entries = (0 until windows.length()).map { windows.getJSONObject(it) }
             val verdicts = entries.map { it.getBoolean("accepted") }
             val expected = entries.last { it.getBoolean("accepted") }.getJSONObject("fp32").getDouble("age")
-            var index = 0
-            val result = model.run(raw) { verdicts[index++] }
+            val result = model.run(raw)
             val age = result.values?.single()?.value?.toDouble() ?: error("${fixture.name}: no window accepted")
             require(abs(age - expected) <= 0.01) { "${fixture.name}: age $age, expected $expected" }
             require(result.accepted == verdicts.count { it } && result.refused == verdicts.count { !it }) { "${fixture.name}: windows counted wrong" }

@@ -54,7 +54,26 @@ class PpgPrepTest {
                 val first = ((entry as kotlinx.serialization.json.JsonObject)["scaled_first8"] as kotlinx.serialization.json.JsonArray)
                     .map { (it as kotlinx.serialization.json.JsonPrimitive).content.toDouble() }
                 first.forEachIndexed { i, v -> assertEquals(v, windows[w][i], 1e-3, "${folder.name} window $w sample $i") }
+                val verdict = PpgPrep.gate(windows[w], 25.0, 0.35, 20.0)
+                val expectedEntry = entry as kotlinx.serialization.json.JsonObject
+                assertEquals((expectedEntry["accepted"] as kotlinx.serialization.json.JsonPrimitive).content.toBoolean(), verdict.accepted, "${folder.name} window $w")
+                assertEquals((expectedEntry["reason"] as kotlinx.serialization.json.JsonPrimitive).content, verdict.reason, "${folder.name} window $w")
+                (expectedEntry["periodicity"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.let {
+                    assertEquals(it, verdict.periodicity!!, 1e-3, "${folder.name} window $w periodicity")
+                }
             }
         }
+    }
+
+    @Test fun `the gate refuses by the first failure in the makers' order`() {
+        val pulse = DoubleArray(750) { i -> sin(2 * PI * 1.2 * i / 25.0) * 1.3 }
+        val ok = PpgPrep.gate(pulse, 25.0, 0.35, 20.0)
+        assertTrue(ok.accepted && ok.periodicity!! > 0.9, "$ok")
+        assertEquals("outlier", PpgPrep.gate(pulse.copyOf().also { it[3] = 25.0; it[4] = Double.NaN }.also { it[4] = 0.0 }, 25.0, 0.35, 20.0).reason)
+        assertEquals("non-finite", PpgPrep.gate(pulse.copyOf().also { it[3] = 25.0; it[4] = Double.NaN }, 25.0, 0.35, 20.0).reason)
+        assertEquals("flat", PpgPrep.gate(DoubleArray(750), 25.0, 0.35, 20.0).reason)
+        assertEquals("clipped", PpgPrep.gate(DoubleArray(750) { i -> if (i % 10 == 0) 2.0 else (i % 7) / 7.0 }, 25.0, 0.35, 20.0).reason)
+        val noise = java.util.Random(3).let { r -> DoubleArray(750) { r.nextGaussian() } }
+        assertEquals("aperiodic", PpgPrep.gate(noise, 25.0, 0.35, 20.0).reason)
     }
 }

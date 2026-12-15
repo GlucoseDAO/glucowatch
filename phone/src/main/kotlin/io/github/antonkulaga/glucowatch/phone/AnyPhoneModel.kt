@@ -155,16 +155,19 @@ internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest)
 
     /**
      * A pulse recording on the model's clock, without gaps, through the recipe and the graph. [accept] is the window
-     * gate on a scaled window. Null values when no window was accepted.
+     * gate on a scaled window, by default the makers' (PpgPrep.gate). Null values when no window was accepted.
      */
-    suspend fun run(raw: DoubleArray, accept: (DoubleArray) -> Boolean): PulseResult = withContext(Dispatchers.Default) {
+    suspend fun run(raw: DoubleArray, accept: ((DoubleArray) -> Boolean)? = null): PulseResult = withContext(Dispatchers.Default) {
         lastTiming = null
         val input = requireNotNull(ppg) { "This model does not read a pulse recording" }
         require(raw.size >= input.minSeconds * input.rateHz) { "This model needs at least ${input.minSeconds} s of pulse signal" }
         val started = SystemClock.elapsedRealtime()
         val trimmed = if (raw.size > input.maxSeconds * input.rateHz) raw.copyOfRange(raw.size - input.maxSeconds * input.rateHz, raw.size) else raw
         val windows = glucowatch.core.anymodel.PpgPrep.windows(trimmed, input.rateHz.toDouble(), input.invert, input.windowSamples)
-        val kept = windows.filter { accept(it) }
+        val gate = accept ?: { w: DoubleArray ->
+            glucowatch.core.anymodel.PpgPrep.gate(w, input.rateHz.toDouble(), input.minPeriodicity.toDouble(), input.maxAbsScaled.toDouble()).accepted
+        }
+        val kept = windows.filter { gate(it) }
         timed(started) { environment, session ->
             val stream = glucowatch.core.anymodel.PpgStream(input)
             val step = glucowatch.core.anymodel.PpgStream.Step { samples, valid, state ->

@@ -145,8 +145,43 @@ object PpgPrep {
         }
     }
 
-    /** The gate's size rule: a window with any scaled sample beyond [maxAbs] is refused. */
-    fun withinRange(window: DoubleArray, maxAbs: Double) = window.all { abs(it) <= maxAbs }
+    /** The gate's answer on one scaled window: [reason] is "ok" when it is accepted. */
+    data class Verdict(val accepted: Boolean, val reason: String, val periodicity: Double?)
+
+    /**
+     * The window gate of the pulse models' makers (kron-fm `kron_ppg/signal.py` `quality()`, eba8173, its trainer's
+     * answer of 16 December), on a robust-scaled window, the first failure deciding: a non-finite sample, any |x| over
+     * [maxAbs], a flat window (5th to 95th percentile under 1e-6), more than 5 % of samples at the maximum or the
+     * minimum (clipped), then a periodicity under [minPeriodicity]. Periodicity is the largest autocorrelation, the
+     * mean taken off and divided by lag 0, over lags of 30 to 200 beats a minute (7 to 49 at 25 Hz).
+     */
+    fun gate(window: DoubleArray, rateHz: Double, minPeriodicity: Double, maxAbs: Double): Verdict {
+        if (window.any { !it.isFinite() }) return Verdict(false, "non-finite", null)
+        if (window.any { abs(it) > maxAbs }) return Verdict(false, "outlier", null)
+        val sorted = window.sortedArray()
+        if (percentile(sorted, 95.0) - percentile(sorted, 5.0) < 1e-6) return Verdict(false, "flat", null)
+        val top = sorted.last()
+        val bottom = sorted.first()
+        val limit = 0.05 * window.size
+        if (window.count { abs(it - top) <= 1e-9 } > limit || window.count { abs(it - bottom) <= 1e-9 } > limit) {
+            return Verdict(false, "clipped", null)
+        }
+        val value = periodicity(window, rateHz)
+        return if (value < minPeriodicity) Verdict(false, "aperiodic", value) else Verdict(true, "ok", value)
+    }
+
+    /** The largest autocorrelation over lags of 30 to 200 beats a minute, as a share of lag 0. */
+    fun periodicity(window: DoubleArray, rateHz: Double): Double {
+        val n = window.size
+        val mean = window.average()
+        val x = DoubleArray(n) { window[it] - mean }
+        fun lag(k: Int): Double { var sum = 0.0; for (t in 0 until n - k) sum += x[t] * x[t + k]; return sum }
+        val zero = lag(0)
+        if (zero <= 0) return 0.0
+        val lo = (rateHz * 60 / 200).toInt()
+        val hi = minOf((rateHz * 60 / 30).toInt(), n / 2)
+        return (lo until hi).maxOf { lag(it) } / zero
+    }
 
     private data class Complex(val re: Double, val im: Double) {
         operator fun plus(o: Complex) = Complex(re + o.re, im + o.im)
