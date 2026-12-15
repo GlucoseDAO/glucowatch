@@ -43,6 +43,21 @@ class GlucoseDaoPredictorTest {
         assertNotNull(model.predict(next, listOf(Treatment(next.last().timeMillis, insulin = 1.0)), 30)); assertEquals(3, runs)
         assertNotNull(model.predict(next, 60)); assertEquals(4, runs)
     }
+    @Test fun `a list changed after it was passed is a new question`() {
+        var runs = 0
+        val model = GlucoseDaoPredictor(contract.copy(inputSteps = 144, horizonSteps = 48), object : ForecastEngine {
+            override fun run(inputs: Map<String, ForecastTensor>, output: String) = FloatArray(144) { 100f + runs * 10 + it }.also { runs++ }
+            override fun close() {}
+        })
+        val history = history().toMutableList()
+        val first = assertNotNull(model.predict(history, 30))
+        history[3] = history[3].copy(mgdl = 180)
+        val corrected = assertNotNull(model.predict(history, 60)); assertEquals(2, runs)
+        assertNotEquals(first.points, corrected.points.take(6))
+        history += GlucoseReading(history.last().timeMillis + 20_000L, 130, Trend.None)
+        val added = assertNotNull(model.predict(history, 30)); assertEquals(3, runs)
+        assertEquals(history.last().timeMillis + 300_000L, added.points.first().timeMillis)
+    }
     @Test fun `missing or nonoverlapping pump keeps the glucose model running`() {
         var input: FloatArray? = null
         val engine = object : ForecastEngine {

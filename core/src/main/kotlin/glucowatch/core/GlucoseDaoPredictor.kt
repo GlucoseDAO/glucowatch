@@ -129,6 +129,9 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
     @Synchronized
     fun predict(history: List<GlucoseReading>, treatments: List<Treatment>, horizonMinutes: Int, therapy: ForecastTherapy = ForecastTherapy(),
         plan: List<ForecastAnnouncement> = emptyList(), madeAt: Long? = null): Prediction? {
+        // The keys below outlive this call: they hold copies, so a caller that later changes the list it passed
+        // (a corrected or added reading, a profile's entries) asks a new question and is not handed the old answer.
+        @Suppress("NAME_SHADOWING") val history = history.toList()
         val origin = history.lastOrNull()?.timeMillis ?: return null
         // What the forecast may know: announced by the time it is made (the origin unless the caller says later).
         val made = maxOf(madeAt ?: origin, origin)
@@ -140,7 +143,7 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
         val overlapping = ForecastTherapy(therapy.ranges.mapNotNull { range ->
             val start = maxOf(firstGlucose, range.start); val end = minOf(origin, range.end)
             if (start < end) TherapyRange(start, end) else null
-        }, therapy.profiles)
+        }, therapy.profiles.map { it.copy(entries = it.entries.toList()) })
         val matchingTreatments = treatments.filter { t -> t.timeMillis in firstGlucose..origin ||
             (t.durationMinutes != null && t.timeMillis <= origin && t.timeMillis + (t.durationMinutes * 60_000).toLong() > firstGlucose) }
         val key = listOf(history, matchingTreatments, horizonMinutes, overlapping, known)
