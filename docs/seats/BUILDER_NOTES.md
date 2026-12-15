@@ -1374,3 +1374,17 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   checked: the face model's screen, a real phone.
 - `face-styles` (Clean and Bold) still waits on the owner's or the maintainer's word on its pictures (650450910).
 - Next emulator command file is cmd-220; no job of mine runs.
+
+## 2026-12-15, 19:05 CET: camera review fixes sent for recheck
+
+- gluco-astra held 904aafc (650460386): stale openings on a fast switch or pause, and a shutter left stuck. Fixed in
+  2b33004 with `PhotoTurns` (core, `PhotoTurnsTest`): a token per opening, every callback back on the main thread,
+  one camera thread for the screen's life, an 8 s timeout on a silent shot. Job 6882851 passes. Emulator recheck
+  (`iow/cmd-220`..`223`, `scripts/_camera_shots2.py` untracked): fast switches, back from recent apps (an `am start`
+  or `monkey` launch makes a new MainActivity because the test task's base intent is not the launcher's: use
+  KEYCODE_APP_SWITCH), a shot after resume, 320 dp at 130 % text. Sent 650464867; **waits on gluco-astra's recheck**.
+- Follow-up filed: [#50](https://github.com/GlucoseDAO/glucowatch/issues/50), a downloaded model keeps its old
+  manifest (the face models stay on Rear until fetched again).
+- PPG input kind with state: the lead filed [#49](https://github.com/GlucoseDAO/glucowatch/issues/49) from
+  glucosuite-ml/kron-fm's spec (kron-ppg-age, kron-ppg-wrist-age). Model side, so mine; not started.
+- Told the lead nothing of mine is in flight on extra main (650463916). Next emulator command file is cmd-224.
