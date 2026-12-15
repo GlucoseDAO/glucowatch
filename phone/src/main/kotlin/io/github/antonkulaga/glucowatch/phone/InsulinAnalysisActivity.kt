@@ -18,14 +18,15 @@ import java.util.Locale
 open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYSIS) {
     /** [problem]: what the sources said when the refresh before this sample failed; the saved history is shown all the same. */
     protected data class Sample(val response: InsulinResponse.Result, val sensorTime: Long?, val source: String, val problem: String? = null)
-    private var shown: Sample?=null
+    /** The last sample drawn, with when it was made and whether the sources were still being read: a span tap redraws exactly that. */
+    private var shown: Triple<Sample,Long,Boolean>?=null
     private val scope=MainScope()
     private var updates: Job?=null
     private lateinit var body: LinearLayout
     private lateinit var status: TextView
     /**
      * How far back points are shown: the last 24 hours unless the person picks more, in whole days. The points are
-     * always worked out from the same fortnight of history, since a point depends on settings, exercise and earlier
+     * always worked out from the same history (the longest span and a fortnight of context before it), since a point depends on settings, exercise and earlier
      * responses well before it; the span only chooses which of them are on screen, so a point is the same in every span.
      */
     private var days=1
@@ -40,7 +41,7 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         val choice=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; setPadding(16,0,16,0) }
         val buttons=spans.map { (span,label)->Button(this).apply {
             text=label; isAllCaps=false; contentDescription="Show the last $label"
-            setOnClickListener { if(days!=span){ days=span; mark(); shown?.let { show(it,System.currentTimeMillis()) } } }
+            setOnClickListener { if(days!=span){ days=span; mark(); shown?.let { (data,at,reading)->show(data,at,reading) } } }
         }.also { choice.addView(it,LinearLayout.LayoutParams(0,-2,1f)) } }
         mark={ spans.forEachIndexed { i,(span,_)->Brand.style(buttons[i],span==days); buttons[i].isSelected=span==days } }
         mark()
@@ -79,8 +80,9 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         val settings=PhoneSettingsStore(this).load()
         val problem=if(refresh)PhoneRepository(this).refresh(maxAgeMs=60_000).lastError?.takeIf {it.isNotBlank()&&settings.source!=glucowatch.core.link.LinkSource.DEMO} else null
         val today=LocalDate.now();val zone=ZoneId.systemDefault()
-        // One bound for the rows and the workouts: a fortnight, and 16 hours of context before its first point.
-        val from=now-CONTEXT_DAYS*InsulinAnalytics.DAY-16*3_600_000L
+        // One bound for the rows and the workouts: the longest span that can be shown, and before its first point a
+        // fortnight and 16 hours of context (a correction two weeks before a meal still sets that meal's point).
+        val from=now-(spans.maxOf {it.first}+CONTEXT_DAYS)*InsulinAnalytics.DAY-16*3_600_000L
         val first=Instant.ofEpochMilli(from).atZone(zone).toLocalDate()
         val window=ExportWindow(LatestDevice.MINIMED_PUMP,first,first,today,first,allowIncomplete=true)
         val shared=HealthHistoryRepository(this)
@@ -94,7 +96,7 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         return Sample(response,glucose.maxOfOrNull {it.timeMillis},"Saved history + available live cache",problem)
     }
     private fun show(data: Sample,now: Long,reading: Boolean=false) {
-        shown=data
+        shown=Triple(data,now,reading)
         val zone=ZoneId.systemDefault()
         fun stamp(t: Long)=DateTimeFormatter.ofPattern("dd MMM HH:mm",Locale.ENGLISH).format(Instant.ofEpochMilli(t).atZone(zone))
         val age=data.sensorTime?.let {(now-it)/60_000}
