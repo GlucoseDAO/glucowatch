@@ -1396,3 +1396,16 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   lifted its hold on 58a2ed6 (650469957). Not released. Unchecked: a fresh face model opening on Front, a real
   phone. The remote branch `photo-camera` still points at the pre-rebase head (a force push was refused); it can go.
   Worktree removed.
+
+## 2026-12-15, 23:45 CET: issue 49 (pulse models) begun on branch `ppg-input`
+
+- Branch `ppg-input` (worktree `.worktrees/ppg-input`), pushed, not on main: `PpgPrep` (scipy band-pass and
+  `sosfiltfilt` in Kotlin), the `ppg` manifest kind with state and gate, `PpgStream`, `AnyPhoneModel.run(raw, accept)`,
+  instrumentation mode `ppg-fixtures`. Wrist model `bec83c65` downloaded to the data folder's
+  `models/kron-ppg-wrist-age/bec83c65/` (graph, draft, float fixtures). Phone emulator (`iow/cmd-226.sh`): both float
+  fixtures within 0.001 of expected. Progress comment on issue 49 (7752310093).
+- **Waits on kron-fm/ppg-trainer** for the periodicity function (asked 650538601, `#agent-chat>glucowatch PPG model`).
+- Next, in order: the gate once known; the `_int` fixtures and the finger model; the picker's PPG group and the
+  model screen; the watch's green PPG and a simulated stream on the paired emulators (issue's last check). The
+  picker grouping itself still waits on the owner's word on gluco-astra's mockup.
+- `jobs/core-test.sbatch CHECKOUT [filter]` runs core tests only. Next emulator command file is cmd-227.
