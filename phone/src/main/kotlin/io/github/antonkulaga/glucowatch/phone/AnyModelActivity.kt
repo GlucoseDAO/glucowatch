@@ -115,6 +115,12 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         }
     }
 
+    override fun onPause() {
+        // A photo still waiting for its card is never taken over another screen: leaving cancels it.
+        photoWait?.cancel(); photoWait = null
+        super.onPause()
+    }
+
     override fun onStop() {
         // The camera and torch are never held behind another app: a recording in progress ends unused.
         if (recorder is CameraRecorder) {
@@ -785,10 +791,10 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         }
         // A card that names another camera may still be on its way: wait for it, a few seconds at most, and only
         // while the person stays on the page they tapped on.
+        if (photoWait?.isActive == true) return
         val model = current
         val pending = model?.let { store.cardPending(it.id) }
         if (pending != null) {
-            if (photoWait?.isActive == true) return
             photoWait = scope.launch {
                 kotlinx.coroutines.withTimeoutOrNull(4000) { pending.await() }
                 photoWait = null
