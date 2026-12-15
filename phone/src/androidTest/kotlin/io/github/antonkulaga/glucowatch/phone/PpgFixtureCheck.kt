@@ -17,8 +17,8 @@ internal object PpgFixtureCheck {
         val model = AnyPhoneModel(folder.resolve(manifest.file), manifest)
         model.check()
         val lines = mutableListOf<String>()
-        val fixtures = folder.resolve("fixtures").listFiles { f -> f.resolve("fixture.json").isFile && !f.name.endsWith("_int") }.orEmpty().sortedBy { it.name }
-        require(fixtures.isNotEmpty()) { "No float fixtures under $folder" }
+        val fixtures = folder.resolve("fixtures").listFiles { f -> f.resolve("fixture.json").isFile }.orEmpty().sortedBy { it.name }
+        require(fixtures.isNotEmpty()) { "No fixtures under $folder" }
         for (fixture in fixtures) {
             val raw = fixture.resolve("raw.csv").readLines().drop(1).filter { it.isNotBlank() }.map { it.trim().toDouble() }.toDoubleArray()
             val windows = JSONObject(fixture.resolve("fixture.json").readText()).getJSONArray("windows")
