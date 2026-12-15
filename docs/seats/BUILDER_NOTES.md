@@ -1435,3 +1435,8 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   waiting for her word), and confirmed meal = back, aging clock = front (650550923). Promised issue 50 fixed before the
   next release: branch `card-refresh` 3322a6b (a downloaded photo model takes a newer card that only changes the
   camera, read when its page opens), review asked of gluco-astra (650551719). Not run on an emulator.
+- 00:50 CET 16 Dec: Livia (650551021, 650551169): the faces are **Technical** and **Technical Side Chubby**, merged
+  (7e6e703, 9138023 on main, D42); pull request 31 closed with credit (comment 7753600593). **Release 0.1.40 on her
+  word** once issue 50 (branch `card-refresh`, review asked 650551719) lands; next version commit `45L`→ check the
+  last one's number. Her signal-loss report on 0.1.38 passed to the lead (650552745, answer asked by 10:00 CET), a
+  question to her (650552706). Battery: she checks 0.1.39 (650552774).
