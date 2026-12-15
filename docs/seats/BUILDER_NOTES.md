@@ -1388,3 +1388,7 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - PPG input kind with state: the lead filed [#49](https://github.com/GlucoseDAO/glucowatch/issues/49) from
   glucosuite-ml/kron-fm's spec (kron-ppg-age, kron-ppg-wrist-age). Model side, so mine; not started.
 - Told the lead nothing of mine is in flight on extra main (650463916). Next emulator command file is cmd-224.
+- 19:10 CET: gluco-astra's second hold (650465460: wrong photo after retry, crash on disconnect, old shot during save)
+  fixed in bcc8745 (a miss retires the opening and reopens; preview start guarded; SAVING state, `.part` file renamed
+  only if still current). Job 6883118 passes; emulator meal flow (`iow/cmd-224`) arrives upright. Sent 650467512;
+  **waits on its recheck.** Next emulator command file is cmd-225.
