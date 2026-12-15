@@ -1320,3 +1320,25 @@ release now. Issue 48: basal as set and as changed, ISF and ICR against pump set
 650319913). Follow-ups not filed yet: Analysis' saved pass waits on the repository lock while Home fetches; the
 trial page's interval caption is stale after "Change how often" until the page is drawn again.
 Next emulator command file is cmd-214; no job of mine runs except the build above.
+
+## 2026-12-15, 18:00 CET: 0.1.39 is published
+
+- **Published 17:54 CET** (`gh release view`: not a draft, latest, seven files). Version commit 2d92f45 on main, tag `v0.1.39` on the
+  F-Droid commit e8f5532, `full-v0.1.39` on 2d92f45, `fdroid` pushed. Jobs 6882029 (free + core check), 6882030 (full +
+  check_builds), `jobs/sign-release-0.1.39.sh` (five files compared with their unsigned builds), files and `NOTES.md` in `release-0.1.39/`.
+- **What it holds**, all reviewed by gluco-astra the same day: trials end by themselves (`TrialEntry.lengthS`, `endsAtMs`, `began`;
+  `TrialRounds.endDue`, `LENGTHS`, `EXTENSIONS`; `TrialRunner.round` plays the last round as of the end; a trial saved without
+  `lengthS` gets a week at its first read, kept under `legacyEnd:ID`); `GlucoseDaoPredictor` keeps the raw output per inputs, so
+  every length is one run; Analysis saved-first with a span choice, context always 28 days 16 h, `PhoneTracks.healthRows`
+  indexed; `PhoneTracks.heartRecords` skips kept records; `SourceSync.askFrom` remembers holes asked about (`holes:asked`).
+- **Not checked:** a real phone, the battery effect, a trial ending in real time with its notification, the signed files on an
+  emulator. Asked of the maintainer: the Device care screen after a day on 0.1.39 with KronLSTM still selected.
+- **Open:** the owner's question why the app offers fewer models than the Hugging Face collection (650367898): the 12 collection
+  models are Any-model ones, offered only behind "Choose one of GlucoseDao's models" in the add form and filtered by manifest;
+  `kron-ppg-age` has neither `anymodel.json` nor the forecast tag. He wants the picker grouped by input (650435538); gluco-astra
+  posted mockups (650437308) and asked glucosuite-ml's builder about more models. Issue 48 (basal, ISF/ICR against pump
+  settings). The maintainer asked about unmerged branches (650367454): pull requests 31 and 21 and the lead's leftovers
+  (`ui/forecast-mark`, `ui/forecast-mark-v2`, `build/format-trial`, `lead/install-screen`, `media/pr-44`) are still there; I
+  offered to go through them. "Run longer" has fixed steps, no typed length. Analysis' saved pass still waits on the
+  repository lock while Home fetches. Warnings in the background with KronLSTM were never measured.
+- Next version commit adds `45L to "0.1.40"`; next emulator command file is cmd-216; nothing of mine runs.
