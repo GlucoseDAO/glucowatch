@@ -1772,6 +1772,12 @@ open class MainActivity : Activity() {
             requestPermissions(arrayOf(android.Manifest.permission.CAMERA), REQUEST_CAMERA_PHOTO); return
         }
         val photo = foodLog.newPhotoFile()
+        // A meal is photographed with the rear camera, inside the app (the owner, 2026-12-15); the camera app otherwise.
+        if (PhotoCaptureActivity.available(this)) {
+            pendingPhoto = photo
+            @Suppress("DEPRECATION") startActivityForResult(PhotoCaptureActivity.intent(this, photo, "rear", "Photo of your meal"), REQUEST_FOOD_PHOTO)
+            return
+        }
         val capture = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
         val uri = runCatching { FileProvider.getUriForFile(this, "$packageName.photos", photo) }.getOrNull()
         if (uri == null) {
@@ -3603,7 +3609,14 @@ open class MainActivity : Activity() {
                 pendingPhoto = null
                 val readable = resultCode == RESULT_OK && photo != null && photo.isFile && android.graphics.BitmapFactory.Options().let {
                     it.inJustDecodeBounds = true; android.graphics.BitmapFactory.decodeFile(photo.path, it); it.outWidth > 0 && it.outHeight > 0 }
+                val problem = data?.getStringExtra(PhotoCaptureActivity.EXTRA_PROBLEM)
                 when {
+                    // The camera screen could not take one: said, and the meal goes on without a photo.
+                    resultCode != RESULT_OK && problem != null -> {
+                        photo?.delete()
+                        android.widget.Toast.makeText(this, "$problem. The meal can be logged without a photo.", android.widget.Toast.LENGTH_LONG).show()
+                        mealPhotoReady(null)
+                    }
                     // The meal being edited is gone with the rebuilt screen: nothing is said for a cancelled camera.
                     resultCode != RESULT_OK -> { lostOpenMeal(tell = false); extraPhotoEnded(); photo?.delete() }
                     readable -> mealPhotoReady(photo!!)

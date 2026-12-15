@@ -1,0 +1,320 @@
+package io.github.antonkulaga.glucowatch.phone
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
+import android.graphics.drawable.GradientDrawable
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraDevice
+import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CaptureRequest
+import android.media.ImageReader
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.util.Size
+import android.view.Gravity
+import android.view.Surface
+import android.view.TextureView
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import java.io.File
+
+/**
+ * A photo taken inside the app, on the side the caller asks for ("rear" or "front"), with a button that switches
+ * sides. It writes one JPEG to the caller's file and returns RESULT_OK; a phone with no camera, or one that fails,
+ * returns RESULT_CANCELED with [EXTRA_PROBLEM]. The phone's own camera app cannot be told which side to open (the
+ * extras for it are unofficial and many camera apps ignore them), which is why this screen exists (the owner,
+ * 2026-12-15: "some model by default ask selfie, some normal camera and both allow switching"). Camera2 directly,
+ * as [CameraRecorder]: no extra library.
+ */
+class PhotoCaptureActivity : Activity() {
+    companion object {
+        const val EXTRA_OUTPUT = "output"
+        const val EXTRA_CAMERA = "camera"
+        const val EXTRA_TITLE = "title"
+        const val EXTRA_PROBLEM = "problem"
+        /** About two megapixels: a model crops to a few hundred pixels, and a meal photo is kept on the phone. */
+        private const val MAX_PIXELS = 2_100_000
+
+        fun intent(context: Context, output: File, camera: String, title: String): Intent =
+            Intent(context, PhotoCaptureActivity::class.java)
+                .putExtra(EXTRA_OUTPUT, output.path).putExtra(EXTRA_CAMERA, camera).putExtra(EXTRA_TITLE, title)
+
+        /** Whether the phone has a rear or a front camera at all; without one the caller uses the camera app. */
+        fun available(context: Context): Boolean = runCatching {
+            val manager = context.getSystemService(CameraManager::class.java)
+            manager.cameraIdList.any { facing(manager, it) != null }
+        }.getOrDefault(false)
+
+        private fun facing(manager: CameraManager, id: String): String? =
+            when (manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING)) {
+                CameraCharacteristics.LENS_FACING_BACK -> "rear"
+                CameraCharacteristics.LENS_FACING_FRONT -> "front"
+                else -> null
+            }
+
+        private fun other(side: String) = if (side == "front") "rear" else "front"
+    }
+
+    private lateinit var manager: CameraManager
+    private lateinit var preview: TextureView
+    private lateinit var sideLine: TextView
+    private lateinit var shutter: View
+    private lateinit var flip: TextView
+    private lateinit var output: File
+    private var side = "rear"
+    private var thread: HandlerThread? = null
+    private var handler: Handler? = null
+    private var device: CameraDevice? = null
+    private var session: CameraCaptureSession? = null
+    private var reader: ImageReader? = null
+    private var previewSize: Size? = null
+    private var sensorDegrees = 90
+    /** One shot at a time; set from the shutter until the picture is saved or the camera fails. */
+    private var taking = false
+    private var finished = false
+
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        manager = getSystemService(CameraManager::class.java)
+        output = File(intent.getStringExtra(EXTRA_OUTPUT) ?: run { fail("No file to save the photo in"); return })
+        side = state?.getString("side") ?: intent.getStringExtra(EXTRA_CAMERA)?.takeIf { it == "front" || it == "rear" } ?: "rear"
+        window.statusBarColor = Brand.BACKGROUND
+        window.navigationBarColor = Brand.BACKGROUND
+
+        val title = TextView(this).apply {
+            text = intent.getStringExtra(EXTRA_TITLE) ?: "Take a photo"
+            setTextColor(Brand.TEXT); textSize = 20f
+        }
+        sideLine = TextView(this).apply { setTextColor(Brand.MUTED); textSize = 14f }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(12))
+            addView(title); addView(sideLine)
+        }
+        preview = TextureView(this)
+        val cancel = TextView(this).apply {
+            text = "Cancel"; setTextColor(Brand.TEXT); textSize = 17f; gravity = Gravity.CENTER
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            setOnClickListener { setResult(RESULT_CANCELED); finished = true; finish() }
+        }
+        shutter = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; setColor(Brand.TEXT); setStroke(dp(5), Brand.BACKGROUND)
+            }
+            contentDescription = "Take the photo"
+            isEnabled = false
+            setOnClickListener { take() }
+        }
+        val ring = FrameLayout(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(4), Brand.TEXT) }
+            addView(shutter, FrameLayout.LayoutParams(dp(62), dp(62), Gravity.CENTER))
+        }
+        flip = TextView(this).apply {
+            setTextColor(Brand.TEXT); textSize = 15f; gravity = Gravity.CENTER
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setOnClickListener { switchSide() }
+        }
+        val bar = FrameLayout(this).apply {
+            addView(cancel, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = dp(12) })
+            addView(ring, FrameLayout.LayoutParams(dp(78), dp(78), Gravity.CENTER))
+            addView(flip, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.END).apply { marginEnd = dp(12) })
+        }
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Brand.BACKGROUND)
+            addView(header)
+            addView(FrameLayout(this@PhotoCaptureActivity).apply { addView(preview, FrameLayout.LayoutParams(-1, -1)) },
+                LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(bar, LinearLayout.LayoutParams(-1, dp(132)))
+        })
+        preview.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fit() }
+        showSide()
+    }
+
+    override fun onSaveInstanceState(state: Bundle) {
+        super.onSaveInstanceState(state)
+        state.putString("side", side)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (finished) return
+        thread = HandlerThread("photo-capture").also { it.start(); handler = Handler(it.looper) }
+        if (preview.isAvailable) open() else preview.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) = open()
+            override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = fit()
+            override fun onSurfaceTextureDestroyed(texture: SurfaceTexture) = true
+            override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
+        }
+    }
+
+    override fun onPause() {
+        close()
+        thread?.quitSafely(); thread = null; handler = null
+        super.onPause()
+    }
+
+    private fun cameraId(want: String): String? = runCatching { manager.cameraIdList.firstOrNull { facing(manager, it) == want } }.getOrNull()
+
+    private fun showSide() {
+        sideLine.text = if (side == "front") "Front camera" else "Rear camera"
+        val hasOther = cameraId(other(side)) != null
+        flip.visibility = if (hasOther) View.VISIBLE else View.INVISIBLE
+        flip.text = "⟳  " + if (side == "front") "Rear" else "Front"
+        flip.contentDescription = "Switch to the " + (if (side == "front") "rear" else "front") + " camera"
+    }
+
+    private fun switchSide() {
+        if (taking || cameraId(other(side)) == null) return
+        close()
+        side = other(side)
+        showSide()
+        open()
+    }
+
+    /** The largest size of [sizes] no larger than [limit] pixels, preferring [aspect] when given. */
+    private fun pick(sizes: Array<Size>, limit: Int, aspect: Size? = null): Size? {
+        val fitting = sizes.filter { it.width.toLong() * it.height <= limit }
+        val same = if (aspect == null) fitting else fitting.filter { it.width.toLong() * aspect.height == it.height.toLong() * aspect.width }
+        return (same.ifEmpty { fitting }).maxByOrNull { it.width.toLong() * it.height } ?: sizes.minByOrNull { it.width.toLong() * it.height }
+    }
+
+    @SuppressLint("MissingPermission") // The caller asks for CAMERA before it starts this screen.
+    private fun open() {
+        val handler = handler ?: return
+        val id = cameraId(side) ?: cameraId(other(side))?.also { side = other(side); showSide() }
+            ?: return fail("This phone has no camera")
+        try {
+            val characteristics = manager.getCameraCharacteristics(id)
+            sensorDegrees = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: return fail("The camera gives no pictures")
+            val still = pick(map.getOutputSizes(android.graphics.ImageFormat.JPEG), MAX_PIXELS) ?: return fail("The camera gives no photos")
+            previewSize = pick(map.getOutputSizes(SurfaceTexture::class.java), 1920 * 1080, still)
+            reader = ImageReader.newInstance(still.width, still.height, android.graphics.ImageFormat.JPEG, 2).apply {
+                setOnImageAvailableListener({ r -> save(r) }, handler)
+            }
+            manager.openCamera(id, object : CameraDevice.StateCallback() {
+                override fun onOpened(camera: CameraDevice) { device = camera; startPreview(camera) }
+                override fun onDisconnected(camera: CameraDevice) { camera.close(); if (device === camera) device = null }
+                override fun onError(camera: CameraDevice, error: Int) {
+                    camera.close(); if (device === camera) device = null
+                    fail("The camera could not be opened (error $error). Another app may be using it.")
+                }
+            }, handler)
+        } catch (e: Exception) {
+            fail("The camera could not be opened: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    @Suppress("DEPRECATION") // createCaptureSession(List<Surface>, ...) is the form API 29 has.
+    private fun startPreview(camera: CameraDevice) {
+        val size = previewSize ?: return
+        val texture = preview.surfaceTexture ?: return
+        val stills = reader ?: return
+        texture.setDefaultBufferSize(size.width, size.height)
+        val surface = Surface(texture)
+        runOnUiThread { fit() }
+        try {
+            camera.createCaptureSession(listOf(surface, stills.surface), object : CameraCaptureSession.StateCallback() {
+                override fun onConfigured(s: CameraCaptureSession) {
+                    if (device !== camera) { s.close(); return }
+                    session = s
+                    val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                        addTarget(surface)
+                        set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                    }
+                    runCatching { s.setRepeatingRequest(request.build(), null, handler) }
+                        .onFailure { return fail("The camera could not start: ${it.message}") }
+                    runOnUiThread { shutter.isEnabled = true }
+                }
+                override fun onConfigureFailed(s: CameraCaptureSession) = fail("The camera could not start")
+            }, handler)
+        } catch (e: Exception) {
+            fail("The camera could not start: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    /** Scales the preview so the picture keeps its shape: the whole frame shown, as the photo will be. */
+    private fun fit() {
+        val size = previewSize ?: return
+        val w = preview.width.toFloat(); val h = preview.height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        // The screen is held upright; a sensor turned 90 or 270 degrees gives a frame that stands on its side.
+        val turned = sensorDegrees % 180 != 0
+        val content = if (turned) size.height.toFloat() / size.width else size.width.toFloat() / size.height
+        val view = w / h
+        val matrix = Matrix()
+        if (view > content) matrix.setScale(content / view, 1f, w / 2, h / 2) else matrix.setScale(1f, view / content, w / 2, h / 2)
+        preview.setTransform(matrix)
+    }
+
+    private fun take() {
+        val camera = device ?: return
+        val s = session ?: return
+        val stills = reader ?: return
+        if (taking) return
+        taking = true
+        shutter.isEnabled = false
+        handler?.post {
+            try {
+                val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
+                    addTarget(stills.surface)
+                    set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                    // Held upright, the photo is turned by the sensor's own angle; Android writes it into the JPEG.
+                    set(CaptureRequest.JPEG_ORIENTATION, sensorDegrees)
+                }
+                s.capture(request.build(), null, handler)
+            } catch (e: Exception) {
+                fail("The photo could not be taken: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    private fun save(r: ImageReader) {
+        val image = r.acquireLatestImage() ?: return
+        if (!taking) { image.close(); return }
+        val written = try {
+            val buffer = image.planes[0].buffer
+            val bytes = ByteArray(buffer.remaining()).also { buffer.get(it) }
+            output.parentFile?.mkdirs()
+            output.writeBytes(bytes)
+            true
+        } catch (e: Exception) {
+            false
+        } finally { image.close() }
+        if (!written) return fail("The photo could not be saved")
+        runOnUiThread {
+            if (finished) return@runOnUiThread
+            finished = true
+            setResult(RESULT_OK)
+            finish()
+        }
+    }
+
+    private fun close() {
+        if (::shutter.isInitialized) shutter.isEnabled = false
+        taking = false
+        runCatching { session?.close() }; session = null
+        runCatching { device?.close() }; device = null
+        runCatching { reader?.close() }; reader = null
+    }
+
+    private fun fail(problem: String) {
+        runOnUiThread {
+            if (finished) return@runOnUiThread
+            finished = true
+            setResult(RESULT_CANCELED, Intent().putExtra(EXTRA_PROBLEM, problem))
+            finish()
+        }
+    }
+}

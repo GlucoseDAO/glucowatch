@@ -775,6 +775,16 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             requestPermissions(arrayOf(android.Manifest.permission.CAMERA), REQUEST_CAMERA_PHOTO); return
         }
         val file = photos.newPhotoFile()
+        // The camera the model asks for, opened inside the app so its side can be chosen; the camera app otherwise.
+        val model = current
+        if (PhotoCaptureActivity.available(this)) {
+            val installed = model?.takeIf { it.place == AnyPlace.PHONE }?.let { store.installed(it) }
+            val side = (installed?.manifest?.input as? glucowatch.core.anymodel.AnyManifest.ImageInput)?.camera ?: "rear"
+            pendingPhoto = file
+            @Suppress("DEPRECATION") startActivityForResult(
+                PhotoCaptureActivity.intent(this, file, side, model?.let { "Photo for ${it.name}" } ?: "Take a photo"), REQUEST_TAKE)
+            return
+        }
         val capture = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
         val uri = runCatching { FileProvider.getUriForFile(this, "$packageName.photos", file) }.getOrNull()
         if (uri == null) { toastLine("No camera app was found. Pick a photo instead."); return }
@@ -798,6 +808,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         when (requestCode) {
             REQUEST_TAKE -> {
                 val file = pendingPhoto; pendingPhoto = null
+                data?.getStringExtra(PhotoCaptureActivity.EXTRA_PROBLEM)?.let { toastLine("$it. Pick a photo instead.") }
                 if (resultCode == RESULT_OK && file != null && file.isFile && page == "model" && current?.place == AnyPlace.PHONE) {
                     clearPhone()
                     phoneCapture = file
