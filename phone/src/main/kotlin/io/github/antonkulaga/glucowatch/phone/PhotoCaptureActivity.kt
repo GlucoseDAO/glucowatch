@@ -234,6 +234,7 @@ class PhotoCaptureActivity : Activity() {
                 }.getOrNull() ?: return@setOnImageAvailableListener
                 onMain { pictureArrived(mine, bytes, degrees) }
             }, handler)
+            // State callbacks on the main looper, which outlives this screen, so a camera opened late can still be closed.
             manager.openCamera(id, object : CameraDevice.StateCallback() {
                 // A camera that opens after the screen is gone is still closed.
                 override fun onOpened(camera: CameraDevice) = onMain(orElse = { camera.close() }) {
@@ -247,7 +248,7 @@ class PhotoCaptureActivity : Activity() {
                     camera.close()
                     onMain { if (turns.current(mine)) lost("The camera could not be opened (error $error). Another app may be using it") }
                 }
-            }, handler)
+            }, Handler(android.os.Looper.getMainLooper()))
         } catch (e: Exception) {
             if (turns.current(mine)) fail("The camera could not be opened: ${e.message ?: e.javaClass.simpleName}")
         }
@@ -341,12 +342,17 @@ class PhotoCaptureActivity : Activity() {
         // Saving holds the screen: no switch or second shot, and a cancel or pause in the meantime discards it.
         if (!turns.arrived(mine, shot)) return
         flip.isEnabled = false
-        val temporary = File(output.path + ".part")
         handler.post {
-            val written = runCatching { output.parentFile?.mkdirs(); upright(jpeg, degrees, temporary) }.getOrDefault(false)
-            onMain(orElse = { temporary.delete() }) {
-                if (!turns.saved(mine) || finished) { temporary.delete(); return@onMain }
-                if (!written || !temporary.renameTo(output)) { temporary.delete(); return@onMain fail("The photo could not be saved") }
+            // A file of this save's own beside the output: a screen recreated with the same output saves to another
+            // (gluco-astra on bcc8745), and only the save still current is renamed into place.
+            val temporary = runCatching {
+                val folder = output.absoluteFile.parentFile!!.also { it.mkdirs() }
+                File.createTempFile(output.name + ".", ".part", folder)
+            }.getOrNull()
+            val written = temporary != null && runCatching { upright(jpeg, degrees, temporary) }.getOrDefault(false)
+            onMain(orElse = { temporary?.delete() }) {
+                if (!turns.saved(mine) || finished) { temporary?.delete(); return@onMain }
+                if (!written || !temporary!!.renameTo(output)) { temporary?.delete(); return@onMain fail("The photo could not be saved") }
                 finished = true
                 close()
                 setResult(RESULT_OK)
