@@ -34,7 +34,8 @@ internal class TrialRunner(
     private val sending = sendLocks.computeIfAbsent(context.filesDir.absolutePath) { Mutex() }
 
     /** What happened in one round, in words for the screen. */
-    data class Round(val sent: Int, val waiting: Int, val problem: String?)
+    /** [ended]: the trial's time was up, and this round was its last: it took what there was up to that time and stopped it. */
+    data class Round(val sent: Int, val waiting: Int, val problem: String?, val ended: Boolean = false)
 
     /** The latest readings of [track] this phone has, oldest first, from [fromMs] on. */
     suspend fun readings(track: String, fromMs: Long): List<TrialReading> = when (track) {
@@ -82,6 +83,11 @@ internal class TrialRunner(
             }
             // Migrate the available cache before onReadings trims it to the chart window.
             withContext(Dispatchers.IO) { TrialArchive.keepSession(tracks.store, session, nowMs) { store.active(entry) } }
+            // A trial whose time is up plays its last round as of that time: readings up to it are taken and guesses
+            // due by it are scored, nothing later is collected, and then it stops. Without this a guess due before the
+            // end was dropped whenever the next round came after it.
+            val cut = entry.endsAtMs?.takeIf { it <= nowMs }
+            val at = cut ?: nowMs
             val fresh = mutableListOf<Outgoing>()
             var sourceChanged = false
             var problem: String? = null
@@ -115,13 +121,15 @@ internal class TrialRunner(
                 if (!entry.acceptsSource(PhoneSettingsStore(context).load().accountKey)) { sourceChanged = true; break }
                 // Stop or Leave may have come while the readings were fetched, here or on the screen: nothing more is taken then.
                 if (!session.running || store.rev(entry.id) != entry.rev) break
-                val out = session.onReadings(rules.track, latest, nowMs)
+                val out = session.onReadings(rules.track, latest, at)
                 if (out.rows.isNotEmpty()) fresh += out
             }
             if (store.rev(entry.id) != entry.rev) { result[entry.id] = Round(0, 0, null); continue }
-            keep(entry, fresh, nowMs)
-            result[entry.id] = if (sourceChanged) Round(0, 0, "Data source changed while reading. This trial was not updated.")
-                else deliver(entry).let { if (problem != null && it.problem == null) it.copy(problem = problem) else it }
+            val ended = cut != null && session.running
+            if (ended) { session.stop(cut!!); entry.endsAtMs = null }
+            keep(entry, fresh, at)
+            result[entry.id] = (if (sourceChanged) Round(0, 0, "Data source changed while reading. This trial was not updated.")
+                else deliver(entry).let { if (problem != null && it.problem == null) it.copy(problem = problem) else it }).copy(ended = ended)
         }
         result
     }

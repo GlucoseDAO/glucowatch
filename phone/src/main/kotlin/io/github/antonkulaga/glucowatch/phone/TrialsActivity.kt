@@ -122,8 +122,6 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         TrialRounds.visible = true
         // A short interval's service may only start from a visible screen: after a reboot or Android's daily limit, here.
         TrialRounds.schedule(this)
-        // A trial whose time ran out while the screen was closed is stopped before anything of it is drawn.
-        if (TrialRounds.endDue(this).isNotEmpty()) reloadIfBehind()
         if (page == "trial" && current?.localOnly == true) show()
         scope.launch {
             // A background round may have played the trials since this screen read them: wait for it, then read them again.
@@ -722,10 +720,19 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 val labels = TrialRounds.EXTENSIONS.map { if (it == 0) "Until I stop it" else "${TrialRounds.span(it)} more" }
                 AlertDialog.Builder(this).setTitle("Run this trial longer").setItems(labels.toTypedArray()) { _, which ->
                     val add = TrialRounds.EXTENSIONS[which]
+                    val at = System.currentTimeMillis()
+                    // The dialog may have stayed open past the end, and a round may have stopped the trial meanwhile: only
+                    // the saved trial, still on the same run and not yet at its end, is made longer; nothing restarts here.
+                    val saved = store.get(entry.id)
+                    val live = saved?.session
+                    if (saved == null || live == null || !live.running || live.sharingSince != session.sharingSince || saved.endsAtMs?.let { it <= at } == true) {
+                        status[entry.id] = "This trial has already stopped. Start it again to run it longer."
+                        reloadIfBehind(); show(); return@setItems
+                    }
                     // From the end it has now; a trial with no end has nothing to add to.
-                    entry.endsAtMs = if (add == 0) null else (entry.endsAtMs ?: System.currentTimeMillis()) + add * 1000L
-                    if (add == 0) entry.lengthS = 0
-                    store.save(entry); show()
+                    saved.endsAtMs = if (add == 0) null else (saved.endsAtMs ?: at) + add * 1000L
+                    if (add == 0) saved.lengthS = 0
+                    store.saveIfCurrent(saved); reloadIfBehind(); show()
                 }.setNegativeButton("Cancel", null).show()
             })
             return
@@ -1044,6 +1051,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val guesses = chart.guesses ?: return
         // This copy must be the saved one, or the locked guess would be sent but never kept with the trial.
         if (store.rev(entry.id) != entry.rev) { reloadIfBehind(); return }
+        // Past its end and waiting for the round that stops it: no guess is taken, and none is sent.
+        if (entry.endsAtMs?.let { it <= System.currentTimeMillis() } == true) { hint.text = "This trial's time is up; it stops in a moment. Start it again to guess."; return }
         val out = try { session.lock(rules.track, guesses, System.currentTimeMillis()) } catch (e: GuessRefused) { hint.text = e.message; return }
         drafts.remove("${entry.id}/${rules.track}")
         scope.launch {
@@ -1064,11 +1073,18 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 try {
                     val shown = current
                     val before = shown?.session?.results?.size
-                    // A trial whose time is up stops here; the reload below then shows it stopped.
-                    val ended = TrialRounds.endDue(this@TrialsActivity)
-                    if (ended.isNotEmpty()) { reloadIfBehind(); if (entries.none { it.running }) { show(); break } }
-                    runner.round(entries.toList()).forEach { (id, round) -> status[id] = words(round, entries.firstOrNull { it.id == id }?.localOnly == true) }
+                    val rounds = runner.round(entries.toList())
+                    rounds.forEach { (id, round) -> status[id] = words(round, entries.firstOrNull { it.id == id }?.localOnly == true) }
+                    // A trial whose time was up played its last round above and stopped; one that could not play is stopped here.
+                    val over = rounds.filterValues { it.ended }.keys + TrialRounds.endDue(this@TrialsActivity, say = false)
                     reloadIfBehind()
+                    if (over.isNotEmpty()) {
+                        over.forEach { status[it] = "Stopped: the time set for this trial was up." }
+                        TrialRounds.schedule(this@TrialsActivity)
+                        if (page == "list" || page == "trial") show()
+                        if (entries.none { it.running }) break
+                        continue
+                    }
                     // A finished guess changes the page; otherwise only the charts and the status line move.
                     // The page open now is the one refreshed: a trial opened while the round read (the first read of a
                     // day takes seconds) would otherwise keep its empty chart until the next round.
