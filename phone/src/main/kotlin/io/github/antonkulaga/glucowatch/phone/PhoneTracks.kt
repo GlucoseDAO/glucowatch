@@ -83,8 +83,36 @@ internal class PhoneTracks(private val context: Context) {
         }
     }
 
+    /** One Health Connect record's samples, as [heartRecords] takes them. */
+    class HeartRecord(val source:String,val id:String,val rows:List<TrackRow>,val covered:List<Span>)
+
+    private fun heartInput(rows:List<TrackRow>)=Workout.digest(rows.joinToString {it.copy(arrived=0).toString()}.toByteArray(Charsets.UTF_8))
+
+    /**
+     * A page of Health Connect records. Home reads the last hours again every few minutes, and nearly every record
+     * of such a page is kept already: the store is looked at once for the page, and a record kept from the same
+     * samples is passed over before any of its old rows are read (the same test [TrackImports.member] ends on).
+     * Until 0.1.38 each record looked the store up twice and read its old rows, changed or not. [records] is taken
+     * one at a time, so the caller's sequence can stop between two records (a cancelled read).
+     */
+    fun heartRecords(records:Sequence<HeartRecord>) {
+        // Read at the first record. A key leaves it as soon as that record is written here, so a second record of
+        // the same source and id in one page is compared with the store as it then is, not as it was.
+        var kept:MutableMap<Pair<String,String>,List<String>>?=null
+        records.forEach {record->
+            val index=kept?:store.refresh().segments.filter {it.spec.owner==BODY&&it.spec.member.isNotEmpty()}
+                .groupBy({it.spec.source to it.spec.member},{it.spec.input}).toMutableMap().also {kept=it}
+            val input=heartInput(record.rows)
+            val key=record.source to record.id
+            val older=index[key]
+            if(older!=null&&older.all {it==input})return@forEach
+            index.remove(key)
+            heartRecord(record.source,record.id,record.rows,record.covered)
+        }
+    }
+
     fun heartRecord(source:String,id:String,rows:List<TrackRow>,covered:List<Span>) {
-        val input=Workout.digest(rows.joinToString {it.copy(arrived=0).toString()}.toByteArray(Charsets.UTF_8))
+        val input=heartInput(rows)
         val from=minOf(rows.minOfOrNull {it.time}?:Long.MAX_VALUE,covered.minOfOrNull {it.from}?:Long.MAX_VALUE)
         val until=maxOf(rows.maxOfOrNull {it.time+1}?:Long.MIN_VALUE,covered.maxOfOrNull {it.until}?:Long.MIN_VALUE)
         val known=if(from<until)StoreTracks(store,store.refresh(),setOf(BODY)).read("heartrate",from,until,source=source).rows.associateBy {it.recordId}else emptyMap()
@@ -149,28 +177,44 @@ internal class PhoneTracks(private val context: Context) {
 
     /** Rich original metadata survives; committed numeric corrections replace observations at the same source/time. */
     fun healthRows(settings:PhoneSettings,raw:List<ExportRow>,from:Long,until:Long):List<ExportRow> {
-        val generation=store.refresh();val tracks=StoreTracks(store,generation,owners(settings))
-        val result=raw.filter {row->
-            val owner=if(row.source=="phone_log")BODY else owner(settings)
-            generation.tombstones.none {it.hides(owner,HealthTracks.signal(row).orEmpty(),row.timeMillis)}
-        }.toMutableList()
+        val owner=owner(settings);val owners=owners(settings)
+        val generation=store.refresh();val tracks=StoreTracks(store,generation,owners)
+        // Every row keeps its place, and is found by source, kind and time: until 0.1.38 each stored time went through
+        // the whole list several times, which on two weeks of pump history kept Analysis on its first line for minutes.
+        class Slot(val row:ExportRow){var live=true}
+        val order=ArrayList<Slot>()
+        val byTime=HashMap<Triple<String,String,Long>,MutableList<Slot>>()
+        val byKind=HashMap<Pair<String,String>,MutableList<Slot>>()
+        fun add(row:ExportRow){
+            val slot=Slot(row);order+=slot
+            byTime.getOrPut(Triple(row.source,row.kind,row.timeMillis)){ArrayList()}+=slot
+            byKind.getOrPut(row.source to row.kind){ArrayList()}+=slot
+        }
+        fun take(source:String,kind:String,time:Long,remove:Boolean):List<ExportRow> {
+            val slots=byTime[Triple(source,kind,time)]?.filter {it.live}.orEmpty()
+            if(remove)slots.forEach {it.live=false}
+            return slots.map {it.row}
+        }
+        raw.forEach {row->
+            if(generation.tombstones.none {it.hides(if(row.source=="phone_log")BODY else owner,HealthTracks.signal(row).orEmpty(),row.timeMillis)})add(row)
+        }
         val mappings=mapOf("glucose" to ExportRow.KIND_GLUCOSE,"basal" to ExportRow.KIND_REPORTED_BASAL,
             "temp_basal" to ExportRow.KIND_TEMP_BASAL,
             "bolus" to ExportRow.KIND_BOLUS,"carbs" to ExportRow.KIND_MEAL,"basal_delivered" to ExportRow.KIND_BASAL_DELIVERY,
             "long_acting" to ExportRow.KIND_BASAL_DELIVERY)
-        generation.segments.filter {it.spec.owner in owners(settings)&&it.spec.signal in mappings}.map {it.spec.source}.distinct().forEach {src->
+        generation.segments.filter {it.spec.owner in owners&&it.spec.signal in mappings}.map {it.spec.source}.distinct().forEach {src->
             mappings.forEach { (signal,kind) ->
                 val read=tracks.read(signal,from,until,source=src)
-                read.unavailable.forEach {gap->result.removeAll {it.source==src&&it.kind==kind&&it.timeMillis in gap.from until gap.until}}
+                read.unavailable.forEach {gap->byKind[src to kind]?.forEach {if(it.row.timeMillis in gap.from until gap.until)it.live=false}}
                 read.rows.groupBy {it.time}.forEach { (time,rows) ->
                     // A scheduled rate and a temporary basal of the same minute are separate records (issue #41).
-                    val originals=result.filter {it.source==src&&it.timeMillis==time&&it.kind==kind}
-                    val temps=if(signal=="basal")result.filter {it.source==src&&it.timeMillis==time&&it.kind==ExportRow.KIND_TEMP_BASAL}else emptyList()
-                    result.removeAll {it in originals}
-                    result+=HealthTracks.restore(signal,kind,time,src,originals,rows,temps)
+                    val temps=if(signal=="basal")take(src,ExportRow.KIND_TEMP_BASAL,time,remove=false)else emptyList()
+                    val originals=take(src,kind,time,remove=true)
+                    HealthTracks.restore(signal,kind,time,src,originals,rows,temps).forEach(::add)
                 }
             }
         }
+        val result=order.filter {it.live}.map {it.row}
         check(guard(settings)) {"Source changed while reading tracks."}
         return result.distinctBy {it.source+it.identity()}.sortedBy {it.timeMillis}
     }

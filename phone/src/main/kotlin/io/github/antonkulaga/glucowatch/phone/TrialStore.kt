@@ -42,7 +42,17 @@ internal class TrialEntry(
      * Each send carries everything new since the last, so the interval sets freshness and battery, never what is lost.
      */
     var backgroundSeconds: Int = TrialRounds.DEFAULT_SECONDS,
+    /**
+     * How long the trial runs once started, in seconds; 0 is until the person stops it. Two hours unless they choose
+     * otherwise (the maintainer, 2026-12-15: three trials left running for days had drained her phone).
+     */
+    var lengthS: Int = TrialRounds.DEFAULT_LENGTH_S,
+    /** While it runs: when it stops by itself; null until the person stops it, or when it is not running. */
+    var endsAtMs: Long? = null,
 ) {
+    /** Called wherever a run starts: the end follows from the length chosen. */
+    fun began(nowMs: Long) { endsAtMs = lengthS.takeIf { it > 0 }?.let { nowMs + it * 1000L } }
+
     val id: String get() = trial.id
     val localOnly: Boolean get() = session?.localOnly == true
     val hosted: Boolean get() = host != null
@@ -99,9 +109,23 @@ internal class TrialStore(private val context: Context) {
                     (0 until list.length()).map { i -> list.getJSONObject(i).let { TrialInvitation(it.getString("person"), it.getString("label"), it.getString("link")) } }.toMutableList()
                 } ?: mutableListOf(), o.optString("sourceKey").takeIf { it.isNotEmpty() },
                 o.optLong("consentMs", 0L).takeIf { it > 0 },
-                o.optInt("backgroundSeconds", TrialRounds.DEFAULT_SECONDS).takeIf { it in TrialRounds.CHOICES } ?: TrialRounds.DEFAULT_SECONDS)
-                .also { it.rev = revision }
+                o.optInt("backgroundSeconds", TrialRounds.DEFAULT_SECONDS).takeIf { it in TrialRounds.CHOICES } ?: TrialRounds.DEFAULT_SECONDS,
+                o.optInt("lengthS", TrialRounds.DEFAULT_LENGTH_S).takeIf { it >= 0 } ?: TrialRounds.DEFAULT_LENGTH_S,
+                o.optLong("endsAtMs", 0L).takeIf { it > 0 })
+                .also {
+                    it.rev = revision
+                    // Saved before trials had an end (0.1.38 and earlier) and still running: a week from this first read,
+                    // kept by whoever saves the trial next. Every reader gives it an end, so none can save it without one.
+                    if (!o.has("lengthS") && it.running && it.endsAtMs == null) it.endsAtMs = legacyEnd(id)
+                }
         }.getOrNull()
+    }
+
+    /** One end for a trial from before ends, however many times it is read before it is next saved. */
+    private fun legacyEnd(id: String): Long {
+        val kept = prefs.getLong("legacyEnd:$id", 0L)
+        if (kept > 0) return kept
+        return (System.currentTimeMillis() + TrialRounds.LEGACY_LENGTH_S * 1000L).also { prefs.edit().putLong("legacyEnd:$id", it).apply() }
     }
 
     /** How many times the trial was saved: a copy read at an older revision is out of date. */
@@ -138,6 +162,8 @@ internal class TrialStore(private val context: Context) {
         entry.sourceKey?.let { o.put("sourceKey", it) }
         entry.consentMs?.let { o.put("consentMs", it) }
         o.put("backgroundSeconds", entry.backgroundSeconds)
+        o.put("lengthS", entry.lengthS)
+        entry.endsAtMs?.let { o.put("endsAtMs", it) }
         entry.host?.let { o.put("host", json(it)) }
         entry.mine?.let { o.put("mine", json(it)) }
         entry.session?.let { o.put("session", it.toJson()) }

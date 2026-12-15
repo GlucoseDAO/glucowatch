@@ -76,14 +76,14 @@ class HeartRateSource(private val context: Context) {
                     }
                 })
         }
-        withContext(Dispatchers.IO){response.records.forEach {record->
+        withContext(Dispatchers.IO){tracks.heartRecords(response.records.asSequence().map {record->
             ensureActive()
             val source="health_connect:"+record.metadata.dataOrigin.packageName
             val member=record.metadata.clientRecordId?.takeIf {it.isNotBlank()}?:record.metadata.id
             val rows=record.samples.map {sample->TrackRow(sample.time.toEpochMilli(),now.toEpochMilli(),sample.beatsPerMinute.toDouble(),
                 recordId="$member:${sample.time.toEpochMilli()}",offsetMinutes=record.startZoneOffset?.totalSeconds?.div(60))}.sortedBy {it.time}
-            tracks.heartRecord(source,member,rows,listOf(Span(record.startTime.toEpochMilli(),record.endTime.toEpochMilli())))
-        }}
+            PhoneTracks.HeartRecord(source,member,rows,listOf(Span(record.startTime.toEpochMilli(),record.endTime.toEpochMilli())))
+        })}
         token=response.nextPageToken
         check(token<0||seen.add(token)){"Health Connect repeated a page token."}
         }while(token>=0)

@@ -1,0 +1,1 @@
+Same version as the phone app, which now ends trials by itself and does less work in the background. No change to the watch app itself.

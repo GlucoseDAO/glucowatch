@@ -431,7 +431,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 })))
         }
         if (entry.session == null && entry.trial.streamed) {
-            val streamNote = note("")
+            val streamNote = note("Streaming stops by itself after ${TrialRounds.span(TrialRounds.DEFAULT_LENGTH_S)}; once it runs, Run longer extends it.")
             body.addView(button("Stream my readings", primary = true, tag = "stream") {
                 // Never a made-up curve as if it were the host's (D23): demo data streams only in a development build.
                 val own = PhoneSettingsStore(this).load()
@@ -441,6 +441,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 entry.mine = host
                 entry.session = TrialSession(entry.trial, TrialProtocol.HOST, entry.trial.tracks.associate { it.track to TrackChoice(share = true, predict = false) })
                     .apply { start(System.currentTimeMillis()) }
+                entry.began(System.currentTimeMillis())
                 store.save(entry)
                 TrialRounds.schedule(this)
                 show(); startLoop()
@@ -706,6 +707,78 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
      * How often this trial goes on with the screen closed. Each send carries everything new since the last, so the choice
      * sets freshness and battery. Under five minutes it runs as a service with a notification, which uses more battery.
      */
+    private var lengthLine: (() -> Unit)? = null
+    private fun showLength(entry: TrialEntry, session: TrialSession) {
+        lengthLine = null
+        // Read each time it is said: the interval can change on this page, below.
+        fun how() = when {
+            entry.backgroundSeconds == 0 -> "It works only while this screen is open."
+            else -> "With the screen closed it goes on ${TrialRounds.label(entry.backgroundSeconds).lowercase()}, which uses some battery."
+        }
+        if (session.running) {
+            val end = entry.endsAtMs
+            val now = System.currentTimeMillis()
+            fun words() = if (end == null) "Runs until you stop it. ${how()}"
+                else "Runs until ${stamp.format(Instant.ofEpochMilli(end))} (${left(end - System.currentTimeMillis())} left), then stops by itself. ${how()}"
+            val line = note(words()).apply { tag = "length" }
+            // The time left moves with each round, as the charts do.
+            lengthLine = { line.text = words() }
+            body.addView(line)
+            body.addView(button("Run longer", tag = "length-more") {
+                val labels = TrialRounds.EXTENSIONS.map { if (it == 0) "Until I stop it" else "${TrialRounds.span(it)} more" }
+                AlertDialog.Builder(this).setTitle("Run this trial longer").setItems(labels.toTypedArray()) { _, which ->
+                    val add = TrialRounds.EXTENSIONS[which]
+                    val at = System.currentTimeMillis()
+                    // The dialog may have stayed open past the end, and a round may have stopped the trial meanwhile: only
+                    // the saved trial, still on the same run and not yet at its end, is made longer; nothing restarts here.
+                    val saved = store.get(entry.id)
+                    val live = saved?.session
+                    if (saved == null || live == null || !live.running || live.sharingSince != session.sharingSince || saved.endsAtMs?.let { it <= at } == true) {
+                        status[entry.id] = "This trial has already stopped. Start it again to run it longer."
+                        reloadIfBehind(); show(); return@setItems
+                    }
+                    // From the end it has now; a trial with no end has nothing to add to.
+                    saved.endsAtMs = if (add == 0) null else (saved.endsAtMs ?: at) + add * 1000L
+                    if (add == 0) saved.lengthS = 0
+                    store.saveIfCurrent(saved); reloadIfBehind(); show()
+                }.setNegativeButton("Cancel", null).show()
+            })
+            return
+        }
+        // Folded: most people keep two hours, and Start stays one tap.
+        val line = note("").apply { tag = "length" }
+        fun say() { line.text = (if (entry.lengthS == 0) "Runs until you stop it. " else "Stops by itself after ${TrialRounds.span(entry.lengthS)}. ") + how() }
+        say(); lengthLine = ::say
+        body.addView(line)
+        val group = android.widget.RadioGroup(this).apply { visibility = View.GONE }
+        val change = button("Change trial duration", tag = "length-change") {}
+        change.setOnClickListener { group.visibility = View.VISIBLE; change.visibility = View.GONE }
+        TrialRounds.LENGTHS.forEach { seconds ->
+            group.addView(android.widget.RadioButton(this).apply {
+                id = View.generateViewId(); tag = "length:$seconds"; textSize = 15f; setTextColor(Brand.TEXT)
+                text = when (seconds) { 0 -> "Until I stop it  (uses battery all the time)"; TrialRounds.DEFAULT_LENGTH_S -> "${TrialRounds.span(seconds)}  (recommended)"; else -> TrialRounds.span(seconds) }
+                isChecked = seconds == entry.lengthS
+            })
+        }
+        group.setOnCheckedChangeListener { g, checked ->
+            val seconds = (g.findViewById<View>(checked)?.tag as? String)?.substringAfter(':')?.toIntOrNull() ?: return@setOnCheckedChangeListener
+            if (seconds == entry.lengthS) return@setOnCheckedChangeListener
+            entry.lengthS = seconds; store.save(entry); say()
+        }
+        body.addView(change); body.addView(group)
+    }
+
+    private val stamp = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", java.util.Locale.ENGLISH).withZone(java.time.ZoneId.systemDefault())
+    private fun left(ms: Long): String {
+        val minutes = (ms.coerceAtLeast(0) + 59_999) / 60_000
+        return when {
+            minutes >= 2 * 1440 -> "${minutes / 1440} days"
+            minutes >= 120 -> "${minutes / 60} h"
+            minutes >= 60 -> "1 h ${minutes - 60} min"
+            else -> "$minutes min"
+        }
+    }
+
     private fun showBackgroundChoice(entry: TrialEntry) {
         body.addView(caption("With the screen closed"))
         body.addView(note(TrialRounds.label(entry.backgroundSeconds) + when {
@@ -736,6 +809,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             val seconds = (g.findViewById<android.widget.RadioButton>(checked)?.tag as? String)?.removePrefix("background:")?.toIntOrNull() ?: return@setOnCheckedChangeListener
             entry.backgroundSeconds = seconds
             store.save(entry)
+            lengthLine?.invoke()
             askBackgroundHealth(entry)
             TrialRounds.schedule(this)
         }
@@ -847,7 +921,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(button(action, primary = true, tag = if (session.running) "Stop" else "Start") {
             val now = System.currentTimeMillis()
             val settings = PhoneSettingsStore(this).load()
-            if (session.running) session.stop(now) else {
+            if (session.running) { session.stop(now); entry.endsAtMs = null } else {
                 if (!entry.localOnly && !session.follows) {
                     // Only the person's own, connected source is shared (D23), and the trial keeps to it from here on.
                     if (!settings.connected || settings.demo && !BuildConfig.DEBUG) {
@@ -856,6 +930,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                     entry.sourceKey = settings.accountKey
                 } else if (!entry.acceptsSource(settings.accountKey)) return@button
                 session.start(now)
+                entry.began(now)
                 entry.trial.tracks.forEach { drafts.remove("${entry.id}/${it.track}") }
                 askBackgroundHealth(entry)
             }
@@ -864,6 +939,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             TrialRounds.schedule(this)
             show(); startLoop()
         }.apply { isEnabled = session.running || sameSource })
+        showLength(entry, session)
         val known = TrialRunner.available.toMap()
         for (rules in trial.tracks) {
             val choice = session.choices[rules.track] ?: continue
@@ -950,9 +1026,14 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private fun guessHint(session: TrialSession, rules: TrialRules): String {
         val open = session.openCurve(rules.track)
         val minutes = { seconds: Int -> if (seconds % 60 == 0) "${seconds / 60} min" else "$seconds s" }
+        // A trial that stops before a guess can be scored drops that guess: said before it is locked, and after.
+        val end = entries.firstOrNull { it.session === session }?.endsAtMs
+        fun late(lockedMs: Long) = if (end != null && session.settlesAt(rules, lockedMs) > end)
+            " ⚠ This trial stops at ${clock.format(Instant.ofEpochMilli(end))}, before this guess is scored: tap Run longer to keep it." else ""
         return when {
             open != null -> "Your guess is locked. It covers ${span(rules, open.lockedMs)}, and the result comes at about ${clock.format(Instant.ofEpochMilli(session.settlesAt(rules, open.lockedMs)))}. " +
-                "You can lock your phone: it is scored with the screen closed."
+                (if (entries.firstOrNull { it.session === session }?.backgroundSeconds == 0) "Keep this screen open: this trial works only while it shows."
+                    else "You can lock your phone: it is scored with the screen closed.") + late(open.lockedMs)
             !session.running -> when {
                 session.localOnly -> "Start the trial to draw a guess."
                 session.follows -> "Start playing to draw a guess."
@@ -971,7 +1052,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                     ". Check that your sensor (or watch) is connected and sending. Until a fresh reading comes, this track gets no input and no guess can be drawn."
             }
             else -> "Drag across the right part of the chart to guess ${span(rules, System.currentTimeMillis())}: ${minutes(rules.horizonS)}; a part you leave out follows the line you drew" +
-                (if (rules.startInS > 0) ", starting in ${minutes(rules.startInS)}" else "") + "."
+                (if (rules.startInS > 0) ", starting in ${minutes(rules.startInS)}" else "") + "." + late(System.currentTimeMillis())
         }
     }
 
@@ -980,6 +1061,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val guesses = chart.guesses ?: return
         // This copy must be the saved one, or the locked guess would be sent but never kept with the trial.
         if (store.rev(entry.id) != entry.rev) { reloadIfBehind(); return }
+        // Past its end and waiting for the round that stops it: no guess is taken, and none is sent.
+        if (entry.endsAtMs?.let { it <= System.currentTimeMillis() } == true) { hint.text = "This trial's time is up; it stops in a moment. Start it again to guess."; return }
         val out = try { session.lock(rules.track, guesses, System.currentTimeMillis()) } catch (e: GuessRefused) { hint.text = e.message; return }
         drafts.remove("${entry.id}/${rules.track}")
         scope.launch {
@@ -1000,8 +1083,18 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 try {
                     val shown = current
                     val before = shown?.session?.results?.size
-                    runner.round(entries.toList()).forEach { (id, round) -> status[id] = words(round, entries.firstOrNull { it.id == id }?.localOnly == true) }
+                    val rounds = runner.round(entries.toList())
+                    rounds.forEach { (id, round) -> status[id] = words(round, entries.firstOrNull { it.id == id }?.localOnly == true) }
+                    // A trial whose time was up played its last round above and stopped; one that could not play is stopped here.
+                    val over = rounds.filterValues { it.ended }.keys + TrialRounds.endDue(this@TrialsActivity, say = false)
                     reloadIfBehind()
+                    if (over.isNotEmpty()) {
+                        over.forEach { status[it] = "Stopped: the time set for this trial was up." }
+                        TrialRounds.schedule(this@TrialsActivity)
+                        if (page == "list" || page == "trial") show()
+                        if (entries.none { it.running }) break
+                        continue
+                    }
                     // A finished guess changes the page; otherwise only the charts and the status line move.
                     // The page open now is the one refreshed: a trial opened while the round read (the first read of a
                     // day takes seconds) would otherwise keep its empty chart until the next round.
@@ -1023,6 +1116,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val now = System.currentTimeMillis()
         charts.forEach { (track, chart) -> entry.trial.track(track)?.let { chart.show(it, session.readings(track), if (session.running) now else chartEnd(session, track), session.openCurve(track)) } }
         hints.forEach { (track, hint) -> entry.trial.track(track)?.let { hint.text = guessHint(session, it) } }
+        lengthLine?.invoke()
     }
 
     private fun words(round: TrialRunner.Round, localOnly: Boolean = false): String = when {
@@ -1069,7 +1163,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             val entry = current ?: entries.firstOrNull { it.session != null } ?: return@launch
             val session = entry.session ?: return@launch
             if (current !== entry) open(entry)
-            if ("start" in auto && !session.running) { session.start(System.currentTimeMillis()); store.save(entry); TrialRounds.schedule(this@TrialsActivity); show(); startLoop() }
+            if ("start" in auto && !session.running) { session.start(System.currentTimeMillis()); entry.began(System.currentTimeMillis()); store.save(entry); TrialRounds.schedule(this@TrialsActivity); show(); startLoop() }
             if ("guess" in auto) {
                 delay(6000)
                 for (rules in entry.trial.predicted) {

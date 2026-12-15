@@ -1267,3 +1267,56 @@ Waiting on gluco-astra: the recheck of a688ad5 (asked 649629536, reply by about 
   value carried through partial reports); a known-value check of carbs on board with a profile beyond the phone on a screen.
   `.worktrees/meal-profile` (local branch `short-lanes`, landed) can be removed.
 - Next version commit: `43L to "0.1.38"`. Nothing of mine runs. Emulator command files: next is cmd-205.
+
+## 2026-12-14, 23:10 CET: 0.1.38 is published (Livia's steps, heart rate, trials, Customize)
+
+- **Published 23:02 CET** (`gh release view`: not a draft, latest, seven files). Version commit d4f2fde on main, tag `v0.1.38` on
+  the F-Droid commit 86ff68d, `full-v0.1.38` on d4f2fde, `fdroid` pushed. Jobs 6870220 (free + core check), 6870221 (full +
+  check_builds), `jobs/sign-release-0.1.38.sh` (five "compare ok"), files and `NOTES.md` in `release-0.1.38/`. Told Livia
+  (650129712) with what was not checked: real steps and a watch's heart rate through Health Connect, the steps prompt.
+- **What it holds** (Livia 650118452, 650118583; gluco-astra cleared 5bd2858, 650125610): `StepsSource` (Health Connect
+  aggregate per 15 min, `READ_STEPS`, asked from Edit Home's Steps switch, nothing kept); heart rate drawn from kept values
+  first, read again on return and every 5 min, a failed read keeps the screen, Health Connect start = last finished read
+  minus an overlap (`track-health` pref `syncedAt`); Trials: the open page refreshed after each round, a stopped chart ends
+  at its last reading (`TrialCurveView.live`), no drafts while stopped; Back through `OnBackInvokedDispatcher` on Trials, Any
+  model and Workouts (target SDK 36 no longer calls `onBackPressed`); the Customize chip beside the unit removed.
+- gluco-astra's follow-up (650126441) landed after the release, a023e1c (not in 0.1.38): an empty stopped chart says "No readings yet" to a
+  screen reader, without a time or scrolling hint. **Open:** Livia's word on whether her trial fills on 0.1.38 (asked for the grey line
+  under its title if not). Issues 46 and 47 as before. The emulator on gpu1 did not reach the Nocturne site this evening
+  (`trialwalk/noct.out`: server unreachable); the walk ran on demo data (`jobs/trialwalk/walk2.py`, `demo3` 8 of 8).
+- Next version commit: `44L to "0.1.39"`. Nothing of mine runs. Emulator command files: next is cmd-209.
+
+## 2026-12-15, 13:10 CET: the phone flags GlucoPhone for high CPU (open)
+
+The maintainer's Device care screenshot (message 650290218) flags GlucoPhone "High CPU usage" on 11, 12, 14 and 15
+December, not on 9, 10 or 13. Nothing is measured yet. Read from the code only: the glucose warnings use the forecast
+in a five-minute background check since 11 December (b229cab), trials run with the screen closed since f8de7b1, and
+the Kron LSTM card came on 12 December (f994bf7). `PhoneRepository.forecast` caches by horizon and readings, so one
+new reading can run a neural model once per horizon asked (Home, warnings, predictive alarm, each watch).
+Asked of her in 650290770: the phone's per-app battery page, the selected model, whether a trial runs and its
+background interval. Next step on her answer: measure, then cut the repeated runs (one run at the longest horizon is
+the first idea, unchecked). She was told not to use "Put app in deep sleep".
+
+## 2026-12-15, 17:10 CET: after the maintainer's CPU report (state)
+
+On main since 0.1.38, none released: a023e1c (screen-reader text), 91813d1 (a heart-rate record already kept is
+skipped), b30d5e8 (Analysis: saved history first, 24 h by default with 3, 7, 14 days, indexed history merge),
+0f43608 (usage guide: "Battery and processor use"). In review, not landed: branch `one-run` 3fd4e3e (one model run per
+reading serves every forecast length), build 6881483, asked of gluco-astra in 650360857.
+
+Measured on the emulator (public Nocturne record, 0.1.38 debug build; scripts and logs in
+the data folder's `jobs/cpucost/`, `cpu.py` to `cpu5.py`): background idle 0.01 s per 20 min; one trial at
+5 min 1.4 s; three trials 2.0 s; one trial at 30 s 7.7 s; Home open 10 min with Linear trend 1.9 s, with KronLSTM
+88 s (began after a reinstall, so one model load is in it). Not measured: warnings in the background with KronLSTM
+(the script never got the warnings switched on: "Save warnings" was tapped and no `enabled` value appeared in the
+preferences, then Android's notification prompt came), a shared trial, a real phone, the number of model runs.
+An Analysis open from outside the app does not work (`am start` of InsulinAnalysisActivity lands on the launcher):
+go through the Analysis tab and "Insulin analysis".
+
+Waiting on the maintainer: the trial length (mockup in 650294273; she asked for hours; my proposal 3 h, 12 h, 1 day,
+3 days, 1 week, 2 weeks, until stopped, 1 day preselected; gluco-astra suggests 1, 2, 4, 8 hours and "Change trial
+duration"; copy in human decisions 650294321), whether trials already running get an end, and whether she wants a
+release now. Issue 48: basal as set and as changed, ISF and ICR against pump settings (gluco-astra posted a mockup,
+650319913). Follow-ups not filed yet: Analysis' saved pass waits on the repository lock while Home fetches; the
+trial page's interval caption is stale after "Change how often" until the page is drawn again.
+Next emulator command file is cmd-214; no job of mine runs except the build above.

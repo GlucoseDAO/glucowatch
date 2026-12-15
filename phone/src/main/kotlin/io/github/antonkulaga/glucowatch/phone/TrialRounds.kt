@@ -30,6 +30,60 @@ import kotlinx.coroutines.launch
  */
 object TrialRounds {
     const val DEFAULT_SECONDS = 300
+    /** A trial stops by itself after this long unless the person chooses otherwise; 0 is until they stop it. */
+    const val DEFAULT_LENGTH_S = 2 * 3600
+    /** The lengths offered before the start, in seconds. */
+    val LENGTHS = listOf(2 * 3600, 4 * 3600, 8 * 3600, 86_400, 3 * 86_400, 7 * 86_400, 0)
+    /** What "Run longer" offers, in seconds added to the end; 0 is until the person stops it. */
+    val EXTENSIONS = listOf(2 * 3600, 8 * 3600, 86_400, 7 * 86_400, 0)
+    /** A trial that was running when ends arrived (0.1.39) gets this long from the first read of it ([TrialStore]). */
+    const val LEGACY_LENGTH_S = 7 * 86_400
+    private const val ENDED_CHANNEL = "trial_ended"
+
+    fun span(seconds: Int) = when {
+        seconds % 604_800 == 0 -> (seconds / 604_800).let { if (it == 1) "1 week" else "$it weeks" }
+        seconds % 86_400 == 0 -> (seconds / 86_400).let { if (it == 1) "1 day" else "$it days" }
+        else -> (seconds / 3600).let { if (it == 1) "1 hour" else "$it hours" }
+    }
+
+    /**
+     * Stops every running trial whose time is up and that no round ended (a round is its normal end, and scores what
+     * was due: [TrialRunner.round]; a paused trial, or one whose copy was behind, comes here), at that time and not
+     * at the moment it was noticed. Called after each round. Returns the ids it stopped; [say] tells the person.
+     */
+    fun endDue(context: Context, now: Long = System.currentTimeMillis(), say: Boolean = true): List<String> {
+        val store = TrialStore(context)
+        val ended = mutableListOf<TrialEntry>()
+        for (entry in store.all()) {
+            val session = entry.session ?: continue
+            if (!session.running) continue
+            val end = entry.endsAtMs ?: continue
+            if (end > now) continue
+            session.stop(end); entry.endsAtMs = null
+            if (store.saveIfCurrent(entry)) ended += entry
+        }
+        if (ended.isEmpty()) return emptyList()
+        schedule(context)
+        if (say) sayEnded(context, ended)
+        return ended.map { it.id }
+    }
+
+    /** The notification that a trial stopped by itself. */
+    internal fun sayEnded(context: Context, ended: List<TrialEntry>) {
+        if (ended.isEmpty()) return
+        runCatching {
+            val manager = context.getSystemService(android.app.NotificationManager::class.java)
+            manager.createNotificationChannel(android.app.NotificationChannel(ENDED_CHANNEL, "Trials that ended",
+                android.app.NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Says when a trial stopped by itself" })
+            ended.forEach { entry ->
+                val open = PendingIntent.getActivity(context, entry.id.hashCode(), Intent(context, TrialsActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+                manager.notify(entry.id.hashCode(), android.app.Notification.Builder(context, ENDED_CHANNEL).setSmallIcon(R.drawable.ic_launcher)
+                    .setContentTitle("${entry.trial.title.ifBlank { "Your trial" }} has ended")
+                    .setContentText("It ran for the time you set. Tap to see your scores or run it again.")
+                    .setContentIntent(open).setAutoCancel(true).build())
+            }
+        }.onFailure { android.util.Log.w("GlucoTrials", "Could not say that a trial ended", it) }
+    }
     /** Under this, a foreground service; at or above, the periodic job. */
     const val FAST_BELOW_SECONDS = 300
     /** The intervals offered, in seconds; 0 is "only while the Trials screen is open". */
@@ -83,11 +137,16 @@ object TrialRounds {
         val now = System.currentTimeMillis()
         // A little slack (a fifth of the interval, at most a minute), so a wake-up a moment early still counts.
         val due = TrialStore(context).all().filter { entry ->
-            entry.running && entry.backgroundSeconds > 0 &&
-                now - prefs.getLong(entry.id, 0L) >= entry.backgroundSeconds * 1000L - minOf(60_000L, entry.backgroundSeconds * 200L)
+            entry.running && entry.backgroundSeconds > 0 && (entry.endsAtMs?.let { it <= now } == true ||
+                now - prefs.getLong(entry.id, 0L) >= entry.backgroundSeconds * 1000L - minOf(60_000L, entry.backgroundSeconds * 200L))
         }
+        if (due.isNotEmpty()) {
+            val rounds = TrialRunner(context).round(due, now)
+            val over = due.filter { rounds[it.id]?.ended == true }
+            if (over.isNotEmpty()) { schedule(context); sayEnded(context, over) }
+        }
+        endDue(context, now)
         if (due.isEmpty()) return
-        TrialRunner(context).round(due, now)
         prefs.edit().apply { due.forEach { putLong(it.id, now) } }.apply()
     }
 }

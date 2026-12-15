@@ -63,7 +63,7 @@ internal object ReleaseCheckData {
 }
 
 class LiveAnalysisPreviewActivity : InsulinAnalysisActivity() {
-    override suspend fun sample(now: Long): Sample {
+    override suspend fun sample(now: Long, refresh: Boolean): Sample {
         val f=ReleaseCheckData.fixture()
         return Sample(InsulinResponse.analyse(f.events,f.readings),f.readings.last().timeMillis,"Synthetic CGM and pump - not personal data")
     }
