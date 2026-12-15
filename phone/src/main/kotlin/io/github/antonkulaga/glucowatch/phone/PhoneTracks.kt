@@ -98,7 +98,7 @@ internal class PhoneTracks(private val context: Context) {
     fun heartRecords(records:Sequence<HeartRecord>) {
         // Read at the first record. A key leaves it as soon as that record is written here, so a second record of
         // the same source and id in one page is compared with the store as it then is, not as it was.
-        var kept:MutableMap<Pair<String,String>,List<String?>>?=null
+        var kept:MutableMap<Pair<String,String>,List<String>>?=null
         records.forEach {record->
             val index=kept?:store.refresh().segments.filter {it.spec.owner==BODY&&it.spec.member.isNotEmpty()}
                 .groupBy({it.spec.source to it.spec.member},{it.spec.input}).toMutableMap().also {kept=it}
