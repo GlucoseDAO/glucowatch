@@ -34,6 +34,14 @@ class AnyManifestTest {
         assertEquals(12345L, AnyManifest.parse(json.replaceFirst("{", """{"max_bytes":12345,""")).maxBytes)
     }
 
+    @Test fun `a photo input opens the rear camera unless it names the front`() {
+        val tensor = "\"tensor\": \"pixels\""
+        assertEquals("rear", (AnyManifest.parse(json).input as AnyManifest.ImageInput).camera)
+        val front = AnyManifest.parse(json.replaceFirst(tensor, "$tensor, \"camera\": \"front\"")).input
+        assertEquals("front", (front as AnyManifest.ImageInput).camera)
+        assertFailsWith<IllegalArgumentException> { AnyManifest.parse(json.replaceFirst(tensor, "$tensor, \"camera\": \"back\"")) }
+    }
+
     @Test fun `bad contracts say what needs changing`() {
         fun refused(text: String, words: String) {
             val failure = assertFailsWith<IllegalArgumentException> { AnyManifest.parse(text) }
