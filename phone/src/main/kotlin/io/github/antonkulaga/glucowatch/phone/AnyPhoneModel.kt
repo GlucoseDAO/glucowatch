@@ -19,6 +19,8 @@ import kotlinx.coroutines.withContext
 
 /** A checked local graph and its photo or sensor contract. Each use owns its native objects until the result is copied. */
 internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest) {
+    /** The graph this model runs, so two readings of one installation can be told apart. */
+    val graphFile: File get() = graph
     /** A model fed a recording (the phone's sensors, or the camera as one) rather than a photo. */
     val sensors get() = manifest.recorded
     /** A model fed the camera filming a fingertip. */
