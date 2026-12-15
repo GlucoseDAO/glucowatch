@@ -102,14 +102,56 @@ class SourceSyncTest {
     }
 
     @Test
-    fun `how long a hole waits grows with its age and ends at the source's reach`() {
+    fun `how long a hole waits grows with its age`() {
         val hour = 3_600_000L; val now = 100 * hour
-        assertEquals(false, SourceSync.holeWaits(now - 2 * hour, null, now, 24 * hour))
-        assertEquals(true, SourceSync.holeWaits(now - 2 * hour, now - 29 * 60_000, now, 24 * hour))
-        assertEquals(false, SourceSync.holeWaits(now - 2 * hour, now - 31 * 60_000, now, 24 * hour))
-        assertEquals(true, SourceSync.holeWaits(now - 20 * hour, now - 4 * hour, now, 24 * hour))
-        assertEquals(false, SourceSync.holeWaits(now - 20 * hour, now - 6 * hour, now, 24 * hour))
-        assertEquals(true, SourceSync.holeWaits(now - 25 * hour, null, now, 24 * hour))
+        assertEquals(false, SourceSync.holeWaits(now - 2 * hour, null, now))
+        assertEquals(true, SourceSync.holeWaits(now - 2 * hour, now - 29 * 60_000, now))
+        assertEquals(false, SourceSync.holeWaits(now - 2 * hour, now - 31 * 60_000, now))
+        assertEquals(true, SourceSync.holeWaits(now - 20 * hour, now - 4 * hour, now))
+        assertEquals(false, SourceSync.holeWaits(now - 20 * hour, now - 6 * hour, now))
+    }
+
+    private fun shareRun(kept: List<Long>, now: Long, fail: Int = 0, fetches: Int = 3): List<Int> {
+        val minutes = mutableListOf<Int>()
+        var failures = fail
+        val transport = HttpTransport { request ->
+            when {
+                "AuthenticatePublisherAccount" in request.url -> HttpResponse(200, "\"11111111-2222-3333-4444-555555555555\"")
+                "LoginPublisherAccountById" in request.url -> HttpResponse(200, "\"66666666-7777-8888-9999-000000000000\"")
+                failures-- > 0 -> HttpResponse(503, "busy")
+                else -> { minutes += request.url.substringAfter("minutes=").substringBefore("&").toInt(); HttpResponse(200, "[${reading(now - 60_000, 110)}]") }
+            }
+        }
+        val cache = MapCache().apply { map[SourceSync.READINGS] = CacheFormat.encodeReadings(kept.map { GlucoseReading(it, 100, Trend.None) }) }
+        val sync = SourceSync(cache, transport, retainMs = 7 * SourceSync.DAY_MS)
+        repeat(fetches) { runCatching { sync.fetch(SourceAccount.Share(Region.OUS, "user", "pass"), chartHours = 3, now = now) } }
+        return minutes
+    }
+    private fun every5(from: Long, until: Long) = generateSequence(from) { it + 300_000 }.takeWhile { it <= until }.toList()
+
+    @Test
+    fun `a hole that begins before the source's reach and ends inside it is asked for from the limit`() {
+        val hour = 3_600_000L; val now = 1_745_000_000_000L
+        // Kept up to 30 h ago, then the latest hour: Share still has the last 24 h of that hole.
+        val minutes = shareRun(every5(now - 40 * hour, now - 30 * hour) + every5(now - hour, now - 120_000), now)
+        assertEquals(DexcomShareClient.MAX_MINUTES, minutes[0])
+        assertTrue(minutes[1] < 30, "asked once, then only past the newest reading: ${minutes}")
+    }
+
+    @Test
+    fun `a failed fetch marks no hole as asked about`() {
+        val hour = 3_600_000L; val now = 1_745_000_000_000L
+        val minutes = shareRun(every5(now - 20 * hour, now - 12 * hour) + every5(now - hour, now - 120_000), now, fail = 2)
+        assertTrue(minutes[0] > 700, "the first answered request still reaches back over the hole: $minutes")
+    }
+
+    @Test
+    fun `one request over several holes marks them all`() {
+        val hour = 3_600_000L; val now = 1_745_000_000_000L
+        val kept = every5(now - 20 * hour, now - 12 * hour) + every5(now - 11 * hour - 1_800_000, now - 11 * hour) +
+            every5(now - 10 * hour - 1_800_000, now - 10 * hour) + every5(now - hour, now - 120_000)
+        val minutes = shareRun(kept, now)
+        assertTrue(minutes[0] > 700); assertTrue(minutes[1] < 30 && minutes[2] < 30, "the later holes were covered by the first request: $minutes")
     }
 
     @Test
