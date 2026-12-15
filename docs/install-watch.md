@@ -165,7 +165,7 @@ signing-key or version checks.
    reading in the middle), **Gluco Arc Side** (large digits on the right), **Gluco Arc Lite** (thin digits on the
    right), **Classic Side** (thin upright digits on the right) **Gluco Arc Lite Curved** (thin digits bent along
    the rim), **Iris** (the last two hours and the forecast as spikes around the rim, one every five minutes, with
-   the reading and a small clock inside), **Clean** (hour and minutes on one line at the top) and **Bold** (a tall
+   the reading and a small clock inside), **Technical** (hour and minutes on one line at the top) and **Technical Side Chubby** (a tall
    hour over minutes on the right, behind a thin split). The reading, its change and its age stay on
    the left on all but Iris, outlined in black; only the line crosses the face. The forecast ("85 in 30 min") is in the
    bottom middle on Classic and on the left on the others. Update both the watch app and the face to get this

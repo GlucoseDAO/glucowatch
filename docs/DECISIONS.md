@@ -484,3 +484,15 @@ it, comes from the meals so counted. With no profile saved, only the phone's log
 counting a source's entries by matching times because it lost a snack and doubled a meal; this rule keeps the snack
 (one entry of a place per meal, the partner nearest in amount) and can be corrected. Rejected: asking at every meal;
 adding the amounts of every place; a prompt when two entries look alike.
+
+## D42 — Dinu's two faces join the clock list as Technical and Technical Side Chubby (2026-12-16)
+
+Livia, 2026-12-16, in `#glucowatch > general chat`, after the emulator pictures of the Clean and Bold layouts from
+Dinu's pull request 31: "Let's call the watch faces technical and technical side chubby and add them to the
+collection", "Merge them", then "after merging the faces and solving the issue do release 1.40".
+
+Decided: the two layouts are clocks 8 and 9 of the face editor's Clock list, **Technical** (hour and minutes on one
+line at the top) and **Technical Side Chubby** (a tall hour over minutes on the right, behind a thin split), after
+Iris so earlier choices keep their numbers. The app is unchanged: the reading stays at the left as on every clock.
+Rejected: the pull request's own design, a style picked in the phone app with the face's clock drawn by a hidden slot,
+which conflicts with the clock list main has had since the Gluco Arc clocks.

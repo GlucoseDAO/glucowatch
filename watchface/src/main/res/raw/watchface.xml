@@ -3,7 +3,7 @@
   GlucoWatch face (Watch Face Format v1, 450x450 design canvas, laid out for a round screen).
   Back to front: a light gray in-range tint, then the type, then a thin glucose line.
   The clock is a choice in the watch's face editor: Classic (translucent white Modak digits, stacked in the
-  middle), Gluco Arc (digits that fill the dial), Gluco Arc Side (digits that fill its right half) Gluco Arc Lite (thin digits there), Classic Side (thin upright digits there) Gluco Arc Lite Curved (thin digits bent along the rim) Iris (glucose around the rim, a small clock inside), Clean (hour:minute on one line at the top) or Bold (a tall hour over minute in the right half, behind a split).
+  middle), Gluco Arc (digits that fill the dial), Gluco Arc Side (digits that fill its right half) Gluco Arc Lite (thin digits there), Classic Side (thin upright digits there) Gluco Arc Lite Curved (thin digits bent along the rim) Iris (glucose around the rim, a small clock inside), Technical (hour:minute on one line at the top) or Technical Side Chubby (a tall hour over minute in the right half, behind a split).
   The reading, its change and age and the forecast words are painted by the app, left of the centre. Date, heart rate and battery sit on the rim.
   All glucose data comes from the GlucoWatch app through complications:
     slot 0  value + trend      (GlucoseValueComplicationService, SMALL_IMAGE)
@@ -247,7 +247,7 @@
                 </PartText>
             </ListOption>
             <ListOption id="7">
-                <!-- Clean (Dinu's, pull request 31): hour:minute on one line above the reading. Added after Iris, so earlier choices keep their numbers. -->
+                <!-- Technical (Dinu's, pull request 31): hour:minute on one line above the reading. Added after Iris, so earlier choices keep their numbers. -->
                 <PartText x="75" y="72" width="300" height="76">
                     <Variant mode="AMBIENT" target="alpha" value="200" />
                     <Text align="CENTER">
@@ -258,7 +258,7 @@
                 </PartText>
             </ListOption>
             <ListOption id="8">
-                <!-- Bold (Dinu's, pull request 31): hour over minute in the right half, stretched into one tall tower, and a thin split down the middle. -->
+                <!-- Technical Side Chubby (Dinu's, pull request 31): hour over minute in the right half, stretched into one tall tower, and a thin split down the middle. -->
                 <PartText name="hour" x="230" y="60" width="184" height="190" pivotX="0.5" pivotY="0.5" scaleX="0.92" scaleY="1.6">
                     <Variant mode="AMBIENT" target="alpha" value="150" />
                     <Text align="CENTER">
@@ -666,7 +666,7 @@
                 </Group>
             </ListOption>
             <ListOption id="7">
-                <!-- Clean: weekday and day above the time. -->
+                <!-- Technical: weekday and day above the time. -->
                 <PartText x="125" y="50" width="200" height="28">
                     <Text align="CENTER">
                         <Font family="SYNC_TO_DEVICE" size="20" weight="MEDIUM" color="#FF9AA3A8">
@@ -718,7 +718,7 @@
                 </Group>
             </ListOption>
             <ListOption id="8">
-                <!-- Bold: the day at the top of the left half, right-aligned to the split. -->
+                <!-- Technical Side Chubby: the day at the top of the left half, right-aligned to the split. -->
                 <PartText x="64" y="92" width="150" height="28">
                     <Text align="END">
                         <Font family="SYNC_TO_DEVICE" size="20" weight="MEDIUM" color="#FFFFFFFF">
