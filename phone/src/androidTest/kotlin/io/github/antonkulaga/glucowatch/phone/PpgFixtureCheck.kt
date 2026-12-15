@@ -2,10 +2,7 @@ package io.github.antonkulaga.glucowatch.phone
 
 import glucowatch.core.anymodel.AnyManifest
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
+import org.json.JSONObject
 import java.io.File
 import kotlin.math.abs
 
@@ -25,10 +22,10 @@ internal object PpgFixtureCheck {
         require(fixtures.isNotEmpty()) { "No float fixtures under $folder" }
         for (fixture in fixtures) {
             val raw = fixture.resolve("raw.csv").readLines().drop(1).filter { it.isNotBlank() }.map { it.trim().toDouble() }.toDoubleArray()
-            val windows = (Json.parseToJsonElement(fixture.resolve("fixture.json").readText()) as JsonObject)["windows"] as JsonArray
-            val verdicts = windows.map { ((it as JsonObject)["accepted"] as JsonPrimitive).content.toBoolean() }
-            val expected = windows.last { ((it as JsonObject)["accepted"] as JsonPrimitive).content.toBoolean() }
-                .let { (((it as JsonObject)["fp32"] as JsonObject)["age"] as JsonPrimitive).content.toDouble() }
+            val windows = JSONObject(fixture.resolve("fixture.json").readText()).getJSONArray("windows")
+            val entries = (0 until windows.length()).map { windows.getJSONObject(it) }
+            val verdicts = entries.map { it.getBoolean("accepted") }
+            val expected = entries.last { it.getBoolean("accepted") }.getJSONObject("fp32").getDouble("age")
             var index = 0
             val result = model.run(raw) { verdicts[index++] }
             val age = result.values?.single()?.value?.toDouble() ?: error("${fixture.name}: no window accepted")
