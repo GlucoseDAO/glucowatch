@@ -16,6 +16,11 @@ class ExerciseSmokeTest : Instrumentation() {
     override fun onStart() {
         val result = Bundle()
         try {
+            if (options.getString("mode") == "ppg-fixtures") {
+                val folder = java.io.File(options.getString("folder") ?: error("Give folder, a pushed pulse model with its fixtures"))
+                result.putString("result", "Pulse fixtures replayed within 0.01: " + PpgFixtureCheck.verify(folder))
+                finish(Activity.RESULT_OK, result); return
+            }
             if (options.getString("mode") == "solo-trials") {
                 SoloTrialIntegrationCheck.verify(targetContext)
                 result.putString("result", "Solo creation, both sensor tracks, local predictions/scoring, restart persistence, zero backend calls/outbox, source isolation and shared-trial compatibility passed. Synthetic state cleared.")

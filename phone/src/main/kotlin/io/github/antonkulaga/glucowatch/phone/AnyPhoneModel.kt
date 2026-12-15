@@ -23,16 +23,22 @@ internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest)
     val sensors get() = manifest.recorded
     /** A model fed the camera filming a fingertip. */
     val camera get() = manifest.input as? AnyManifest.CameraInput
+    /** A model fed a raw optical pulse recording, chunk by chunk, with its state kept (issue 49). */
+    val ppg get() = manifest.input as? AnyManifest.PpgInput
 
     /** How long the last finished run took; null before one, and after a run that failed. */
     @Volatile var lastTiming: glucowatch.core.anymodel.ModelTiming? = null
         private set
 
-    private val inputShape = (manifest.input as? AnyManifest.ImageInput)?.let { longArrayOf(1, 3, it.crop.toLong(), it.crop.toLong()) }
-        ?: longArrayOf(1, manifest.recorded!!.channels.size.toLong(), -1)
+    private val inputShape = when (val input = manifest.input) {
+        is AnyManifest.ImageInput -> longArrayOf(1, 3, input.crop.toLong(), input.crop.toLong())
+        is AnyManifest.PpgInput -> longArrayOf(1, input.chunkSamples.toLong())
+        else -> longArrayOf(1, manifest.recorded!!.channels.size.toLong(), -1)
+    }
 
     /** Catch a mismatched manifest before the entry shows up as installed. */
     fun check() = useSession { _, session ->
+        ppg?.let { return@useSession checkPpg(session, it) }
         val input = session.inputInfo[manifest.input.tensor]?.info as? TensorInfo
         val kind = if (sensors != null) "sensor input [1, ${inputShape[1]}, T]" else "image input"
         require(session.inputNames == setOf(manifest.input.tensor) && input?.type == OnnxJavaType.FLOAT &&
@@ -120,6 +126,72 @@ internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest)
         } finally { bitmap.recycle() }
     }
 
+    private fun checkPpg(session: OrtSession, input: AnyManifest.PpgInput) {
+        val expected = setOf(input.tensor, input.validTensor) + input.state.inputs
+        require(session.inputNames == expected) { "The graph's inputs must be ${expected.joinToString()}" }
+        val samples = session.inputInfo[input.tensor]?.info as? TensorInfo
+        require(samples?.type == OnnxJavaType.FLOAT && samples.shape.fits(inputShape)) {
+            "The graph needs float32 ${input.tensor} of [1, ${input.chunkSamples}]"
+        }
+        val mask = session.inputInfo[input.validTensor]?.info as? TensorInfo
+        require(mask?.type == OnnxJavaType.BOOL && mask.shape.fits(longArrayOf(1, (input.chunkSamples / input.patchSamples).toLong()))) {
+            "The graph needs a boolean ${input.validTensor} of one value per ${input.patchSamples} samples"
+        }
+        input.state.inputs.forEachIndexed { i, name ->
+            val shape = longArrayOf(1) + input.state.shapes.getValue(name).map { it.toLong() }
+            listOf(name, input.state.outputs[i]).forEach { tensor ->
+                val info = (session.inputInfo[tensor] ?: session.outputInfo[tensor])?.info as? TensorInfo
+                require(info?.type == OnnxJavaType.FLOAT && info.shape.fits(shape)) { "The graph's $tensor must be float32 of ${shape.toList()}" }
+            }
+        }
+        val output = session.outputInfo[manifest.output.tensor]?.info as? TensorInfo
+        require(output?.type == OnnxJavaType.FLOAT && output.shape.fold(1L) { a, b -> a * maxOf(b, 1L) } == 1L) {
+            "The graph must return one float32 value in ${manifest.output.tensor}"
+        }
+    }
+
+    /** What a pulse recording gave: the values after the last accepted window, and how many windows were used. */
+    data class PulseResult(val values: List<AnyValues.NamedValue>?, val accepted: Int, val refused: Int)
+
+    /**
+     * A pulse recording on the model's clock, without gaps, through the recipe and the graph. [accept] is the window
+     * gate on a scaled window. Null values when no window was accepted.
+     */
+    suspend fun run(raw: DoubleArray, accept: (DoubleArray) -> Boolean): PulseResult = withContext(Dispatchers.Default) {
+        lastTiming = null
+        val input = requireNotNull(ppg) { "This model does not read a pulse recording" }
+        require(raw.size >= input.minSeconds * input.rateHz) { "This model needs at least ${input.minSeconds} s of pulse signal" }
+        val started = SystemClock.elapsedRealtime()
+        val trimmed = if (raw.size > input.maxSeconds * input.rateHz) raw.copyOfRange(raw.size - input.maxSeconds * input.rateHz, raw.size) else raw
+        val windows = glucowatch.core.anymodel.PpgPrep.windows(trimmed, input.rateHz.toDouble(), input.invert, input.windowSamples)
+        val kept = windows.filter { accept(it) }
+        timed(started) { environment, session ->
+            val stream = glucowatch.core.anymodel.PpgStream(input)
+            val step = glucowatch.core.anymodel.PpgStream.Step { samples, valid, state ->
+                val feeds = LinkedHashMap<String, OnnxTensor>()
+                try {
+                    feeds[input.tensor] = OnnxTensor.createTensor(environment, FloatBuffer.wrap(samples), longArrayOf(1, samples.size.toLong()))
+                    feeds[input.validTensor] = OnnxTensor.createTensor(environment, arrayOf(valid))
+                    state.forEach { (name, values) ->
+                        val shape = longArrayOf(1) + input.state.shapes.getValue(name).map { it.toLong() }
+                        feeds[name] = OnnxTensor.createTensor(environment, FloatBuffer.wrap(values), shape)
+                    }
+                    session.run(feeds).use { result ->
+                        fun read(name: String): FloatArray {
+                            val tensor = result.get(name).orElse(null) as? OnnxTensor ?: throw IllegalStateException("The graph gave no $name")
+                            val buffer = tensor.floatBuffer
+                            return FloatArray(buffer.remaining()).also(buffer::get)
+                        }
+                        read(manifest.output.tensor)[0] to input.state.outputs.associateWith { read(it) }
+                    }
+                } finally { feeds.values.forEach { it.close() } }
+            }
+            kept.forEach { w -> stream.window(FloatArray(w.size) { i -> w[i].toFloat() }, step) }
+            PulseResult(stream.estimate?.let { AnyValues.map(floatArrayOf(it), manifest.output as AnyManifest.ValuesOutput) },
+                kept.size, windows.size - kept.size)
+        }
+    }
+
     /** [useSession] for a run whose input was made ready since [started]: keeps what each part took. */
     private fun <T> timed(started: Long, block: (OrtEnvironment, OrtSession) -> T): T {
         val ready = SystemClock.elapsedRealtime()
@@ -143,6 +215,7 @@ internal class AnyPhoneModel(private val graph: File, val manifest: AnyManifest)
 
     private fun LongArray.isVector(dynamic: Boolean): Boolean {
         // A score per sample: [T] or [1, T], T unknown until a recording is fed.
+        if (ppg != null) return true
         if (sensors != null) return size == 1 || (size == 2 && (this[0] == 1L || this[0] < 0))
         val count = (manifest.output as AnyManifest.ValuesOutput).values.size.toLong()
         return fits(longArrayOf(count), dynamic) || fits(longArrayOf(1, count), dynamic)
