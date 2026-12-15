@@ -1440,3 +1440,19 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   word** once issue 50 (branch `card-refresh`, review asked 650551719) lands; next version commit `45L`→ check the
   last one's number. Her signal-loss report on 0.1.38 passed to the lead (650552745, answer asked by 10:00 CET), a
   question to her (650552706). Battery: she checks 0.1.39 (650552774).
+
+## 2026-12-16, 01:00 CET: state before a reset
+
+- **0.1.40 (Livia's word, 650551169):** publish once `card-refresh` (issue 50, 3322a6b, gluco-astra asked 650551719)
+  lands. On main for it: in-app camera (b7c8661), Install on watch form (53bc731), Technical faces (9138023, D42).
+  Release procedure as 0.1.39's section above (version commit in the three modules, free + full jobs, signing script,
+  `gh release view` before saying it is out). Tell Livia when out.
+- **Pulse age (issue 49), owner's yes to the mockup (650553415), told the order (650553475):** branch `ppg-input`
+  (worktree `.worktrees/ppg-input`, pushed, head be793b6): PpgPrep + gate, ppg manifest kind, PpgStream, phone runner,
+  `ppg-fixtures` instrumentation, `ppg` watch-link message. Next: (1) phone pulse screen from `jobs/ppg/mockup-1.png`,
+  warning quoted from the card; (2) link request `SENSOR = 8` (lead asked 650547369, default build at 10:00 CET),
+  watch sending `ppg`; (3) debug replay of a GalaxyPPG recording on the watch emulator; (4) Samsung Health Sensor SDK
+  source in the full build (extra/), watch reports `raw_ppg`. Waiting: finger graph at the top (trainer, 650546483).
+- **Open with others:** lead on Livia's signal-loss report (650552745, by 10:00 CET); Livia's answer on what the watch
+  shows (650552706).
+- Worktrees of mine: `.worktrees/ppg-input`, `.worktrees/card-refresh`. Next emulator command file cmd-228.
