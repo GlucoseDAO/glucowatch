@@ -92,15 +92,21 @@ internal class PhoneTracks(private val context: Context) {
      * A page of Health Connect records. Home reads the last hours again every few minutes, and nearly every record
      * of such a page is kept already: the store is looked at once for the page, and a record kept from the same
      * samples is passed over before any of its old rows are read (the same test [TrackImports.member] ends on).
-     * Until 0.1.38 each record looked the store up twice and read its old rows, changed or not.
+     * Until 0.1.38 each record looked the store up twice and read its old rows, changed or not. [records] is taken
+     * one at a time, so the caller's sequence can stop between two records (a cancelled read).
      */
-    fun heartRecords(records:List<HeartRecord>) {
-        if(records.isEmpty())return
-        val kept=store.refresh().segments.filter {it.spec.owner==BODY&&it.spec.member.isNotEmpty()}.groupBy {it.spec.source to it.spec.member}
+    fun heartRecords(records:Sequence<HeartRecord>) {
+        // Read at the first record. A key leaves it as soon as that record is written here, so a second record of
+        // the same source and id in one page is compared with the store as it then is, not as it was.
+        var kept:MutableMap<Pair<String,String>,List<String?>>?=null
         records.forEach {record->
+            val index=kept?:store.refresh().segments.filter {it.spec.owner==BODY&&it.spec.member.isNotEmpty()}
+                .groupBy({it.spec.source to it.spec.member},{it.spec.input}).toMutableMap().also {kept=it}
             val input=heartInput(record.rows)
-            val older=kept[record.source to record.id]
-            if(older!=null&&older.all {it.spec.input==input})return@forEach
+            val key=record.source to record.id
+            val older=index[key]
+            if(older!=null&&older.all {it==input})return@forEach
+            index.remove(key)
             heartRecord(record.source,record.id,record.rows,record.covered)
         }
     }

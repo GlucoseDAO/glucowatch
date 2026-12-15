@@ -76,7 +76,7 @@ class HeartRateSource(private val context: Context) {
                     }
                 })
         }
-        withContext(Dispatchers.IO){tracks.heartRecords(response.records.map {record->
+        withContext(Dispatchers.IO){tracks.heartRecords(response.records.asSequence().map {record->
             ensureActive()
             val source="health_connect:"+record.metadata.dataOrigin.packageName
             val member=record.metadata.clientRecordId?.takeIf {it.isNotBlank()}?:record.metadata.id
