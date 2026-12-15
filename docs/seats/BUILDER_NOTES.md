@@ -1359,3 +1359,18 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - The model picker still waits on the owner's word on gluco-astra's mockup (650437308); none had come by 18:20.
 - `scripts/_shots_linear.py` in that worktree is the untracked linear-predictor copy of `screenshots.py` (in
   `.git/info/exclude`). Next emulator command file is cmd-217; no job of mine runs.
+
+## 2026-12-15, 18:40 CET: in-app photo camera built, in review
+
+- The owner's wish via glucosuite-ml/builder (650453861): a photo model opens the side it asks for, food the rear, both
+  switchable. Answered 650454128 (field spelled `"front"`/`"rear"` as the video inputs; their builder added `front` to
+  the three face models, 91d5a60 on the Hub). Mockup 650454485; build posted 650458538, topic `#glucowatch>photo camera`.
+- Branch `photo-camera` (02a17ef, 904aafc; worktree `.worktrees/photo-camera`): `ImageInput.camera` (default rear) with
+  a test; `PhotoCaptureActivity` (Camera2, side switch, system-bar insets, photo rotated upright in its pixels);
+  model screen and meal log start it, the camera app only when the phone has no camera. Job 6882759 core check and
+  phone debug pass. Emulator: `iow/cmd-219.sh` with `scripts/_camera_shots.py` (untracked, excluded),
+  `jobs/photo-camera/camera-2.png`; the runner takes `PHONE_ARGS="-camera-front emulated"` and `NO_WATCH=1` now.
+- **Waits on gluco-astra's review (asked 650458460, by ~20:00 CET)**; lands after it unless the owner objects. Not
+  checked: the face model's screen, a real phone.
+- `face-styles` (Clean and Bold) still waits on the owner's or the maintainer's word on its pictures (650450910).
+- Next emulator command file is cmd-220; no job of mine runs.
