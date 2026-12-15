@@ -1426,3 +1426,7 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   with no word: build on the branch**, landing only after the lead's paired-emulator check. Then: the debug replay
   source on the watch, the phone receiving it into a pulse recording, the pulse model screen (picture to the owner
   first). Still waiting: the trainer moving the finger graph to the top (650546483).
+- 00:30 CET 16 Dec: pulse age screen mockup posted to the owner (650547529, `#glucowatch>pulse age`,
+  `jobs/ppg/mockup-1.png`); the result's warning must quote the card word for word. Builds after his word, or later
+  on 16 Dec with none (D28). Open on 16 Dec, in order: the lead's answer on `SENSOR = 8` (default 10:00 CET), the watch
+  debug replay source and the phone receiving `ppg`, the pulse screen, the paired-emulator check.
