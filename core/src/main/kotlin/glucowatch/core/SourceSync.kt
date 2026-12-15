@@ -54,7 +54,7 @@ class SourceSync(
 
     private fun fetchShare(account: SourceAccount.Share, now: Long) {
         val old = CacheFormat.decodeReadings(cache.get(READINGS).orEmpty())
-        val since = refetchFrom(old, now) ?: old.lastOrNull()?.timeMillis
+        val since = askFrom(old, now, DexcomShareClient.MAX_MINUTES * 60_000L) ?: old.lastOrNull()?.timeMillis
         // Full day on first run. Later, from the last reading, or from before a hole so a
         // transmitter outage that Dexcom fills in afterwards shows up on the chart.
         val minutes = if (since == null) DexcomShareClient.MAX_MINUTES
@@ -80,7 +80,7 @@ class SourceSync(
         try {
             if (glucose) {
                 val old = CacheFormat.decodeReadings(cache.get(READINGS).orEmpty())
-                val anchor = refetchFrom(old, now) ?: old.lastOrNull()?.timeMillis
+                val anchor = askFrom(old, now, firstRunMs()) ?: old.lastOrNull()?.timeMillis
                 val since = anchor?.minus(15 * 60_000L) ?: (now - firstRunMs())
                 val readings = merge(old, client.readings(since), now, retainMs)
                 cache.put(mapOf(READINGS to CacheFormat.encodeReadings(readings)))
@@ -159,6 +159,24 @@ class SourceSync(
      */
     private fun firstRunMs() = minOf(retainMs, NIGHTSCOUT_BACKFILL_MS)
 
+    /**
+     * [refetchFrom], with a memory of the holes already asked about. A hole the source never fills (a sensor change,
+     * an hour out of range) stays in the kept history for weeks, and until 0.1.38 every refresh asked again for
+     * everything since the oldest one: a day from Share, up to five from Nightscout, each minute Home was open.
+     * A hole is asked about again only after a wait that grows with its age, and never once it is older than the
+     * source can return ([reachMs]). The newest reading falling behind is no hole and is always asked from.
+     */
+    private fun askFrom(old: List<GlucoseReading>, now: Long, reachMs: Long): Long? {
+        val asked = cache.get(HOLES_ASKED).orEmpty().split(';').mapNotNull { part ->
+            part.split(',').takeIf { it.size == 2 }?.let { (start, at) -> (start.toLongOrNull() ?: return@let null) to (at.toLongOrNull() ?: return@let null) }
+        }.toMap()
+        val from = refetchFrom(old, now) { start -> holeWaits(start, asked[start], now, reachMs) }
+        val newest = old.maxOfOrNull { it.timeMillis }
+        if (from != null && from != newest) cache.put(mapOf(HOLES_ASKED to
+            (asked.filterKeys { now - it <= retainMs } + (from to now)).entries.joinToString(";") { "${it.key},${it.value}" }))
+        return from
+    }
+
     private fun coverage(start: Long, end: Long): String {
         val ranges = ForecastTherapy.read(listOf(cache)).ranges + TherapyRange(start, end)
         val kept = mutableListOf<TherapyRange>()
@@ -183,19 +201,31 @@ class SourceSync(
         private const val CARELINK_SESSION = "carelink:session"
         const val DAY_MS = 24 * 3_600_000L
         private const val NIGHTSCOUT_BACKFILL_MS = 5 * DAY_MS
+        /** Hole starts already asked about, with when: "start,askedAt;…". */
+        const val HOLES_ASKED = "holes:asked"
+        private const val HOLE_RETRY_MS = 30 * 60_000L
+
+        /**
+         * Whether a hole that starts at [start] is left alone this time: it is older than the source reaches, or it
+         * was asked about at [askedAt] and less than a quarter of its age (at least half an hour) has passed since.
+         * A two-hour-old hole is tried every half hour, a day-old one every six hours.
+         */
+        fun holeWaits(start: Long, askedAt: Long?, now: Long, reachMs: Long): Boolean =
+            now - start > reachMs || askedAt != null && now - askedAt < maxOf(HOLE_RETRY_MS, (now - start) / 4)
 
         /**
          * Where to ask again from when the cache has a hole, or the newest reading has fallen
          * behind [now] by more than one sample. Null when the series is empty or continuous:
          * an empty cache is a first run, and a history that simply does not start at the
-         * beginning of the retain window is not a hole.
+         * beginning of the retain window is not a hole. A hole for which [waits] says so is passed over
+         * (asked about lately, or out of the source's reach); the newest reading falling behind never is.
          */
-        fun refetchFrom(readings: List<GlucoseReading>, now: Long): Long? {
+        fun refetchFrom(readings: List<GlucoseReading>, now: Long, waits: (holeStart: Long) -> Boolean = { false }): Long? {
             val times = readings.map { it.timeMillis }.filter { it <= now }.distinct().sorted()
             if (times.isEmpty()) return null
             var previous = times.first()
             for (time in times.drop(1)) {
-                if (time - previous > GlucoseHistory.GAP_MS) return previous
+                if (time - previous > GlucoseHistory.GAP_MS && !waits(previous)) return previous
                 previous = time
             }
             if (now - previous > GlucoseHistory.GAP_MS) return previous

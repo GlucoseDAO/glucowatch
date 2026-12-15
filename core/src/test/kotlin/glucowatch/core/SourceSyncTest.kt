@@ -66,6 +66,53 @@ class SourceSyncTest {
     }
 
     @Test
+    fun `a hole the source does not fill is asked about once, then again only after a wait`() {
+        val start = 1_745_000_000_000L
+        var now = start
+        val minutes = mutableListOf<Int>()
+        // The source never has the two hours before its newest readings.
+        val transport = HttpTransport { request ->
+            when {
+                "AuthenticatePublisherAccount" in request.url -> HttpResponse(200, "\"11111111-2222-3333-4444-555555555555\"")
+                "LoginPublisherAccountById" in request.url -> HttpResponse(200, "\"66666666-7777-8888-9999-000000000000\"")
+                else -> {
+                    minutes += request.url.substringAfter("minutes=").substringBefore("&").toInt()
+                    val fresh = generateSequence(start - 300_000) { it + 300_000 }.takeWhile { it <= now }.map { reading(it, 110) }
+                    HttpResponse(200, (listOf(reading(start - 2 * 3_600_000, 90)) + fresh).joinToString(",", "[", "]"))
+                }
+            }
+        }
+        val sync = SourceSync(MapCache(), transport, retainMs = 3 * SourceSync.DAY_MS)
+        val account = SourceAccount.Share(Region.OUS, "user", "pass")
+        sync.fetch(account, chartHours = 3, now = now)            // first run: the whole day
+        sync.fetch(account, chartHours = 3, now = now)            // the hole is seen and asked about
+        assertTrue(minutes[1] > 100)
+        repeat(5) { now += 300_000; sync.fetch(account, chartHours = 3, now = now) }
+        assertEquals(List(5) { 20 }, minutes.drop(2), "the next refreshes ask only past the newest reading")
+        now += 20 * 60_000; sync.fetch(account, chartHours = 3, now = now)   // 45 min after the hole was asked about
+        assertTrue(minutes.last() > 100, "a hole is asked about again after its wait")
+        now += 300_000; sync.fetch(account, chartHours = 3, now = now)
+        assertEquals(20, minutes.last())
+        // Past the day Share can return, the hole is left alone for good.
+        now = start + 26 * 3_600_000L; sync.fetch(account, chartHours = 3, now = now)
+        val before = minutes.size
+        now += 7 * 3_600_000L; sync.fetch(account, chartHours = 3, now = now)
+        now += 300_000; sync.fetch(account, chartHours = 3, now = now)
+        assertEquals(20, minutes.last()); assertEquals(before + 2, minutes.size)
+    }
+
+    @Test
+    fun `how long a hole waits grows with its age and ends at the source's reach`() {
+        val hour = 3_600_000L; val now = 100 * hour
+        assertEquals(false, SourceSync.holeWaits(now - 2 * hour, null, now, 24 * hour))
+        assertEquals(true, SourceSync.holeWaits(now - 2 * hour, now - 29 * 60_000, now, 24 * hour))
+        assertEquals(false, SourceSync.holeWaits(now - 2 * hour, now - 31 * 60_000, now, 24 * hour))
+        assertEquals(true, SourceSync.holeWaits(now - 20 * hour, now - 4 * hour, now, 24 * hour))
+        assertEquals(false, SourceSync.holeWaits(now - 20 * hour, now - 6 * hour, now, 24 * hour))
+        assertEquals(true, SourceSync.holeWaits(now - 25 * hour, null, now, 24 * hour))
+    }
+
+    @Test
     fun `forecast cache format round-trips`() {
         val p = Prediction("phone", listOf(PredictedPoint(1, 100.5, 90.0, 110.0), PredictedPoint(2, 101.0)))
         assertEquals(p, CacheFormat.decodePrediction(CacheFormat.encodePrediction(p)))
