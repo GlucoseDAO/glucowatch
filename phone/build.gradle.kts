@@ -62,8 +62,8 @@ android {
         applicationId = "io.github.antonkulaga.glucowatch.phone"
         minSdk = 29
         targetSdk = 36
-        versionCode = 43
-        versionName = "0.1.38"
+        versionCode = 44
+        versionName = "0.1.39"
         testInstrumentationRunner = "io.github.antonkulaga.glucowatch.phone.ExerciseSmokeTest"
     }
 
