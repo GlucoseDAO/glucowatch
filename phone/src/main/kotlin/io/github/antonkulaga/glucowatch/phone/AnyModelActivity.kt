@@ -186,11 +186,15 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
 
     /** The look at the open model's card for a newer camera (issue 50); a photo taken meanwhile waits for it. */
     private var cardRefresh: Job? = null
+    private var cardRefreshFor: String? = null
     private var photoWaits = false
 
     private fun open(model: AnyModel) {
         clearPhone(); current = model; turns.clear(); attached = null; page = "model"; show()
         // A photo model downloaded before its card named a camera takes the newer card in (issue 50), quietly.
+        // Reopened while its look is still on its way: keep that one, so a photo still waits for it.
+        if (cardRefresh?.isActive == true && cardRefreshFor == model.id) return
+        cardRefreshFor = model.id
         cardRefresh = if (model.place == AnyPlace.PHONE) scope.launch { store.refreshCamera(model) } else null
     }
 
@@ -786,7 +790,13 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         cardRefresh?.takeIf { it.isActive }?.let { pending ->
             if (photoWaits) return
             photoWaits = true
-            scope.launch { kotlinx.coroutines.withTimeoutOrNull(4000) { pending.join() }; photoWaits = false; cardRefresh = null; takePhoto() }
+            val forModel = current
+            scope.launch {
+                kotlinx.coroutines.withTimeoutOrNull(4000) { pending.join() }
+                photoWaits = false
+                // Only if the person is still on the page they tapped on: never a camera they did not ask for.
+                if (current === forModel && page == "model" && !isFinishing) { if (cardRefresh === pending) cardRefresh = null; takePhoto() }
+            }
             return
         }
         val file = photos.newPhotoFile()
