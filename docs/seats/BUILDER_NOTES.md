@@ -1430,3 +1430,8 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   `jobs/ppg/mockup-1.png`); the result's warning must quote the card word for word. Builds after his word, or later
   on 16 Dec with none (D28). Open on 16 Dec, in order: the lead's answer on `SENSOR = 8` (default 10:00 CET), the watch
   debug replay source and the phone receiving `ppg`, the pulse screen, the paired-emulator check.
+- 00:40 CET 16 Dec: Livia asked for release status (650549867, answered 650550020: no release since 0.1.39; offered
+  0.1.40 with the camera and the lead's Install form on her "release"), saw the Clean/Bold pictures (650550626,
+  waiting for her word), and confirmed meal = back, aging clock = front (650550923). Promised issue 50 fixed before the
+  next release: branch `card-refresh` 3322a6b (a downloaded photo model takes a newer card that only changes the
+  camera, read when its page opens), review asked of gluco-astra (650551719). Not run on an emulator.
