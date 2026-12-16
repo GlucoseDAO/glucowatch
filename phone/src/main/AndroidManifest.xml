@@ -82,6 +82,7 @@
         <activity android:name=".ExportPortalActivity" android:exported="false" android:process=":export_portal" />
         <activity android:name=".InsulinAnalysisActivity" android:exported="false" />
         <activity android:name=".AboutDetailsActivity" android:exported="false" />
+        <activity android:name=".MorningDetailActivity" android:exported="false" />
         <activity android:name=".TrackHistoryActivity" android:exported="false" />
         <activity android:name=".MealProfileActivity" android:exported="false" />
         <activity android:name=".MealHistoryActivity" android:exported="false" />

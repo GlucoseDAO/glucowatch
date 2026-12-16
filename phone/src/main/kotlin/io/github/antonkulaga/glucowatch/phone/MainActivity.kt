@@ -286,6 +286,9 @@ open class MainActivity : Activity() {
     private val historyLookups = mutableMapOf<String, Job>()
     private val historyTempFiles = mutableSetOf<File>()
 
+    /** Last night's HRV or resting heart rate under the glucose; absent until a night has data. */
+    private lateinit var morning: MorningPanel
+
     /** Heart rate for the chart's track and the current value: Health Connect, or demo data. */
     private var heartSamples: List<HeartSample> = emptyList()
     private var heartRead: Job? = null
@@ -354,6 +357,12 @@ open class MainActivity : Activity() {
             val placed = filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }
             val photo = placed?.let { from -> foodLog.newPhotoFile().also { from.copyTo(it, overwrite = true) } }
             if (photo != null) window.decorView.post { mealDialog(photo, null) }
+        }
+        // Development: synthetic nights for the morning card, placed in the app's files by a test script (no watch on an emulator).
+        if (BuildConfig.DEBUG) intent.getStringExtra("debugNights")?.let { name ->
+            filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { file ->
+                runCatching { MorningData.debugSeed(this, file) }.onFailure { android.util.Log.w("GlucoPhone", "Debug nights failed", it) }
+            }
         }
         if (BuildConfig.DEBUG && intent.getBooleanExtra("importDebugModel", false)) {
             runCatching { modelStore.importDebugBundle() }.onSuccess {
@@ -1581,9 +1590,10 @@ open class MainActivity : Activity() {
         }
         mealSummary.setOnClickListener { showMeals() }
 
+        morning = MorningPanel(this, scope)
         val offer = defaultCard(today = true)
         val disclaimer = hint("For information only. ${getString(R.string.app_name)} is not a medical device; keep using your CGM's official alerts.")
-        listOf(hero, summary, chartHeader, chart, periodPicker(), sideMenu, insulinLine, metrics, offer,
+        listOf(hero, summary, morning, chartHeader, chart, periodPicker(), sideMenu, insulinLine, metrics, offer,
             mealSummary, heartRow, disclaimer)
             .forEach(today::addView)
     }
@@ -3774,6 +3784,7 @@ open class MainActivity : Activity() {
         valueUnit.text = u.label
 
         updateMealSummary()
+        morning.update(state)
 
         if (latest == null) {
             value.text = "—"

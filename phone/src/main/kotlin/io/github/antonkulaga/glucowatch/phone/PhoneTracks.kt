@@ -120,6 +120,14 @@ internal class PhoneTracks(private val context: Context) {
         TrackImports(store).member(BODY,source,id,input,"health-connect-$id",listOf(ImportedTrack("heartrate",kept,covered)))
     }
 
+    /**
+     * Body rows of one member of [source], replaced as a whole when it comes again with another [input]. Beat
+     * intervals have no other way into the store yet; the debug build's synthetic nights come through here.
+     */
+    fun keepBodyRows(source:String,member:String,input:String,tracks:List<ImportedTrack>) {
+        TrackImports(store).member(BODY,source,member,input,source,tracks)
+    }
+
     fun heartSamples(from:Long,until:Long):List<HeartSample> {
         val settings=PhoneSettingsStore(context).load()
         val read=source(settings,from,until).read("heartrate",from,until,asOf=System.currentTimeMillis())
