@@ -1,0 +1,1 @@
+Same version as the phone app, which now shows last night's heart rate variability, imports a Samsung Health export and lists GlucoseDAO's models. No change to what the watch app shows.
