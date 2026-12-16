@@ -60,6 +60,14 @@ object PhoneLink {
      * answers "Unknown request" and nothing is recorded.
      */
     internal const val VERSIONS = 7
+
+    /**
+     * Added after 0.1.40 (D43), without a version change: the watch sends what it recorded, one [SensorBatch] a
+     * request, and deletes the batch only after the phone's answer. A phone app without it answers "Unknown request",
+     * which the watch reads as "keep it for a later phone"; a phone that does not know the batch's kind refuses it
+     * with an error, and the watch keeps that batch too.
+     */
+    internal const val SENSOR = 8
     const val FILE_MAX = 256L * 1024 * 1024
     internal const val OK = 0
     internal const val ERROR = 1
@@ -193,6 +201,19 @@ class WatchLinkClient(private val watchId: ByteArray) {
         if (e.message.orEmpty().startsWith("Unknown request")) false else throw e
     }
 
+    /**
+     * Sends one recorded [batch]. True once the phone kept it, so the watch may delete it; false when the phone app is
+     * from 0.1.40 or before and does not know the request, and the batch waits for an updated phone. Any other refusal
+     * (a kind the phone does not keep, a full store) is a [LinkException], and the batch waits as well.
+     */
+    fun sensor(input: InputStream, output: OutputStream, key: ByteArray, batch: SensorBatch): Boolean = try {
+        val kept = PhoneLink.request(Frames(input, output), watchId, key, PhoneLink.SENSOR) { writeSensorBatch(batch) }.read { readInt() }
+        if (kept != batch.beats.size) throw LinkException("The phone kept $kept of ${batch.beats.size} beats")
+        true
+    } catch (e: LinkException) {
+        if (e.message.orEmpty().startsWith("Unknown request")) false else throw e
+    }
+
     /** [length] bytes of [file] from [offset]; fewer only at its end. */
     fun fileChunk(input: InputStream, output: OutputStream, key: ByteArray, file: LinkFile, offset: Long, length: Int): ByteArray {
         require(offset in 0 until file.size && length in 1..PhoneLink.FILE_CHUNK_MAX)
@@ -244,6 +265,13 @@ interface PhoneLinkHandler {
     /** The watch [watchId] says what it runs (package to version). Nothing is offered in return. */
     fun versions(watchId: ByteArray, installed: Map<String, glucowatch.core.update.WatchVersions.Installed>) {}
 
+    /**
+     * The watch [watchId] sends a [batch] it recorded. Return only once it is kept: the watch deletes its copy on the
+     * answer. The same batch may come again (an answer lost on the way); keep it once. Throw a [LinkException] for a
+     * kind this phone does not keep, and the watch keeps the batch.
+     */
+    fun sensor(watchId: ByteArray, batch: SensorBatch): Unit = throw LinkException("This phone keeps no sensor data")
+
     /** [length] bytes of the offered file [name] at [versionCode] from [offset]. */
     fun fileChunk(name: String, versionCode: Long, offset: Long, length: Int): ByteArray = throw LinkException("This phone offers no files")
 }
@@ -261,7 +289,7 @@ object PhoneLinkServer {
             val watchId = request.readBytes(PhoneLink.ID_BYTES)
             when (kind) {
                 PhoneLink.PAIR -> pair(link, handler, watchId, request.readBlob())
-                PhoneLink.SYNC, PhoneLink.ACCOUNT, PhoneLink.CARELINK, PhoneLink.FILES, PhoneLink.FILE_CHUNK, PhoneLink.VERSIONS -> {
+                PhoneLink.SYNC, PhoneLink.ACCOUNT, PhoneLink.CARELINK, PhoneLink.FILES, PhoneLink.FILE_CHUNK, PhoneLink.VERSIONS, PhoneLink.SENSOR -> {
                     val key = handler.keyFor(watchId) ?: throw LinkException("This phone does not know this watch. Pair them again.")
                     PhoneLink.answer(link, watchId, key, kind, request.readBlob()) { body ->
                         when (kind) {
@@ -287,6 +315,11 @@ object PhoneLinkServer {
                                     name to glucowatch.core.update.WatchVersions.Installed(code, body.readText().takeIf(String::isNotBlank))
                                 })
                                 message { writeInt(0) }
+                            }
+                            PhoneLink.SENSOR -> {
+                                val batch = body.readSensorBatch()
+                                handler.sensor(watchId, batch)
+                                message { writeInt(batch.beats.size) }
                             }
                             else -> message { writeText(handler.handOverCareLink().orEmpty()) }
                         }

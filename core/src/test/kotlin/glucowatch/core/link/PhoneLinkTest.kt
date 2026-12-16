@@ -336,4 +336,102 @@ class PhoneLinkTest {
         }
         assertNull(phone.reported)
     }
+
+    private class SensorPhone(val keeps: Set<String> = setOf(SensorBatch.KIND_BEATS)) : PhoneLinkHandler by FakePhone() {
+        val phone = FakePhone()
+        val kept = mutableMapOf<String, SensorBatch>()
+        var stores = 0
+        override fun keyFor(watchId: ByteArray) = phone.keyFor(watchId)
+        override fun pairingOpen() = phone.pairingOpen()
+        override fun offerPairing(watchId: ByteArray, keys: PairingKeys) = phone.offerPairing(watchId, keys)
+        override fun sensor(watchId: ByteArray, batch: SensorBatch) {
+            if (batch.kind !in keeps) throw LinkException("This phone does not keep ${batch.kind}")
+            if (kept.put(watchId.contentToString() + batch.id, batch) == null) stores++
+        }
+    }
+
+    private fun beats(count: Int, from: Long = now): List<BeatInterval> {
+        var t = from
+        return List(count) { val ibi = 850 + it % 7; t += ibi; BeatInterval(t, ibi) }
+    }
+
+    @Test
+    fun `a beat batch reaches the phone whole and a resend is kept once`() {
+        val phone = SensorPhone()
+        val key = connect(phone) { i, o -> WatchLinkClient(watchId).pair(i, o) }.keys.key
+        val batch = SensorBatch("n1-0", SensorBatch.KIND_BEATS, measured = false, beats = beats(3_000))
+        assertTrue(connect(phone) { i, o -> WatchLinkClient(watchId).sensor(i, o, key, batch) })
+        assertTrue(connect(phone) { i, o -> WatchLinkClient(watchId).sensor(i, o, key, batch) })
+        val got = phone.kept.values.single()
+        assertEquals(1, phone.stores)
+        assertEquals(batch.beats, got.beats)
+        assertEquals("n1-0", got.id)
+        assertTrue(!got.measured)
+    }
+
+    @Test
+    fun `the largest beat batch fits in one link message`() {
+        val phone = SensorPhone()
+        val key = connect(phone) { i, o -> WatchLinkClient(watchId).pair(i, o) }.keys.key
+        val batch = SensorBatch("big", SensorBatch.KIND_BEATS, measured = true, beats = List(SensorBatch.MAX_BEATS) { BeatInterval(now + it * 2_000L, 1_000) })
+        assertTrue(connect(phone) { i, o -> WatchLinkClient(watchId).sensor(i, o, key, batch) })
+        assertEquals(SensorBatch.MAX_BEATS, phone.kept.values.single().beats.size)
+    }
+
+    @Test
+    fun `a batch breaks no rule of its own`() {
+        assertFailsWith<IllegalArgumentException> { SensorBatch("a", SensorBatch.KIND_BEATS, false, emptyList()) }
+        assertFailsWith<IllegalArgumentException> { SensorBatch("a", SensorBatch.KIND_BEATS, false, listOf(BeatInterval(now, 800), BeatInterval(now, 800))) }
+        assertFailsWith<IllegalArgumentException> { SensorBatch("a", SensorBatch.KIND_BEATS, false, listOf(BeatInterval(now, 0))) }
+        assertFailsWith<IllegalArgumentException> { SensorBatch("a/b", SensorBatch.KIND_BEATS, false, listOf(BeatInterval(now, 800))) }
+        assertFailsWith<IllegalArgumentException> { SensorBatch("a", SensorBatch.KIND_BEATS, false, List(SensorBatch.MAX_BEATS + 1) { BeatInterval(now + it * 1_000L, 900) }) }
+        assertEquals(1_700L, SensorBatch("a", SensorBatch.KIND_BEATS, false, listOf(BeatInterval(now, 800), BeatInterval(now + 900, 900))).spanMs)
+    }
+
+    @Test
+    fun `a phone that does not keep a kind refuses it and the watch learns why`() {
+        val phone = SensorPhone(keeps = emptySet())
+        val key = connect(phone) { i, o -> WatchLinkClient(watchId).pair(i, o) }.keys.key
+        val e = assertFailsWith<LinkException> {
+            connect(phone) { i, o -> WatchLinkClient(watchId).sensor(i, o, key, SensorBatch("p1", "ppg", true, beats(2))) }
+        }
+        assertTrue("does not keep" in e.message.orEmpty(), e.message)
+        assertTrue(phone.kept.isEmpty())
+    }
+
+    @Test
+    fun `a phone app with no sensor handler refuses the batch, never drops it with an OK`() {
+        val phone = FakePhone()
+        val key = paired(phone)
+        assertFailsWith<LinkException> {
+            connect(phone) { i, o -> WatchLinkClient(watchId).sensor(i, o, key, SensorBatch("x", SensorBatch.KIND_BEATS, false, beats(2))) }
+        }
+    }
+
+    @Test
+    fun `a phone app from before the sensor request answers unknown and the watch keeps its batch`() {
+        // What PhoneLinkServer of 0.1.40 answers any kind it does not know, before it opens the sealed body.
+        val oldPhone = { input: InputStream, output: OutputStream ->
+            val link = Frames(input, output)
+            val request = java.io.DataInputStream(link.receive().inputStream())
+            request.readInt(); val kind = request.readByte().toInt()
+            link.error("Unknown request $kind")
+        }
+        val toPhone = PipedOutputStream(); val phoneIn = PipedInputStream(toPhone, 1 shl 20)
+        val toWatch = PipedOutputStream(); val watchIn = PipedInputStream(toWatch, 1 shl 16)
+        val server = thread { oldPhone(phoneIn, toWatch); toWatch.close() }
+        val sent = WatchLinkClient(watchId).sensor(watchIn, toPhone, ByteArray(32), SensorBatch("x", SensorBatch.KIND_BEATS, false, beats(2)))
+        toPhone.close(); server.join(5_000)
+        assertTrue(!sent)
+    }
+
+    @Test
+    fun `a batch under a wrong key is refused and nothing is kept`() {
+        val phone = SensorPhone()
+        connect(phone) { i, o -> WatchLinkClient(watchId).pair(i, o) }
+        assertFailsWith<LinkException> {
+            connect(phone) { i, o -> WatchLinkClient(watchId).sensor(i, o, ByteArray(32) { 7 }, SensorBatch("x", SensorBatch.KIND_BEATS, false, beats(2))) }
+        }
+        assertTrue(phone.kept.isEmpty())
+    }
 }

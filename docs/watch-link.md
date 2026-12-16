@@ -152,7 +152,7 @@ snapshot even when it has no new reading.
 | `request` | `horizon_min` integer 0–120, zero requests no forecast. `capabilities` object is required. `raw_ppg`, `alarm_ack`, and `buttons` are booleans. `heart_rate` and `beat_intervals` each use `none`, `stream`, `batch`, or `both`. `motion` is `none` or `minute`. `max_message_bytes` integer 256–1048576. `screens` is a nonempty array of unique values from `app`, `glance`, `watch_face`, `data_field`, `complication`. `delivery` is a nonempty array of unique values from `push`, `poll`. Raw PPG capability is reserved for negotiation, with no v1 PPG payload | `SYNC` carries the requested horizon. Everything else is new in this spec. |
 | `alarm_ack` | `source` and `alarm_id` as above. `t_ms` is when the user acknowledged the alarm | New in this spec. |
 | `heart_rate` | `id` unique per pairing and type, 1–32 chars. `samples` array of 1–60 entries with strictly increasing `t_ms` and integer `bpm` 1–300. Stream one sample at a time | New in this spec. |
-| `beat_intervals` | `id` as above. `time_quality` is `measured` or `estimated` for the whole batch. `beats` array of 1–60 entries with strictly increasing ending beat time `t_ms` and integer `ibi_ms` 1–10000. Never claim measured times when only intervals are provided | New in this spec. |
+| `beat_intervals` | `id` as above. `time_quality` is `measured` or `estimated` for the whole batch. `beats` array of 1–60 entries with strictly increasing ending beat time `t_ms` and integer `ibi_ms` 1–10000. Never claim measured times when only intervals are provided | `SENSOR` (8), one `SensorBatch` a request, kind `beat_intervals`: the same `id`, `time_quality` and beats, up to 50 000 beats a batch on that transport (D43, Wear OS full build). |
 | `motion` | `id` as above. `start_ms` is the UTC minute boundary. Summarize the half-open 60-second window using `sample_count` (integer 1–100000) and `rms_mg` (real 0–100000 in milli-g). Compute RMS of the vector magnitude minus 1 g. Omit a minute with no samples | New in this spec. |
 | `button` | `id` as above. `t_ms` is the press time. `button` is `primary`, `secondary` or `refresh`. Acknowledgement uses its own message | New in this spec. |
 
@@ -171,6 +171,13 @@ and its one MiB frame bound on that transport. Adapt only the logical fields
 above. Credential copy, sign-in handover, history, treatments and loop status
 are outside this dictionary contract. A binary adapter without a mapping
 for a new message must report that feature as unsupported.
+
+The binary `SENSOR` request (D43) carries one recorded batch: an `id` the watch keeps the same on every resend, a
+kind (`beat_intervals` now; a later kind such as raw PPG is a new word), whether its times are measured or estimated,
+and the beats as `t_ms` (8 bytes) and `ibi_ms` (4 bytes) each. The phone answers how many beats it kept, and the
+watch deletes the batch only on that answer. A phone app from 0.1.40 or before answers "Unknown request 8", and a
+phone that does not keep the kind answers an error: in both cases the watch keeps the batch for a later phone. No
+`VERSION` change, since nothing earlier changed shape.
 
 ## Reference code and test vectors
 
