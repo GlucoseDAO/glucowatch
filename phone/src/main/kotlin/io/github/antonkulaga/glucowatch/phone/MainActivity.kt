@@ -3572,9 +3572,12 @@ open class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         // Heart rate and steps ask for HRV and resting heart rate in the same dialog: that was the once.
-        if (requestCode == REQUEST_HEART || requestCode == REQUEST_STEPS || requestCode == REQUEST_NIGHT)
+        if (requestCode == REQUEST_HEART || requestCode == REQUEST_STEPS || requestCode == REQUEST_NIGHT) {
             getSharedPreferences("track-health", MODE_PRIVATE).edit().putBoolean("nightAsked", true).apply()
-        if (requestCode == REQUEST_NIGHT) { morning.forget(); render(repository.state()); return }
+            // Any of the three dialogs may have given HRV, resting heart rate or steps: the card reads again now.
+            if (::morning.isInitialized) { morning.forget(); morning.update(repository.state()) }
+        }
+        if (requestCode == REQUEST_NIGHT) { render(repository.state()); return }
         if (requestCode == REQUEST_HEART) {
             if (heartOnPending) {
                 heartOnPending = false
