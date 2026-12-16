@@ -1609,3 +1609,16 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   module optional when the AAR is missing. extra.lock not moved yet. Only a real Galaxy watch (Health Platform dev
   mode) can check it. Samsung partner approval needed for distribution outside dev mode: owner's call before release.
 - Draft release `test-hrv-ae66196` holds the first test APK; replace after the fixes.
+
+## 2026-12-16, 11:45 CET: 0.1.41 is published
+
+- **Published 11:39 CET** (`gh release view`: not a draft, latest, seven files). Version commit 06c2d90 on main, tag `v0.1.41` on
+  F-Droid commit 3b8b4ea, `full-v0.1.41` on 06c2d90, `fdroid` pushed. Jobs 6892329 (free + core check, `release-build-guh.sbatch`),
+  6892345 (full with Samsung AAR + check_builds, `full-both-41.sbatch`), `jobs/sign-release-0.1.41.sh` (five compare ok);
+  files and `NOTES.md` in `release-0.1.41/`. Announced 650679355; PPG trainer told ppg-input shipped (650679394).
+- In it: HRV morning card (D43), Samsung Health import, Any model catalogue + card lines, watch night beats (full, extra
+  33c2a28 = extra main), pulse age page (ppg-input), Astra rounds 1 and 2 fixes (hrv-fix2 b58466c). Review 2 left: an older
+  export wins over a corrected reading at the same instant (finding 1), HC fallback (10), 23:59 high through 00:04 (18).
+- extra/ in `.worktrees/install-watch` is a symlink to the glucowatch-extra clone, which is now detached at 33c2a28.
+- Draft `test-hrv-ae66196` still exists (Anton stopped its uploads mid-way): delete it when he agrees.
+- Next version commit: `47L to "0.1.42"`. Worktrees of this day: hrv, shealth, catalog, cardinfo, beats, fix2, rel41.

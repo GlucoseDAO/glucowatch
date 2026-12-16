@@ -1,0 +1,1 @@
+Fixes the morning card: resting heart rate is taken only from at least two hours of heart rate after midnight, so an evening awake is no longer shown as last night's resting heart rate, and its big number is no longer drawn over the line above on some phones.

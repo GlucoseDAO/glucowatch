@@ -100,7 +100,7 @@ internal object MorningData {
             } }
         val fromHeart = NightSource.HEART_RATE to {
             val heart = source.read("heartrate", from, until).rows.mapNotNull { r -> r.value?.let { HeartRateAt(r.time, it) } }
-            mornings.mapNotNull { m -> RestingHeart.night(heart, clock.from(m, zone), clock.until(m, zone))?.let { m to it } }
+            mornings.mapNotNull { m -> RestingHeart.asleep(heart, m.atStartOfDay(zone).toInstant().toEpochMilli(), m.atTime(10, 0).atZone(zone).toInstant().toEpochMilli())?.let { m to it } }
         }
         val metric = NightPick.pick(last, hrv, resting + fromHeart) ?: return null
         val usual = UsualBand.of(metric.nights.dropLast(1).map { it.second })
@@ -165,7 +165,8 @@ internal class MorningPanel(context: Context, private val scope: CoroutineScope)
     private var loadedAt = 0L
     private val title = text(15f, Brand.MUTED)
     private val label = text(15f, Brand.MUTED)
-    private val value = text(44f, Brand.TEXT).apply { typeface = Typeface.DEFAULT_BOLD }
+    // The big number keeps its font padding and a gap above, so a large font setting cannot draw it over the line above.
+    private val value = text(44f, Brand.TEXT).apply { typeface = Typeface.DEFAULT_BOLD; includeFontPadding = true; isFallbackLineSpacing = true; setPadding(0, dp(8), 0, 0) }
     private val position = text(17f, Brand.TEXT).apply { setPadding(dp(14), 0, 0, dp(10)) }
     private val usual = text(14f, Brand.MUTED)
     /** Where the number came from, in one short muted line (D43). */
@@ -185,7 +186,7 @@ internal class MorningPanel(context: Context, private val scope: CoroutineScope)
             setPadding(dp(18), dp(14), dp(18), dp(16))
             background = GradientDrawable().apply { setColor(Brand.SURFACE); cornerRadius = dp(18).toFloat() }
             addView(title); addView(label)
-            addView(LinearLayout(context).apply { gravity = Gravity.BOTTOM; addView(value); addView(position) })
+            addView(LinearLayout(context).apply { gravity = Gravity.BOTTOM; clipChildren = false; addView(value); addView(position) })
             addView(usual); addView(origin)
             addView(chart, LayoutParams(-1, dp(130)).apply { topMargin = dp(10) })
             addView(legend)
