@@ -3,6 +3,7 @@ package glucowatch.core.samsung
 import glucowatch.core.store.ImportedTrack
 import glucowatch.core.store.TrackImports
 import glucowatch.core.store.Signals
+import glucowatch.core.store.Span
 import glucowatch.core.store.Shape
 import glucowatch.core.store.TrackRow
 import kotlinx.serialization.json.Json
@@ -39,6 +40,8 @@ import java.util.zip.ZipInputStream
 class SamsungHealthExport private constructor(
     private val series: Map<String, Series>,
     private val events: Map<String, List<TrackRow>>,
+    /** The UTC stretches of the days the merged step trend gives, in order: stored pedometer counts inside them go (D19 aside). */
+    private val trendSpans: List<Span>,
     /** Nights that had beat intervals. */
     val beatNights: Int,
     /** What was in the file but could not be read, for the person. */
@@ -67,12 +70,25 @@ class SamsungHealthExport private constructor(
     fun members(arrived: Long): Sequence<Member> = sequence {
         for ((signal, s) in series.toSortedMap()) for ((month, indices) in s.months()) {
             val rows = s.rows(indices, arrived)
-            yield(Member("$signal-$month", signal, digest(signal, rows), listOf(ImportedTrack(signal, rows))))
+            val track = if (signal == "steps") ImportedTrack(signal, rows, supersedes = ::pedometerInTrendDay) else ImportedTrack(signal, rows)
+            yield(Member("$signal-$month", signal, digest(signal, rows), listOf(track)))
         }
         for ((signal, rows) in events.toSortedMap()) rows.groupBy { month(it.time) }.toSortedMap().forEach { (month, part) ->
             val sorted = part.sortedWith(compareBy({ it.time }, { it.recordId })).map { it.copy(arrived = arrived) }
             yield(Member("$signal-$month", signal, digest(signal, sorted), listOf(ImportedTrack(signal, sorted))))
         }
+    }
+
+    /**
+     * A stored step row that an earlier import took from the pedometer for a day this export has the merged trend of:
+     * the trend counts that day, so the pedometer row would count its steps twice. A trend row is ten minutes long, a
+     * pedometer row (about a minute) is not.
+     */
+    private fun pedometerInTrendDay(row: TrackRow): Boolean {
+        if ((row.end ?: row.time) - row.time == TEN_MINUTES) return false
+        var lo = 0; var hi = trendSpans.size
+        while (lo < hi) { val mid = (lo + hi) ushr 1; if (trendSpans[mid].until <= row.time) lo = mid + 1 else hi = mid }
+        return lo < trendSpans.size && trendSpans[lo].from <= row.time
     }
 
     /** One line per kind of data, for the person, e.g. "Heart rate: 1,234 readings, 2021-03-02 to 2026-10-24". */
@@ -169,6 +185,19 @@ class SamsungHealthExport private constructor(
     /** A night's beat intervals as Samsung kept them, in primitive arrays: epoch `e` holds beats `start[e]` until `start[e + 1]`. */
     internal class RawBeats(val start: IntArray, val rr: DoubleArray, val confidence: FloatArray)
 
+    /** What a picked zip is, before anything of it may be written where other apps can read it. */
+    enum class Detected {
+        /** A Samsung Health export: it goes to the Samsung import, never to Downloads. */
+        EXPORT,
+        /** Readable, with nothing of Samsung Health in it: another importer (Strava) may take it. */
+        OTHER,
+        /**
+         * Unreadable, or named like a Samsung Health export (`samsunghealth_...`) without being read as one: it may be
+         * a damaged health export, so it is refused and never published.
+         */
+        UNSURE,
+    }
+
     companion object {
         /** The store's source for everything this import brings. */
         const val SOURCE = "samsung_health"
@@ -179,6 +208,8 @@ class SamsungHealthExport private constructor(
         private const val DAY = 86_400_000L
         private const val FIVE_MINUTES = 300_000L
         private const val EPOCH = 30_000L
+        /** A row that said its clock this close to a time gives that time's offset; farther, the zone's rules do. */
+        private const val NEAR = 3 * 3_600_000L
         private val json = Json { ignoreUnknownKeys = true }
 
         private const val HEART = "com.samsung.shealth.tracker.heart_rate"
@@ -218,6 +249,22 @@ class SamsungHealthExport private constructor(
         )
         /** Heart rates outside this range are sensor errors, not physiology. */
         private val HEART_RANGE = 25.0..230.0
+
+        /**
+         * The rules of a zone that gives every offset in [clock] (UTC time, minutes ahead), or null when none does (the
+         * person travelled) or there is nothing to go by. Only the changes of offset and the ends are compared, at most a
+         * few hundred, so a long record costs little. The device's own zone is preferred when it fits.
+         */
+        internal fun zoneOf(clock: List<Pair<Long, Int>>): java.time.zone.ZoneRules? {
+            if (clock.isEmpty()) return null
+            val seen = ArrayList<Pair<Long, Int>>()
+            for (k in clock.indices) if (k == 0 || k == clock.size - 1 || clock[k].second != clock[k - 1].second || clock[k + 1].second != clock[k].second) seen += clock[k]
+            if (seen.size > 400) return null
+            fun fits(rules: java.time.zone.ZoneRules) = seen.all { (t, minutes) -> rules.getOffset(Instant.ofEpochMilli(t)).totalSeconds == minutes * 60 }
+            val own = java.time.ZoneId.systemDefault().rules
+            if (fits(own)) return own
+            return java.time.ZoneId.getAvailableZoneIds().sorted().asSequence().map { java.time.ZoneId.of(it).rules }.firstOrNull(::fits)
+        }
 
         fun sport(code: Int?): String = SPORTS[code] ?: "Workout"
 
@@ -293,14 +340,24 @@ class SamsungHealthExport private constructor(
          * a `com.samsung.` table, found in the central directory (which opens every way an entry is stored, unlike a
          * stream). False for a zip that cannot be opened.
          */
-        fun isExport(file: java.io.File): Boolean = runCatching {
-            java.util.zip.ZipFile(file).use { zip ->
-                zip.entries().asSequence().any { entry ->
-                    val name = entry.name.replace('\\', '/').trimStart('/')
-                    name.startsWith("samsunghealth_", true) || tableOf(name.substringAfterLast('/'))?.startsWith("com.samsung.") == true
+        fun isExport(file: java.io.File): Boolean = detect(file, null) == Detected.EXPORT
+
+        /** [file] judged by its entries, and [name] (the file's name as the person picked it) for a damaged one. */
+        fun detect(file: java.io.File, name: String?): Detected {
+            val export = runCatching {
+                java.util.zip.ZipFile(file).use { zip ->
+                    zip.entries().asSequence().any { entry ->
+                        val path = entry.name.replace('\\', '/').trimStart('/')
+                        path.startsWith("samsunghealth_", true) || tableOf(path.substringAfterLast('/'))?.startsWith("com.samsung.") == true
+                    }
                 }
+            }.getOrElse { return Detected.UNSURE }
+            return when {
+                export -> Detected.EXPORT
+                name.orEmpty().substringAfterLast('/').startsWith("samsunghealth", true) -> Detected.UNSURE
+                else -> Detected.OTHER
             }
-        }.getOrDefault(false)
+        }
 
         /** Reads the export from a zip file through its central directory, which opens every way an entry is stored. */
         fun read(file: java.io.File, cancelled: () -> Boolean = { false }, progress: (String) -> Unit = {}): SamsungHealthExport =
@@ -524,9 +581,10 @@ class SamsungHealthExport private constructor(
         private fun hrvBins(root: JsonElement) {
             for (bin in root.objects()) {
                 val from = bin.long("start_time") ?: continue
-                val until = bin.long("end_time") ?: from
                 val bucket = Math.floorDiv(from, FIVE_MINUTES)
-                val middle = from + (until - from).coerceAtLeast(0) / 2
+                // Kept at the bucket's middle, whatever the bin's own start: the same five minutes exported again, its
+                // window shifted by seconds, is the same row and replaces the first rather than joining it.
+                val middle = bucket * FIVE_MINUTES + FIVE_MINUTES / 2
                 // A bucket is taken only by a value kept: a bin with no RMSSD (or only SDNN) leaves it to the next.
                 bin.double("rmssd")?.takeIf { it > 0 && it.isFinite() }?.let { if (rmssdBuckets.add(bucket)) rmssd.add(middle, it) }
                 bin.double("sdnn")?.takeIf { it > 0 && it.isFinite() }?.let { if (sdnnBuckets.add(bucket)) sdnn.add(middle, it) }
@@ -558,26 +616,44 @@ class SamsungHealthExport private constructor(
             rawFiles[file] = RawBeats(start, rr.copyOf(n), confidence.copyOf(n))
         }
 
-        /** Minutes ahead of UTC at [t], from the nearest row that said, or 0 when none did. */
+        /** The zone whose rules give every offset the rows said, or null when none does (travel) or none was said. */
+        private var zone: java.time.zone.ZoneRules? = null
+
+        /**
+         * Minutes ahead of UTC at [t]: from the nearest row that said, when one is within [NEAR] of it; else from the rules of
+         * the zone those rows fit ([zoneOf]), so a sparse record does not carry summer time across a change of clock; else
+         * the nearest row's, or 0 when none said.
+         */
         private fun offsetAt(sorted: List<Pair<Long, Int>>, t: Long): Int {
             if (sorted.isEmpty()) return 0
+            val nearest = nearestOffset(sorted, t)
+            if (kotlin.math.abs(nearest.first - t) <= NEAR) return nearest.second
+            return zone?.getOffset(Instant.ofEpochMilli(t))?.totalSeconds?.div(60) ?: nearest.second
+        }
+
+        private fun nearestOffset(sorted: List<Pair<Long, Int>>, t: Long): Pair<Long, Int> {
             var lo = 0; var hi = sorted.size - 1
             while (lo < hi) { val mid = (lo + hi) / 2; if (sorted[mid].first < t) lo = mid + 1 else hi = mid }
             val after = sorted[lo]; val before = sorted.getOrNull(lo - 1)
-            return if (before != null && t - before.first < after.first - t) before.second else after.second
+            return if (before != null && t - before.first < after.first - t) before else after
         }
 
         fun finish(): SamsungHealthExport {
             for ((file, fallback) in heartFallback) if (file !in heartFiles) heart.add(fallback.first, fallback.second)
             val clock = offsets.sortedBy { it.first }
+            zone = zoneOf(clock)
+            val trendSpans = ArrayList<Span>()
             // The merged trend counts the day of the person's clock: day_time is that date at 00:00 UTC.
             val trendCovered = HashSet<Long>()
             for (day in trendDays.values) {
-                val bins = trendFiles[day.file] ?: continue
+                // An empty trend (`[]`) says nothing of the day: its pedometer counts stay.
+                val bins = trendFiles[day.file]?.takeIf { it.isNotEmpty() } ?: continue
                 trendCovered += day.day
                 val noon = offsetAt(clock, day.day + 12 * 3_600_000L)
+                fun utc(local: Long) = local - offsetAt(clock, local - noon * 60_000L) * 60_000L
+                trendSpans += Span(utc(day.day), utc(day.day + DAY))
                 // 144 bins of ten minutes on every export seen; the width follows the count all the same.
-                val width = if (bins.isEmpty()) TEN_MINUTES else DAY / bins.size
+                val width = DAY / bins.size
                 // Two bins the change of clock puts at the same time are one, their steps added, so none is lost.
                 val placed = java.util.TreeMap<Long, Pair<Int, Int>>()
                 for (i in bins.indices) if (bins[i] > 0) {
@@ -623,10 +699,10 @@ class SamsungHealthExport private constructor(
             val series = mapOf("heartrate" to heart, "hrv_rmssd" to rmssd, "hrv_sdnn" to sdnn, "beat_interval" to beats, "steps" to steps)
                 .mapValues { it.value.distinct() }.filterValues { it.size > 0 }
             // The same workout or sleep written twice (two devices, an edit) is one.
-            val events = mapOf("exercise" to exercise.distinctBy { "${it.time}:${it.label}" },
+            val events = mapOf("exercise" to exercise.distinctBy { "${it.time}:${it.end}:${it.label}" },
                 "sleep_stage" to sleep.distinctBy { "${it.time}:${it.end}" }).filterValues { it.isNotEmpty() }
             check((series.keys + events.keys).all { Signals[it].shape in setOf(Shape.SAMPLE, Shape.INTERVAL) })
-            return SamsungHealthExport(series, events, nights, notes.distinct())
+            return SamsungHealthExport(series, events, Span.merge(trendSpans), nights, notes.distinct())
         }
     }
 }

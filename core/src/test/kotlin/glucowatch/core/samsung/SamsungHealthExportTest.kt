@@ -204,6 +204,16 @@ class SamsungHealthExportTest {
         assertFalse(SamsungHealthExport.isExport(File.createTempFile("broken", ".zip").apply { deleteOnExit(); writeBytes(byteArrayOf(1, 2, 3)) }))
     }
 
+    @Test fun `a damaged or Samsung-named zip that is not read as an export is never another importer's`() {
+        val broken = File.createTempFile("broken", ".zip").apply { deleteOnExit(); writeBytes(byteArrayOf(1, 2, 3)) }
+        assertEquals(SamsungHealthExport.Detected.UNSURE, SamsungHealthExport.detect(broken, "activities.zip"), "unreadable: not published")
+        val plain = File.createTempFile("plain", ".zip").apply { deleteOnExit(); writeBytes(zip("activities.csv" to "a\n")) }
+        assertEquals(SamsungHealthExport.Detected.UNSURE, SamsungHealthExport.detect(plain, "samsunghealth_someone_20261216.zip"))
+        assertEquals(SamsungHealthExport.Detected.OTHER, SamsungHealthExport.detect(plain, "export_12345.zip"))
+        val export = File.createTempFile("export", ".zip").apply { deleteOnExit(); writeBytes(export()) }
+        assertEquals(SamsungHealthExport.Detected.EXPORT, SamsungHealthExport.detect(export, "anything.zip"))
+    }
+
     @Test fun `a zip file reads the same as its stream`() {
         val file = File.createTempFile("export", ".zip").apply { deleteOnExit(); writeBytes(export()) }
         val fromFile = SamsungHealthExport.read(file)
@@ -305,5 +315,70 @@ class SamsungHealthMergeTest {
         val time = longArrayOf(5, 3, 5, 1, 3, 9, 0)
         assertEquals(listOf(6, 3, 1, 4, 0, 2, 5), SamsungHealthExport.byTime(IntArray(time.size) { it }, time).toList())
         assertEquals(listOf(4, 2, 5), SamsungHealthExport.byTime(intArrayOf(2, 4, 5), time).toList())
+    }
+
+    private fun steps(e: SamsungHealthExport) = e.members(0).filter { it.signal == "steps" }.flatMap { it.tracks.single().rows }.toList()
+
+    @Test fun `an empty trend does not take a day's pedometer counts`() {
+        val e = SamsungHealthExport.read(ByteArrayInputStream(zip(
+            "$root/jsons/com.samsung.shealth.step_daily_trend/d/d.binning_data.json" to "[]",
+            table("com.samsung.shealth.step_daily_trend", trendHeader, listOf(listOf("d.binning_data.json", "2026-12-02 23:00:00.000", "-2", "x", "2026-12-02 00:00:00.000"))),
+            table("com.samsung.shealth.tracker.pedometer_step_count", stepHeader, listOf(
+                listOf("2026-12-02 09:00:00.000", "2026-12-02 09:01:00.000", "100", "watch", "UTC+0000"))))))
+        assertEquals(listOf(100.0), steps(e).map { it.value })
+    }
+
+    @Test fun `with sparse offsets the zone's rules place Berlin's midnight on the day summer time begins`() {
+        // The only rows that say the clock are a week either side of 29 March 2026.
+        val e = SamsungHealthExport.read(ByteArrayInputStream(zip(
+            "$root/jsons/com.samsung.shealth.step_daily_trend/d/d.binning_data.json" to trend(0 to 10, 72 to 20),
+            table("com.samsung.shealth.step_daily_trend", trendHeader, listOf(listOf("d.binning_data.json", "2026-03-29 23:00:00.000", "-2", "x", "2026-03-29 00:00:00.000"))),
+            table("com.samsung.shealth.tracker.heart_rate", heartHeader, listOf(
+                listOf("2026-03-20 12:00:00.000", "", "UTC+0100", "60"), listOf("2026-04-05 12:00:00.000", "", "UTC+0200", "60"))))))
+        assertEquals(listOf(t("2026-03-28T23:00:00Z"), t("2026-03-29T10:00:00Z")), steps(e).map { it.time })
+        assertEquals(listOf(60, 120), steps(e).map { it.offsetMinutes })
+    }
+
+    @Test fun `a day's pedometer counts kept from an earlier export go when a later one has its trend`() {
+        val store = TrackStore.open(Files.createTempDirectory("samsung-steps"))
+        val imports = TrackImports(store)
+        fun import(e: SamsungHealthExport) = e.members(1).forEach { SamsungHealthExport.keep(imports, "body", it) }
+        fun stored() = StoreTracks(store, store.refresh(), setOf("body")).read("steps", 0, Long.MAX_VALUE).rows
+        val pedometer = table("com.samsung.shealth.tracker.pedometer_step_count", stepHeader, listOf(
+            listOf("2026-12-02 09:00:00.000", "2026-12-02 09:01:00.000", "30", "watch", "UTC+0000"),
+            listOf("2026-12-02 09:01:00.000", "2026-12-02 09:02:00.000", "40", "watch", "UTC+0000"),
+            listOf("2026-12-03 09:00:00.000", "2026-12-03 09:01:00.000", "5", "watch", "UTC+0000")))
+        import(SamsungHealthExport.read(ByteArrayInputStream(zip(pedometer))))
+        assertEquals(75.0, stored().sumOf { it.value!! })
+        import(SamsungHealthExport.read(ByteArrayInputStream(zip(pedometer,
+            "$root/jsons/com.samsung.shealth.step_daily_trend/d/d.binning_data.json" to trend(54 to 70),
+            table("com.samsung.shealth.step_daily_trend", trendHeader, listOf(listOf("d.binning_data.json", "2026-12-02 23:00:00.000", "-2", "x", "2026-12-02 00:00:00.000")))))))
+        assertEquals(listOf(70.0, 5.0), stored().map { it.value }, "the trend's 70 once, not with the pedometer's 30 and 40; the other day keeps its 5")
+    }
+
+    @Test fun `the same hrv five minutes exported again with a shifted window is one row`() {
+        val store = TrackStore.open(Files.createTempDirectory("samsung-hrv"))
+        val imports = TrackImports(store)
+        fun export(shift: Long, rmssd: Int): SamsungHealthExport {
+            val s = t("2026-12-02T01:00:10Z") + shift
+            return SamsungHealthExport.read(ByteArrayInputStream(zip("$root/jsons/com.samsung.health.hrv/h/h.binning_data.json" to
+                """[{"start_time":$s,"end_time":${s + 300_000},"rmssd":$rmssd}]""", table("com.samsung.health.hrv", listOf("a"), emptyList()))))
+        }
+        export(0, 40).members(1).forEach { SamsungHealthExport.keep(imports, "body", it) }
+        export(20_000, 42).members(2).forEach { SamsungHealthExport.keep(imports, "body", it) }
+        val rows = StoreTracks(store, store.refresh(), setOf("body")).read("hrv_rmssd", 0, Long.MAX_VALUE).rows
+        assertEquals(listOf(42.0), rows.map { it.value })
+        assertEquals(t("2026-12-02T01:02:30Z"), rows.single().time)
+    }
+
+    @Test fun `two workouts that start together are both kept`() {
+        val header = listOf("com.samsung.health.exercise.start_time", "com.samsung.health.exercise.exercise_type",
+            "com.samsung.health.exercise.end_time", "com.samsung.health.exercise.datauuid")
+        val e = SamsungHealthExport.read(ByteArrayInputStream(zip(table("com.samsung.shealth.exercise", header, listOf(
+            listOf("2026-12-02 07:00:00.000", "1002", "2026-12-02 07:30:00.000", "a"),
+            listOf("2026-12-02 07:00:00.000", "1002", "2026-12-02 07:45:00.000", "b"))))))
+        val store = TrackStore.open(Files.createTempDirectory("samsung-exercise"))
+        e.members(1).forEach { SamsungHealthExport.keep(TrackImports(store), "body", it) }
+        assertEquals(setOf("a", "b"), StoreTracks(store, store.refresh(), setOf("body")).read("exercise", 0, Long.MAX_VALUE).rows.map { it.recordId }.toSet())
     }
 }
