@@ -1482,7 +1482,7 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   (five "compare ok"), files and `NOTES.md` in `release-0.1.40/`. Livia told (650558809). Next version commit: `45L` →
   `46L to "0.1.41"`, version 46.
 - **HRV (Anton, tonight, `#glucowatch>hrv`):** he asked to prototype it (650555771). Mockup v1 posted 650557637
-  (`jobs/hrv/mockup-1.png`, script in this session's scratchpad, lost on reset: Pillow, DejaVu fonts in
+  (`jobs/hrv/mockup-1.png`, script `jobs/hrv/mockup.py`, run with `uv run --no-project --with pillow python`: Pillow, DejaVu fonts in
   `/usr/share/fonts/dejavu-sans-fonts/`). Answered: watch measures beat intervals (Samsung sensor SDK, full build;
   Samsung Health writes no HRV to Health Connect), phone computes RMSSD per night; other watches get resting heart
   rate per night plus Health Connect HRV where written; setting Off / nights / day and night, every 15/30/60 min;
