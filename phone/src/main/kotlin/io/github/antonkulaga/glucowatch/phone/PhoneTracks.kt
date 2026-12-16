@@ -123,10 +123,10 @@ internal class PhoneTracks(private val context: Context) {
     /**
      * Body rows of one member of [source], replaced as a whole when it comes again with another [input]. Beat
      * intervals have no other way into the store yet; the debug build's synthetic nights come through here.
+     * True when it wrote, false when the member was kept already from the same input.
      */
-    fun keepBodyRows(source:String,member:String,input:String,tracks:List<ImportedTrack>) {
+    fun keepBodyRows(source:String,member:String,input:String,tracks:List<ImportedTrack>):Boolean =
         TrackImports(store).member(BODY,source,member,input,source,tracks)
-    }
 
     fun heartSamples(from:Long,until:Long):List<HeartSample> {
         val settings=PhoneSettingsStore(context).load()
