@@ -34,23 +34,25 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * What the morning card shows: last night's HRV from the watch's beat intervals, or, with a watch that gives only
- * heart rate, the night's resting heart rate. Null when there is neither: then there is no card at all.
+ * What the morning card shows: last night's HRV (Health Connect's, or from the watch's beat intervals), or else the
+ * night's resting heart rate (Health Connect's, or from heart rate). Null when there is none: then no card at all.
  */
 internal data class Morning(
     val morning: LocalDate,
-    val hrv: Boolean,
+    val source: NightSource,
     val value: Double,
     val usual: Usual?,
     /** The metric's nights, oldest first, last night last. */
     val nights: List<Pair<LocalDate, Double>>,
     val night: NightHrv?,
+    /** The chart's hours: those of last night that have data, rounded out to the hour. */
     val from: Long,
     val until: Long,
     val glucose: List<GlucoseReading>,
     val yesterday: List<String>,
     val factual: String?,
 ) {
+    val hrv get() = source.hrv
     val unit get() = if (hrv) "ms" else "bpm"
     val position get() = usual?.position(value)
 }
@@ -66,45 +68,53 @@ internal object MorningData {
         val first = last.minusDays((NIGHTS - 1).toLong())
         val from = clock.from(first, zone); val until = clock.until(last, zone)
         val nightFrom = clock.from(last, zone)
-        // The day before the night: from the end of the night before it.
-        val dayFrom = clock.until(last.minusDays(1), zone)
+        // Yesterday is the calendar day before last night's morning.
+        val dayFrom = last.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val dayUntil = last.atStartOfDay(zone).toInstant().toEpochMilli()
         // Health Connect's own HRV and resting heart rate, where the person allowed them (D43), into the store first.
         NightHealthSource(context).sync(now)
         val source = PhoneTracks(context).source(settings, minOf(from, dayFrom), until)
         val beats = source.read("beat_interval", from, until).rows.mapNotNull { r -> r.value?.let { Beat(r.time, it) } }
+        val ready = source.read("hrv_rmssd", from, until).rows.mapNotNull { r -> r.value?.let { RmssdAt(r.time, it) } }
+        val resting = source.read("resting_heart_rate", minOf(from, dayFrom), until + 86_400_000L).rows.mapNotNull { r -> r.value?.let { RestingAt(r.time, it) } }
         val stepRows = source.read("steps", minOf(from, dayFrom), until).rows
         val movements = stepRows.filter { (it.value ?: 0.0) > 0 }.map { Movement(it.time, maxOf(it.end ?: it.time, it.time + 60_000L)) }
-        val hrvNights = NightHrvs.nights(beats, last, NIGHTS, zone, clock, movements)
-        val lastHrv = hrvNights.lastOrNull()?.takeIf { it.morning == last && it.rmssd != null }
+        val mornings = (NIGHTS - 1 downTo 0).map { last.minusDays(it.toLong()) }
+        val heart by lazy { source.read("heartrate", from, until).rows.mapNotNull { r -> r.value?.let { HeartRateAt(r.time, it) } } }
+        val metric = NightPick.pick(last,
+            ReadyNights.nights(ready, last, NIGHTS, zone, clock, movements),
+            NightHrvs.nights(beats, last, NIGHTS, zone, clock, movements),
+            mornings.mapNotNull { m -> ReadyNights.resting(resting, m, zone, clock)?.let { m to it } }) {
+            mornings.mapNotNull { m -> RestingHeart.night(heart, clock.from(m, zone), clock.until(m, zone))?.let { m to it } }
+        } ?: return null
+        val usual = UsualBand.of(metric.nights.dropLast(1).map { it.second })
 
-        val metric: List<Pair<LocalDate, Double>>
-        val hrv: Boolean
-        if (lastHrv != null) {
-            hrv = true
-            metric = hrvNights.mapNotNull { n -> n.rmssd?.let { n.morning to it } }
-        } else {
-            val heart = source.read("heartrate", from, until).rows.mapNotNull { r -> r.value?.let { HeartRateAt(r.time, it) } }
-            metric = (NIGHTS - 1 downTo 0).map { last.minusDays(it.toLong()) }.mapNotNull { m ->
-                RestingHeart.night(heart, clock.from(m, zone), clock.until(m, zone))?.let { m to it }
-            }
-            if (metric.lastOrNull()?.first != last) return null
-            hrv = false
-        }
-        val value = metric.last().second
-        val usual = UsualBand.of(metric.dropLast(1).map { it.second })
+        // The chart covers the hours that have data, not the whole search window (a night may run 01:00 to 10:00).
+        val heartTimes = source.read("heartrate", nightFrom, until).rows.map { it.time }
+        val dataTimes = when (metric.source) {
+            NightSource.HEALTH_CONNECT_HRV -> ready.map { it.timeMillis } + heartTimes
+            NightSource.WATCH_BEATS -> beats.map { it.timeMillis }
+            else -> heartTimes
+        }.filter { it in nightFrom until until }
+        val nightGlucose = state.readings.filter { it.timeMillis in nightFrom until until }
+        val (spanFrom, spanUntil) = NightSpan.of(dataTimes.ifEmpty { nightGlucose.map { it.timeMillis } }, nightFrom, until, zone)
 
-        val glucose = state.readings.filter { it.timeMillis in dayFrom until until }
-        val highs = MorningDebrief.highStretches(glucose, dayFrom, until)
-        val steps = runCatching { StepsSource(context).bins(dayFrom, nightFrom).sumOf { it.count.toLong() } }.getOrNull()?.takeIf { it > 0 }
-            ?: stepRows.filter { it.time in dayFrom until nightFrom }.sumOf { it.value ?: 0.0 }.toLong()
-        val logged = FoodLog(context).all().filter { it.isMeal && it.timeMillis in dayFrom until until }
+        val glucose = state.readings.filter { it.timeMillis in dayFrom until spanUntil }
+        val highs = MorningDebrief.highStretches(glucose, dayFrom, spanUntil)
+        val steps = runCatching { StepsSource(context).bins(dayFrom, dayUntil).sumOf { it.count.toLong() } }.getOrNull()?.takeIf { it > 0 }
+            ?: stepRows.filter { it.time in dayFrom until dayUntil }.sumOf { it.value ?: 0.0 }.toLong()
+        // The last meal before the night began (after midnight too, for a late sleeper).
+        val mealUntil = maxOf(dayUntil, spanFrom)
+        val logged = FoodLog(context).all().filter { it.isMeal && it.timeMillis in dayFrom until mealUntil }
             .map { MealSeen(it.timeMillis, it.carbs.takeIf { c -> c > 0 }, it.label.ifBlank { it.note }.ifBlank { null }) }
-        val reported = state.treatments.filter { it.carbs > 0 && it.timeMillis in dayFrom until until }.map { MealSeen(it.timeMillis, it.carbs) }
+        val reported = state.treatments.filter { it.carbs > 0 && it.timeMillis in dayFrom until mealUntil }.map { MealSeen(it.timeMillis, it.carbs) }
         val meal = (logged + reported).maxByOrNull { it.timeMillis }
-        return Morning(last, hrv, value, usual, metric, lastHrv, nightFrom, until,
-            glucose.filter { it.timeMillis in nightFrom until until },
+        // "Lowest while high" needs a night of windows; one value a night has no lowest stretch.
+        val windowed = metric.night?.takeIf { it.accepted >= HrvRules().minWindows }
+        return Morning(last, metric.source, metric.value, usual, metric.nights, metric.night, spanFrom, spanUntil,
+            glucose.filter { it.timeMillis in spanFrom until spanUntil },
             MorningDebrief.lines(steps, meal, highs, settings.unit, zone),
-            lastHrv?.let { MorningDebrief.lowestWhileHigh(it, highs, settings.unit, zone) })
+            windowed?.let { MorningDebrief.lowestWhileHigh(it, highs, settings.unit, zone) })
     }
 
     /**
@@ -134,6 +144,8 @@ internal class MorningPanel(context: Context, private val scope: CoroutineScope)
     private val value = text(44f, Brand.TEXT).apply { typeface = Typeface.DEFAULT_BOLD }
     private val position = text(17f, Brand.TEXT).apply { setPadding(dp(14), 0, 0, dp(10)) }
     private val usual = text(14f, Brand.MUTED)
+    /** Where the number came from, in one short muted line (D43). */
+    private val origin = text(13f, Brand.MUTED)
     private val chart = NightChartView(context)
     private val legend = text(13f, Brand.TEXT)
     private val yesterdayTitle = text(16f, Brand.TEXT).apply { typeface = Typeface.DEFAULT_BOLD; text = "Yesterday"; setPadding(0, dp(14), 0, dp(2)) }
@@ -150,7 +162,7 @@ internal class MorningPanel(context: Context, private val scope: CoroutineScope)
             background = GradientDrawable().apply { setColor(Brand.SURFACE); cornerRadius = dp(18).toFloat() }
             addView(title); addView(label)
             addView(LinearLayout(context).apply { gravity = Gravity.BOTTOM; addView(value); addView(position) })
-            addView(usual)
+            addView(usual); addView(origin)
             addView(chart, LayoutParams(-1, dp(130)).apply { topMargin = dp(10) })
             addView(legend)
             addView(yesterdayTitle); addView(yesterday); addView(note)
@@ -192,8 +204,9 @@ internal class MorningPanel(context: Context, private val scope: CoroutineScope)
         position.text = m.position?.let(MorningDebrief::positionWords).orEmpty()
         position.visibility = if (m.position == null) View.GONE else View.VISIBLE
         // Nothing is said about "usual" until seven earlier nights make one.
-        usual.text = m.usual?.let { MorningDebrief.usualLine(it, m.unit, if (m.hrv) null else "from heart rate") }.orEmpty()
+        usual.text = m.usual?.let { MorningDebrief.usualLine(it, m.unit) }.orEmpty()
         usual.visibility = if (m.usual == null) View.GONE else View.VISIBLE
+        origin.text = m.source.label
         val showChart = m.hrv || m.glucose.size >= 2
         chart.visibility = if (showChart) View.VISIBLE else View.GONE
         legend.visibility = chart.visibility
@@ -209,11 +222,11 @@ internal class MorningPanel(context: Context, private val scope: CoroutineScope)
         yesterday.text = m.yesterday.joinToString("\n") { "·  $it" }
         yesterday.visibility = if (m.yesterday.isEmpty()) View.GONE else View.VISIBLE
         yesterdayTitle.visibility = yesterday.visibility
-        note.text = if (m.hrv) "" else "HRV shows here once the phone has a night of beat-to-beat intervals from your watch."
+        note.text = if (m.hrv) "" else "HRV shows here once Health Connect or your watch gives the phone a night of HRV."
         note.visibility = if (m.hrv) View.GONE else View.VISIBLE
         factual.text = m.factual.orEmpty()
         factual.visibility = if (m.factual == null) View.GONE else View.VISIBLE
-        contentDescription = "${title.text}. ${label.text} ${value.text}, ${position.text}. ${usual.text}"
+        contentDescription = "${title.text}. ${label.text} ${value.text}, ${position.text}. ${usual.text}. ${origin.text}"
     }
 
     private fun text(size: Float, color: Int) = TextView(context).apply { textSize = size; setTextColor(color) }

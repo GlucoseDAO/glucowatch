@@ -7,6 +7,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import glucowatch.core.hrv.MorningDebrief
+import glucowatch.core.hrv.NightSource
 import kotlinx.coroutines.*
 
 /** The morning card opened: the nights against the usual band, and last night window by window (mockup v2). */
@@ -30,8 +31,12 @@ class MorningDetailActivity : PhoneScreenActivity(PhoneDestination.HOME) {
 
     private fun show(m: Morning) {
         text(if (m.hrv) "Heart rate variability" else "Resting heart rate", 26f, Brand.TEXT).typeface = Typeface.DEFAULT_BOLD
-        text(if (m.hrv) "RMSSD, one number per night · from your watch's beat intervals"
-            else "Lowest 5-minute heart rate, one number per night", 14f, Brand.MUTED)
+        text(when (m.source) {
+            NightSource.HEALTH_CONNECT_HRV -> "RMSSD, one number per night · from Health Connect"
+            NightSource.WATCH_BEATS -> "RMSSD, one number per night · from your watch's beat intervals"
+            NightSource.HEALTH_CONNECT_RESTING -> "One number per night · from Health Connect"
+            NightSource.HEART_RATE -> "Lowest 5-minute heart rate, one number per night"
+        }, 14f, Brand.MUTED)
         card {
             text("${m.nights.size} ${if (m.nights.size == 1) "night" else "nights"}", 15f, Brand.MUTED, it)
             it.addView(NightBarsView(this).apply { set(m.nights, m.usual) }, LinearLayout.LayoutParams(-1, dp(170)).apply { topMargin = dp(6) })
@@ -45,7 +50,8 @@ class MorningDetailActivity : PhoneScreenActivity(PhoneDestination.HOME) {
                 val minutes = night.windows.firstOrNull()?.let { w -> (w.end - w.start) / 60_000L } ?: 3
                 val skipped = if (night.skipped == 0) "" else " · ${night.skipped} skipped " +
                     if (night.skippedForMovement) "(you moved)" else "(movement or unclear beats)"
-                text("${night.accepted} calm windows of $minutes min$skipped", 13f, Brand.MUTED, it)
+                text(if (m.source == NightSource.HEALTH_CONNECT_HRV) "${night.accepted} " + (if (night.accepted == 1) "value" else "values") + " from Health Connect$skipped"
+                    else "${night.accepted} calm windows of $minutes min$skipped", 13f, Brand.MUTED, it)
             }
         }
         if (m.hrv) text("Lower than usual often follows short sleep, alcohol, illness coming on, stress, hard training or a night of " +
