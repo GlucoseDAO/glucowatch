@@ -2315,6 +2315,13 @@ open class MainActivity : Activity() {
             phoneFoods = anyModels.foodModelsNamed()
             choose(key); showPhotos(); arrange(); changed("the model")
         })
+        // A meal is read by food models only: it logs carbohydrates. Photo models of other kinds (face age, expression)
+        // run in Any model, where a face model opens the front camera; this line says where they are.
+        more.addView(TextView(this).apply {
+            text = "Face age, expression and other photo models: Any model ›"; textSize = 14f; setTextColor(Brand.MUTED); tag = "otherPhotoModels"
+            setPadding(0, dp(6), 0, dp(6)); isClickable = true; isFocusable = true
+            setOnClickListener { startActivity(Intent(this@MainActivity, AnyModelActivity::class.java)) }
+        })
         // The list is asked for when it is opened: a meal dialog that only logs a meal asks huggingface.co nothing.
         if (more.visibility == View.VISIBLE) refreshHubFoods()
 

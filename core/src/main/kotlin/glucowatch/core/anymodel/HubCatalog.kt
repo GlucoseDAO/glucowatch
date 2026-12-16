@@ -5,6 +5,10 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -14,6 +18,25 @@ import kotlinx.serialization.json.longOrNull
 data class HubChoice(val repo: String, val bytes: Long) {
     val megabytes: Long get() = (bytes + 500_000) / 1_000_000
     val label: String get() = "${repo.substringAfter('/')} · $megabytes MB"
+}
+
+/**
+ * One of the organisation's models as Any model's catalogue lists it: its one-line [summary] (the card's own, or
+ * what goes in and comes out), the size of its graph, and whether this phone runs it. A model it cannot run yet
+ * says [why], so the list shows it greyed instead of hiding it.
+ */
+data class HubEntry(
+    val repo: String,
+    val summary: String,
+    val bytes: Long? = null,
+    val why: String = "",
+    /** The organisation's own order of its collection (the card's `glucosuite.position`), when it gives one. */
+    val position: Int = Int.MAX_VALUE,
+) {
+    val name: String get() = repo.substringAfter('/')
+    val runsHere: Boolean get() = why.isEmpty()
+    /** "111 MB", "under 1 MB", or nothing while the size is not known. */
+    val size: String get() = bytes?.let { if (it < 500_000) "under 1 MB" else "${(it + 500_000) / 1_000_000} MB" }.orEmpty()
 }
 
 /**
@@ -71,6 +94,85 @@ object HubCatalog {
         val size = model.files().firstOrNull { it.first == parsed.file }?.second ?: return null
         return HubChoice(id, size).takeIf { size in 1..minOf(MAX_BYTES, parsed.maxBytes) }
     }
+
+    /**
+     * The repository as the catalogue lists it, from its page ([detailUrl]) and its manifest ([manifestUrl]; null when
+     * it could not be read). Never dropped: a model the phone cannot run says why. Input kinds the contract names
+     * but the app does not run yet are said in words a person knows, before the parser's own complaint.
+     */
+    fun entry(repo: String, detail: String, manifest: String?): HubEntry {
+        val page = runCatching { Json.parseToJsonElement(detail).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
+        val card = page["cardData"] as? JsonObject
+        val position = ((card?.get("glucosuite") as? JsonObject)?.get("position") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+            ?: Int.MAX_VALUE
+        val cardSummary = card?.text("summary")?.let(::plain)
+        val files = page.files()
+        fun made(summary: String, bytes: Long?, why: String) = HubEntry(repo, cardSummary ?: summary, bytes, why, position)
+        if (manifest == null) return made("", null, "Its anymodel.json could not be read")
+        val raw = runCatching { Json.parseToJsonElement(manifest).jsonObject }.getOrNull()
+        val kind = ((raw?.get("input") as? JsonObject)?.get("kind") as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val graphSize = (raw?.get("file") as? JsonPrimitive)?.takeIf { it.isString }?.content
+            ?.let { name -> files.firstOrNull { it.first == name }?.second }
+        val parsed = runCatching { AnyManifest.parse(manifest) }
+        val manifestParsed = parsed.getOrNull()
+            ?: return made("", graphSize, NOT_YET[kind] ?: "The app cannot read its anymodel.json: ${parsed.exceptionOrNull()?.message}")
+        val summary = describe(manifestParsed)
+        val size = files.firstOrNull { it.first == manifestParsed.file }?.second
+            ?: return made(summary, null, "Its graph ${manifestParsed.file} is not at the top of the repository")
+        val limit = minOf(MAX_BYTES, manifestParsed.maxBytes)
+        if (size !in 1..limit) return made(summary, size, "Too large for the phone: the app runs up to ${limit / (1024 * 1024)} MB")
+        return made(summary, size, "")
+    }
+
+    /** What a person sees of a manifest in one line, when the card gives no summary. */
+    fun describe(manifest: AnyManifest): String {
+        val output = manifest.output
+        return when (val input = manifest.input) {
+            is AnyManifest.ImageInput -> (if (input.camera == "front") "A selfie" else "A photo") + " in, " + when (output) {
+                is AnyManifest.ValuesOutput -> output.values.take(3).joinToString(", ") { it.name.replace('_', ' ') } +
+                    (if (output.values.size > 3) ", …" else "") + " out"
+                is AnyManifest.EventsOutput -> "${output.event}s out"
+            }
+            is AnyManifest.CameraInput -> "A fingertip on the ${input.camera} camera in, ${(output as? AnyManifest.EventsOutput)?.event ?: "value"}s out"
+            is AnyManifest.SensorsInput -> "The phone's motion sensors in, ${(output as? AnyManifest.EventsOutput)?.event ?: "value"}s out"
+        }
+    }
+
+    /**
+     * The catalogue in the order it is shown: what this phone runs first, then what it cannot run yet; within each,
+     * the organisation's own order, then by name.
+     */
+    fun sorted(entries: List<HubEntry>): List<HubEntry> =
+        entries.distinctBy { it.repo }.sortedWith(compareBy<HubEntry>({ !it.runsHere }, { it.position }, { it.name.lowercase() }))
+
+    /** The catalogue as the phone keeps it between visits, so it stands at once and offline. */
+    fun encode(entries: List<HubEntry>): String = buildJsonArray {
+        entries.forEach { e ->
+            add(buildJsonObject {
+                put("repo", e.repo); put("summary", e.summary); e.bytes?.let { put("bytes", it) }; put("why", e.why)
+                if (e.position != Int.MAX_VALUE) put("position", e.position)
+            })
+        }
+    }.toString()
+
+    fun decode(text: String): List<HubEntry> =
+        (runCatching { Json.parseToJsonElement(text) }.getOrNull() as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { item ->
+            val e = item as? JsonObject ?: return@mapNotNull null
+            val repo = e.text("repo")?.takeIf { it.count { c -> c == '/' } == 1 && NAME.matches(it.substringAfter('/')) } ?: return@mapNotNull null
+            HubEntry(repo, e.text("summary").orEmpty(), (e["bytes"] as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 },
+                e.text("why").orEmpty(), (e["position"] as? JsonPrimitive)?.intOrNull ?: Int.MAX_VALUE)
+        }
+
+    /** Input kinds a published manifest uses that this app does not run yet, in a person's words. */
+    private val NOT_YET = mapOf(
+        "window" to "Reads a watch's motion sensors: not in the app yet",
+        "face_video" to "Needs a selfie video: not in the app yet",
+        "series" to "Reads a series of readings: not in the app yet",
+    )
+
+    /** A card's text on one line, without markup, at most 160 characters. */
+    private fun plain(text: String): String? = text.replace(Regex("\\s+"), " ").trim().filter { !it.isISOControl() }
+        .let { if (it.length > 160) it.take(159).trimEnd() + "…" else it }.takeIf { it.isNotEmpty() }
 
     private fun JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
 

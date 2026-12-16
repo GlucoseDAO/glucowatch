@@ -1510,3 +1510,67 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   `hrv` on his word.
 - Still open: link request `SENSOR = 8` (lead 650547369, default build 10:00 CET), then the live recording screen;
   lead on Livia's signal-loss report (650552745); Livia's answer (650552706); finger graph at the top (650546483).
+
+## 2026-12-16, 04:30 CET: HRV build started
+
+- Anton (650572445, 02:30): "So where is new HRV ui?" — he wanted it built, not mocked; answered 650590296 (sorry,
+  building now). Branch `hrv` (worktree `.worktrees/hrv`, from 92c826a), built by a sub-agent from mockup v2: core HRV
+  module (RMSSD, nights, usual band, debrief lines, resting HR fallback), Home morning card + detail screen, debug
+  seeding of a synthetic beat-interval night. Check its result before posting screenshots to Anton in `#glucowatch>pulse age`.
+- PPG trainer put `caveat` in both drafts (650564179, wrist 0f6d6e8, finger 100ec30; finger graph now at the top);
+  publishes `anymodel.json` once `ppg-input` lands — tell them then.
+- 05:00 CET: `hrv` pushed (7044ba5 core `core/.../hrv/` NightHrv + MorningDebrief, 13 tests; c36e932 phone
+  `MorningPanel.kt`, `MorningDetailActivity.kt`, `PhoneTracks.keepBodyRows`, debug extra `debugNights`). Jobs 6888567,
+  6888645 passed; emulator cmd-229..232, shots `jobs/hrv/shots/hrv-emulator-1.png` posted 650593438 (Nocturne glucose,
+  synthetic beats from `jobs/hrv/synthetic_nights.py`). Worktree `.worktrees/hrv` has a gitignored `.env` symlink.
+  Missing: beat intervals watch→phone (no path today), Health Connect HRV (new permission: owner's call), walk line.
+  Next emulator file cmd-233.
+
+## 2026-12-16, 08:00 CET: HRV for a real device (D43), state before a reset
+
+- Anton (650638288): "implement everything and I will just test on real device"; answered 650638429; decision D43
+  (f675cdf). Build on branch `hrv` (worktree `.worktrees/hrv`, head c36e932):
+  1. Health Connect: READ_HEART_RATE_VARIABILITY and READ_RESTING_HEART_RATE, asked like the existing heart-rate/steps
+     permissions (`HeartRateSource.kt`, `StepsSource.kt`); the morning card prefers HC HRV, then watch beats, then
+     computed resting HR.
+  2. Watch: beat intervals at night via Samsung Health Sensor SDK, full build only (find the existing full-build
+     extra/ layout and RM20/RM23 notes; `docs/watch-link.md` already has `beat_intervals`), batched to the phone over
+     the RFCOMM link; phone receives (`LinkService.kt`) and stores with `PhoneTracks.keepBodyRows` as `beat_interval`.
+     Free build: no recording. Setting Off / nights (default nights) as in mockup v2 talk.
+  3. Walk line under Yesterday (workouts / exercise sessions the app already has).
+  4. Build free + full debug APKs (phone, watch), post them to Anton in `#glucowatch>pulse age` with what to check.
+     Lead checks paired emulators before landing on main.
+- Pulse age (`ppg-input` 214ccb7) waits on the link request `SENSOR = 8` (lead 650547369; default build at 10:00 CET).
+
+## 2026-12-16, 09:30 CET: HRV on Anton's real nights; SDK download is his step
+
+- Anton (650638755) asked why not his Samsung Health data. His export (2026-10-24) is at
+  `private/anton_samsung/` under the data root (private, never git/chat): `com.samsung.shealth.sleep_raw_data` holds per-beat
+  RR for 8 sleeps (30 s epochs of [flag, confidence, RR ms]); `com.samsung.health.hrv` holds Samsung's 30 s RMSSD bins.
+  `glucowatch-data/jobs/hrv/real_nights.py` turns the beats into a debugNights seed (out `.../anton_samsung/out/nights-anton.csv`;
+  export times taken as UTC + time_offset, as the trainer did). Emulator job 6891040 (gpu8, GPUrequeue), cmd-233: card
+  78 ms last night (trainer 81, Samsung 91); shots in `.../anton_samsung/out/shots/`, sent to Anton by DM (650640488,
+  650640498), not the channel. Found: fixed 23:00–07:00 night cuts a late sleeper; sub-agent widening it (20:00–noon,
+  axis over the data).
+- Sub-agent on `hrv`: Health Connect READ_HEART_RATE_VARIABILITY + READ_RESTING_HEART_RATE, core RMSSD-sample nights and
+  source preference (HC HRV, watch beats, resting HR), debugSeed signals `hrv_rmssd`/`resting_heart_rate`, walk line.
+- Watch beats need Samsung Health Sensor SDK; its download needs a Samsung login: asked Anton (650640148) to put the
+  zip/aar in `private/samsung-sdk/` under the data root and to turn on Health Platform dev mode on the watch. Blocked on that.
+- Next emulator file cmd-234.
+- 09:45 CET: Anton (650639256) asked for a Samsung Health export import on GlucoPhone (none existed); answered 650641718.
+  Sub-agent building it on branch `samsung-import` (worktree `.worktrees/shealth`, from hrv be9a87b): core reader of
+  the export zip (HR, HRV bins, night beats, sleep, steps, workouts), phone picker entry, debug extra `importSamsung`.
+  Merge into `hrv` after both agents finish; one APK to Anton.
+- 09:40 CET: HRV agent done on `hrv` (26b423f HC HRV + resting HR read, 5c1e260 core RMSSD nights + source order +
+  20:00–12:00 night, ffd00f3 card source line, be9a87b seed signals, fcd56d2/f6eb775 walk line from kept workouts);
+  job 6891116 passed. Its open calls taken as defaults (mine, reversible): one-time Home request for the 2 new
+  permissions; "last night" switches at 05:00; one HC HRV value suffices for a night; its source wording.
+  Emulator cmd-234: whole night on the card (shot DM'd 650643958). Debug seeds now anchor at 20:00, not 23:00.
+- Anton (650642563, `#glucowatch>photo camera`): face-age models missing from model choice, few models in Any model.
+  Claimed phone side (650643300); sub-agent on branch `any-catalog` (`.worktrees/catalog`, from 448e925): live-Hub
+  diagnostic test, catalogue on Any model's first page, photo choice with image models, shots in
+  `glucowatch-data/jobs/catalog/shots/`. glucosuite-ml/builder keeps the models' cards.
+- Anton (650642253) on storage: answered that the import goes through the track store (TsFile/Avro) already.
+- Plan change (09:50): link request `SENSOR = 8` is built as one request carrying both `ppg` and `beat_intervals`
+  batches (watch→phone), so pulse age and D43's night beats share it; phone receive/store unit-tested with a fake
+  sender while the SDK download waits on Anton. Starts when an agent slot frees (import or catalogue done).
