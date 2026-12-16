@@ -10,8 +10,9 @@ import java.util.zip.ZipInputStream
 /**
  * The zip from Samsung Health's "Download personal data", read on the phone as a stream and kept as body rows
  * (heart rate, steps, HRV, a night's beat intervals, sleep sessions, workouts) of the source "samsung_health".
- * Each signal and month is one member: the same export imported again writes nothing, a newer one replaces
- * only the months it changed. Nothing is uploaded; the zip itself is not copied.
+ * Each signal and month is one member: the same export imported again writes nothing, and another adds its rows
+ * to the months kept, an older one included, and takes none away (D19). Nothing is uploaded; the zip is read from a
+ * private copy in the app's cache, removed after.
  */
 internal object SamsungHealthImport {
     class Outcome(val lines: List<String>, val written: Int, val unchanged: Int, val notes: List<String>)
@@ -53,13 +54,13 @@ internal object SamsungHealthImport {
 
     private fun save(context: Context, export: SamsungHealthExport, cancelled: () -> Boolean, progress: (String) -> Unit): Outcome {
         require(!export.isEmpty) { "This export has no heart rate, steps, sleep or workouts to import." }
-        val tracks = PhoneTracks(context)
+        val imports = glucowatch.core.store.TrackImports(PhoneTracks(context).store)
         val arrived = System.currentTimeMillis()
         var written = 0; var unchanged = 0
         export.members(arrived).forEach { member ->
             if (cancelled()) throw CancellationException("Import cancelled")
             progress("Saving ${label(member.signal)}: ${member.id.substringAfter(member.signal + "-")}")
-            if (tracks.keepBodyRows(SamsungHealthExport.SOURCE, member.id, member.input, member.tracks)) written++ else unchanged++
+            if (SamsungHealthExport.keep(imports, PhoneTracks.BODY, member)) written++ else unchanged++
         }
         return Outcome(export.summary(), written, unchanged, export.notes)
     }
