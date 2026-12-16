@@ -47,6 +47,22 @@ class NightHrvTest {
     }
 
     @Test
+    fun `no difference is taken across a gap in the recording`() {
+        // Fifteen 800 ms beats, 90 s with none, fifteen 900 ms beats: each stretch is perfectly steady.
+        var t = 0L
+        val first = List(15) { t += 800; Beat(t, 800.0) }
+        t += 90_000
+        val second = List(15) { t += 900; Beat(t, 900.0) }
+        val window = Rmssd.window(first + second, 0, 180_000, moved = false)
+        assertEquals(0.0, window.rmssd!!, 1e-9, "the 100 ms step is across the gap, not between two beats")
+        assertEquals(30, window.kept, "the first beat after the gap is compared with nothing")
+        val c = Rmssd.continuous(first + second)
+        assertFalse(c[0]); assertTrue(c[1]); assertFalse(c[15]); assertTrue(c[16])
+        // A beat that follows its neighbour by its own interval and 1.5 s more is still taken as the next one.
+        assertTrue(Rmssd.continuous(listOf(Beat(1000, 800.0), Beat(3300, 800.0)))[1])
+    }
+
+    @Test
     fun `a window needs 30 clean intervals and 60 percent of them`() {
         assertNotNull(Rmssd.window(beats(0, 40), 0, 180_000, moved = false).rmssd)
         assertNull(Rmssd.window(beats(0, 20), 0, 180_000, moved = false).rmssd, "too few")

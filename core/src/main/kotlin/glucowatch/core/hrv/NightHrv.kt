@@ -32,6 +32,11 @@ data class HrvRules(
     /** Intervals outside this range (ms) are not heartbeats: 300 ms is 200 bpm, 2000 ms is 30 bpm. */
     val shortest: Double = 300.0,
     val longest: Double = 2000.0,
+    /**
+     * Two beats are consecutive when the time between them is the later one's interval give or take this (ms); a
+     * longer gap is a break in the recording, across which no difference is taken.
+     */
+    val maxGapMs: Double = 2000.0,
 )
 
 /**
@@ -63,32 +68,45 @@ data class NightHrv(val morning: LocalDate, val from: Long, val until: Long, val
 
 object Rmssd {
     /**
-     * The intervals that pass the artifact filter, as flags in input order. The first interval is compared with
-     * nothing and kept when it is in range; each later one is compared with the interval just before it.
+     * The intervals that pass the artifact filter, as flags in input order. An interval that follows nothing (the
+     * first, or the first after a break in [continuous]) is kept when it is in range; each later one is compared
+     * with the interval just before it.
      */
-    fun clean(intervals: List<Double>, rules: HrvRules = HrvRules()): BooleanArray = BooleanArray(intervals.size) { i ->
+    fun clean(intervals: List<Double>, rules: HrvRules = HrvRules(),
+              continuous: BooleanArray = BooleanArray(intervals.size) { it > 0 }): BooleanArray = BooleanArray(intervals.size) { i ->
         val x = intervals[i]
-        x in rules.shortest..rules.longest && (i == 0 || kotlin.math.abs(x - intervals[i - 1]) <= rules.maxChange * intervals[i - 1])
+        x in rules.shortest..rules.longest && (!continuous[i] || kotlin.math.abs(x - intervals[i - 1]) <= rules.maxChange * intervals[i - 1])
     }
 
     /**
-     * Root mean square of successive differences, from neighbouring intervals that both passed the filter.
-     * Null with fewer than two such pairs.
+     * Root mean square of successive differences, from neighbouring intervals that both passed the filter and
+     * are consecutive beats ([continuous]). Null with fewer than two such pairs.
      */
-    fun of(intervals: List<Double>, keep: BooleanArray = BooleanArray(intervals.size) { true }): Double? {
+    fun of(intervals: List<Double>, keep: BooleanArray = BooleanArray(intervals.size) { true },
+           continuous: BooleanArray = BooleanArray(intervals.size) { it > 0 }): Double? {
         var sum = 0.0; var pairs = 0
-        for (i in 1 until intervals.size) if (keep[i] && keep[i - 1]) {
+        for (i in 1 until intervals.size) if (continuous[i] && keep[i] && keep[i - 1]) {
             val d = intervals[i] - intervals[i - 1]; sum += d * d; pairs++
         }
         return if (pairs < 2) null else sqrt(sum / pairs)
     }
 
+    /**
+     * For each beat, whether it follows the one before it with no beat missing: the time between the two is its
+     * own interval, give or take [HrvRules.maxGapMs]. A recording gap, or a beat the recorder left out, breaks it,
+     * and no difference is taken across the break.
+     */
+    fun continuous(beats: List<Beat>, rules: HrvRules = HrvRules()): BooleanArray = BooleanArray(beats.size) { i ->
+        i > 0 && kotlin.math.abs((beats[i].timeMillis - beats[i - 1].timeMillis) - beats[i].intervalMs) <= rules.maxGapMs
+    }
+
     fun window(beats: List<Beat>, start: Long, end: Long, moved: Boolean, rules: HrvRules = HrvRules()): HrvWindow {
         val intervals = beats.map { it.intervalMs }
-        val keep = clean(intervals, rules)
+        val continuous = continuous(beats, rules)
+        val keep = clean(intervals, rules, continuous)
         val kept = keep.count { it }
         val good = !moved && kept >= rules.minKept && kept >= rules.minKeptShare * intervals.size
-        return HrvWindow(start, end, intervals.size, kept, moved, if (good) of(intervals, keep) else null)
+        return HrvWindow(start, end, intervals.size, kept, moved, if (good) of(intervals, keep, continuous) else null)
     }
 }
 
