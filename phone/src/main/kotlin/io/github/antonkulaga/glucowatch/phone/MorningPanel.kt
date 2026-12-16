@@ -68,6 +68,8 @@ internal object MorningData {
         val nightFrom = clock.from(last, zone)
         // The day before the night: from the end of the night before it.
         val dayFrom = clock.until(last.minusDays(1), zone)
+        // Health Connect's own HRV and resting heart rate, where the person allowed them (D43), into the store first.
+        NightHealthSource(context).sync(now)
         val source = PhoneTracks(context).source(settings, minOf(from, dayFrom), until)
         val beats = source.read("beat_interval", from, until).rows.mapNotNull { r -> r.value?.let { Beat(r.time, it) } }
         val stepRows = source.read("steps", minOf(from, dayFrom), until).rows
@@ -158,6 +160,9 @@ internal class MorningPanel(context: Context, private val scope: CoroutineScope)
         addView(factual)
         layoutParams = LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(6) }
     }
+
+    /** The next render reads the store again (a permission just changed). */
+    fun forget() { key = "" }
 
     /** Called with every render; reads the store again only when the night, the source or ten minutes have changed. */
     fun update(state: PhoneState) {

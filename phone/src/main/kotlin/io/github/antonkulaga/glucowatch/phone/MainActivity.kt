@@ -1643,7 +1643,7 @@ open class MainActivity : Activity() {
             demo || heartSource.supported() && heartSource.permitted() -> { setHeartTrack(true); refreshHeartRate() }
             heartSource.supported() && Build.VERSION.SDK_INT >= 34 -> {
                 heartOnPending = true
-                requestPermissions(arrayOf(HealthPermissions.READ_HEART_RATE), REQUEST_HEART)
+                requestPermissions(arrayOf(HealthPermissions.READ_HEART_RATE) + NightHealthSource.NIGHT_PERMISSIONS, REQUEST_HEART)
             }
             else -> { heartSwitch?.isChecked = false; connectHeartRate() }
         }
@@ -1657,7 +1657,7 @@ open class MainActivity : Activity() {
         if (!want) { stepsOnPending = false; homeChoices.steps = false; return }
         if (stepsReadable() || Build.VERSION.SDK_INT < 34) { homeChoices.steps = true; refreshSteps(); return }
         stepsOnPending = true
-        requestPermissions(arrayOf(HealthPermissions.READ_STEPS), REQUEST_STEPS)
+        requestPermissions(arrayOf(HealthPermissions.READ_STEPS) + NightHealthSource.NIGHT_PERMISSIONS, REQUEST_STEPS)
     }
 
     /** Customize Home: what appears with the glucose. */
@@ -3497,6 +3497,7 @@ open class MainActivity : Activity() {
         alarmsPanel.refresh()
         PhoneAlertReceiver.schedule(this)
         updateVisibility()
+        askNightOnce()
         // Back on Home after leaving the app: the cursor is on now again, so the readout is the latest.
         DexcomNotificationService.rebind(this)
         foregroundRefresh = scope.launch {
@@ -3518,6 +3519,22 @@ open class MainActivity : Activity() {
         }
     }
 
+    /**
+     * A person who already gave Health Connect heart rate or steps is asked once, on Home, for its HRV and resting
+     * heart rate too (D43): the request that now carries them would otherwise never come again. A refusal is final
+     * here; the morning card then uses heart rate, and everything else stays as it was.
+     */
+    private fun askNightOnce() {
+        if (Build.VERSION.SDK_INT < 34 || store.load().demo) return
+        val night = NightHealthSource(this)
+        if (!night.supported() || night.hrvPermitted() && night.restingPermitted()) return
+        if (!heartSource.permitted() && !stepsSource.permitted()) return
+        val prefs = getSharedPreferences("track-health", MODE_PRIVATE)
+        if (prefs.getBoolean("nightAsked", false)) return
+        prefs.edit().putBoolean("nightAsked", true).apply()
+        requestPermissions(NightHealthSource.NIGHT_PERMISSIONS, REQUEST_NIGHT)
+    }
+
     override fun onStop() {
         foregroundRefresh?.cancel()
         foregroundRefresh = null
@@ -3536,6 +3553,10 @@ open class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // Heart rate and steps ask for HRV and resting heart rate in the same dialog: that was the once.
+        if (requestCode == REQUEST_HEART || requestCode == REQUEST_STEPS || requestCode == REQUEST_NIGHT)
+            getSharedPreferences("track-health", MODE_PRIVATE).edit().putBoolean("nightAsked", true).apply()
+        if (requestCode == REQUEST_NIGHT) { morning.forget(); render(repository.state()); return }
         if (requestCode == REQUEST_HEART) {
             if (heartOnPending) {
                 heartOnPending = false
@@ -3673,7 +3694,7 @@ open class MainActivity : Activity() {
                 .setMessage("Health Connect heart rate is available on Android 14 and later.")
                 .setPositiveButton("Close", null).show()
             !heartSource.permitted() -> if (Build.VERSION.SDK_INT >= 34)
-                requestPermissions(arrayOf(HealthPermissions.READ_HEART_RATE), REQUEST_HEART)
+                requestPermissions(arrayOf(HealthPermissions.READ_HEART_RATE) + NightHealthSource.NIGHT_PERMISSIONS, REQUEST_HEART)
             else -> startActivity(Intent(this, HealthPrivacyActivity::class.java))
         }
     }
@@ -4492,6 +4513,7 @@ open class MainActivity : Activity() {
         const val REQUEST_MODEL = 2
         const val REQUEST_HEART = 3
         const val REQUEST_STEPS = 31
+        const val REQUEST_NIGHT = 32
         const val REQUEST_FOOD_PHOTO = 4
         const val REQUEST_CONFIG = 5
         const val REQUEST_EXPORT = 6
