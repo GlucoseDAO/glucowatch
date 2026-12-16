@@ -44,10 +44,11 @@ class HeartRateSource(private val context: Context) {
     suspend fun saved(fromMillis: Long): List<HeartSample> =
         withContext(Dispatchers.IO){PhoneTracks(context).heartSamples(fromMillis,System.currentTimeMillis()+1)}
 
-    suspend fun samples(fromMillis: Long): List<HeartSample> {
+    /** [live]: only what Health Connect or the paired watch measured, for a trial ([PhoneTracks.heartSamples]). */
+    suspend fun samples(fromMillis: Long, live: Boolean = false): List<HeartSample> {
         val tracks=PhoneTracks(context)
-        if (!supported() || !permitted()) return withContext(Dispatchers.IO){tracks.heartSamples(fromMillis,System.currentTimeMillis()+1)}
-        val manager = context.getSystemService(HealthConnectManager::class.java) ?: return saved(fromMillis)
+        if (!supported() || !permitted()) return withContext(Dispatchers.IO){tracks.heartSamples(fromMillis,System.currentTimeMillis()+1,live)}
+        val manager = context.getSystemService(HealthConnectManager::class.java) ?: return withContext(Dispatchers.IO){tracks.heartSamples(fromMillis,System.currentTimeMillis()+1,live)}
         val now = Instant.now()
         // The first read of an install looks back 14 days. Later ones start a day before the last finished read (late
         // changes), and two hours before it once this screen has read: Home asks again every few minutes.
@@ -91,7 +92,7 @@ class HeartRateSource(private val context: Context) {
         health.edit().remove("error").putLong("syncedAt",now.toEpochMilli()).apply()
         }catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(e:Exception){context.getSharedPreferences("track-health",Context.MODE_PRIVATE).edit().putString("error","Collection paused (${e.javaClass.simpleName}); existing history is retained.").apply()}
-        return withContext(Dispatchers.IO){tracks.heartSamples(fromMillis,now.toEpochMilli()+1)}
+        return withContext(Dispatchers.IO){tracks.heartSamples(fromMillis,now.toEpochMilli()+1,live)}
     }
 
     companion object {

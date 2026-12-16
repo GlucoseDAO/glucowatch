@@ -41,6 +41,9 @@
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
     <!-- Optional foreground-only Health Connect steps for Home's steps lane on Android 14+; read for display, not kept. -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <!-- Optional Health Connect heart rate variability (RMSSD) and resting heart rate for the morning card on Android 14+ (D43); kept as body rows. -->
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE_VARIABILITY" />
+    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
     <!-- Heart rate for a trial that goes on with the screen closed (Android 14+ Health Connect asks for this apart). -->
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
@@ -82,6 +85,7 @@
         <activity android:name=".ExportPortalActivity" android:exported="false" android:process=":export_portal" />
         <activity android:name=".InsulinAnalysisActivity" android:exported="false" />
         <activity android:name=".AboutDetailsActivity" android:exported="false" />
+        <activity android:name=".MorningDetailActivity" android:exported="false" />
         <activity android:name=".TrackHistoryActivity" android:exported="false" />
         <activity android:name=".MealProfileActivity" android:exported="false" />
         <activity android:name=".MealHistoryActivity" android:exported="false" />

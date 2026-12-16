@@ -46,6 +46,9 @@ class RefreshReceiver : BroadcastReceiver() {
             // below it, so a fetch that outlived the receiver's time, a stopped process or one failing step left the
             // watch with no alarm at all, until its face or the app asked again. The exact time replaces this one below.
             runCatching { arm(context, INTERVAL_MS + 20_000) }.onFailure { Log.w(TAG, "Could not set the next refresh", it) }
+            // The full build's night recorder (D43) follows its setting: its alarms, and a night already begun after a
+            // reboot or an update. Nothing in the free build, which has no recorder.
+            runCatching { io.github.antonkulaga.glucowatch.extras.NightBeats.arrange(context) }.onFailure { Log.w(TAG, "Could not arrange night beats", it) }
             val state = GlucoseRepository(context).refresh()
             runCatching { updateComplications(context) }.onFailure { Log.w(TAG, "Could not update the complications", it) }
             runCatching { StaleAlertReceiver.schedule(context, state) }.onFailure { Log.w(TAG, "Could not set the stale alert", it) }

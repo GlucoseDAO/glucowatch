@@ -1,3 +1,4 @@
+| `resting_heart_rate` | beats per minute, float32 | sample | one per night or day, from Health Connect | NaN | none; the morning card (D43) |
 # Model contract, as the code has it today
 
 What a forecast model must be for GlucoPhone or the watch to run it, read from the code on

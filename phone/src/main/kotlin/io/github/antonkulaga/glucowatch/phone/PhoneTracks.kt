@@ -24,6 +24,11 @@ internal class PhoneTracks(private val context: Context) {
     }
     private fun guard(settings: PhoneSettings) = owner(settings) == owner(PhoneSettingsStore(context).load())
 
+    /** The sources that keep rows of [signal] for this account or the body, sorted, so a reader can keep each apart. */
+    fun sourcesOf(settings:PhoneSettings,signal:String):List<String> =
+        store.refresh().segments.filter {it.spec.owner in owners(settings)&&it.spec.signal==signal&&it.spec.kind==Kind.ROWS&&it.rows>0}
+            .map {it.spec.source}.distinct().sorted()
+
     /** One source/day is replaceable; unchanged observations retain their original arrival times. */
     fun indexHealthDay(rows: List<ExportRow>, settings: PhoneSettings, arrived: Long = System.currentTimeMillis()) {
         check(guard(settings)) { "Source changed while storing tracks." }
@@ -120,9 +125,25 @@ internal class PhoneTracks(private val context: Context) {
         TrackImports(store).member(BODY,source,id,input,"health-connect-$id",listOf(ImportedTrack("heartrate",kept,covered)))
     }
 
-    fun heartSamples(from:Long,until:Long):List<HeartSample> {
+    /**
+     * Body rows of one member of [source], replaced as a whole when it comes again with another [input]. Beat
+     * intervals have no other way into the store yet; the debug build's synthetic nights come through here.
+     * True when it wrote, false when the member was kept already from the same input.
+     */
+    fun keepBodyRows(source:String,member:String,input:String,tracks:List<ImportedTrack>):Boolean =
+        TrackImports(store).member(BODY,source,member,input,source,tracks)
+
+    /**
+     * Heart rate by the minute. [live] keeps only what Health Connect or the paired watch measured: a trial sends
+     * only that, never an import (a Samsung Health export, a workout file) or the debug build's nights.
+     */
+    fun heartSamples(from:Long,until:Long,live:Boolean=false):List<HeartSample> {
         val settings=PhoneSettingsStore(context).load()
-        val read=source(settings,from,until).read("heartrate",from,until,asOf=System.currentTimeMillis())
+        val tracks=source(settings,from,until)
+        val asOf=System.currentTimeMillis()
+        val read=if(!live)tracks.read("heartrate",from,until,asOf=asOf) else
+            sourcesOf(settings,"heartrate").filter(glucowatch.core.hrv.BodySources::live).map {tracks.read("heartrate",from,until,asOf,it)}
+                .let {parts->TrackRead(parts.flatMap {it.rows}.sortedBy {it.time},Span.merge(parts.flatMap {it.covered}),Span.merge(parts.flatMap {it.unavailable}))}
         return read.rows.filter {r->read.unavailable.none {r.time in it.from until it.until}}.groupBy {it.time/60_000L}
             .mapNotNull { (minute,rows)->rows.mapNotNull {it.value}.takeIf {it.isNotEmpty()}?.average()?.let {HeartSample(minute*60_000L,it.toInt())} }
             .sortedBy {it.timeMillis}

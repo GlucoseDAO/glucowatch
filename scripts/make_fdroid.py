@@ -22,15 +22,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MARK = '// full-only'
 # Where the full build is wired in, and how many marked lines each must have: a change elsewhere is refused.
-MARKED = {'settings.gradle.kts': 5, 'phone/settings.gradle.kts': 4, 'phone/build.gradle.kts': 2,
-          'app/settings.gradle.kts': 3, 'app/build.gradle.kts': 1}
+MARKED = {'settings.gradle.kts': 9, 'phone/settings.gradle.kts': 4, 'phone/build.gradle.kts': 2,
+          'app/settings.gradle.kts': 7, 'app/build.gradle.kts': 2}
 DELETED = ['extra.lock', 'scripts/fetch_extra.py', 'scripts/check_builds.py',
            'scripts/watch_install_check.py', 'scripts/test_watch_install_check.py',
            'scripts/garmin_sim_check.py', 'scripts/test_garmin_sim_check.py',
            'scripts/watch_self_update_check.py', 'scripts/test_watch_self_update_check.py']
 # Build scripts and manifests: code comments may name the extra repository, these may not.
 BUILD_FILES = re.compile(r'(\.gradle\.kts|\.gradle|\.xml|\.pro|\.properties|\.toml)$')
-FORBIDDEN = ['extra-updater', 'extra-watch-updater', 'watch-updater', 'extra-garmin', 'connectiq', 'com.garmin', 'glucowatch-extra', 'extra/updater', 'REQUEST_INSTALL_PACKAGES', 'INSTALL_PACKAGES', MARK]
+FORBIDDEN = ['extra-updater', 'extra-watch-updater', 'watch-updater', 'extra-garmin', 'connectiq', 'com.garmin', 'glucowatch-extra', 'extra/updater', 'REQUEST_INSTALL_PACKAGES', 'INSTALL_PACKAGES',
+             'samsung-sensor', 'samsungSensorAar', 'samsung-health-sensor', 'com.samsung.android.service.health', MARK]
 
 
 def git(*args, cwd=ROOT, check=True):
