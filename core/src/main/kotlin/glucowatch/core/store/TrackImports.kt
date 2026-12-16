@@ -48,6 +48,55 @@ class TrackImports(private val store: TrackStore) {
     }
 
     /**
+     * Brings in one member whose rows add to what is kept, never take from it (D19): the member becomes the rows
+     * already stored and [track]'s rows together, one per time, the incoming row winning at a time both have. A
+     * stored row the new one repeats unchanged keeps its arrival time, so a reading known on one day is still
+     * known on that day after a later import. An older or partial export of the same member therefore adds what
+     * it has and removes nothing. The member's input is the digest ([rowsDigest]) of the rows it then holds.
+     * Returns false, having written nothing, when nothing new came. A stored file that cannot be read stops the
+     * import: its rows could not be carried over.
+     */
+    fun merge(owner: String, source: String, member: String, batch: String, track: ImportedTrack,
+              guard: () -> Boolean = { true }): Boolean {
+        require(member.isNotEmpty()) { "A member needs an id that is stable within its archive" }
+        val signal = Signals[track.signal]
+        val incoming = rowsDigest(signal.id, track.rows)
+        while (true) {
+            if (!guard()) throw StoreConflict("The import's source profile changed")
+            val generation = store.refresh()
+            val older = generation.segments.filter { it.spec.owner == owner && it.spec.source == source && it.spec.member == member }
+            if (older.isNotEmpty() && older.all { it.spec.input == incoming }) return false
+            val byTime = java.util.TreeMap<Long, TrackRow>()
+            val coverage = ArrayList<TrackRow>()
+            for (segment in older) {
+                if (segment.file in generation.unavailable) throw SegmentUnavailable(segment.file, "a saved part of $member cannot be read")
+                val rows = store.read(segment)
+                if (segment.spec.kind == Kind.COVERAGE) coverage += rows
+                else if (segment.spec.signal == signal.id) rows.forEach { byTime[it.time] = it }
+            }
+            for (row in track.rows) {
+                val known = byTime[row.time]
+                byTime[row.time] = if (known != null && known.copy(arrived = row.arrived) == row) known else row
+            }
+            val merged = byTime.values.filter { row -> generation.tombstones.none { it.hides(owner, signal.id, row.time) } }
+            val input = rowsDigest(signal.id, merged)
+            if (older.isNotEmpty() && older.all { it.spec.input == input }) return false
+            val spec = SegmentSpec(owner, signal.id, source, signal.unit, signal.shape, batch, Kind.ROWS, member, input)
+            val adds = ArrayList<Segment>()
+            if (merged.isNotEmpty()) adds += store.writeSegment(spec, merged)
+            val covered = coverage + track.covered.map { TrackRow(it.from, System.currentTimeMillis(), end = it.until) }
+            if (covered.isNotEmpty()) adds += store.writeSegment(spec.copy(kind = Kind.COVERAGE), covered)
+            if (adds.isEmpty() && older.isEmpty()) return false
+            try {
+                store.publish(adds, older.map { it.file }, note = "import $source $member", expected = generation.sequence, guard = guard)
+                return true
+            } catch (_: StoreConflict) {
+                if (!guard()) throw StoreConflict("The import's source profile changed")
+            }
+        }
+    }
+
+    /**
      * Ends a complete import of [source]: members the archive no longer holds are retired in one commit.
      * Only for an archive that is the whole of its source; a partial import must not call it.
      */
@@ -127,5 +176,19 @@ class TrackImports(private val store: TrackStore) {
     companion object {
         private const val DERIVED = TrackStore.DERIVED
         private const val ROOM_FACTOR = 2
+
+        /** SHA-256 of a signal's rows by their content, arrival left out, so rows learned again read the same. */
+        fun rowsDigest(signal: String, rows: List<TrackRow>): String {
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            md.update(signal.toByteArray(Charsets.UTF_8))
+            val b = StringBuilder()
+            for (r in rows) {
+                b.setLength(0)
+                b.append('\n').append(r.time).append(',').append(r.value).append(',').append(r.end).append(',').append(r.label)
+                    .append(',').append(r.recordId).append(',').append(r.offsetMinutes).append(',').append(r.confidence)
+                md.update(b.toString().toByteArray(Charsets.UTF_8))
+            }
+            return md.digest().joinToString("") { "%02x".format(it) }
+        }
     }
 }
