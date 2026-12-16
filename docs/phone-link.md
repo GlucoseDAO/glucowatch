@@ -84,6 +84,7 @@ Old four-field treatment caches still read as boluses/carbs, and eight-field bas
 | `PAIR` | The user taps **Pair with phone** on the watch while pairing is open on the phone | The phone's id, public key and name |
 | `SYNC` | On every watch refresh with the source **Phone app** | The last 24 h: readings, treatments, loop status, the phone's source name and its last error, and a forecast if the watch asked for one |
 | `ACCOUNT` | The user taps **Copy login from phone** | The phone's source and login |
+| `SENSOR` | After a refresh, while the watch holds recorded night beats (full build on a Galaxy watch, D43), one request per batch | How many beats the phone kept; the watch then deletes that batch |
 
 The phone sends the whole day on every sync, which is a few kB. The watch merges the readings
 into its cache while `LinkSnapshot.upstream` stays the same. `upstream` is a hash of the phone's
@@ -104,6 +105,30 @@ is visible, it also checks for updates every minute and when reopened. This poll
 the dashboard is hidden. Glucose older than ten minutes is grey and labelled **STALE**; a
 successful request does not make an old reading current. The watch waits up to 45 s for an
 answer, which is enough for a Dexcom or Nightscout round trip.
+
+## Night beats from the watch
+
+The full build of the watch app records beat-to-beat intervals at night on a Galaxy watch, with Samsung's Health
+Sensor SDK (`glucowatch-extra`'s `samsung-sensor`, D17 and D43). The F-Droid build has no recorder and shows no
+setting. On the watch, **Settings → Night beats** is Off or Nights (default Nights): a foreground service of type
+`health` runs from 22:00 to 10:00 local time, the continuous heart rate tracker only while the off-body sensor says
+the watch is worn, and keeps intervals whose status is 0. The SDK gives intervals, not beat times, so each beat's end
+is estimated back from the newest data point's time (`time_quality` estimated). The beats go to a file in the app's
+storage, sealed into a batch each hour and when recording stops.
+
+After each refresh with a pairing (whatever the watch's glucose source), the watch sends the sealed batches, oldest
+first, one `SENSOR` request each, and deletes a batch only after the phone's answer. A phone out of reach, or one
+from 0.1.40 or before ("Unknown request 8"), leaves them queued; about three weeks of hours are kept, the oldest
+dropped first. The phone keeps each batch as `beat_interval` body rows of the source `watch`, one store member per
+watch and batch id with the batch's content as its input, so a batch sent twice is kept once. The morning card
+computes the night's HRV from those rows. The line under the setting says "recording", how much of last night was
+sent, or what stops it (a permission, no Health Platform, Samsung's `SDK_POLICY_ERROR` without developer mode).
+
+Permissions on the watch, all asked from the Night beats setting: `BODY_SENSORS` and `BODY_SENSORS_BACKGROUND` up to
+Wear OS 5, `health.READ_HEART_RATE` and `health.READ_HEALTH_DATA_IN_BACKGROUND` on Wear OS 6, and
+`FOREGROUND_SERVICE_HEALTH`; the background ones and the service come with the full build's library only. A debug
+watch build makes an hour of synthetic beats for the emulators: `adb shell run-as io.github.antonkulaga.glucowatch
+touch files/debug-beats`, then the next sync sends it. Not verified on a Galaxy watch yet.
 
 ## Pairing and encryption
 

@@ -257,6 +257,22 @@ class LinkService : Service() {
             PairingWindow.notifyListener()
         }
 
+        /**
+         * The night's beat intervals the watch recorded (D43), kept as `beat_interval` body rows of the source "watch",
+         * where the morning card reads them. One member per watch and batch, so a batch sent again (its answer lost)
+         * is kept once; the input is the batch's own content, not the time it came.
+         */
+        override fun sensor(watchId: ByteArray, batch: glucowatch.core.link.SensorBatch) {
+            if (batch.kind != glucowatch.core.link.SensorBatch.KIND_BEATS) throw glucowatch.core.link.LinkException("This phone app does not keep ${batch.kind} yet. Update it.")
+            val now = System.currentTimeMillis()
+            val rows = batch.beats.map { glucowatch.core.store.TrackRow(it.tMs, now, it.ibiMs.toDouble()) }
+            val input = glucowatch.core.Workout.digest((batch.kind + (if (batch.measured) ":measured:" else ":estimated:") +
+                batch.beats.joinToString(";") { "${it.tMs},${it.ibiMs}" }).toByteArray(Charsets.UTF_8))
+            PhoneTracks(appContext).keepBodyRows(WATCH_SOURCE, "beats-${watchId.toHex().take(16)}-${batch.id}", input,
+                listOf(glucowatch.core.store.ImportedTrack("beat_interval", rows)))
+            Log.i(TAG, "Kept ${batch.beats.size} beats from ${watchName}, batch ${batch.id}")
+        }
+
         override fun fileChunk(name: String, versionCode: Long, offset: Long, length: Int): ByteArray =
             io.github.antonkulaga.glucowatch.extras.PhoneExtras.all.firstNotNullOfOrNull { it.linkFileChunk(appContext, name, versionCode, offset, length) }
                 ?: throw glucowatch.core.link.LinkException("This phone does not offer $name $versionCode")
@@ -264,6 +280,8 @@ class LinkService : Service() {
 
     companion object {
         private const val TAG = "GlucoLink"
+        /** The store's source of what a paired watch recorded itself (D43). */
+        const val WATCH_SOURCE = "watch"
         private const val CHANNEL = "link"
         private const val NOTIFICATION_ID = 1
         private const val RETRY_MS = 2_000L
