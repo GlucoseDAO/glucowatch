@@ -369,19 +369,22 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
                     withContext(Dispatchers.IO) {
                         val token = PhoneSettingsStore(application).load().otherModelToken
                         fun page(address: String) = HuggingFaceDownload.read(java.net.URL(address), token, 4L * 1024 * 1024).toString(Charsets.UTF_8)
-                        HubCatalog.candidates(page(HubCatalog.listingUrl())).take(40).mapNotNull { repo ->
-                            // A model the app cannot run yet (another kind of input) is left out, not offered.
+                        HubCatalog.candidates(page(HubCatalog.listingUrl())).take(40).map { repo ->
+                            // A model the app cannot run yet (another kind of input) is not offered; a failed lookup is counted.
                             runCatching {
                                 val detail = page(HubCatalog.detailUrl(repo))
                                 HubCatalog.manifestUrl(detail)?.let { HubCatalog.runnable(detail, page(it)) }
-                            }.getOrNull()
+                            }
                         }
                     }
                 }
-                val choices = found.getOrNull()
+                val choices = found.getOrNull()?.mapNotNull { it.getOrNull() }
+                val failed = found.getOrNull()?.count { it.isFailure } ?: 0
                 hubNote.text = when {
                     choices == null -> "⚠ The list could not be read: ${found.exceptionOrNull()?.message ?: "no answer"}. Type the repository below."
+                    choices.isEmpty() && failed > 0 -> "⚠ $failed of GlucoseDao's models could not be read from huggingface.co. Try again, or type a repository below."
                     choices.isEmpty() -> "No model there fits the phone yet. Type a repository below."
+                    failed > 0 -> "⚠ $failed of GlucoseDao's models could not be read from huggingface.co and are not in the list."
                     else -> ""
                 }
                 if (!choices.isNullOrEmpty() && !isFinishing) AlertDialog.Builder(this@AnyModelActivity)

@@ -171,18 +171,18 @@ class AnyModelStore(context: Context) {
     /**
      * Asks the Hub for every GlucoseDao model with `anymodel.json`, reads each one's page and manifest (at the commit
      * the page names), and keeps the answer. Public, so no token goes along. Called when Any model's first page opens.
-     * A repository whose page cannot be read is left out of this answer; one whose manifest cannot be read is listed
-     * with that reason.
+     * A repository whose page or manifest cannot be read is listed greyed with that reason.
      */
     internal suspend fun hubCatalog(): List<HubEntry> = withContext(Dispatchers.IO) {
         fun page(address: String) = HuggingFaceDownload.read(URL(address), "", MANIFEST_LIMIT).toString(Charsets.UTF_8)
-        val entries = HubCatalog.candidates(page(HubCatalog.listingUrl())).take(40).mapNotNull { repo ->
+        val entries = HubCatalog.candidates(page(HubCatalog.listingUrl())).take(40).map { repo ->
             ensureActive()
+            // A lookup that fails is listed with what went wrong, never dropped without a word.
             runCatching {
                 val detail = page(HubCatalog.detailUrl(repo))
                 val manifest = HubCatalog.manifestUrl(detail)?.let { runCatching { page(it) }.getOrNull() }
                 HubCatalog.entry(repo, detail, manifest)
-            }.getOrNull()
+            }.getOrElse { HubEntry(repo, "", null, "Could not be read from huggingface.co: ${it.message ?: it.javaClass.simpleName}") }
         }
         HubCatalog.sorted(entries).also { prefs.edit().putString("hubCatalog", HubCatalog.encode(it)).apply() }
     }
