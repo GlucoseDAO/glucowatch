@@ -1622,3 +1622,16 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - extra/ in `.worktrees/install-watch` is a symlink to the glucowatch-extra clone, which is now detached at 33c2a28.
 - Draft `test-hrv-ae66196` still exists (Anton stopped its uploads mid-way): delete it when he agrees.
 - Next version commit: `47L to "0.1.42"`. Worktrees of this day: hrv, shealth, catalog, cardinfo, beats, fix2, rel41.
+
+## 2026-12-16, 12:30 CET: card moved off Home (76311a2), 0.1.42 NOT released, usage limit
+
+- Anton's phone (650686010): 69 bpm "resting" from an evening awake, number clipped: 9ffda31 (asleep() needs 2 h after
+  midnight, fallback line spacing). Then Livia/Anton (650689416, 650689960): card off Home, into Analysis; STOP release.
+  0.1.42 full build 6894409 cancelled; nothing published. Version commit d912905 (0.1.42/47) is on main; local `fdroid`
+  moved to d2f6aab (not pushed) — regenerate with make_fdroid on the new head before release.
+- 76311a2 (pushed): Home as 0.1.40; Analysis › "Last night's heart" opens MorningDetailActivity, asks HC HRV/resting there
+  once; heart/steps requests no longer carry the new permissions (Livia's "allow all asked again", 650686696, unanswered);
+  resting HR only inside sleep_stage sessions. Build 6894536 passed. Emulator cmd-243 ran the OLD apk (race): rerun as
+  cmd-244 with the rel41 apk (12:23), check Home has no card and the Analysis entry opens the night screen; then release
+  0.1.42 (make_fdroid on head, release-build-guh + full-both-41, sign-release-0.1.42.sh, tags, gh release) and tell both.
+- Open: reply to Livia on "allow all" (new permissions made HC ask again; now only asked from Analysis).
