@@ -112,4 +112,16 @@ class HubCatalogTest {
         assertEquals(emptyList(), HubCatalog.decode("not json"))
         assertEquals(emptyList(), HubCatalog.decode("""[{"repo":"no-owner"},{"repo":"a/../b"}]"""))
     }
+
+    @Test fun `two face models are told apart by what the cards say they are built on and how well they did`() {
+        val detail = """{"id":"GlucoseDao/face-age-dinov3","sha":"${"c".repeat(40)}","cardData":{"summary":"How old a face looks.",
+            "glucosuite":{"position":10,"backbone":"A small ConvNeXt network","accuracy":"4.5 years off on average"}},
+            "siblings":[{"rfilename":"anymodel.json","size":500},{"rfilename":"faceage_dinov3.onnx","size":111369831}]}"""
+        val entry = HubCatalog.entry("GlucoseDao/face-age-dinov3", detail, faceAge)
+        assertEquals("A small ConvNeXt network", entry.backbone)
+        assertEquals("A small ConvNeXt network · 4.5 years off on average", entry.detail)
+        assertEquals(listOf(entry), HubCatalog.decode(HubCatalog.encode(listOf(entry))))
+        // A card without the two fields keeps an empty detail line.
+        assertEquals("", HubCatalog.entry("GlucoseDao/face-age-dinov3", page("GlucoseDao/face-age-dinov3", "faceage_dinov3.onnx", 111_369_831), faceAge).detail)
+    }
 }

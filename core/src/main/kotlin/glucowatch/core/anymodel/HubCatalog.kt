@@ -32,7 +32,13 @@ data class HubEntry(
     val why: String = "",
     /** The organisation's own order of its collection (the card's `glucosuite.position`), when it gives one. */
     val position: Int = Int.MAX_VALUE,
+    /** What the model is built on, in plain words (the card's `glucosuite.backbone`), when the card says. */
+    val backbone: String = "",
+    /** How well it did, in the makers' words (the card's `glucosuite.accuracy`), when the card says. */
+    val accuracy: String = "",
 ) {
+    /** The line that tells two models of one task apart: what each is built on and how well it did. */
+    val detail: String get() = listOf(backbone, accuracy).filter { it.isNotEmpty() }.joinToString(" · ")
     val name: String get() = repo.substringAfter('/')
     val runsHere: Boolean get() = why.isEmpty()
     /** "111 MB", "under 1 MB", or nothing while the size is not known. */
@@ -106,8 +112,11 @@ object HubCatalog {
         val position = ((card?.get("glucosuite") as? JsonObject)?.get("position") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
             ?: Int.MAX_VALUE
         val cardSummary = card?.text("summary")?.let(::plain)
+        val suite = card?.get("glucosuite") as? JsonObject
+        val backbone = suite?.text("backbone")?.let(::plain).orEmpty()
+        val accuracy = suite?.text("accuracy")?.let(::plain).orEmpty()
         val files = page.files()
-        fun made(summary: String, bytes: Long?, why: String) = HubEntry(repo, cardSummary ?: summary, bytes, why, position)
+        fun made(summary: String, bytes: Long?, why: String) = HubEntry(repo, cardSummary ?: summary, bytes, why, position, backbone, accuracy)
         if (manifest == null) return made("", null, "Its anymodel.json could not be read")
         val raw = runCatching { Json.parseToJsonElement(manifest).jsonObject }.getOrNull()
         val kind = ((raw?.get("input") as? JsonObject)?.get("kind") as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -151,6 +160,8 @@ object HubCatalog {
             add(buildJsonObject {
                 put("repo", e.repo); put("summary", e.summary); e.bytes?.let { put("bytes", it) }; put("why", e.why)
                 if (e.position != Int.MAX_VALUE) put("position", e.position)
+                if (e.backbone.isNotEmpty()) put("backbone", e.backbone)
+                if (e.accuracy.isNotEmpty()) put("accuracy", e.accuracy)
             })
         }
     }.toString()
@@ -160,7 +171,8 @@ object HubCatalog {
             val e = item as? JsonObject ?: return@mapNotNull null
             val repo = e.text("repo")?.takeIf { it.count { c -> c == '/' } == 1 && NAME.matches(it.substringAfter('/')) } ?: return@mapNotNull null
             HubEntry(repo, e.text("summary").orEmpty(), (e["bytes"] as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 },
-                e.text("why").orEmpty(), (e["position"] as? JsonPrimitive)?.intOrNull ?: Int.MAX_VALUE)
+                e.text("why").orEmpty(), (e["position"] as? JsonPrimitive)?.intOrNull ?: Int.MAX_VALUE,
+                e.text("backbone").orEmpty(), e.text("accuracy").orEmpty())
         }
 
     /** Input kinds a published manifest uses that this app does not run yet, in a person's words. */

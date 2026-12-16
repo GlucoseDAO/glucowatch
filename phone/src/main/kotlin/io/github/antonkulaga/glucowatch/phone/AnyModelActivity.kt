@@ -226,7 +226,9 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
                 added != null -> "added, not downloaded yet"
                 else -> "tap to install"
             }
-            val line = listOf(item.summary, item.size, state).filter { it.isNotEmpty() }.joinToString(" · ")
+            // Two models of one task differ by what they are built on and how well they did (the cards say both).
+            val line = listOf(item.summary, item.detail, listOf(item.size, state).filter { it.isNotEmpty() }.joinToString(" · "))
+                .filter { it.isNotEmpty() }.joinToString("\n")
             body.addView(entry(item.name, line, "hub:${item.repo}") {
                 if (!item.runsHere) return@entry
                 val model = store.entryFor(item)
