@@ -273,13 +273,16 @@ class SamsungHealthMergeTest {
     @Test fun `steps on the day summer time begins are placed by the clock of each bin`() {
         // Berlin, 29 March 2026: midnight was UTC+1, noon UTC+2.
         val e = SamsungHealthExport.read(ByteArrayInputStream(zip(
-            "$root/jsons/com.samsung.shealth.step_daily_trend/d/d.binning_data.json" to trend(0 to 10, 72 to 20),
+            "$root/jsons/com.samsung.shealth.step_daily_trend/d/d.binning_data.json" to trend(0 to 10, 6 to 5, 12 to 7, 72 to 20),
             table("com.samsung.shealth.step_daily_trend", trendHeader, listOf(listOf("d.binning_data.json", "2026-03-29 23:00:00.000", "-2", "x", "2026-03-29 00:00:00.000"))),
             table("com.samsung.shealth.tracker.heart_rate", heartHeader, listOf(
-                listOf("2026-03-28 22:30:00.000", "", "UTC+0100", "60"), listOf("2026-03-29 10:00:00.000", "", "UTC+0200", "60"))))))
+                listOf("2026-03-28 22:30:00.000", "", "UTC+0100", "60"), listOf("2026-03-29 01:00:00.000", "", "UTC+0200", "60"),
+                listOf("2026-03-29 10:00:00.000", "", "UTC+0200", "60"))))))
         val steps = e.members(0).filter { it.signal == "steps" }.flatMap { it.tracks.single().rows }.toList()
-        assertEquals(listOf(t("2026-03-28T23:00:00Z"), t("2026-03-29T10:00:00Z")), steps.map { it.time }, "local midnight and local noon")
-        assertEquals(listOf(60, 120), steps.map { it.offsetMinutes })
+        assertEquals(listOf(t("2026-03-28T23:00:00Z"), t("2026-03-29T00:00:00Z"), t("2026-03-29T10:00:00Z")), steps.map { it.time }, "local midnight, 01:00 and noon")
+        // 01:00 and the 02:00 that never was land on the same instant: one bin, their steps added, none lost.
+        assertEquals(listOf(10.0, 12.0, 20.0), steps.map { it.value })
+        assertEquals(listOf(60, 60, 120), steps.map { it.offsetMinutes })
     }
 
     @Test fun `a day without the merged trend keeps its pedometer counts`() {

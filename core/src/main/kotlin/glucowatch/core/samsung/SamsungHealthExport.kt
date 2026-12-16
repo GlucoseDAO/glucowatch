@@ -578,13 +578,16 @@ class SamsungHealthExport private constructor(
                 val noon = offsetAt(clock, day.day + 12 * 3_600_000L)
                 // 144 bins of ten minutes on every export seen; the width follows the count all the same.
                 val width = if (bins.isEmpty()) TEN_MINUTES else DAY / bins.size
+                // Two bins the change of clock puts at the same time are one, their steps added, so none is lost.
+                val placed = java.util.TreeMap<Long, Pair<Int, Int>>()
                 for (i in bins.indices) if (bins[i] > 0) {
                     val local = day.day + i * width
                     // The clock at the bin's own time: a day that goes to or from summer time has two offsets.
                     val shift = offsetAt(clock, local - noon * 60_000L)
                     val t = local - shift * 60_000L
-                    steps.add(t, bins[i].toDouble(), t + width, offsetMinutes = shift)
+                    placed[t] = placed[t]?.let { (it.first + bins[i]) to it.second } ?: (bins[i] to shift)
                 }
+                for ((t, counted) in placed) steps.add(t, counted.first.toDouble(), t + width, offsetMinutes = counted.second)
             }
             // A day the merged trend does not give takes that day's pedometer counts, from the device that counted most
             // rows that day, so a step the phone and the watch both counted is counted once.
