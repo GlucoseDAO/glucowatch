@@ -33,10 +33,12 @@ data class HrvRules(
     val shortest: Double = 300.0,
     val longest: Double = 2000.0,
     /**
-     * Two beats are consecutive when the time between them is the later one's interval give or take this (ms); a
-     * longer gap is a break in the recording, across which no difference is taken.
+     * Two beats are consecutive when the time between them differs from the later one's interval by less than
+     * [maxGapShare] of that interval, and never by [maxGapMs] or more: one missed beat (a gap of two intervals) is a
+     * break in the recording, across which no difference is taken.
      */
-    val maxGapMs: Double = 2000.0,
+    val maxGapShare: Double = 0.25,
+    val maxGapMs: Double = 300.0,
 )
 
 /**
@@ -93,11 +95,12 @@ object Rmssd {
 
     /**
      * For each beat, whether it follows the one before it with no beat missing: the time between the two is its
-     * own interval, give or take [HrvRules.maxGapMs]. A recording gap, or a beat the recorder left out, breaks it,
-     * and no difference is taken across the break.
+     * own interval, give or take [HrvRules.maxGapShare] of it and less than [HrvRules.maxGapMs]. A recording gap, or a
+     * beat the recorder left out, breaks it, and no difference is taken across the break.
      */
     fun continuous(beats: List<Beat>, rules: HrvRules = HrvRules()): BooleanArray = BooleanArray(beats.size) { i ->
-        i > 0 && kotlin.math.abs((beats[i].timeMillis - beats[i - 1].timeMillis) - beats[i].intervalMs) <= rules.maxGapMs
+        i > 0 && kotlin.math.abs((beats[i].timeMillis - beats[i - 1].timeMillis) - beats[i].intervalMs) <
+            minOf(rules.maxGapShare * beats[i].intervalMs, rules.maxGapMs)
     }
 
     fun window(beats: List<Beat>, start: Long, end: Long, moved: Boolean, rules: HrvRules = HrvRules()): HrvWindow {

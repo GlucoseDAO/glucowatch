@@ -58,8 +58,11 @@ class NightHrvTest {
         assertEquals(30, window.kept, "the first beat after the gap is compared with nothing")
         val c = Rmssd.continuous(first + second)
         assertFalse(c[0]); assertTrue(c[1]); assertFalse(c[15]); assertTrue(c[16])
-        // A beat that follows its neighbour by its own interval and 1.5 s more is still taken as the next one.
-        assertTrue(Rmssd.continuous(listOf(Beat(1000, 800.0), Beat(3300, 800.0)))[1])
+        // One missed 800 ms beat: the next one is 1600 ms on, twice its interval, and is not the next beat.
+        assertFalse(Rmssd.continuous(listOf(Beat(1000, 800.0), Beat(2600, 800.0)))[1])
+        // A beat a little off its own interval (timing jitter) still follows.
+        assertTrue(Rmssd.continuous(listOf(Beat(1000, 800.0), Beat(1850, 800.0)))[1])
+        assertFalse(Rmssd.continuous(listOf(Beat(1000, 800.0), Beat(2000, 800.0)))[1], "200 ms off: a quarter of 800")
     }
 
     @Test
@@ -165,5 +168,17 @@ class NightHrvTest {
         val x = listOf(812.0, 790.0, 835.0, 801.0, 777.0)
         val d = x.zipWithNext { a, b -> b - a }
         assertEquals(sqrt(d.sumOf { it * it } / d.size), Rmssd.of(x)!!, 1e-9)
+    }
+
+    @Test
+    fun `a missing beat takes no difference across it`() {
+        // Steady 800 ms beats with one beat left out: the beat after it ends 1600 ms after the one before.
+        var t = 0L
+        val beats = ArrayList<Beat>()
+        repeat(40) { k -> t += 800; if (k != 20) beats += Beat(t, if (k % 2 == 0) 800.0 else 820.0) }
+        val c = Rmssd.continuous(beats)
+        assertEquals(1, c.drop(1).count { !it }, "only the beat after the missing one starts afresh")
+        val window = Rmssd.window(beats, 0, 180_000, moved = false)
+        assertEquals(20.0, window.rmssd!!, 1e-9, "every difference is between two real neighbours")
     }
 }
