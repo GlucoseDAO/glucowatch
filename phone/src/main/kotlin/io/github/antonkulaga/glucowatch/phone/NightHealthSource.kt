@@ -13,8 +13,8 @@ import android.health.connect.datatypes.InstantRecord
 import android.health.connect.datatypes.RestingHeartRateRecord
 import android.os.Build
 import android.os.OutcomeReceiver
-import glucowatch.core.Workout
 import glucowatch.core.store.ImportedTrack
+import glucowatch.core.store.TrackImports
 import glucowatch.core.store.TrackRow
 import java.time.Instant
 import java.time.ZoneOffset
@@ -100,9 +100,9 @@ class NightHealthSource(private val context: Context) {
                     TrackRow(r.time.toEpochMilli(), now, value(r), recordId = r.metadata.clientRecordId?.takeIf { it.isNotBlank() } ?: r.metadata.id,
                         offsetMinutes = r.zoneOffset?.totalSeconds?.div(60))
                 }.filter { it.value?.isFinite() == true && it.value!! > 0 }.sortedBy { it.time }
-                // The same records come again on every read: the input says whether anything changed.
-                val input = Workout.digest(rows.joinToString { it.copy(arrived = 0).toString() }.toByteArray(Charsets.UTF_8))
-                tracks.keepBodyRows(source, "$signal-$day", input, listOf(ImportedTrack(signal, rows)))
+                // The same records come again on every read: merged, so a record already kept keeps the time it first
+                // arrived when another of the same day comes, and nothing is written when nothing changed.
+                TrackImports(tracks.store).merge(PhoneTracks.BODY, source, "$signal-$day", source, ImportedTrack(signal, rows))
             }
         }
     }
