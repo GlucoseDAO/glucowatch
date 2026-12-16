@@ -1525,3 +1525,19 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   synthetic beats from `jobs/hrv/synthetic_nights.py`). Worktree `.worktrees/hrv` has a gitignored `.env` symlink.
   Missing: beat intervals watch→phone (no path today), Health Connect HRV (new permission: owner's call), walk line.
   Next emulator file cmd-233.
+
+## 2026-12-16, 08:00 CET: HRV for a real device (D43), state before a reset
+
+- Anton (650638288): "implement everything and I will just test on real device"; answered 650638429; decision D43
+  (f675cdf). Build on branch `hrv` (worktree `.worktrees/hrv`, head c36e932):
+  1. Health Connect: READ_HEART_RATE_VARIABILITY and READ_RESTING_HEART_RATE, asked like the existing heart-rate/steps
+     permissions (`HeartRateSource.kt`, `StepsSource.kt`); the morning card prefers HC HRV, then watch beats, then
+     computed resting HR.
+  2. Watch: beat intervals at night via Samsung Health Sensor SDK, full build only (find the existing full-build
+     extra/ layout and RM20/RM23 notes; `docs/watch-link.md` already has `beat_intervals`), batched to the phone over
+     the RFCOMM link; phone receives (`LinkService.kt`) and stores with `PhoneTracks.keepBodyRows` as `beat_interval`.
+     Free build: no recording. Setting Off / nights (default nights) as in mockup v2 talk.
+  3. Walk line under Yesterday (workouts / exercise sessions the app already has).
+  4. Build free + full debug APKs (phone, watch), post them to Anton in `#glucowatch>pulse age` with what to check.
+     Lead checks paired emulators before landing on main.
+- Pulse age (`ppg-input` 214ccb7) waits on the link request `SENSOR = 8` (lead 650547369; default build at 10:00 CET).
