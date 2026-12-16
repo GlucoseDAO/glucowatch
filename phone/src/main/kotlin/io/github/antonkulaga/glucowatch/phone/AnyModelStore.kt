@@ -11,6 +11,8 @@ import glucowatch.core.anymodel.AnyManifest
 import glucowatch.core.anymodel.AnyModel
 import glucowatch.core.anymodel.AnyModelLink
 import glucowatch.core.anymodel.AnyPlace
+import glucowatch.core.anymodel.HubCatalog
+import glucowatch.core.anymodel.HubEntry
 import java.io.File
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
@@ -162,6 +164,33 @@ class AnyModelStore(context: Context) {
         prefs.edit().putString("hubFood", FoodHub.encode(models)).apply()
         models
     }
+
+    /** GlucoseDao's models as Any model's catalogue listed them last: shown at once, and without a network. */
+    internal fun hubCatalogKept(): List<HubEntry> = HubCatalog.decode(prefs.getString("hubCatalog", "[]")!!)
+
+    /**
+     * Asks the Hub for every GlucoseDao model with `anymodel.json`, reads each one's page and manifest (at the commit
+     * the page names), and keeps the answer. Public, so no token goes along. Called when Any model's first page opens.
+     * A repository whose page cannot be read is left out of this answer; one whose manifest cannot be read is listed
+     * with that reason.
+     */
+    internal suspend fun hubCatalog(): List<HubEntry> = withContext(Dispatchers.IO) {
+        fun page(address: String) = HuggingFaceDownload.read(URL(address), "", MANIFEST_LIMIT).toString(Charsets.UTF_8)
+        val entries = HubCatalog.candidates(page(HubCatalog.listingUrl())).take(40).mapNotNull { repo ->
+            ensureActive()
+            runCatching {
+                val detail = page(HubCatalog.detailUrl(repo))
+                val manifest = HubCatalog.manifestUrl(detail)?.let { runCatching { page(it) }.getOrNull() }
+                HubCatalog.entry(repo, detail, manifest)
+            }.getOrNull()
+        }
+        HubCatalog.sorted(entries).also { prefs.edit().putString("hubCatalog", HubCatalog.encode(it)).apply() }
+    }
+
+    /** The entry for a catalogue model: the one already added for its repository, or a new one under the repository's name. */
+    internal fun entryFor(catalogue: HubEntry): AnyModel =
+        all().firstOrNull { it.place == AnyPlace.PHONE && it.phoneRepository()?.repo == catalogue.repo }
+            ?: AnyModel(newId(), catalogue.name, catalogue.summary, setOf(AnyInput.PHOTO), AnyPlace.PHONE, hub = catalogue.repo).also(::save)
 
     /**
      * Downloads a published food model in one step (RM28): its entry is made here, under the repository's own

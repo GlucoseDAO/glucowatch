@@ -156,7 +156,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     /** Back inside Any model: from a model's page to the list. False on the list, where Back leaves the screen. */
     private fun up(): Boolean {
         if (page == "list") return false
-        clearPhone(); page = "list"; current = null; turns.clear(); attached = null; show(); return true
+        clearPhone(); downloadOnOpen = false; page = "list"; current = null; turns.clear(); attached = null; show(); return true
     }
 
     private fun show() {
@@ -180,6 +180,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             body.addView(caption("My models"))
             mine.forEach { model -> body.addView(entry(model.name, lineOf(model), "open:${model.id}") { open(model) }) }
         }
+        showCatalogue(mine)
         val fresh = AnyModel.examples.filter { example -> mine.none { it.id == example.id } }
         if (fresh.isNotEmpty()) {
             body.addView(caption(if (mine.isEmpty()) "Start with one of these" else "More ready-made ones"))
@@ -188,6 +189,56 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         body.addView(caption("Your own"))
         body.addView(button("Add a model", primary = mine.isEmpty() && fresh.isEmpty()) { current = null; template = null; page = "form"; show() })
         body.addView(note("From an online service, or an ONNX model from Hugging Face."))
+    }
+
+    // ---- GlucoseDao's models ----
+
+    /** The catalogue as last read (kept in prefs, so it stands at once and offline), and the one lookup on its way. */
+    private var catalogue: List<glucowatch.core.anymodel.HubEntry>? = null
+    private var catalogueLookup: Job? = null
+    private var catalogueAsked = false
+    private var catalogueProblem = ""
+    /** Set by a catalogue tap: the model's page starts its download at once, so one tap installs it. */
+    private var downloadOnOpen = false
+
+    /**
+     * Every GlucoseDao model with `anymodel.json`: the ones this phone runs with one tap to install, the others greyed
+     * with why. Asked of huggingface.co once each time the screen opens, never at the app's launch.
+     */
+    private fun showCatalogue(mine: List<AnyModel>) {
+        val known = catalogue ?: store.hubCatalogKept().also { catalogue = it }
+        if (!catalogueAsked) {
+            catalogueAsked = true
+            catalogueLookup = scope.launch {
+                try { catalogue = store.hubCatalog(); catalogueProblem = "" }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { catalogueProblem = "GlucoseDao's models could not be listed: ${e.message ?: "no answer from huggingface.co"}" }
+                catalogueLookup = null
+                if (page == "list") show()
+            }
+        }
+        body.addView(caption("GlucoseDao's models"))
+        known.forEach { item ->
+            val added = mine.firstOrNull { it.place == AnyPlace.PHONE && it.phoneRepository()?.repo == item.repo }
+            val state = when {
+                !item.runsHere -> item.why
+                added != null && store.installed(added) != null -> "✓ on this phone"
+                added != null -> "added, not downloaded yet"
+                else -> "tap to install"
+            }
+            val line = listOf(item.summary, item.size, state).filter { it.isNotEmpty() }.joinToString(" · ")
+            body.addView(entry(item.name, line, "hub:${item.repo}") {
+                if (!item.runsHere) return@entry
+                val model = store.entryFor(item)
+                downloadOnOpen = store.installed(model) == null
+                open(model)
+            }.apply { if (!item.runsHere) { alpha = 0.5f; isClickable = false } })
+        }
+        when {
+            catalogueLookup != null && known.isEmpty() -> body.addView(note("Asking huggingface.co…"))
+            catalogueProblem.isNotEmpty() -> body.addView(note("⚠ $catalogueProblem"))
+            known.isEmpty() -> body.addView(note("No model listed yet."))
+        }
     }
 
     /** A tapped photo waiting for its model's card (issue 50); cancelled by anything else the person does. */
@@ -503,11 +554,12 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             return
         }
         if (installed == null) {
-            actions.addView(button("Download", primary = true) {
-                run("Reading the repository…") {
-                    store.download(model) { progress -> runOnUiThread { status.text = progress.label } }
-                }
-            })
+            fun download() = run("Reading the repository…") {
+                store.download(model) { progress -> runOnUiThread { status.text = progress.label } }
+            }
+            actions.addView(button("Download", primary = true) { download() })
+            // A tap in GlucoseDao's list installs: the download starts as the page opens.
+            if (downloadOnOpen) { downloadOnOpen = false; if (phoneJob == null) download() }
         } else {
             val photo = phonePhoto
             if (photo != null) {
