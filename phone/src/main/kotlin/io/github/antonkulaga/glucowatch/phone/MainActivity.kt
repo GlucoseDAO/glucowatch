@@ -364,6 +364,17 @@ open class MainActivity : Activity() {
                 runCatching { MorningData.debugSeed(this, file) }.onFailure { android.util.Log.w("GlucoPhone", "Debug nights failed", it) }
             }
         }
+        // Development: a Samsung Health export zip placed in the app's files by a test script, imported as the button would.
+        if (BuildConfig.DEBUG) intent.getStringExtra("importSamsung")?.let { name ->
+            intent.removeExtra("importSamsung")
+            filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { file ->
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { SamsungHealthImport.run(this@MainActivity, { file.inputStream() }, { false }) {} }
+                        .onSuccess { android.util.Log.i("GlucoPhone", "Debug Samsung import: " + SamsungHealthImport.message(it).replace('\n', ' ')) }
+                        .onFailure { android.util.Log.w("GlucoPhone", "Debug Samsung import failed", it) }
+                }
+            }
+        }
         if (BuildConfig.DEBUG && intent.getBooleanExtra("importDebugModel", false)) {
             runCatching { modelStore.importDebugBundle() }.onSuccess {
                 store.save(store.load().copy(predictorId = OnnxPredictor.ID))
