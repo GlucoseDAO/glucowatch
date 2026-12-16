@@ -1541,3 +1541,19 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   4. Build free + full debug APKs (phone, watch), post them to Anton in `#glucowatch>pulse age` with what to check.
      Lead checks paired emulators before landing on main.
 - Pulse age (`ppg-input` 214ccb7) waits on the link request `SENSOR = 8` (lead 650547369; default build at 10:00 CET).
+
+## 2026-12-16, 09:30 CET: HRV on Anton's real nights; SDK download is his step
+
+- Anton (650638755) asked why not his Samsung Health data. His export (2026-10-24) is at
+  `private/anton_samsung/` under the data root (private, never git/chat): `com.samsung.shealth.sleep_raw_data` holds per-beat
+  RR for 8 sleeps (30 s epochs of [flag, confidence, RR ms]); `com.samsung.health.hrv` holds Samsung's 30 s RMSSD bins.
+  `glucowatch-data/jobs/hrv/real_nights.py` turns the beats into a debugNights seed (out `.../anton_samsung/out/nights-anton.csv`;
+  export times taken as UTC + time_offset, as the trainer did). Emulator job 6891040 (gpu8, GPUrequeue), cmd-233: card
+  78 ms last night (trainer 81, Samsung 91); shots in `.../anton_samsung/out/shots/`, sent to Anton by DM (650640488,
+  650640498), not the channel. Found: fixed 23:00–07:00 night cuts a late sleeper; sub-agent widening it (20:00–noon,
+  axis over the data).
+- Sub-agent on `hrv`: Health Connect READ_HEART_RATE_VARIABILITY + READ_RESTING_HEART_RATE, core RMSSD-sample nights and
+  source preference (HC HRV, watch beats, resting HR), debugSeed signals `hrv_rmssd`/`resting_heart_rate`, walk line.
+- Watch beats need Samsung Health Sensor SDK; its download needs a Samsung login: asked Anton (650640148) to put the
+  zip/aar in `private/samsung-sdk/` under the data root and to turn on Health Platform dev mode on the watch. Blocked on that.
+- Next emulator file cmd-234.
