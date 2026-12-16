@@ -1592,3 +1592,20 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   (`.worktrees/beats`, from ae66196) + glucowatch-extra branch `samsung-sensor`: BeatSource seam, night recording
   22:00–10:00, link `SENSOR = 8` with `beat_intervals` batches, phone stores `beat_interval` rows.
 - Next emulator file cmd-238.
+
+## 2026-12-16, 10:40 CET: Livia's exports, Astra review, watch beats built
+
+- Livia's exports (private `livia_samsung/` under the data root): 2024-11, 2025-10, 2026-10, 2026-12-16. Today's would
+  not open by stream (STORED + data descriptor): fixed 7dfd2e9 (read as file via ZipFile; phone copies to cache).
+  All five real exports read (job 6891796, counts only). Her Dec export has beats 12-09..12-16 (9 nights): her own
+  HRV + her own Nocturne glucose is the honest demo; needs her word before any picture of it goes out.
+- Gradle homes per job now (`GUH` env in `core-phone-debug.sbatch`, `samsung-export-counts.sbatch`): the shared
+  `.gradle-builder-check` lock failed parallel jobs.
+- Catalogue backbone/accuracy line (glucosuite-ml cards fe421ed, cb0be44) on main 1d6a02c; shot posted 650660268.
+- Astra seat dark; ran Codex myself on `origin/main...hrv` diff: request changes, 18 findings
+  (`glucowatch-data/jobs/hrv/astra-review-1.md`); relayed 650660041. Sub-agent fixing them on `hrv`.
+- Watch beats (sub-agent): watch-beats d84cfdd (link SENSOR=8, SensorBatch), 5bf1463 (watch NightBeats, BeatSource
+  seam), 8b4e419 (phone stores watch beats); extra `samsung-sensor` 85b7544. Free + full builds pass. Follow-up asked:
+  module optional when the AAR is missing. extra.lock not moved yet. Only a real Galaxy watch (Health Platform dev
+  mode) can check it. Samsung partner approval needed for distribution outside dev mode: owner's call before release.
+- Draft release `test-hrv-ae66196` holds the first test APK; replace after the fixes.
