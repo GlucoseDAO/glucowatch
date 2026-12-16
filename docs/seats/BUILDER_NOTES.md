@@ -1519,3 +1519,9 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   seeding of a synthetic beat-interval night. Check its result before posting screenshots to Anton in `#glucowatch>pulse age`.
 - PPG trainer put `caveat` in both drafts (650564179, wrist 0f6d6e8, finger 100ec30; finger graph now at the top);
   publishes `anymodel.json` once `ppg-input` lands — tell them then.
+- 05:00 CET: `hrv` pushed (7044ba5 core `core/.../hrv/` NightHrv + MorningDebrief, 13 tests; c36e932 phone
+  `MorningPanel.kt`, `MorningDetailActivity.kt`, `PhoneTracks.keepBodyRows`, debug extra `debugNights`). Jobs 6888567,
+  6888645 passed; emulator cmd-229..232, shots `jobs/hrv/shots/hrv-emulator-1.png` posted 650593438 (Nocturne glucose,
+  synthetic beats from `jobs/hrv/synthetic_nights.py`). Worktree `.worktrees/hrv` has a gitignored `.env` symlink.
+  Missing: beat intervals watch→phone (no path today), Health Connect HRV (new permission: owner's call), walk line.
+  Next emulator file cmd-233.
