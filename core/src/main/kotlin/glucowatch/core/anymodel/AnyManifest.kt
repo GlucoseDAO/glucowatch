@@ -18,6 +18,11 @@ data class AnyManifest(
      * Below [Quality.min] the app asks for another recording and shows no result.
      */
     val quality: Quality? = null,
+    /**
+     * The makers' own words on how far the model's answer can be off, quoted from its card; shown under every result,
+     * word for word. Null when the manifest gives none: the app then invents no error band of its own.
+     */
+    val caveat: String? = null,
 ) {
     /**
      * The model's own score of a recording. From [min] up the result counts. From [showFrom] up to [min], when the
@@ -121,6 +126,7 @@ data class AnyManifest(
         /** The rate the pulse models read; the Galaxy Watch's green PPG is already at it, so no resampling is needed. */
         const val PPG_RATE_HZ = 25
         private const val MAX_STATE = 4L * 1024 * 1024
+        private const val MAX_CAVEAT = 800
 
         fun parse(text: String): AnyManifest {
             val root = runCatching { Json.parseToJsonElement(text) }.getOrNull() as? JsonObject
@@ -237,7 +243,14 @@ data class AnyManifest(
                 } else null
                 Quality(tensor, min, showFrom)
             }
-            return AnyManifest(file, task, licence, input, output, maxBytes, quality)
+            val caveat = root["caveat"]?.let { c ->
+                val text = (c as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                require(!text.isNullOrEmpty() && text.length <= MAX_CAVEAT && text.none { it.isISOControl() && it != '\n' }) {
+                    "Give caveat as plain text of at most $MAX_CAVEAT characters"
+                }
+                text
+            }
+            return AnyManifest(file, task, licence, input, output, maxBytes, quality, caveat)
         }
 
         private fun ppgInput(root: JsonObject, input: JsonObject): PpgInput {
