@@ -126,6 +126,9 @@ class SettingsActivity : Activity() {
     private var afterBluetoothAlways = false
     private lateinit var heartButton: Button
     private lateinit var heartStatus: TextView
+    private val nightBeats = io.github.antonkulaga.glucowatch.extras.NightBeats
+    private var beatsLine: TextView? = null
+    private var beatsButton: Button? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -281,7 +284,11 @@ class SettingsActivity : Activity() {
                 text = "Current glucose warnings"; Brand.style(this, primary = false)
                 setOnClickListener { startActivity(android.content.Intent(this@SettingsActivity, GlucoseAlertsActivity::class.java)) }
             },
-            label("Heart rate"), heartButton, heartStatus, result,
+            label("Heart rate"), heartButton, heartStatus,
+        ).forEach(column::addView)
+        nightBeatsRows().forEach(column::addView)
+        listOf(
+            result,
             Button(this).apply {
                 text = "Connection check"; Brand.style(this, primary = false)
                 // The check reads the saved settings, so it checks what is on this screen.
@@ -297,6 +304,7 @@ class SettingsActivity : Activity() {
             hint("Which build this is and its version."),
         ).forEach(column::addView)
         updateHeartRate()
+        updateNightBeats()
         updateAlertPermission()
         updatePhone()
         updateCareLink()
@@ -363,6 +371,17 @@ class SettingsActivity : Activity() {
         if (requestCode == REQUEST_HEART_RATE) {
             updateHeartRate()
             RefreshReceiver.updateComplications(this)
+        }
+        if (requestCode == REQUEST_BEATS || requestCode == REQUEST_BEATS_BACKGROUND) {
+            // The background permission is asked only once the foreground one is allowed; Android wants them apart.
+            val background = beatPermissions(background = true).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+            if (requestCode == REQUEST_BEATS && beatPermissions(background = false).all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } && background.isNotEmpty()) {
+                requestPermissions(background.toTypedArray(), REQUEST_BEATS_BACKGROUND)
+            } else {
+                nightBeats.setProblem(this, null)
+                nightBeats.arrange(this)
+            }
+            updateNightBeats()
         }
         if (requestCode == REQUEST_BLUETOOTH) {
             val action = afterBluetooth
@@ -548,6 +567,40 @@ class SettingsActivity : Activity() {
         heartStatus.visibility = if (granted) View.VISIBLE else View.GONE
     }
 
+    /**
+     * Night beats (D43): only in a build that carries a recorder (the full build on a Galaxy watch). Off or Nights,
+     * the line saying what it does, and a button while a permission it needs is missing. No screen of its own.
+     */
+    private fun nightBeatsRows(): List<View> {
+        if (nightBeats.sources.isEmpty()) return emptyList()
+        val mode = radios(io.github.antonkulaga.glucowatch.extras.NightBeats.Mode.entries.map { it.name to it.label }, nightBeats.mode(this).name)
+        mode.setOnCheckedChangeListener { _, _ ->
+            nightBeats.setMode(this, io.github.antonkulaga.glucowatch.extras.NightBeats.Mode.valueOf(selected(mode)))
+            updateNightBeats()
+        }
+        val line = hint("").also { beatsLine = it }
+        val button = Button(this).apply {
+            text = "Allow heart rate at night"; Brand.style(this, primary = false)
+            setOnClickListener {
+                val missing = beatPermissions(background = false).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+                if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), REQUEST_BEATS)
+                else requestPermissions(beatPermissions(background = true).toTypedArray(), REQUEST_BEATS_BACKGROUND)
+            }
+        }.also { beatsButton = it }
+        return listOf(label("Night beats"), mode, line, button,
+            hint("Beat-to-beat intervals from 22:00 to 10:00, sent to the phone app for the morning HRV card."))
+    }
+
+    private fun beatPermissions(background: Boolean) = nightBeats.sources.flatMap { if (background) it.backgroundPermissions() else it.permissions() }.distinct()
+
+    private fun updateNightBeats() {
+        val line = beatsLine ?: return
+        val on = nightBeats.mode(this) != io.github.antonkulaga.glucowatch.extras.NightBeats.Mode.OFF
+        val missing = (beatPermissions(false) + beatPermissions(true)).any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        line.text = "Night beats: " + nightBeats.line(this).replaceFirstChar { it.lowercase() }
+        beatsButton?.visibility = if (on && missing) View.VISIBLE else View.GONE
+    }
+
     private fun updateAlertPermission() {
         alertPermission.visibility = if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) View.GONE else View.VISIBLE
     }
@@ -558,6 +611,7 @@ class SettingsActivity : Activity() {
             carelinkAccount = store.load().carelinkAccount
             updateCareLink()
         }
+        updateNightBeats()
         scroll.requestFocus()
     }
 
@@ -738,6 +792,8 @@ class SettingsActivity : Activity() {
         private val testScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main)
         private const val REQUEST_BLUETOOTH = 2
         private const val REQUEST_NOTIFICATIONS = 3
+        private const val REQUEST_BEATS = 4
+        private const val REQUEST_BEATS_BACKGROUND = 5
     }
 
     private val isDebuggable get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0

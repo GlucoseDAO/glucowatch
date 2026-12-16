@@ -204,7 +204,7 @@ class GlucoseRepository(context: Context) {
             else -> return fetchPhone(settings, pairing)
         }
         // A watch that fetches for itself never syncs with its paired phone; it still says what it runs.
-        if (pairing != null && DebugPhoneSnapshot.read(appContext) == null) Thread { reportVersions(pairing) }.start()
+        if (pairing != null && DebugPhoneSnapshot.read(appContext) == null) Thread { reportVersions(pairing); sendNightBeats(pairing) }.start()
         return null
     }
 
@@ -350,7 +350,7 @@ class GlucoseRepository(context: Context) {
         val extras = io.github.antonkulaga.glucowatch.extras.WatchExtras.all
         android.util.Log.i("GlucoExtras", "After the phone sync: ${extras.size} extras")
         if (pairing == null || DebugPhoneSnapshot.read(appContext) != null) return
-        if (extras.isEmpty()) { Thread { reportVersions(pairing) }.start(); return }
+        if (extras.isEmpty()) { Thread { reportVersions(pairing); sendNightBeats(pairing) }.start(); return }
         val watchId = PhonePairingStore(appContext).watchId
         val phone = object : io.github.antonkulaga.glucowatch.extras.PhoneFiles {
             override fun files(installed: Map<String, Long>) = PhoneConnection(appContext).open(pairing.address) { _, input, output ->
@@ -361,7 +361,34 @@ class GlucoseRepository(context: Context) {
             }
         }
         // One after the other: the link takes one connection at a time.
-        Thread { reportVersions(pairing); io.github.antonkulaga.glucowatch.extras.WatchExtras.afterSync(appContext, phone) }.start()
+        Thread { reportVersions(pairing); sendNightBeats(pairing); io.github.antonkulaga.glucowatch.extras.WatchExtras.afterSync(appContext, phone) }.start()
+    }
+
+    /**
+     * Sends the paired phone the night's beat intervals the watch recorded (D43), one sealed batch a connection, and
+     * removes each batch only once the phone kept it. Nothing to send in the free build, which records nothing (a
+     * debug build can make a synthetic hour, [DebugBeats]). A phone out of reach, or one from 0.1.40 or before that does
+     * not know the request, leaves the batches for a later sync. Blocks while it sends: call it off the fetch.
+     */
+    private fun sendNightBeats(pairing: PhonePairing) {
+        DebugBeats.seed(appContext)
+        val beats = io.github.antonkulaga.glucowatch.extras.NightBeats
+        if (beats.pending(appContext).isEmpty() || !sendingBeats.compareAndSet(false, true)) return
+        try {
+            val watchId = PhonePairingStore(appContext).watchId
+            Thread.sleep(2_000)
+            for (file in beats.pending(appContext)) {
+                val batch = beats.read(file) ?: continue
+                val kept = runCatching {
+                    PhoneConnection(appContext).open(pairing.address) { _, input, output -> WatchLinkClient(watchId).sensor(input, output, pairing.key, batch) }
+                }.onFailure { Log.w("GlucoLink", "The phone did not take ${file.name}: ${it.message}") }.getOrNull()
+                if (kept != true) return
+                beats.sent(appContext, file, batch)
+                Thread.sleep(500)
+            }
+        } finally {
+            sendingBeats.set(false)
+        }
     }
 
     /**
@@ -462,6 +489,8 @@ class GlucoseRepository(context: Context) {
     }
 
     companion object {
+        /** One sender of night beats at a time: refreshes come every few minutes, a night's batches take longer. */
+        private val sendingBeats = java.util.concurrent.atomic.AtomicBoolean(false)
         private const val TAG = "GlucoRepo"
         private const val ACCOUNT = "account"
         private const val FORECAST = "forecast"
