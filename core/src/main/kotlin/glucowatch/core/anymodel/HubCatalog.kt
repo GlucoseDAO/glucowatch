@@ -144,6 +144,7 @@ object HubCatalog {
             }
             is AnyManifest.CameraInput -> "A fingertip on the ${input.camera} camera in, ${(output as? AnyManifest.EventsOutput)?.event ?: "value"}s out"
             is AnyManifest.SensorsInput -> "The phone's motion sensors in, ${(output as? AnyManifest.EventsOutput)?.event ?: "value"}s out"
+            is AnyManifest.PpgInput -> "A pulse recording in, " + ((output as? AnyManifest.ValuesOutput)?.values?.take(3)?.joinToString(", ") { it.name.replace('_', ' ') } ?: "values") + " out"
         }
     }
 
