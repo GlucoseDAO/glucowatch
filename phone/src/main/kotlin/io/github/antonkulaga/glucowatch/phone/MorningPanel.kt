@@ -109,11 +109,14 @@ internal object MorningData {
             .map { MealSeen(it.timeMillis, it.carbs.takeIf { c -> c > 0 }, it.label.ifBlank { it.note }.ifBlank { null }) }
         val reported = state.treatments.filter { it.carbs > 0 && it.timeMillis in dayFrom until mealUntil }.map { MealSeen(it.timeMillis, it.carbs) }
         val meal = (logged + reported).maxByOrNull { it.timeMillis }
+        // Yesterday's walks and workouts the phone already keeps (imported or relayed workouts); no Health Connect read.
+        val activity = MorningDebrief.activity(source.read("exercise", dayFrom, dayUntil).rows
+            .map { Session(it.label.orEmpty(), it.time, it.end ?: it.time) }, dayFrom, dayUntil)
         // "Lowest while high" needs a night of windows; one value a night has no lowest stretch.
         val windowed = metric.night?.takeIf { it.accepted >= HrvRules().minWindows }
         return Morning(last, metric.source, metric.value, usual, metric.nights, metric.night, spanFrom, spanUntil,
             glucose.filter { it.timeMillis in spanFrom until spanUntil },
-            MorningDebrief.lines(steps, meal, highs, settings.unit, zone),
+            MorningDebrief.lines(steps, meal, highs, settings.unit, zone, activity),
             windowed?.let { MorningDebrief.lowestWhileHigh(it, highs, settings.unit, zone) })
     }
 
