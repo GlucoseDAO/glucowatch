@@ -34,16 +34,22 @@ data class HrvRules(
     val longest: Double = 2000.0,
 )
 
-/** The stretch counted as a night: [start] local time on the evening before [morning] to [end] on it. */
-data class NightClock(val start: LocalTime = LocalTime.of(23, 0), val end: LocalTime = LocalTime.of(7, 0)) {
+/**
+ * The stretch searched for a night: [start] local time on the evening before [morning] to [end] on it. Wide on
+ * purpose (20:00 to noon): a person who sleeps 01:00 to 10:00 keeps the whole night. The chart is drawn over
+ * the hours that have data ([NightSpan]), not over this window. From [shown] on the morning, that night is
+ * "last night", with what it has so far.
+ */
+data class NightClock(val start: LocalTime = LocalTime.of(20, 0), val end: LocalTime = LocalTime.of(12, 0),
+                      val shown: LocalTime = LocalTime.of(5, 0)) {
     fun from(morning: LocalDate, zone: ZoneId): Long =
         (if (start > end) morning.minusDays(1) else morning).atTime(start).atZone(zone).toInstant().toEpochMilli()
     fun until(morning: LocalDate, zone: ZoneId): Long = morning.atTime(end).atZone(zone).toInstant().toEpochMilli()
 
-    /** The morning of the latest night that has ended by [now]. */
+    /** The morning of last night: today from [shown] on, else yesterday. */
     fun lastMorning(now: Long, zone: ZoneId): LocalDate {
         val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-        return if (until(today, zone) <= now) today else today.minusDays(1)
+        return if (today.atTime(shown).atZone(zone).toInstant().toEpochMilli() <= now) today else today.minusDays(1)
     }
 }
 

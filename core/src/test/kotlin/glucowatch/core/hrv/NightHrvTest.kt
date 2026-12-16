@@ -18,7 +18,8 @@ import kotlin.test.assertTrue
 class NightHrvTest {
     private val zone: ZoneId = ZoneOffset.UTC
     private val morning = LocalDate.of(2026, 12, 16)
-    private val clock = NightClock()
+    /** The clock these numbers were written for; the default window is wider (NightSourcesTest). */
+    private val clock = NightClock(LocalTime.of(23, 0), LocalTime.of(7, 0))
     private val nightStart = clock.from(morning, zone)
     private val min = 60_000L
 
@@ -77,18 +78,18 @@ class NightHrvTest {
     }
 
     @Test
-    fun `the night clock is a parameter, and last night is the latest that has ended`() {
+    fun `the night clock is a parameter, and last night is today's from five in the morning`() {
         val late = NightClock(LocalTime.of(22, 0), LocalTime.of(6, 30))
         assertEquals(LocalDate.of(2026, 12, 15).atTime(22, 0).toInstant(ZoneOffset.UTC).toEpochMilli(), late.from(morning, zone))
-        val sixAm = morning.atTime(6, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
-        assertEquals(morning.minusDays(1), clock.lastMorning(sixAm, zone))
-        assertEquals(morning, clock.lastMorning(sixAm + 2 * 60 * min, zone))
+        val fourAm = morning.atTime(4, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+        assertEquals(morning.minusDays(1), clock.lastMorning(fourAm, zone))
+        assertEquals(morning, clock.lastMorning(fourAm + 2 * 60 * min, zone))
     }
 
     @Test
     fun `nights with no beats are left out of the run`() {
         val all = beats(nightStart, 100) + beats(clock.from(morning.minusDays(3), zone), 100)
-        val nights = NightHrvs.nights(all, morning, 14, zone)
+        val nights = NightHrvs.nights(all, morning, 14, zone, clock)
         assertEquals(listOf(morning.minusDays(3), morning), nights.map { it.morning })
     }
 
