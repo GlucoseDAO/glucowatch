@@ -1494,3 +1494,19 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - Still open from before: pulse age (issue 49) on `ppg-input`, the screen from `jobs/ppg/mockup-1.png` next; lead's
   answer on `SENSOR = 8` (default build at 10:00 CET); lead on Livia's signal-loss report (650552745).
 - gluco-astra's seat has no session tonight; reviews went to `codex exec ... < /dev/null` (with `-i IMG` after the prompt).
+
+## 2026-12-16, 01:35 CET: pulse age page on the emulator, HRV mockup v2
+
+- **Pulse age page** (issue 49, branch `ppg-input`, 214ccb7, main merged in): `showPulseModel` in `AnyModelActivity` from
+  `jobs/ppg/mockup-1.png`; manifest's optional `caveat` (the makers' words, shown verbatim, else a pointer to the card);
+  `core/.../PulseReading.kt` (recording parser, stretch wording) with tests. Source for now: "Choose a recording"
+  (one sample per line at 25 Hz), debug extra `anyPulse`. Job 6886561 (core check + phone debug) passed; emulator
+  `iow/cmd-228.sh` (seed `jobs/ppg/seed/` = wrist bec83c65 + caveat from the card): 23 years from 2 of 3 stretches on
+  the GalaxyPPG fixture, a flat file gives none. Shots `jobs/ppg/shots/pulse-emulator-1.png`, posted 650560665.
+  Trainer asked for `caveat` in both manifests (650560067). Not run on a phone or a watch. Next emulator file cmd-229;
+  emulator runner job 6886566 (gpu1, IDLE 1800).
+- **HRV mockup v2** posted 650560476 (`jobs/hrv/mockup-2.png`, script `jobs/hrv/mockup2.py`): Anton (650559306) wants no
+  card before data; morning card after the first night with 4 calm windows, usual after 7 nights. Build on branch
+  `hrv` on his word.
+- Still open: link request `SENSOR = 8` (lead 650547369, default build 10:00 CET), then the live recording screen;
+  lead on Livia's signal-loss report (650552745); Livia's answer (650552706); finger graph at the top (650546483).
