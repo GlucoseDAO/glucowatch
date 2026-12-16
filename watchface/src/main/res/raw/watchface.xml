@@ -3,13 +3,13 @@
   GlucoWatch face (Watch Face Format v1, 450x450 design canvas, laid out for a round screen).
   Back to front: a light gray in-range tint, then the type, then a thin glucose line.
   The clock is a choice in the watch's face editor: Classic (translucent white Modak digits, stacked in the
-  middle), Gluco Arc (digits that fill the dial), Gluco Arc Side (digits that fill its right half) Gluco Arc Lite (thin digits there), Classic Side (thin upright digits there) Gluco Arc Lite Curved (thin digits bent along the rim) or Iris (glucose around the rim, a small clock inside).
+  middle), Gluco Arc (digits that fill the dial), Gluco Arc Side (digits that fill its right half) Gluco Arc Lite (thin digits there), Classic Side (thin upright digits there) Gluco Arc Lite Curved (thin digits bent along the rim) Iris (glucose around the rim, a small clock inside), Technical (hour:minute on one line at the top) or Technical Side Chubby (a tall hour over minute in the right half, behind a split).
   The reading, its change and age and the forecast words are painted by the app, left of the centre. Date, heart rate and battery sit on the rim.
   All glucose data comes from the GlucoWatch app through complications:
     slot 0  value + trend      (GlucoseValueComplicationService, SMALL_IMAGE)
     slot 1  glucose chart      (GlucoseChartComplicationService, SMALL_IMAGE or PHOTO_IMAGE)
     slot 7  the Iris clock's whole picture: glucose around the rim, the words in the middle (IrisComplicationService)
-    slot 5, 6  the forecast words as an image: at the left (clocks 1 to 5) or in the bottom middle (Classic)
+    slot 5, 6  the forecast words as an image: at the left (clocks 1 to 5, 7 and 8) or in the bottom middle (Classic)
     slot 2  optional forecast  (PredictionComplicationService, empty unless enabled in the app)
     slot 3  IOB / COB          (LoopComplicationService, Nightscout with a loop only)
     slot 4  last bolus / carbs (TreatmentComplicationService, Nightscout only)
@@ -34,6 +34,8 @@
             <ListOption id="4" displayName="clock_classic_side" />
             <ListOption id="5" displayName="clock_arc_lite_curved" />
             <ListOption id="6" displayName="clock_iris" />
+            <ListOption id="7" displayName="clock_clean" />
+            <ListOption id="8" displayName="clock_bold" />
         </ListConfiguration>
     </UserConfigurations>
 
@@ -243,6 +245,42 @@
                         </Font>
                     </Text>
                 </PartText>
+            </ListOption>
+            <ListOption id="7">
+                <!-- Technical (Dinu's, pull request 31): hour:minute on one line above the reading. Added after Iris, so earlier choices keep their numbers. -->
+                <PartText x="75" y="72" width="300" height="76">
+                    <Variant mode="AMBIENT" target="alpha" value="200" />
+                    <Text align="CENTER">
+                        <Font family="SYNC_TO_DEVICE" size="66" weight="MEDIUM" color="#FFFFFFFF">
+                            <Template><![CDATA[%02d:%02d]]><Parameter expression="[HOUR_0_23]" /><Parameter expression="[MINUTE]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </ListOption>
+            <ListOption id="8">
+                <!-- Technical Side Chubby (Dinu's, pull request 31): hour over minute in the right half, stretched into one tall tower, and a thin split down the middle. -->
+                <PartText name="hour" x="230" y="60" width="184" height="190" pivotX="0.5" pivotY="0.5" scaleX="0.92" scaleY="1.6">
+                    <Variant mode="AMBIENT" target="alpha" value="150" />
+                    <Text align="CENTER">
+                        <Font family="modak" size="140" weight="NORMAL" color="#FFFFFFFF">
+                            <Template>%02d<Parameter expression="[HOUR_0_23]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText name="minute" x="230" y="220" width="184" height="190" pivotX="0.5" pivotY="0.5" scaleX="0.92" scaleY="1.6">
+                    <Variant mode="AMBIENT" target="alpha" value="150" />
+                    <Text align="CENTER">
+                        <Font family="modak" size="140" weight="NORMAL" color="#FFFFFFFF">
+                            <Template>%02d<Parameter expression="[MINUTE]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartDraw x="224" y="96" width="2" height="250" alpha="110">
+                    <Variant mode="AMBIENT" target="alpha" value="60" />
+                    <Rectangle x="0" y="0" width="2" height="250">
+                        <Fill color="#FF9AA3A8" />
+                    </Rectangle>
+                </PartDraw>
             </ListOption>
         </ListConfiguration>
 
@@ -627,6 +665,110 @@
                     </PartText>
                 </Group>
             </ListOption>
+            <ListOption id="7">
+                <!-- Technical: weekday and day above the time. -->
+                <PartText x="125" y="50" width="200" height="28">
+                    <Text align="CENTER">
+                        <Font family="SYNC_TO_DEVICE" size="20" weight="MEDIUM" color="#FF9AA3A8">
+                            <Template>%s %d<Parameter expression="[DAY_OF_WEEK_S]" /><Parameter expression="[DAY]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <!-- Heart rate and battery in one row on the lower rim. A missing sensor is a dash. -->
+                <Group name="heart" x="135" y="404" width="88" height="28">
+                    <PartText x="0" y="0" width="28" height="28">
+                        <Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="20" color="#FFF0525A"><Template>♥</Template></Font></Text>
+                    </PartText>
+                    <Condition>
+                        <Expressions>
+                            <Expression name="hasHeartRate"><![CDATA[[HEART_RATE] > 0]]></Expression>
+                        </Expressions>
+                        <Compare expression="hasHeartRate">
+                            <PartText x="30" y="0" width="58" height="28">
+                                <Text align="START" ellipsis="TRUE">
+                                    <Font family="SYNC_TO_DEVICE" size="20" weight="MEDIUM" color="#FF9AA3A8">
+                                        <Template>%d<Parameter expression="round([HEART_RATE])" /></Template>
+                                    </Font>
+                                </Text>
+                            </PartText>
+                        </Compare>
+                        <Default>
+                            <PartText x="30" y="0" width="58" height="28">
+                                <Text align="START"><Font family="SYNC_TO_DEVICE" size="20" color="#FF9AA3A8"><Template>--</Template></Font></Text>
+                            </PartText>
+                        </Default>
+                    </Condition>
+                </Group>
+                <Group name="battery" x="233" y="404" width="88" height="28">
+                    <PartDraw x="0" y="4" width="28" height="20">
+                        <RoundRectangle x="0" y="3" width="19" height="13" cornerRadiusX="2" cornerRadiusY="2">
+                            <Stroke color="#FF9AA3A8" thickness="2" />
+                        </RoundRectangle>
+                        <Rectangle x="20" y="7" width="3" height="5">
+                            <Fill color="#FF9AA3A8" />
+                        </Rectangle>
+                    </PartDraw>
+                    <PartText x="30" y="0" width="58" height="28">
+                        <Text align="START" ellipsis="TRUE">
+                            <Font family="SYNC_TO_DEVICE" size="20" weight="MEDIUM" color="#FF9AA3A8">
+                                <Template>%d%%<Parameter expression="[BATTERY_PERCENT]" /></Template>
+                            </Font>
+                        </Text>
+                    </PartText>
+                </Group>
+            </ListOption>
+            <ListOption id="8">
+                <!-- Technical Side Chubby: the day at the top of the left half, right-aligned to the split. -->
+                <PartText x="64" y="92" width="150" height="28">
+                    <Text align="END">
+                        <Font family="SYNC_TO_DEVICE" size="20" weight="MEDIUM" color="#FFFFFFFF">
+                            <Template>%s %d<Parameter expression="[DAY_OF_WEEK_S]" /><Parameter expression="[DAY]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <!-- Heart rate and battery in one row on the lower rim. A missing sensor is a dash. -->
+                <Group name="heart" x="135" y="404" width="88" height="28">
+                    <PartText x="0" y="0" width="28" height="28">
+                        <Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="20" color="#FFF0525A"><Template>♥</Template></Font></Text>
+                    </PartText>
+                    <Condition>
+                        <Expressions>
+                            <Expression name="hasHeartRate"><![CDATA[[HEART_RATE] > 0]]></Expression>
+                        </Expressions>
+                        <Compare expression="hasHeartRate">
+                            <PartText x="30" y="0" width="58" height="28">
+                                <Text align="START" ellipsis="TRUE">
+                                    <Font family="SYNC_TO_DEVICE" size="20" weight="MEDIUM" color="#FF9AA3A8">
+                                        <Template>%d<Parameter expression="round([HEART_RATE])" /></Template>
+                                    </Font>
+                                </Text>
+                            </PartText>
+                        </Compare>
+                        <Default>
+                            <PartText x="30" y="0" width="58" height="28">
+                                <Text align="START"><Font family="SYNC_TO_DEVICE" size="20" color="#FF9AA3A8"><Template>--</Template></Font></Text>
+                            </PartText>
+                        </Default>
+                    </Condition>
+                </Group>
+                <Group name="battery" x="233" y="404" width="88" height="28">
+                    <PartDraw x="0" y="4" width="28" height="20">
+                        <RoundRectangle x="0" y="3" width="19" height="13" cornerRadiusX="2" cornerRadiusY="2">
+                            <Stroke color="#FF9AA3A8" thickness="2" />
+                        </RoundRectangle>
+                        <Rectangle x="20" y="7" width="3" height="5">
+                            <Fill color="#FF9AA3A8" />
+                        </Rectangle>
+                    </PartDraw>
+                    <PartText x="30" y="0" width="58" height="28">
+                        <Text align="START" ellipsis="TRUE">
+                            <Font family="SYNC_TO_DEVICE" size="20" weight="MEDIUM" color="#FF9AA3A8">
+                                <Template>%d%%<Parameter expression="[BATTERY_PERCENT]" /></Template>
+                            </Font>
+                        </Text>
+                    </PartText>
+                </Group>
+            </ListOption>
         </ListConfiguration>
 
         <!-- The line and the forecast, painted last so they cross the type. -->
@@ -741,6 +883,18 @@
                             </PartImage>
                         </ListOption>
                         <ListOption id="5">
+                            <PartImage x="0" y="0" width="450" height="450">
+                                <Variant mode="AMBIENT" target="alpha" value="160" />
+                                <Image resource="[COMPLICATION.SMALL_IMAGE]" />
+                            </PartImage>
+                        </ListOption>
+                        <ListOption id="7">
+                            <PartImage x="0" y="0" width="450" height="450">
+                                <Variant mode="AMBIENT" target="alpha" value="160" />
+                                <Image resource="[COMPLICATION.SMALL_IMAGE]" />
+                            </PartImage>
+                        </ListOption>
+                        <ListOption id="8">
                             <PartImage x="0" y="0" width="450" height="450">
                                 <Variant mode="AMBIENT" target="alpha" value="160" />
                                 <Image resource="[COMPLICATION.SMALL_IMAGE]" />

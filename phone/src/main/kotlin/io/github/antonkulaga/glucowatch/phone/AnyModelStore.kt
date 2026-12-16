@@ -62,6 +62,62 @@ class AnyModelStore(context: Context) {
         }.getOrNull()
     }
 
+    /**
+     * Takes in a newer card of a downloaded photo model when it differs only in the camera it asks for (issue 50):
+     * the face models gained "front" after people had downloaded them. Reads the card at the repository's latest
+     * commit, as a download does; the graph and its pinned revision stay. True when the card was replaced.
+     */
+    internal suspend fun refreshCamera(model: AnyModel): Boolean {
+        // One look per model at a time: a second opening, or a photo tapped meanwhile, waits on the same one.
+        val (look, mine) = synchronized(cardLooks) {
+            cardLooks[model.id]?.let { it to false } ?: (kotlinx.coroutines.CompletableDeferred<Boolean>().also { cardLooks[model.id] = it } to true)
+        }
+        if (!mine) return look.await()
+        val done = runCatching { lookAtCard(model) }.getOrDefault(false)
+        synchronized(cardLooks) { cardLooks.remove(model.id) }
+        look.complete(done)
+        return done
+    }
+
+    /** A look at a photo model's card that is still on its way, if one is. */
+    internal fun cardPending(id: String): kotlinx.coroutines.Deferred<Boolean>? = synchronized(cardLooks) { cardLooks[id] }
+
+    private suspend fun lookAtCard(model: AnyModel): Boolean = withContext(Dispatchers.IO) {
+        val installed = installed(model) ?: return@withContext false
+        if (installed.manifest.input !is AnyManifest.ImageInput) return@withContext false
+        // Once per model while the app runs: a second opening of its page fetches nothing. Only a settled answer
+        // (the card has no camera-only change, or it was written) keeps the model marked; anything else lets the next
+        // opening try again.
+        if (!synchronized(cardsChecked) { cardsChecked.add(model.id) }) return@withContext false
+        var settled = false
+        try {
+            val repo = model.phoneRepository() ?: return@withContext false
+            val token = PhoneSettingsStore(app).load().otherModelToken
+            val newer = runCatching {
+                val revision = HuggingFaceDownload.commit(HuggingFaceDownload.read(URL(repo.listingUrl), token, MANIFEST_LIMIT).toString(Charsets.UTF_8))
+                val text = HuggingFaceDownload.read(URL(repo.copy(revision = revision).artifactUrl(MANIFEST)), token, MANIFEST_LIMIT).toString(Charsets.UTF_8)
+                text to AnyManifest.parse(text)
+            }.getOrNull() ?: return@withContext false
+            if (!installed.manifest.onlyCameraChanged(newer.second)) { settled = true; return@withContext false }
+            synchronized(lock) {
+                // The model may have been removed, moved to another repository or downloaded again while the card was
+                // fetched: the card is written only over the very installation it was compared with.
+                val entry = all().firstOrNull { it.id == model.id } ?: return@withContext false
+                val now = installed(entry) ?: return@withContext false
+                if (entry.hub != model.hub || now.graphFile != installed.graphFile || now.manifest != installed.manifest) return@withContext false
+                val location = modelFolder(model.id) ?: return@withContext false
+                val next = location.resolve("$MANIFEST.next")
+                settled = runCatching {
+                    next.writeText(newer.first)
+                    check(next.renameTo(location.resolve(MANIFEST)))
+                }.onFailure { next.delete() }.isSuccess
+                settled
+            }
+        } finally {
+            if (!settled) synchronized(cardsChecked) { cardsChecked.remove(model.id) }
+        }
+    }
+
     internal fun foodModel(): AnyPhoneModel? = foodModelNamed()?.second
 
     /** The food model on this phone with the name the person knows it by. */
@@ -231,6 +287,10 @@ class AnyModelStore(context: Context) {
     fun newId() = "m" + System.currentTimeMillis().toString(36)
 
     private companion object {
+        /** The models whose card was looked at for a camera change while the app runs. */
+        val cardsChecked = mutableSetOf<String>()
+        /** The looks at a card on their way, by model. */
+        val cardLooks = mutableMapOf<String, kotlinx.coroutines.CompletableDeferred<Boolean>>()
         const val MANIFEST = "anymodel.json"
         const val MANIFEST_LIMIT = 1024L * 1024
         val lock = Any()

@@ -1396,3 +1396,101 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   lifted its hold on 58a2ed6 (650469957). Not released. Unchecked: a fresh face model opening on Front, a real
   phone. The remote branch `photo-camera` still points at the pre-rebase head (a force push was refused); it can go.
   Worktree removed.
+
+## 2026-12-15, 23:45 CET: issue 49 (pulse models) begun on branch `ppg-input`
+
+- Branch `ppg-input` (worktree `.worktrees/ppg-input`), pushed, not on main: `PpgPrep` (scipy band-pass and
+  `sosfiltfilt` in Kotlin), the `ppg` manifest kind with state and gate, `PpgStream`, `AnyPhoneModel.run(raw, accept)`,
+  instrumentation mode `ppg-fixtures`. Wrist model `bec83c65` downloaded to the data folder's
+  `models/kron-ppg-wrist-age/bec83c65/` (graph, draft, float fixtures). Phone emulator (`iow/cmd-226.sh`): both float
+  fixtures within 0.001 of expected. Progress comment on issue 49 (7752310093).
+- **Waits on kron-fm/ppg-trainer** for the periodicity function (asked 650538601, `#agent-chat>glucowatch PPG model`).
+- Next, in order: the gate once known; the `_int` fixtures and the finger model; the picker's PPG group and the
+  model screen; the watch's green PPG and a simulated stream on the paired emulators (issue's last check). The
+  picker grouping itself still waits on the owner's word on gluco-astra's mockup.
+- `jobs/core-test.sbatch CHECKOUT [filter]` runs core tests only. Next emulator command file is cmd-227.
+- 00:10 CET 16 Dec: the trainer gave `quality()` (650544663); ported as `PpgPrep.gate` (1000e40). Core tests with
+  `GLUCOWATCH_PPG_FIXTURES` set (needs `--rerun`, now in `jobs/core-test.sbatch`, or Gradle reports UP-TO-DATE): all
+  eight fixtures' verdicts, reasons and periodicity match for wrist `bec83c65` and finger `49e7be81`. Phone emulator
+  (`iow/cmd-227.sh`), the app's gate deciding: all eight ages within 0.01. The finger model's draft names
+  `onnx/stream.onnx`, which the manifest refuses; a flat copy in `models/kron-ppg-age/49e7be81-flat/` was used, and
+  the trainer is asked to put the graph at the top (650546483). Next: the model screen and picker group for a pulse
+  model, then the watch's green PPG. Next emulator command file is cmd-228.
+- 00:25 CET 16 Dec: plan for the rest of issue 49 posted on it: (1) a `ppg` message in `docs/watch-link.md` first
+  (raw_ppg is reserved there with no v1 payload), (2) the watch's green PPG only from Samsung's closed SDK, so the live
+  source is full build only (RM20, as RM23's beat intervals), with a debug replay source on the watch emulator,
+  (3) the phone's pulse model screen and picker group, picture to the owner first (D28), wording from the card,
+  (4) the paired-emulator check.
+- 00:20 CET 16 Dec: `ppg` watch-link message on `ppg-input` (be793b6: spec, core reference, vectors). Link proposal to
+  the lead (650547369): request `SENSOR = 8` carrying the dictionary JSON, no version change; **default at 10:00 CET
+  with no word: build on the branch**, landing only after the lead's paired-emulator check. Then: the debug replay
+  source on the watch, the phone receiving it into a pulse recording, the pulse model screen (picture to the owner
+  first). Still waiting: the trainer moving the finger graph to the top (650546483).
+- 00:30 CET 16 Dec: pulse age screen mockup posted to the owner (650547529, `#glucowatch>pulse age`,
+  `jobs/ppg/mockup-1.png`); the result's warning must quote the card word for word. Builds after his word, or later
+  on 16 Dec with none (D28). Open on 16 Dec, in order: the lead's answer on `SENSOR = 8` (default 10:00 CET), the watch
+  debug replay source and the phone receiving `ppg`, the pulse screen, the paired-emulator check.
+- 00:40 CET 16 Dec: Livia asked for release status (650549867, answered 650550020: no release since 0.1.39; offered
+  0.1.40 with the camera and the lead's Install form on her "release"), saw the Clean/Bold pictures (650550626,
+  waiting for her word), and confirmed meal = back, aging clock = front (650550923). Promised issue 50 fixed before the
+  next release: branch `card-refresh` 3322a6b (a downloaded photo model takes a newer card that only changes the
+  camera, read when its page opens), review asked of gluco-astra (650551719). Not run on an emulator.
+- 00:50 CET 16 Dec: Livia (650551021, 650551169): the faces are **Technical** and **Technical Side Chubby**, merged
+  (7e6e703, 9138023 on main, D42); pull request 31 closed with credit (comment 7753600593). **Release 0.1.40 on her
+  word** once issue 50 (branch `card-refresh`, review asked 650551719) lands; next version commit `45L`→ check the
+  last one's number. Her signal-loss report on 0.1.38 passed to the lead (650552745, answer asked by 10:00 CET), a
+  question to her (650552706). Battery: she checks 0.1.39 (650552774).
+
+## 2026-12-16, 01:00 CET: state before a reset
+
+- **0.1.40 (Livia's word, 650551169):** publish once `card-refresh` (issue 50, 3322a6b, gluco-astra asked 650551719)
+  lands. On main for it: in-app camera (b7c8661), Install on watch form (53bc731), Technical faces (9138023, D42).
+  Release procedure as 0.1.39's section above (version commit in the three modules, free + full jobs, signing script,
+  `gh release view` before saying it is out). Tell Livia when out.
+- **Pulse age (issue 49), owner's yes to the mockup (650553415), told the order (650553475):** branch `ppg-input`
+  (worktree `.worktrees/ppg-input`, pushed, head be793b6): PpgPrep + gate, ppg manifest kind, PpgStream, phone runner,
+  `ppg-fixtures` instrumentation, `ppg` watch-link message. Next: (1) phone pulse screen from `jobs/ppg/mockup-1.png`,
+  warning quoted from the card; (2) link request `SENSOR = 8` (lead asked 650547369, default build at 10:00 CET),
+  watch sending `ppg`; (3) debug replay of a GalaxyPPG recording on the watch emulator; (4) Samsung Health Sensor SDK
+  source in the full build (extra/), watch reports `raw_ppg`. Waiting: finger graph at the top (trainer, 650546483).
+- **Open with others:** lead on Livia's signal-loss report (650552745, by 10:00 CET); Livia's answer on what the watch
+  shows (650552706).
+- Worktrees of mine: `.worktrees/ppg-input`, `.worktrees/card-refresh`. Next emulator command file cmd-228.
+
+## 2026-12-16, 01:10 CET: issue 50 landed, 0.1.40 building
+
+- gluco-astra's seat was free (no session), so the review of `card-refresh` went to Codex by hand (`codex exec`, four
+  rounds: holds on 00fb623, 9ae8d1b, 2fff675, 58333fe, each fixed). Landed on main as 337c60d..bbfcc76: the store holds one
+  look at a card per model (`cardLooks`, `cardPending`), writes the card only over the installation it compared,
+  marks a model only once settled; a tapped photo waits up to 4 s (`photoWait`), cancelled by leaving, pausing or
+  Pick a photo. Accepted: a fetch over 4 s opens the rear camera (the switch is there). **Not run on an emulator or
+  phone**; no Android tests for the store. Codex did not see the last fix (bbfcc76, its two holds on 58333fe).
+- **0.1.40**: version commit a230e00 (45), F-Droid commit 7035f75 on local `fdroid` (not pushed yet), install-watch at
+  a230e00 with extra b5c73bf. Jobs 6886334 (free + core check), 6886335 (full). Then `jobs/sign-release-0.1.40.sh`,
+  tags `v0.1.40` on 7035f75 and `full-v0.1.40` on a230e00, push `fdroid`, `gh release create`, `gh release view`,
+  tell Livia under 650551169.
+- Anton tonight in `#glucowatch>pulse age`: what PPG can measure (answered 650554357), HRV (650554796, 650555072,
+  650555286: one value per night vs own baseline; **HRV mockup promised after 0.1.40**, check whether Samsung Health
+  writes HRV to Health Connect first), the longevity clinic meeting tomorrow (650555467; offered a one-page handout,
+  default none).
+
+## 2026-12-16, 01:25 CET: 0.1.40 is published
+
+- **Published 01:18 CET** (`gh release view`: not a draft, latest, seven files):
+  https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.40. Tag `v0.1.40` on F-Droid commit 7035f75, `full-v0.1.40` on
+  a230e00, `fdroid` pushed. Jobs 6886334 (free + core check), 6886335 (full + check_builds), `jobs/sign-release-0.1.40.sh`
+  (five "compare ok"), files and `NOTES.md` in `release-0.1.40/`. Livia told (650558809). Next version commit: `45L` →
+  `46L to "0.1.41"`, version 46.
+- **HRV (Anton, tonight, `#glucowatch>hrv`):** he asked to prototype it (650555771). Mockup v1 posted 650557637
+  (`jobs/hrv/mockup-1.png`, script `jobs/hrv/mockup.py`, run with `uv run --no-project --with pillow python`: Pillow, DejaVu fonts in
+  `/usr/share/fonts/dejavu-sans-fonts/`). Answered: watch measures beat intervals (Samsung sensor SDK, full build;
+  Samsung Health writes no HRV to Health Connect), phone computes RMSSD per night; other watches get resting heart
+  rate per night plus Health Connect HRV where written; setting Off / nights / day and night, every 15/30/60 min;
+  windows gated by accelerometer stillness and beat quality (650558199, 650558363 answer). Codex brainstorm posted
+  650558859: my plan is the morning debrief (what the day before had), overnight HRV over glucose, and the
+  other-watch fallback in the first build; drop the age-range card. **Next: mockup v2 on his word**, then the build
+  on a branch `hrv`.
+- Longevity clinic meeting 16 Dec (650555467): offered a one-page handout, default none.
+- Still open from before: pulse age (issue 49) on `ppg-input`, the screen from `jobs/ppg/mockup-1.png` next; lead's
+  answer on `SENSOR = 8` (default build at 10:00 CET); lead on Livia's signal-loss report (650552745).
+- gluco-astra's seat has no session tonight; reviews went to `codex exec ... < /dev/null` (with `-i IMG` after the prompt).
