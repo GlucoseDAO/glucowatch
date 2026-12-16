@@ -2,6 +2,7 @@ package glucowatch.core.anymodel
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -32,6 +33,24 @@ class AnyManifestTest {
         )), manifest.output)
         assertEquals(AnyManifest.MAX_BYTES, manifest.maxBytes)
         assertEquals(12345L, AnyManifest.parse(json.replaceFirst("{", """{"max_bytes":12345,""")).maxBytes)
+    }
+
+    @Test fun `a newer card that only names another camera may be taken in, nothing else`() {
+        val tensor = "\"tensor\": \"pixels\""
+        val old = AnyManifest.parse(json)
+        val front = AnyManifest.parse(json.replaceFirst(tensor, "$tensor, \"camera\": \"front\""))
+        assertTrue(old.onlyCameraChanged(front))
+        assertFalse(old.onlyCameraChanged(old), "no change")
+        val alsoCrop = AnyManifest.parse(json.replaceFirst(tensor, "$tensor, \"camera\": \"front\"").replace("\"crop\": 2", "\"crop\": 3").replace("\"resize_short\": 4", "\"resize_short\": 4"))
+        assertFalse(old.onlyCameraChanged(alsoCrop), "the graph's feeding changed too")
+    }
+
+    @Test fun `a photo input opens the rear camera unless it names the front`() {
+        val tensor = "\"tensor\": \"pixels\""
+        assertEquals("rear", (AnyManifest.parse(json).input as AnyManifest.ImageInput).camera)
+        val front = AnyManifest.parse(json.replaceFirst(tensor, "$tensor, \"camera\": \"front\"")).input
+        assertEquals("front", (front as AnyManifest.ImageInput).camera)
+        assertFailsWith<IllegalArgumentException> { AnyManifest.parse(json.replaceFirst(tensor, "$tensor, \"camera\": \"back\"")) }
     }
 
     @Test fun `bad contracts say what needs changing`() {

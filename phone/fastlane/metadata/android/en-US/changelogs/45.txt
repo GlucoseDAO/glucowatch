@@ -1,0 +1,1 @@
+Photos for a model or a meal are taken in the app's own camera screen, on the side the model asks for (the back camera for food, the front one for face models), with a switch. A face model you downloaded earlier picks up its front camera by itself.

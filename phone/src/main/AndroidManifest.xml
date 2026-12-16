@@ -88,6 +88,7 @@
         <activity android:name=".TrackExportActivity" android:exported="false" />
         <activity android:name=".GlucoseAlertsActivity" android:exported="false" />
         <activity android:name=".AlarmCustomizationActivity" android:exported="false" />
+        <activity android:name=".PhotoCaptureActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".AnyModelActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <!-- A trial's link (glucowatch://trial?...) tapped in a chat or scanned as a QR code opens the Join screen. -->
         <activity android:name=".TrialsActivity" android:exported="true" android:launchMode="singleTop">

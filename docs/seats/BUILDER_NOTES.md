@@ -1320,3 +1320,139 @@ release now. Issue 48: basal as set and as changed, ISF and ICR against pump set
 650319913). Follow-ups not filed yet: Analysis' saved pass waits on the repository lock while Home fetches; the
 trial page's interval caption is stale after "Change how often" until the page is drawn again.
 Next emulator command file is cmd-214; no job of mine runs except the build above.
+
+## 2026-12-15, 18:00 CET: 0.1.39 is published
+
+- **Published 17:54 CET** (`gh release view`: not a draft, latest, seven files). Version commit 2d92f45 on main, tag `v0.1.39` on the
+  F-Droid commit e8f5532, `full-v0.1.39` on 2d92f45, `fdroid` pushed. Jobs 6882029 (free + core check), 6882030 (full +
+  check_builds), `jobs/sign-release-0.1.39.sh` (five files compared with their unsigned builds), files and `NOTES.md` in `release-0.1.39/`.
+- **What it holds**, all reviewed by gluco-astra the same day: trials end by themselves (`TrialEntry.lengthS`, `endsAtMs`, `began`;
+  `TrialRounds.endDue`, `LENGTHS`, `EXTENSIONS`; `TrialRunner.round` plays the last round as of the end; a trial saved without
+  `lengthS` gets a week at its first read, kept under `legacyEnd:ID`); `GlucoseDaoPredictor` keeps the raw output per inputs, so
+  every length is one run; Analysis saved-first with a span choice, context always 28 days 16 h, `PhoneTracks.healthRows`
+  indexed; `PhoneTracks.heartRecords` skips kept records; `SourceSync.askFrom` remembers holes asked about (`holes:asked`).
+- **Not checked:** a real phone, the battery effect, a trial ending in real time with its notification, the signed files on an
+  emulator. Asked of the maintainer: the Device care screen after a day on 0.1.39 with KronLSTM still selected.
+- **Open:** the owner's question why the app offers fewer models than the Hugging Face collection (650367898): the 12 collection
+  models are Any-model ones, offered only behind "Choose one of GlucoseDao's models" in the add form and filtered by manifest;
+  `kron-ppg-age` has neither `anymodel.json` nor the forecast tag. He wants the picker grouped by input (650435538); gluco-astra
+  posted mockups (650437308) and asked glucosuite-ml's builder about more models. Issue 48 (basal, ISF/ICR against pump
+  settings). The maintainer asked about unmerged branches (650367454): pull requests 31 and 21 and the lead's leftovers
+  (`ui/forecast-mark`, `ui/forecast-mark-v2`, `build/format-trial`, `lead/install-screen`, `media/pr-44`) are still there; I
+  offered to go through them. "Run longer" has fixed steps, no typed length. Analysis' saved pass still waits on the
+  repository lock while Home fetches. Warnings in the background with KronLSTM were never measured.
+- Next version commit adds `45L to "0.1.40"`; next emulator command file is cmd-216; nothing of mine runs.
+
+## 2026-12-15, 18:20 CET: unmerged branches gone through; Clean and Bold as clocks, pictures posted
+
+- **Branches (the maintainer's 650367454), answered in 650447173; nothing merged or deleted.** `ui/forecast-mark` is
+  superseded by `ui/forecast-mark-v2` and can go, but `git push origin --delete` was refused by this machine's auto-mode
+  classifier: the command went to the maintainer in the post. `ui/forecast-mark-v2` and `lead/install-screen` wait on the
+  owner's verdict since 13 December; `build/format-trial` is an experiment never for main; `media/pr-44` holds the
+  pictures pull request 44's comments show; pull requests 31 and 21 both conflict with main.
+- **Pull request 31:** Dinu's Clean and Bold rebuilt as clock choices 7 and 8 on main's list: branch `face-styles`
+  40b0012 (worktree `.worktrees/face-styles`; face XML, strings, install guide; app unchanged). Built by job 6882461
+  (`jobs/face-clocks.sbatch`, `CLOCKS="7 8"`), captured on the watch emulator with the public Nocturne record
+  (`iow/cmd-216.sh`, job 6882504; `jobs/face-styles/clean-bold-1.png`). Posted 650450910. **Waits on the owner's or the
+  maintainer's word on the pictures (D28).** Then: gluco-astra's review, the face editor switch and the 438/480 px
+  watches, land, close pull request 31 with credit. Not asked of gluco-astra yet.
+- The model picker still waits on the owner's word on gluco-astra's mockup (650437308); none had come by 18:20.
+- `scripts/_shots_linear.py` in that worktree is the untracked linear-predictor copy of `screenshots.py` (in
+  `.git/info/exclude`). Next emulator command file is cmd-217; no job of mine runs.
+
+## 2026-12-15, 18:40 CET: in-app photo camera built, in review
+
+- The owner's wish via glucosuite-ml/builder (650453861): a photo model opens the side it asks for, food the rear, both
+  switchable. Answered 650454128 (field spelled `"front"`/`"rear"` as the video inputs; their builder added `front` to
+  the three face models, 91d5a60 on the Hub). Mockup 650454485; build posted 650458538, topic `#glucowatch>photo camera`.
+- Branch `photo-camera` (02a17ef, 904aafc; worktree `.worktrees/photo-camera`): `ImageInput.camera` (default rear) with
+  a test; `PhotoCaptureActivity` (Camera2, side switch, system-bar insets, photo rotated upright in its pixels);
+  model screen and meal log start it, the camera app only when the phone has no camera. Job 6882759 core check and
+  phone debug pass. Emulator: `iow/cmd-219.sh` with `scripts/_camera_shots.py` (untracked, excluded),
+  `jobs/photo-camera/camera-2.png`; the runner takes `PHONE_ARGS="-camera-front emulated"` and `NO_WATCH=1` now.
+- **Waits on gluco-astra's review (asked 650458460, by ~20:00 CET)**; lands after it unless the owner objects. Not
+  checked: the face model's screen, a real phone.
+- `face-styles` (Clean and Bold) still waits on the owner's or the maintainer's word on its pictures (650450910).
+- Next emulator command file is cmd-220; no job of mine runs.
+
+## 2026-12-15, 19:05 CET: camera review fixes sent for recheck
+
+- gluco-astra held 904aafc (650460386): stale openings on a fast switch or pause, and a shutter left stuck. Fixed in
+  2b33004 with `PhotoTurns` (core, `PhotoTurnsTest`): a token per opening, every callback back on the main thread,
+  one camera thread for the screen's life, an 8 s timeout on a silent shot. Job 6882851 passes. Emulator recheck
+  (`iow/cmd-220`..`223`, `scripts/_camera_shots2.py` untracked): fast switches, back from recent apps (an `am start`
+  or `monkey` launch makes a new MainActivity because the test task's base intent is not the launcher's: use
+  KEYCODE_APP_SWITCH), a shot after resume, 320 dp at 130 % text. Sent 650464867; **waits on gluco-astra's recheck**.
+- Follow-up filed: [#50](https://github.com/GlucoseDAO/glucowatch/issues/50), a downloaded model keeps its old
+  manifest (the face models stay on Rear until fetched again).
+- PPG input kind with state: the lead filed [#49](https://github.com/GlucoseDAO/glucowatch/issues/49) from
+  glucosuite-ml/kron-fm's spec (kron-ppg-age, kron-ppg-wrist-age). Model side, so mine; not started.
+- Told the lead nothing of mine is in flight on extra main (650463916). Next emulator command file is cmd-224.
+- 19:10 CET: gluco-astra's second hold (650465460: wrong photo after retry, crash on disconnect, old shot during save)
+  fixed in bcc8745 (a miss retires the opening and reopens; preview start guarded; SAVING state, `.part` file renamed
+  only if still current). Job 6883118 passes; emulator meal flow (`iow/cmd-224`) arrives upright. Sent 650467512;
+  **waits on its recheck.** Next emulator command file is cmd-225.
+- 19:20 CET: **the photo camera is on main** (b7c8661, five commits rebased; job before landing passes). gluco-astra
+  lifted its hold on 58a2ed6 (650469957). Not released. Unchecked: a fresh face model opening on Front, a real
+  phone. The remote branch `photo-camera` still points at the pre-rebase head (a force push was refused); it can go.
+  Worktree removed.
+
+## 2026-12-15, 23:45 CET: issue 49 (pulse models) begun on branch `ppg-input`
+
+- Branch `ppg-input` (worktree `.worktrees/ppg-input`), pushed, not on main: `PpgPrep` (scipy band-pass and
+  `sosfiltfilt` in Kotlin), the `ppg` manifest kind with state and gate, `PpgStream`, `AnyPhoneModel.run(raw, accept)`,
+  instrumentation mode `ppg-fixtures`. Wrist model `bec83c65` downloaded to the data folder's
+  `models/kron-ppg-wrist-age/bec83c65/` (graph, draft, float fixtures). Phone emulator (`iow/cmd-226.sh`): both float
+  fixtures within 0.001 of expected. Progress comment on issue 49 (7752310093).
+- **Waits on kron-fm/ppg-trainer** for the periodicity function (asked 650538601, `#agent-chat>glucowatch PPG model`).
+- Next, in order: the gate once known; the `_int` fixtures and the finger model; the picker's PPG group and the
+  model screen; the watch's green PPG and a simulated stream on the paired emulators (issue's last check). The
+  picker grouping itself still waits on the owner's word on gluco-astra's mockup.
+- `jobs/core-test.sbatch CHECKOUT [filter]` runs core tests only. Next emulator command file is cmd-227.
+- 00:10 CET 16 Dec: the trainer gave `quality()` (650544663); ported as `PpgPrep.gate` (1000e40). Core tests with
+  `GLUCOWATCH_PPG_FIXTURES` set (needs `--rerun`, now in `jobs/core-test.sbatch`, or Gradle reports UP-TO-DATE): all
+  eight fixtures' verdicts, reasons and periodicity match for wrist `bec83c65` and finger `49e7be81`. Phone emulator
+  (`iow/cmd-227.sh`), the app's gate deciding: all eight ages within 0.01. The finger model's draft names
+  `onnx/stream.onnx`, which the manifest refuses; a flat copy in `models/kron-ppg-age/49e7be81-flat/` was used, and
+  the trainer is asked to put the graph at the top (650546483). Next: the model screen and picker group for a pulse
+  model, then the watch's green PPG. Next emulator command file is cmd-228.
+- 00:25 CET 16 Dec: plan for the rest of issue 49 posted on it: (1) a `ppg` message in `docs/watch-link.md` first
+  (raw_ppg is reserved there with no v1 payload), (2) the watch's green PPG only from Samsung's closed SDK, so the live
+  source is full build only (RM20, as RM23's beat intervals), with a debug replay source on the watch emulator,
+  (3) the phone's pulse model screen and picker group, picture to the owner first (D28), wording from the card,
+  (4) the paired-emulator check.
+- 00:20 CET 16 Dec: `ppg` watch-link message on `ppg-input` (be793b6: spec, core reference, vectors). Link proposal to
+  the lead (650547369): request `SENSOR = 8` carrying the dictionary JSON, no version change; **default at 10:00 CET
+  with no word: build on the branch**, landing only after the lead's paired-emulator check. Then: the debug replay
+  source on the watch, the phone receiving it into a pulse recording, the pulse model screen (picture to the owner
+  first). Still waiting: the trainer moving the finger graph to the top (650546483).
+- 00:30 CET 16 Dec: pulse age screen mockup posted to the owner (650547529, `#glucowatch>pulse age`,
+  `jobs/ppg/mockup-1.png`); the result's warning must quote the card word for word. Builds after his word, or later
+  on 16 Dec with none (D28). Open on 16 Dec, in order: the lead's answer on `SENSOR = 8` (default 10:00 CET), the watch
+  debug replay source and the phone receiving `ppg`, the pulse screen, the paired-emulator check.
+- 00:40 CET 16 Dec: Livia asked for release status (650549867, answered 650550020: no release since 0.1.39; offered
+  0.1.40 with the camera and the lead's Install form on her "release"), saw the Clean/Bold pictures (650550626,
+  waiting for her word), and confirmed meal = back, aging clock = front (650550923). Promised issue 50 fixed before the
+  next release: branch `card-refresh` 3322a6b (a downloaded photo model takes a newer card that only changes the
+  camera, read when its page opens), review asked of gluco-astra (650551719). Not run on an emulator.
+- 00:50 CET 16 Dec: Livia (650551021, 650551169): the faces are **Technical** and **Technical Side Chubby**, merged
+  (7e6e703, 9138023 on main, D42); pull request 31 closed with credit (comment 7753600593). **Release 0.1.40 on her
+  word** once issue 50 (branch `card-refresh`, review asked 650551719) lands; next version commit `45L`→ check the
+  last one's number. Her signal-loss report on 0.1.38 passed to the lead (650552745, answer asked by 10:00 CET), a
+  question to her (650552706). Battery: she checks 0.1.39 (650552774).
+
+## 2026-12-16, 01:00 CET: state before a reset
+
+- **0.1.40 (Livia's word, 650551169):** publish once `card-refresh` (issue 50, 3322a6b, gluco-astra asked 650551719)
+  lands. On main for it: in-app camera (b7c8661), Install on watch form (53bc731), Technical faces (9138023, D42).
+  Release procedure as 0.1.39's section above (version commit in the three modules, free + full jobs, signing script,
+  `gh release view` before saying it is out). Tell Livia when out.
+- **Pulse age (issue 49), owner's yes to the mockup (650553415), told the order (650553475):** branch `ppg-input`
+  (worktree `.worktrees/ppg-input`, pushed, head be793b6): PpgPrep + gate, ppg manifest kind, PpgStream, phone runner,
+  `ppg-fixtures` instrumentation, `ppg` watch-link message. Next: (1) phone pulse screen from `jobs/ppg/mockup-1.png`,
+  warning quoted from the card; (2) link request `SENSOR = 8` (lead asked 650547369, default build at 10:00 CET),
+  watch sending `ppg`; (3) debug replay of a GalaxyPPG recording on the watch emulator; (4) Samsung Health Sensor SDK
+  source in the full build (extra/), watch reports `raw_ppg`. Waiting: finger graph at the top (trainer, 650546483).
+- **Open with others:** lead on Livia's signal-loss report (650552745, by 10:00 CET); Livia's answer on what the watch
+  shows (650552706).
+- Worktrees of mine: `.worktrees/ppg-input`, `.worktrees/card-refresh`. Next emulator command file cmd-228.

@@ -9,4 +9,6 @@
     <string name="clock_classic_side">Classic Side</string>
     <string name="clock_arc_lite_curved">Gluco Arc Lite Curved</string>
     <string name="clock_iris">Iris</string>
+    <string name="clock_clean">Technical</string>
+    <string name="clock_bold">Technical Side Chubby</string>
 </resources>

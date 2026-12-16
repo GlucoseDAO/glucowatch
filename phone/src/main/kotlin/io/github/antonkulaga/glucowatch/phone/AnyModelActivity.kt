@@ -115,6 +115,12 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         }
     }
 
+    override fun onPause() {
+        // A photo still waiting for its card is never taken over another screen: leaving cancels it.
+        photoWait?.cancel(); photoWait = null
+        super.onPause()
+    }
+
     override fun onStop() {
         // The camera and torch are never held behind another app: a recording in progress ends unused.
         if (recorder is CameraRecorder) {
@@ -184,7 +190,15 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         body.addView(note("From an online service, or an ONNX model from Hugging Face."))
     }
 
-    private fun open(model: AnyModel) { clearPhone(); current = model; turns.clear(); attached = null; page = "model"; show() }
+    /** A tapped photo waiting for its model's card (issue 50); cancelled by anything else the person does. */
+    private var photoWait: Job? = null
+
+    private fun open(model: AnyModel) {
+        clearPhone(); current = model; turns.clear(); attached = null; page = "model"; show()
+        // A photo model downloaded before its card named a camera takes the newer card in (issue 50), quietly;
+        // the store runs one look per model at a time, however often the page opens.
+        if (model.place == AnyPlace.PHONE) scope.launch { store.refreshCamera(model) }
+    }
 
     // ---- add or change a model ----
 
@@ -685,6 +699,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     }
 
     private fun clearPhone() {
+        photoWait?.cancel(); photoWait = null
         videoJob?.cancel(); videoJob = null
         recordingTicker?.cancel(); recordingTicker = null
         recorder?.stop(); recorder = null
@@ -774,7 +789,34 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.CAMERA), REQUEST_CAMERA_PHOTO); return
         }
+        // A card that names another camera may still be on its way: wait for it, a few seconds at most, and only
+        // while the person stays on the page they tapped on.
+        if (photoWait?.isActive == true) return
+        val model = current
+        val pending = model?.let { store.cardPending(it.id) }
+        if (pending != null) {
+            photoWait = scope.launch {
+                kotlinx.coroutines.withTimeoutOrNull(4000) { pending.await() }
+                photoWait = null
+                if (current === model && page == "model" && !isFinishing) takePhotoNow()
+            }
+            return
+        }
+        takePhotoNow()
+    }
+
+    private fun takePhotoNow() {
         val file = photos.newPhotoFile()
+        // The camera the model asks for, opened inside the app so its side can be chosen; the camera app otherwise.
+        val model = current
+        if (PhotoCaptureActivity.available(this)) {
+            val installed = model?.takeIf { it.place == AnyPlace.PHONE }?.let { store.installed(it) }
+            val side = (installed?.manifest?.input as? glucowatch.core.anymodel.AnyManifest.ImageInput)?.camera ?: "rear"
+            pendingPhoto = file
+            @Suppress("DEPRECATION") startActivityForResult(
+                PhotoCaptureActivity.intent(this, file, side, model?.let { "Photo for ${it.name}" } ?: "Take a photo"), REQUEST_TAKE)
+            return
+        }
         val capture = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
         val uri = runCatching { FileProvider.getUriForFile(this, "$packageName.photos", file) }.getOrNull()
         if (uri == null) { toastLine("No camera app was found. Pick a photo instead."); return }
@@ -788,6 +830,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     }
 
     private fun pickPhoto() {
+        photoWait?.cancel(); photoWait = null
         val pick = Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
         @Suppress("DEPRECATION") runCatching { startActivityForResult(pick, REQUEST_PICK) }.onFailure { toastLine("No app to pick a photo with was found.") }
     }
@@ -798,6 +841,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         when (requestCode) {
             REQUEST_TAKE -> {
                 val file = pendingPhoto; pendingPhoto = null
+                data?.getStringExtra(PhotoCaptureActivity.EXTRA_PROBLEM)?.let { toastLine("$it. Pick a photo instead.") }
                 if (resultCode == RESULT_OK && file != null && file.isFile && page == "model" && current?.place == AnyPlace.PHONE) {
                     clearPhone()
                     phoneCapture = file

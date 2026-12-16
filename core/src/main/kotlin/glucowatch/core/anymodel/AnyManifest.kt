@@ -45,8 +45,12 @@ data class AnyManifest(
     sealed interface Input { val tensor: String }
     sealed interface Output { val tensor: String }
 
-    /** The app supplies RGB float32 in NCHW order. Mean and standard deviation belong in the graph. */
-    data class ImageInput(override val tensor: String, val resizeShort: Int, val crop: Int, val unitRange: Boolean) : Input
+    /**
+     * The app supplies RGB float32 in NCHW order. Mean and standard deviation belong in the graph. [camera] is the side
+     * a photo is taken with first, "rear" (the default) or "front"; the person can switch.
+     */
+    data class ImageInput(override val tensor: String, val resizeShort: Int, val crop: Int, val unitRange: Boolean,
+                          val camera: String = "rear") : Input
 
     /**
      * A recording of the phone's three-axis sensors, resampled onto one clock of [rateHz]: float32 `[1, C, T]`, the
@@ -75,6 +79,16 @@ data class AnyManifest(
 
     /** A score per sample, `[1, T]` or `[T]`: an [event] is a peak above [threshold], at least [minGapSamples] from the next. */
     data class EventsOutput(override val tensor: String, val threshold: Float, val minGapSamples: Int, val event: String) : Output
+
+    /**
+     * Whether [newer] differs from this card only in which camera a photo is taken with first: a change the phone
+     * may take into a model already downloaded, since it leaves the graph and how it is fed alone (issue 50).
+     */
+    fun onlyCameraChanged(newer: AnyManifest): Boolean {
+        val mine = input as? ImageInput ?: return false
+        val theirs = newer.input as? ImageInput ?: return false
+        return mine.camera != theirs.camera && newer.copy(input = theirs.copy(camera = mine.camera)) == this
+    }
 
     companion object {
         const val MAX_BYTES = 200L * 1024 * 1024
@@ -111,7 +125,9 @@ data class AnyManifest(
                         require(input.text("interpolation") == "bilinear") { "Only bilinear interpolation is supported" }
                         val range = input.text("range")
                         require(range == "0..1" || range == "0..255") { "The image range must be 0..1 or 0..255" }
-                        ImageInput(input.text("tensor"), resize, crop, range == "0..1")
+                        val camera = if (input["camera"] == null) "rear" else input.text("camera")
+                        require(camera == "rear" || camera == "front") { "camera must be rear or front" }
+                        ImageInput(input.text("tensor"), resize, crop, range == "0..1", camera)
                     }
                     "sensors" -> {
                         val channels = (input["channels"] as? JsonArray)?.map {

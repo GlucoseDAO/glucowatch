@@ -1,0 +1,1 @@
+Same version as the phone app, which now takes photos in its own camera screen. No change to the watch app itself.
