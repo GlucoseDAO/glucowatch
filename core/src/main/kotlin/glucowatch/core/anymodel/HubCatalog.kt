@@ -35,8 +35,8 @@ data class HubEntry(
 ) {
     val name: String get() = repo.substringAfter('/')
     val runsHere: Boolean get() = why.isEmpty()
-    /** "111 MB", or nothing while the size is not known. */
-    val size: String get() = bytes?.let { "${(it + 500_000) / 1_000_000} MB" }.orEmpty()
+    /** "111 MB", "under 1 MB", or nothing while the size is not known. */
+    val size: String get() = bytes?.let { if (it < 500_000) "under 1 MB" else "${(it + 500_000) / 1_000_000} MB" }.orEmpty()
 }
 
 /**

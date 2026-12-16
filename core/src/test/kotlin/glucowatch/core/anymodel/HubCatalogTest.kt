@@ -92,6 +92,7 @@ class HubCatalogTest {
         assertEquals(false, watch.runsHere)
         assertEquals("Reads a watch's motion sensors: not in the app yet", watch.why)
         assertEquals(130_654, watch.bytes)
+        assertEquals("under 1 MB", watch.size)
         assertEquals("Needs a selfie video: not in the app yet",
             HubCatalog.entry("GlucoseDao/selfie", page("GlucoseDao/selfie", "model.onnx", 2_487_146), faceVideo).why)
         assertEquals("Its anymodel.json could not be read", HubCatalog.entry("GlucoseDao/x", page("GlucoseDao/x", "a.onnx", 5), null).why)
