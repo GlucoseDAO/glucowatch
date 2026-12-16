@@ -84,7 +84,9 @@ class ExerciseActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
             var fresh = 0; var reused = 0
             // A zip that is a Samsung Health export, whatever its name, is known from the private copy, before anything
             // of it is written to Downloads; it then goes to the Samsung import and never to the Strava folder.
-            var samsung: java.io.File? = null
+            // The private copy of a picked zip, deleted on every way out of here, cancellation included.
+            var temporary: java.io.File? = null
+            var samsung = false
             try {
                 val issues = withContext(Dispatchers.IO) {
                     val job = currentCoroutineContext()
@@ -94,18 +96,23 @@ class ExerciseActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
                         if ((fresh + reused) % 10 == 0) runOnUiThread { status.text = "Imported $fresh · already saved $reused…" }
                     }
                     if (zip) {
-                        val temporary = java.io.File.createTempFile("strava-", ".zip", cacheDir)
-                        try {
-                            contentResolver.openInputStream(uri)?.use { input -> temporary.outputStream().use { output ->
-                                val buffer = ByteArray(64 * 1024); var total = 0L
-                                while (true) { job.ensureActive(); val n = input.read(buffer); if (n < 0) break; total += n
-                                    require(total <= StravaArchive.MAX_ARCHIVE_BYTES) { "ZIP exceeds 2 GB." }; output.write(buffer, 0, n) }
-                            } } ?: error("Could not open the ZIP.")
-                            if (glucowatch.core.samsung.SamsungHealthExport.isExport(temporary)) { samsung = temporary; return@withContext emptyList<String>() }
-                            val original = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Strava.zip"
-                            ReportFiles.archiveStravaZip(this@ExerciseActivity, temporary, original)
-                            StravaArchive.read(temporary, ::accept).issues
-                        } finally { if (samsung == null) temporary.delete() }
+                        val copy = java.io.File.createTempFile("strava-", ".zip", cacheDir).also { temporary = it }
+                        contentResolver.openInputStream(uri)?.use { input -> copy.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024); var total = 0L
+                            while (true) { job.ensureActive(); val n = input.read(buffer); if (n < 0) break; total += n
+                                require(total <= StravaArchive.MAX_ARCHIVE_BYTES) { "ZIP exceeds 2 GB." }; output.write(buffer, 0, n) }
+                        } } ?: error("Could not open the ZIP.")
+                        val original = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+                        when (glucowatch.core.samsung.SamsungHealthExport.detect(copy, original)) {
+                            glucowatch.core.samsung.SamsungHealthExport.Detected.EXPORT -> { samsung = true; return@withContext emptyList<String>() }
+                            // Possibly a damaged health export: refused, and nothing of it published.
+                            glucowatch.core.samsung.SamsungHealthExport.Detected.UNSURE -> error("This ZIP could not be read as a Strava or Samsung Health export")
+                            glucowatch.core.samsung.SamsungHealthExport.Detected.OTHER -> {}
+                        }
+                        val result = StravaArchive.read(copy, ::accept)
+                        // Kept in Downloads only once it read as a Strava archive.
+                        ReportFiles.archiveStravaZip(this@ExerciseActivity, copy, original ?: "Strava.zip")
+                        result.issues
                     } else {
                         val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: error("Missing activity filename.")
                         val bytes = contentResolver.openInputStream(uri)?.let { StravaArchive.bounded(it, FitWorkoutReader.MAX_BYTES) } ?: error("Could not open activity.")
@@ -113,7 +120,8 @@ class ExerciseActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
                         emptyList()
                     }
                 }
-                samsung?.let { copy -> try { readSamsung { cancelled, progress -> SamsungHealthImport.run(this@ExerciseActivity, copy, cancelled, progress) } } finally { copy.delete() }; return@launch }
+                val copy = temporary
+                if (samsung && copy != null) { readSamsung { cancelled, progress -> SamsungHealthImport.run(this@ExerciseActivity, copy, cancelled, progress) }; return@launch }
                 imports()
                 status.text = "$fresh activities added · $reused already saved · ${issues.size} import notes."
                 if (issues.isNotEmpty()) AlertDialog.Builder(this@ExerciseActivity).setTitle("Import notes")
@@ -121,6 +129,7 @@ class ExerciseActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
                     .setPositiveButton("Close", null).show()
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { status.text = "Import stopped: ${e.message}. $fresh activities saved; retrying reuses duplicates." }
+            finally { temporary?.delete() }
         }
     }
     /** Samsung Health's own export, read here; its months saved one by one, so an interrupted import resumes. */
