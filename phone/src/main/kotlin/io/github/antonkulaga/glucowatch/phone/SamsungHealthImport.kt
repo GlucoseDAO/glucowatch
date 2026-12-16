@@ -25,12 +25,33 @@ internal object SamsungHealthImport {
             ZipInputStream(input).nextEntry?.name?.trimStart('/')?.startsWith("samsunghealth_", true) } }.getOrNull() == true
     }
 
-    fun run(context: Context, uri: Uri, cancelled: () -> Boolean, progress: (String) -> Unit): Outcome =
-        run(context, { context.contentResolver.openInputStream(uri) ?: error("Could not open the zip.") }, cancelled, progress)
+    /**
+     * The picked zip is copied into the app's cache first and read as a file: a stream cannot open every zip
+     * Samsung Health writes (its 2026-12 export stores entries with a trailing size record). The copy goes after.
+     */
+    fun run(context: Context, uri: Uri, cancelled: () -> Boolean, progress: (String) -> Unit): Outcome {
+        val copy = java.io.File.createTempFile("samsung-export", ".zip", context.cacheDir)
+        try {
+            progress("Copying the Samsung Health export…")
+            (context.contentResolver.openInputStream(uri) ?: error("Could not open the zip.")).use { input ->
+                copy.outputStream().use { input.copyTo(it, 1 shl 16) }
+            }
+            return run(context, copy, cancelled, progress)
+        } finally {
+            copy.delete()
+        }
+    }
+
+    fun run(context: Context, file: java.io.File, cancelled: () -> Boolean, progress: (String) -> Unit): Outcome =
+        save(context, SamsungHealthExport.read(file, cancelled, progress), cancelled, progress)
 
     fun run(context: Context, open: () -> InputStream, cancelled: () -> Boolean, progress: (String) -> Unit): Outcome {
         progress("Reading the Samsung Health export…")
         val export = open().use { SamsungHealthExport.read(it.buffered(1 shl 16), cancelled, progress) }
+        return save(context, export, cancelled, progress)
+    }
+
+    private fun save(context: Context, export: SamsungHealthExport, cancelled: () -> Boolean, progress: (String) -> Unit): Outcome {
         require(!export.isEmpty) { "This export has no heart rate, steps, sleep or workouts to import." }
         val tracks = PhoneTracks(context)
         val arrived = System.currentTimeMillis()

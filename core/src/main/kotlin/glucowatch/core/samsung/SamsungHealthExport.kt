@@ -249,18 +249,29 @@ class SamsungHealthExport private constructor(
 
         /**
          * Reads the export from [input], a stream of the zip, without closing it. [cancelled] is asked between entries;
-         * [progress] is told what is being read.
+         * [progress] is told what is being read. A stream cannot read every zip: Samsung Health's own export of
+         * 2026-12 stores entries uncompressed with a trailing size record, which only [read] of a file can open.
          */
-        fun read(input: InputStream, cancelled: () -> Boolean = { false }, progress: (String) -> Unit = {}): SamsungHealthExport =
+        fun read(input: InputStream, cancelled: () -> Boolean = { false }, progress: (String) -> Unit = {}): SamsungHealthExport {
+            val zip = ZipInputStream(input)
+            return collect(generateSequence { zip.nextEntry }.map { it to zip }, cancelled, progress)
+        }
+
+        /** Reads the export from a zip file through its central directory, which opens every way an entry is stored. */
+        fun read(file: java.io.File, cancelled: () -> Boolean = { false }, progress: (String) -> Unit = {}): SamsungHealthExport =
+            java.util.zip.ZipFile(file).use { zip ->
+                collect(zip.entries().asSequence().map { entry -> entry to zip.getInputStream(entry) }, cancelled, progress)
+            }
+
+        private fun collect(entries: Sequence<Pair<java.util.zip.ZipEntry, InputStream>>, cancelled: () -> Boolean,
+                            progress: (String) -> Unit): SamsungHealthExport =
             Collector().also { reader ->
-                val zip = ZipInputStream(input)
-                var entries = 0
-                while (true) {
+                var count = 0
+                for ((entry, stream) in entries) {
                     if (cancelled()) throw java.util.concurrent.CancellationException("Import cancelled")
-                    val entry = zip.nextEntry ?: break
-                    entries++
-                    if (!entry.isDirectory) reader.entry(entry.name, zip)
-                    if (entries % 500 == 0) progress("Reading the export: ${"%,d".format(entries)} files")
+                    count++
+                    if (!entry.isDirectory) reader.entry(entry.name, stream)
+                    if (count % 500 == 0) progress("Reading the export: ${"%,d".format(count)} files")
                 }
                 require(reader.sawExport) { "This zip is not a Samsung Health export: it has no com.samsung tables." }
             }.finish()

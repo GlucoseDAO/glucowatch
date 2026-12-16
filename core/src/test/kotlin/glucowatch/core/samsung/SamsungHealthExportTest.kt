@@ -186,11 +186,17 @@ class SamsungHealthExportTest {
     @Test fun `counts from a real export`() {
         val path = System.getenv("SAMSUNG_EXPORT")?.takeIf { it.isNotBlank() } ?: return
         val started = System.currentTimeMillis()
-        val e = File(path).inputStream().buffered(1 shl 16).use { SamsungHealthExport.read(it) }
+        val e = SamsungHealthExport.read(File(path))
         fun day(ms: Long) = Instant.ofEpochMilli(ms).atOffset(ZoneOffset.UTC).toLocalDate()
         println("SAMSUNG read in ${(System.currentTimeMillis() - started) / 1000} s; heap used ${(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) shr 20} MB")
         e.counts.toSortedMap().forEach { (signal, n) -> val (a, b) = e.span(signal)!!; println("SAMSUNG $signal: $n rows, ${day(a)} to ${day(b)}") }
         println("SAMSUNG beat nights: ${e.beatNights}; members: ${e.members(0).count()}; notes: ${e.notes.size}")
         e.summary().forEach { println("SAMSUNG summary: $it") }
+    }
+
+    @Test fun `a zip file reads the same as its stream`() {
+        val file = File.createTempFile("export", ".zip").apply { deleteOnExit(); writeBytes(export()) }
+        val fromFile = SamsungHealthExport.read(file)
+        assertEquals(read().summary(), fromFile.summary())
     }
 }

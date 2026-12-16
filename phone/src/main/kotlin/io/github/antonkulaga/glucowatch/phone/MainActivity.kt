@@ -369,7 +369,7 @@ open class MainActivity : Activity() {
             intent.removeExtra("importSamsung")
             filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { file ->
                 scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching { SamsungHealthImport.run(this@MainActivity, { file.inputStream() }, { false }) {} }
+                    runCatching { SamsungHealthImport.run(this@MainActivity, file, { false }) {} }
                         .onSuccess { android.util.Log.i("GlucoPhone", "Debug Samsung import: " + SamsungHealthImport.message(it).replace('\n', ' ')) }
                         .onFailure { android.util.Log.w("GlucoPhone", "Debug Samsung import failed", it) }
                 }
