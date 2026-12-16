@@ -41,10 +41,9 @@ class ExerciseActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
         if (state == null && intent.action in listOf(Intent.ACTION_SEND, Intent.ACTION_VIEW)) {
             @Suppress("DEPRECATION")
             val uri: Uri? = if (intent.action == Intent.ACTION_SEND) intent.getParcelableExtra(Intent.EXTRA_STREAM) else intent.data
-            // A zip opened or shared to the app: a Samsung Health export when it looks like one, else a Strava archive.
-            uri?.takeIf { it.scheme == "content" }?.let { zip -> scope.launch {
-                if (withContext(Dispatchers.IO) { SamsungHealthImport.looksLikeExport(this@ExerciseActivity, zip) }) importSamsung(zip) else importActivities(zip, true)
-            } }
+            // A zip opened or shared to the app: read from a private copy, as a Samsung Health export when its entries say so,
+            // else as a Strava archive.
+            uri?.takeIf { it.scheme == "content" }?.let { importActivities(it, true) }
         }
     }
     override fun onResume() { super.onResume(); viewer?.start() }
@@ -83,6 +82,9 @@ class ExerciseActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
         status.text = "Reading activities… Keep this page open. Saved activities survive interruption."
         work = scope.launch {
             var fresh = 0; var reused = 0
+            // A zip that is a Samsung Health export, whatever its name, is known from the private copy, before anything
+            // of it is written to Downloads; it then goes to the Samsung import and never to the Strava folder.
+            var samsung: java.io.File? = null
             try {
                 val issues = withContext(Dispatchers.IO) {
                     val job = currentCoroutineContext()
@@ -99,10 +101,11 @@ class ExerciseActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
                                 while (true) { job.ensureActive(); val n = input.read(buffer); if (n < 0) break; total += n
                                     require(total <= StravaArchive.MAX_ARCHIVE_BYTES) { "ZIP exceeds 2 GB." }; output.write(buffer, 0, n) }
                             } } ?: error("Could not open the ZIP.")
+                            if (glucowatch.core.samsung.SamsungHealthExport.isExport(temporary)) { samsung = temporary; return@withContext emptyList<String>() }
                             val original = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Strava.zip"
                             ReportFiles.archiveStravaZip(this@ExerciseActivity, temporary, original)
                             StravaArchive.read(temporary, ::accept).issues
-                        } finally { temporary.delete() }
+                        } finally { if (samsung == null) temporary.delete() }
                     } else {
                         val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: error("Missing activity filename.")
                         val bytes = contentResolver.openInputStream(uri)?.let { StravaArchive.bounded(it, FitWorkoutReader.MAX_BYTES) } ?: error("Could not open activity.")
@@ -110,6 +113,7 @@ class ExerciseActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
                         emptyList()
                     }
                 }
+                samsung?.let { copy -> try { readSamsung { cancelled, progress -> SamsungHealthImport.run(this@ExerciseActivity, copy, cancelled, progress) } } finally { copy.delete() }; return@launch }
                 imports()
                 status.text = "$fresh activities added · $reused already saved · ${issues.size} import notes."
                 if (issues.isNotEmpty()) AlertDialog.Builder(this@ExerciseActivity).setTitle("Import notes")
@@ -122,24 +126,25 @@ class ExerciseActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
     /** Samsung Health's own export, read here; its months saved one by one, so an interrupted import resumes. */
     private fun importSamsung(uri: Uri) {
         if (work?.isActive == true) return
+        work = scope.launch { readSamsung { cancelled, progress -> SamsungHealthImport.run(this@ExerciseActivity, uri, cancelled, progress) } }
+    }
+    private suspend fun readSamsung(read: (cancelled: () -> Boolean, progress: (String) -> Unit) -> SamsungHealthImport.Outcome) {
         status.visibility = android.view.View.VISIBLE
         status.text = "Reading the Samsung Health export… Keep this page open."
-        work = scope.launch {
-            try {
-                val outcome = withContext(Dispatchers.IO) {
-                    val job = currentCoroutineContext()
-                    var shown = 0L
-                    SamsungHealthImport.run(this@ExerciseActivity, uri, { !job.isActive }) { line ->
-                        val now = System.currentTimeMillis()
-                        if (now - shown > 250) { shown = now; runOnUiThread { status.text = line } }
-                    }
+        try {
+            val outcome = withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                var shown = 0L
+                read({ !job.isActive }) { line ->
+                    val now = System.currentTimeMillis()
+                    if (now - shown > 250) { shown = now; runOnUiThread { status.text = line } }
                 }
-                status.text = "Samsung Health import finished."
-                AlertDialog.Builder(this@ExerciseActivity).setTitle("Samsung Health")
-                    .setMessage(SamsungHealthImport.message(outcome)).setPositiveButton("Close", null).show()
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { status.text = "Samsung Health import stopped: ${e.message}. Months already saved stay; importing again goes on from there." }
-        }
+            }
+            status.text = "Samsung Health import finished."
+            AlertDialog.Builder(this@ExerciseActivity).setTitle("Samsung Health")
+                .setMessage(SamsungHealthImport.message(outcome)).setPositiveButton("Close", null).show()
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { status.text = "Samsung Health import stopped: ${e.message}. Months already saved stay; importing again goes on from there." }
     }
     private fun history(uri: Uri) {
         if (work?.isActive == true) return

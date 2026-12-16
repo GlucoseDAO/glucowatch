@@ -40,27 +40,32 @@ class NightHealthSource(private val context: Context) {
     fun restingPermitted() = Build.VERSION.SDK_INT >= 34 &&
         context.checkSelfPermission(HealthPermissions.READ_RESTING_HEART_RATE) == PackageManager.PERMISSION_GRANTED
 
-    /** Reads what Health Connect has since the last read (14 days on the first) into the store. Quiet on failure. */
+    /**
+     * Reads what Health Connect has since the last read (14 days on the first) into the store. Each permission is
+     * read on its own: its own last read, so one allowed later gets its 14 days, and its own failure, which leaves
+     * the other's read alone. A permission taken back forgets its last read. Quiet on failure.
+     */
     suspend fun sync(now: Long = System.currentTimeMillis()) {
         if (Build.VERSION.SDK_INT < 34 || !supported()) return
         val manager = context.getSystemService(HealthConnectManager::class.java) ?: return
         val prefs = context.getSharedPreferences("track-health", Context.MODE_PRIVATE)
-        val synced = prefs.getLong("nightSyncedAt", 0L).takeIf { it in 1..now }
-        // Whole UTC days: a day's member is replaced as a whole, so it is always read whole.
-        val start = maxOf(now - 14L * DAY, synced?.minus(DAY) ?: 0L).let { it - Math.floorMod(it, DAY) }
-        var read = false
-        try {
-            if (hrvPermitted()) {
-                keep("hrv_rmssd", records(manager, HeartRateVariabilityRmssdRecord::class.java, start, now), now) { it.heartRateVariabilityMillis }
-                read = true
-            }
-            if (restingPermitted()) {
-                keep("resting_heart_rate", records(manager, RestingHeartRateRecord::class.java, start, now), now) { it.beatsPerMinute.toDouble() }
-                read = true
-            }
-            if (read) prefs.edit().putLong("nightSyncedAt", now).apply()
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) { android.util.Log.w("GlucoPhone", "Health Connect night read failed", e) }
+        suspend fun read(key: String, permitted: Boolean, fetch: suspend (Long) -> Unit) {
+            if (!permitted) { prefs.edit().remove(key).apply(); return }
+            val synced = prefs.getLong(key, 0L).takeIf { it in 1..now }
+            // Whole UTC days: a day's member is replaced as a whole, so it is always read whole.
+            val start = since(now, synced)
+            try {
+                fetch(start)
+                prefs.edit().putLong(key, now).apply()
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { android.util.Log.w("GlucoPhone", "Health Connect night read failed ($key)", e) }
+        }
+        read("hrvSyncedAt", hrvPermitted()) { start ->
+            keep("hrv_rmssd", records(manager, HeartRateVariabilityRmssdRecord::class.java, start, now), now) { it.heartRateVariabilityMillis }
+        }
+        read("restingSyncedAt", restingPermitted()) { start ->
+            keep("resting_heart_rate", records(manager, RestingHeartRateRecord::class.java, start, now), now) { it.beatsPerMinute.toDouble() }
+        }
     }
 
     private suspend fun <T : InstantRecord> records(manager: HealthConnectManager, type: Class<T>, from: Long, until: Long): List<T> {
@@ -104,6 +109,12 @@ class NightHealthSource(private val context: Context) {
 
     companion object {
         private const val DAY = 86_400_000L
+
+        /**
+         * Where a read starts: the start of the UTC day 14 days back on a first read, else of the day before the last
+         * read (late changes), never before 14 days back.
+         */
+        fun since(now: Long, synced: Long?): Long = maxOf(now - 14L * DAY, synced?.minus(DAY) ?: 0L).let { it - Math.floorMod(it, DAY) }
         /** Asked with heart rate or steps, so the person sees one dialog. */
         val NIGHT_PERMISSIONS = arrayOf(HealthPermissions.READ_HEART_RATE_VARIABILITY, HealthPermissions.READ_RESTING_HEART_RATE)
     }

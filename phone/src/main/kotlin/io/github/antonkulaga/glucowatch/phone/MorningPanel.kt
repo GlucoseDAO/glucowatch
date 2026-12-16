@@ -34,7 +34,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * What the morning card shows: last night's HRV (Health Connect's, or from the watch's beat intervals), or else the
+ * What the morning card shows: last night's HRV (Health Connect's, the watch's beat intervals', or a Samsung Health
+ * export's, each source on its own), or else the
  * night's resting heart rate (Health Connect's, or from heart rate). Null when there is none: then no card at all.
  */
 internal data class Morning(
@@ -61,9 +62,10 @@ internal object MorningData {
     const val NIGHTS = 15
     val clock = NightClock()
 
-    /** Reads the store; call it off the main thread. */
+    /** Reads the store; call it off the main thread. Null in demo mode: the card never mixes real nights with invented glucose. */
     suspend fun load(context: Context, state: PhoneState, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Morning? {
         val settings = state.settings
+        if (settings.demo) return null
         val last = clock.lastMorning(now, zone)
         val first = last.minusDays((NIGHTS - 1).toLong())
         val from = clock.from(first, zone); val until = clock.until(last, zone)
@@ -73,35 +75,52 @@ internal object MorningData {
         val dayUntil = last.atStartOfDay(zone).toInstant().toEpochMilli()
         // Health Connect's own HRV and resting heart rate, where the person allowed them (D43), into the store first.
         NightHealthSource(context).sync(now)
-        val source = PhoneTracks(context).source(settings, minOf(from, dayFrom), until)
-        val beats = source.read("beat_interval", from, until).rows.mapNotNull { r -> r.value?.let { Beat(r.time, it) } }
-        val ready = source.read("hrv_rmssd", from, until).rows.mapNotNull { r -> r.value?.let { RmssdAt(r.time, it) } }
-        val resting = source.read("resting_heart_rate", minOf(from, dayFrom), until + 86_400_000L).rows.mapNotNull { r -> r.value?.let { RestingAt(r.time, it) } }
+        val tracks = PhoneTracks(context)
+        val source = tracks.source(settings, minOf(from, dayFrom), until)
+        // Movement: the steps kept (an import's) and Health Connect's own, which the phone reads but does not keep.
         val stepRows = source.read("steps", minOf(from, dayFrom), until).rows
-        val movements = stepRows.filter { (it.value ?: 0.0) > 0 }.map { Movement(it.time, maxOf(it.end ?: it.time, it.time + 60_000L)) }
+        val healthSteps = runCatching { StepsSource(context).bins(minOf(from, dayFrom), until) }.getOrNull()
+            ?: runCatching { StepsSource(context).bins(dayFrom, dayUntil) }.getOrNull().orEmpty()
+        val movements = stepRows.filter { (it.value ?: 0.0) > 0 }.map { Movement(it.time, maxOf(it.end ?: it.time, it.time + 60_000L)) } +
+            healthSteps.map { Movement(it.startMillis, it.startMillis + glucowatch.core.MyViewSeries.BIN_MS) }
         val mornings = (NIGHTS - 1 downTo 0).map { last.minusDays(it.toLong()) }
-        val heart by lazy { source.read("heartrate", from, until).rows.mapNotNull { r -> r.value?.let { HeartRateAt(r.time, it) } } }
-        val metric = NightPick.pick(last,
-            ReadyNights.nights(ready, last, NIGHTS, zone, clock, movements),
-            NightHrvs.nights(beats, last, NIGHTS, zone, clock, movements),
-            mornings.mapNotNull { m -> ReadyNights.resting(resting, m, zone, clock)?.let { m to it } }) {
+        // Each source is a candidate of its own (D43): nights and the usual band never mix two of them.
+        val hrv = NightPick.ordered(
+            tracks.sourcesOf(settings, "hrv_rmssd").mapNotNull { src -> BodySources.hrv(src)?.let { kind -> kind to {
+                val ready = source.read("hrv_rmssd", from, until, source = src).rows.mapNotNull { r -> r.value?.let { RmssdAt(r.time, it) } }
+                ReadyNights.nights(ready, last, NIGHTS, zone, clock, movements) } } } +
+            tracks.sourcesOf(settings, "beat_interval").mapNotNull { src -> BodySources.beats(src)?.let { kind -> kind to {
+                val beats = source.read("beat_interval", from, until, source = src).rows.mapNotNull { r -> r.value?.let { Beat(r.time, it) } }
+                NightHrvs.nights(beats, last, NIGHTS, zone, clock, movements) } } })
+        val resting = tracks.sourcesOf(settings, "resting_heart_rate").filter { BodySources.hrv(it) == NightSource.HEALTH_CONNECT_HRV }.map { src ->
+            NightSource.HEALTH_CONNECT_RESTING to {
+                val records = source.read("resting_heart_rate", minOf(from, dayFrom), until + 86_400_000L, source = src).rows
+                    .mapNotNull { r -> r.value?.let { RestingAt(r.time, it) } }
+                ReadyNights.resting(records, mornings, zone, clock)
+            } }
+        val fromHeart = NightSource.HEART_RATE to {
+            val heart = source.read("heartrate", from, until).rows.mapNotNull { r -> r.value?.let { HeartRateAt(r.time, it) } }
             mornings.mapNotNull { m -> RestingHeart.night(heart, clock.from(m, zone), clock.until(m, zone))?.let { m to it } }
-        } ?: return null
+        }
+        val metric = NightPick.pick(last, hrv, resting + fromHeart) ?: return null
         val usual = UsualBand.of(metric.nights.dropLast(1).map { it.second })
 
         // The chart covers the hours that have data, not the whole search window (a night may run 01:00 to 10:00).
         val heartTimes = source.read("heartrate", nightFrom, until).rows.map { it.time }
-        val dataTimes = when (metric.source) {
-            NightSource.HEALTH_CONNECT_HRV -> ready.map { it.timeMillis } + heartTimes
-            NightSource.WATCH_BEATS -> beats.map { it.timeMillis }
+        val windowTimes = metric.night?.windows.orEmpty().map { (it.start + it.end) / 2 }
+        val dataTimes = when {
+            metric.source.hrv && metric.source.ready -> windowTimes + heartTimes
+            metric.source.hrv -> windowTimes
             else -> heartTimes
         }.filter { it in nightFrom until until }
         val nightGlucose = state.readings.filter { it.timeMillis in nightFrom until until }
         val (spanFrom, spanUntil) = NightSpan.of(dataTimes.ifEmpty { nightGlucose.map { it.timeMillis } }, nightFrom, until, zone)
 
-        val glucose = state.readings.filter { it.timeMillis in dayFrom until spanUntil }
-        val highs = MorningDebrief.highStretches(glucose, dayFrom, spanUntil)
-        val steps = runCatching { StepsSource(context).bins(dayFrom, dayUntil).sumOf { it.count.toLong() } }.getOrNull()?.takeIf { it > 0 }
+        val glucose = state.readings.filter { it.timeMillis in spanFrom until spanUntil }
+        // Yesterday's time above the line is yesterday's alone; the night's highs are only for the one sentence.
+        val highs = MorningDebrief.highStretches(state.readings, dayFrom, dayUntil)
+        val nightHighs = MorningDebrief.highStretches(state.readings, nightFrom, spanUntil)
+        val steps = healthSteps.filter { it.startMillis in dayFrom until dayUntil }.sumOf { it.count.toLong() }.takeIf { it > 0 }
             ?: stepRows.filter { it.time in dayFrom until dayUntil }.sumOf { it.value ?: 0.0 }.toLong()
         // The last meal before the night began (after midnight too, for a late sleeper).
         val mealUntil = maxOf(dayUntil, spanFrom)
@@ -115,9 +134,9 @@ internal object MorningData {
         // "Lowest while high" needs a night of windows; one value a night has no lowest stretch.
         val windowed = metric.night?.takeIf { it.accepted >= HrvRules().minWindows }
         return Morning(last, metric.source, metric.value, usual, metric.nights, metric.night, spanFrom, spanUntil,
-            glucose.filter { it.timeMillis in spanFrom until spanUntil },
+            glucose,
             MorningDebrief.lines(steps, meal, highs, settings.unit, zone, activity),
-            windowed?.let { MorningDebrief.lowestWhileHigh(it, highs, settings.unit, zone) })
+            windowed?.let { MorningDebrief.lowestWhileHigh(it, nightHighs, settings.unit, zone) })
     }
 
     private val DEBUG_SIGNALS = setOf("beat_interval", "heartrate", "steps", "hrv_rmssd", "resting_heart_rate")
