@@ -287,7 +287,6 @@ open class MainActivity : Activity() {
     private val historyTempFiles = mutableSetOf<File>()
 
     /** Last night's HRV or resting heart rate under the glucose; absent until a night has data. */
-    private lateinit var morning: MorningPanel
 
     /** Heart rate for the chart's track and the current value: Health Connect, or demo data. */
     private var heartSamples: List<HeartSample> = emptyList()
@@ -672,6 +671,8 @@ open class MainActivity : Activity() {
         } else {
             menuChoice(parent, "Predictions", "Check forecasts and browse prediction history.") { buildAnalysis(parent, true); scroller.scrollTo(0, 0) }
             menuChoice(parent, "Insulin analysis", "Recorded insulin and retrospective response analysis.") { showInsulinAnalysis() }
+            // The night card lives here, not on Home (the maintainers, 2026-12-16: "Your shit goes to analysis tab NOT to main home tab").
+            menuChoice(parent, "Last night's heart", "Heart rate variability or resting heart rate during your sleep, against your usual.") { showNight() }
         }
     }
     private fun buildExportHub(parent: LinearLayout) {
@@ -695,6 +696,18 @@ open class MainActivity : Activity() {
         menuChoice(parent, "Troubleshooting", "Alarm readiness, notification permissions, background updates and missing history.") { startActivity(Intent(this, AboutDetailsActivity::class.java).putExtra("section","troubleshooting")) }
     }
     private fun sectionTitle(title: String) = TextView(this).apply { text = title; textSize = 30f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT); setPadding(0, dp(10), 0, dp(16)) }
+
+    /** Asks Health Connect for HRV and resting heart rate only here, when the person opens the night screen. */
+    private fun showNight() {
+        val night = NightHealthSource(this)
+        if (Build.VERSION.SDK_INT >= 34 && !store.load().demo && night.supported() && !(night.hrvPermitted() && night.restingPermitted())
+            && !getSharedPreferences("track-health", MODE_PRIVATE).getBoolean("nightAsked", false)) {
+            getSharedPreferences("track-health", MODE_PRIVATE).edit().putBoolean("nightAsked", true).apply()
+            requestPermissions(NightHealthSource.NIGHT_PERMISSIONS, REQUEST_NIGHT)
+            return
+        }
+        startActivity(Intent(this, MorningDetailActivity::class.java))
+    }
 
     private fun showInsulinAnalysis() {
         startActivity(Intent(this, InsulinAnalysisActivity::class.java))
@@ -1601,10 +1614,9 @@ open class MainActivity : Activity() {
         }
         mealSummary.setOnClickListener { showMeals() }
 
-        morning = MorningPanel(this, scope)
         val offer = defaultCard(today = true)
         val disclaimer = hint("For information only. ${getString(R.string.app_name)} is not a medical device; keep using your CGM's official alerts.")
-        listOf(hero, summary, morning, chartHeader, chart, periodPicker(), sideMenu, insulinLine, metrics, offer,
+        listOf(hero, summary, chartHeader, chart, periodPicker(), sideMenu, insulinLine, metrics, offer,
             mealSummary, heartRow, disclaimer)
             .forEach(today::addView)
     }
@@ -1654,7 +1666,7 @@ open class MainActivity : Activity() {
             demo || heartSource.supported() && heartSource.permitted() -> { setHeartTrack(true); refreshHeartRate() }
             heartSource.supported() && Build.VERSION.SDK_INT >= 34 -> {
                 heartOnPending = true
-                requestPermissions(arrayOf(HealthPermissions.READ_HEART_RATE) + NightHealthSource.NIGHT_PERMISSIONS, REQUEST_HEART)
+                requestPermissions(arrayOf(HealthPermissions.READ_HEART_RATE), REQUEST_HEART)
             }
             else -> { heartSwitch?.isChecked = false; connectHeartRate() }
         }
@@ -1668,7 +1680,7 @@ open class MainActivity : Activity() {
         if (!want) { stepsOnPending = false; homeChoices.steps = false; return }
         if (stepsReadable() || Build.VERSION.SDK_INT < 34) { homeChoices.steps = true; refreshSteps(); return }
         stepsOnPending = true
-        requestPermissions(arrayOf(HealthPermissions.READ_STEPS) + NightHealthSource.NIGHT_PERMISSIONS, REQUEST_STEPS)
+        requestPermissions(arrayOf(HealthPermissions.READ_STEPS), REQUEST_STEPS)
     }
 
     /** Customize Home: what appears with the glucose. */
@@ -3515,7 +3527,6 @@ open class MainActivity : Activity() {
         alarmsPanel.refresh()
         PhoneAlertReceiver.schedule(this)
         updateVisibility()
-        askNightOnce()
         // Back on Home after leaving the app: the cursor is on now again, so the readout is the latest.
         DexcomNotificationService.rebind(this)
         foregroundRefresh = scope.launch {
@@ -3535,22 +3546,6 @@ open class MainActivity : Activity() {
                 delay(if (store.load().usesDexcomNotifications) 5_000 else 60_000)
             }
         }
-    }
-
-    /**
-     * A person who already gave Health Connect heart rate or steps is asked once, on Home, for its HRV and resting
-     * heart rate too (D43): the request that now carries them would otherwise never come again. A refusal is final
-     * here; the morning card then uses heart rate, and everything else stays as it was.
-     */
-    private fun askNightOnce() {
-        if (Build.VERSION.SDK_INT < 34 || store.load().demo) return
-        val night = NightHealthSource(this)
-        if (!night.supported() || night.hrvPermitted() && night.restingPermitted()) return
-        if (!heartSource.permitted() && !stepsSource.permitted()) return
-        val prefs = getSharedPreferences("track-health", MODE_PRIVATE)
-        if (prefs.getBoolean("nightAsked", false)) return
-        prefs.edit().putBoolean("nightAsked", true).apply()
-        requestPermissions(NightHealthSource.NIGHT_PERMISSIONS, REQUEST_NIGHT)
     }
 
     override fun onStop() {
@@ -3574,10 +3569,9 @@ open class MainActivity : Activity() {
         // Heart rate and steps ask for HRV and resting heart rate in the same dialog: that was the once.
         if (requestCode == REQUEST_HEART || requestCode == REQUEST_STEPS || requestCode == REQUEST_NIGHT) {
             getSharedPreferences("track-health", MODE_PRIVATE).edit().putBoolean("nightAsked", true).apply()
-            // Any of the three dialogs may have given HRV, resting heart rate or steps: the card reads again now.
-            if (::morning.isInitialized) { morning.forget(); morning.update(repository.state()) }
         }
-        if (requestCode == REQUEST_NIGHT) { render(repository.state()); return }
+        // Asked from Analysis › Last night's heart: the screen opens whatever the answer, and says what it has.
+        if (requestCode == REQUEST_NIGHT) { startActivity(Intent(this, MorningDetailActivity::class.java)); return }
         if (requestCode == REQUEST_HEART) {
             if (heartOnPending) {
                 heartOnPending = false
@@ -3715,7 +3709,7 @@ open class MainActivity : Activity() {
                 .setMessage("Health Connect heart rate is available on Android 14 and later.")
                 .setPositiveButton("Close", null).show()
             !heartSource.permitted() -> if (Build.VERSION.SDK_INT >= 34)
-                requestPermissions(arrayOf(HealthPermissions.READ_HEART_RATE) + NightHealthSource.NIGHT_PERMISSIONS, REQUEST_HEART)
+                requestPermissions(arrayOf(HealthPermissions.READ_HEART_RATE), REQUEST_HEART)
             else -> startActivity(Intent(this, HealthPrivacyActivity::class.java))
         }
     }
@@ -3826,7 +3820,6 @@ open class MainActivity : Activity() {
         valueUnit.text = u.label
 
         updateMealSummary()
-        morning.update(state)
 
         if (latest == null) {
             value.text = "—"

@@ -98,9 +98,19 @@ internal object MorningData {
                     .mapNotNull { r -> r.value?.let { RestingAt(r.time, it) } }
                 ReadyNights.resting(records, mornings, zone, clock)
             } }
+        // Resting heart rate from heart rate only inside recorded sleep (a Samsung export's or a watch's sleep sessions):
+        // without sleep data there is no resting heart rate, and no card (the owner, 2026-12-16: "when you will have sleep
+        // data you make assumptions on sleep heart rate and if you don't have data you don't clutter the ui").
         val fromHeart = NightSource.HEART_RATE to {
             val heart = source.read("heartrate", from, until).rows.mapNotNull { r -> r.value?.let { HeartRateAt(r.time, it) } }
-            mornings.mapNotNull { m -> RestingHeart.asleep(heart, m.atStartOfDay(zone).toInstant().toEpochMilli(), m.atTime(10, 0).atZone(zone).toInstant().toEpochMilli())?.let { m to it } }
+            val sleeps = source.read("sleep_stage", from, until).rows.mapNotNull { r -> r.end?.takeIf { it > r.time }?.let { r.time to it } }
+            mornings.mapNotNull { m ->
+                val nightFrom = clock.from(m, zone); val nightUntil = clock.until(m, zone)
+                val asleep = sleeps.filter { (a, b) -> b > nightFrom && a < nightUntil }
+                if (asleep.isEmpty()) return@mapNotNull null
+                val inside = heart.filter { h -> asleep.any { (a, b) -> h.timeMillis in a until b } }
+                RestingHeart.asleep(inside, asleep.minOf { it.first }, asleep.maxOf { it.second })?.let { m to it }
+            }
         }
         val metric = NightPick.pick(last, hrv, resting + fromHeart) ?: return null
         val usual = UsualBand.of(metric.nights.dropLast(1).map { it.second })
