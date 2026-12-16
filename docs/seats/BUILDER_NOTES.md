@@ -1456,3 +1456,20 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - **Open with others:** lead on Livia's signal-loss report (650552745, by 10:00 CET); Livia's answer on what the watch
   shows (650552706).
 - Worktrees of mine: `.worktrees/ppg-input`, `.worktrees/card-refresh`. Next emulator command file cmd-228.
+
+## 2026-12-16, 01:10 CET: issue 50 landed, 0.1.40 building
+
+- gluco-astra's seat was free (no session), so the review of `card-refresh` went to Codex by hand (`codex exec`, four
+  rounds: holds on 00fb623, 9ae8d1b, 2fff675, 58333fe, each fixed). Landed on main as 337c60d..bbfcc76: the store holds one
+  look at a card per model (`cardLooks`, `cardPending`), writes the card only over the installation it compared,
+  marks a model only once settled; a tapped photo waits up to 4 s (`photoWait`), cancelled by leaving, pausing or
+  Pick a photo. Accepted: a fetch over 4 s opens the rear camera (the switch is there). **Not run on an emulator or
+  phone**; no Android tests for the store. Codex did not see the last fix (bbfcc76, its two holds on 58333fe).
+- **0.1.40**: version commit a230e00 (45), F-Droid commit 7035f75 on local `fdroid` (not pushed yet), install-watch at
+  a230e00 with extra b5c73bf. Jobs 6886334 (free + core check), 6886335 (full). Then `jobs/sign-release-0.1.40.sh`,
+  tags `v0.1.40` on 7035f75 and `full-v0.1.40` on a230e00, push `fdroid`, `gh release create`, `gh release view`,
+  tell Livia under 650551169.
+- Anton tonight in `#glucowatch>pulse age`: what PPG can measure (answered 650554357), HRV (650554796, 650555072,
+  650555286: one value per night vs own baseline; **HRV mockup promised after 0.1.40**, check whether Samsung Health
+  writes HRV to Health Connect first), the longevity clinic meeting tomorrow (650555467; offered a one-page handout,
+  default none).
