@@ -1571,3 +1571,6 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   diagnostic test, catalogue on Any model's first page, photo choice with image models, shots in
   `glucowatch-data/jobs/catalog/shots/`. glucosuite-ml/builder keeps the models' cards.
 - Anton (650642253) on storage: answered that the import goes through the track store (TsFile/Avro) already.
+- Plan change (09:50): link request `SENSOR = 8` is built as one request carrying both `ppg` and `beat_intervals`
+  batches (watch→phone), so pulse age and D43's night beats share it; phone receive/store unit-tested with a fake
+  sender while the SDK download waits on Anton. Starts when an agent slot frees (import or catalogue done).
