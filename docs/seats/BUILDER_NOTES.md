@@ -1574,3 +1574,21 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - Plan change (09:50): link request `SENSOR = 8` is built as one request carrying both `ppg` and `beat_intervals`
   batches (watch→phone), so pulse age and D43's night beats share it; phone receive/store unit-tested with a fake
   sender while the SDK download waits on Anton. Starts when an agent slot frees (import or catalogue done).
+
+## 2026-12-16, 10:15 CET: import and catalogue done, test APK out, watch beats building
+
+- Samsung import (cc1690d core reader, 8be6742 phone: Workouts › Import › "Import Samsung Health export"; debug extra
+  `importSamsung`) merged into `hrv` (e9c9ee4). Emulator cmd-236 on the real export: 107 s, Java heap 47 MB after,
+  store 12 MB; 1.03 M HR, 47 k HRV, 149,904 beats over 8 nights, 785 sleeps, 3969 workouts. Skipped: sleep stages,
+  SpO2/stress/skin temp/resp rate, free-space check.
+- Any-model catalogue (d64407d, fc35100, 3c1fdbf, cd3b97a) landed on main (c2d4fe4, pushed): Any model's first page
+  lists all 11 GlucoseDao models, 3 greyed with why; meal's "Estimates from" stays food-only with a line to Any model.
+  Shots posted in `#glucowatch>photo camera` (650649930 ff.); Livia told the 0.1.40 path and the fix (650649588).
+- `hrv` merged with main (ae66196), pushed. Test APK (release-signed, 0.1.40, free, no credentials) as a maintainers-only
+  **draft** GitHub release `test-hrv-ae66196` (Zulip refused 122 MB twice): told Anton 650651107. Delete the draft
+  once he has tested.
+- Anton's SDK (he had sent it before; I missed it, apologised 650649503): `private/samsung-sdk/1.4.1/libs/
+  samsung-health-sensor-api-1.4.1.aar` under the data root, never in git. Sub-agent on branch `watch-beats`
+  (`.worktrees/beats`, from ae66196) + glucowatch-extra branch `samsung-sensor`: BeatSource seam, night recording
+  22:00–10:00, link `SENSOR = 8` with `beat_intervals` batches, phone stores `beat_interval` rows.
+- Next emulator file cmd-238.
