@@ -194,6 +194,16 @@ class SamsungHealthExportTest {
         e.summary().forEach { println("SAMSUNG summary: $it") }
     }
 
+    @Test fun `a renamed export is known by its entries, and another zip is not`() {
+        // The export's folder need not come first: a table anywhere in the zip says what it is.
+        val renamed = File.createTempFile("activities", ".zip").apply { deleteOnExit(); writeBytes(zip("readme.txt" to "x", "x/com.samsung.shealth.sleep.20261024134437.csv" to "a\n")) }
+        assertTrue(SamsungHealthExport.isExport(renamed))
+        assertTrue(SamsungHealthExport.isExport(File.createTempFile("export", ".zip").apply { deleteOnExit(); writeBytes(export()) }))
+        val strava = File.createTempFile("strava", ".zip").apply { deleteOnExit(); writeBytes(zip("activities.csv" to "a\n", "activities/1.fit.gz" to "x")) }
+        assertFalse(SamsungHealthExport.isExport(strava))
+        assertFalse(SamsungHealthExport.isExport(File.createTempFile("broken", ".zip").apply { deleteOnExit(); writeBytes(byteArrayOf(1, 2, 3)) }))
+    }
+
     @Test fun `a zip file reads the same as its stream`() {
         val file = File.createTempFile("export", ".zip").apply { deleteOnExit(); writeBytes(export()) }
         val fromFile = SamsungHealthExport.read(file)

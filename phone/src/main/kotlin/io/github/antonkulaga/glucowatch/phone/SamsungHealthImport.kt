@@ -5,7 +5,6 @@ import android.net.Uri
 import glucowatch.core.samsung.SamsungHealthExport
 import java.io.InputStream
 import java.util.concurrent.CancellationException
-import java.util.zip.ZipInputStream
 
 /**
  * The zip from Samsung Health's "Download personal data", read on the phone as a stream and kept as body rows
@@ -16,15 +15,6 @@ import java.util.zip.ZipInputStream
  */
 internal object SamsungHealthImport {
     class Outcome(val lines: List<String>, val written: Int, val unchanged: Int, val notes: List<String>)
-
-    /** A zip Samsung Health wrote: by its name, else by its first entry, the `samsunghealth_` folder. */
-    fun looksLikeExport(context: Context, uri: Uri): Boolean {
-        val name = runCatching { context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-            if (it.moveToFirst()) it.getString(0) else null } }.getOrNull().orEmpty()
-        if (name.startsWith("samsunghealth", true)) return true
-        return runCatching { context.contentResolver.openInputStream(uri)?.use { input ->
-            ZipInputStream(input).nextEntry?.name?.trimStart('/')?.startsWith("samsunghealth_", true) } }.getOrNull() == true
-    }
 
     /**
      * The picked zip is copied into the app's cache first and read as a file: a stream cannot open every zip

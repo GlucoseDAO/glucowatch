@@ -288,6 +288,20 @@ class SamsungHealthExport private constructor(
             return collect(generateSequence { zip.nextEntry }.map { it to zip }, cancelled, progress)
         }
 
+        /**
+         * Whether a zip file is a Samsung Health export, whatever its name: an entry under a `samsunghealth_` folder or
+         * a `com.samsung.` table, found in the central directory (which opens every way an entry is stored, unlike a
+         * stream). False for a zip that cannot be opened.
+         */
+        fun isExport(file: java.io.File): Boolean = runCatching {
+            java.util.zip.ZipFile(file).use { zip ->
+                zip.entries().asSequence().any { entry ->
+                    val name = entry.name.replace('\\', '/').trimStart('/')
+                    name.startsWith("samsunghealth_", true) || tableOf(name.substringAfterLast('/'))?.startsWith("com.samsung.") == true
+                }
+            }
+        }.getOrDefault(false)
+
         /** Reads the export from a zip file through its central directory, which opens every way an entry is stored. */
         fun read(file: java.io.File, cancelled: () -> Boolean = { false }, progress: (String) -> Unit = {}): SamsungHealthExport =
             java.util.zip.ZipFile(file).use { zip ->
