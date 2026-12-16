@@ -1,0 +1,196 @@
+package glucowatch.core.samsung
+
+import glucowatch.core.store.StoreTracks
+import glucowatch.core.store.TrackImports
+import glucowatch.core.store.TrackStore
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** A synthetic export in the shape of a real one: nothing here comes from a person's data. */
+class SamsungHealthExportTest {
+    private val root = "samsunghealth_someone_20261024134437"
+    private val bom = "﻿"
+    private fun t(s: String) = Instant.parse(s).toEpochMilli()
+
+    /** A table as Samsung writes it: BOM, metadata line, header, rows with one trailing comma. */
+    private fun table(name: String, header: List<String>, vararg rows: List<String>) =
+        "$root/$name.20261024134437.csv" to (bom + "$name,7006011,12\n" + header.joinToString(",") + "\n" +
+            rows.joinToString("") { it.joinToString(",") + ",\n" })
+
+    private val heartHeader = listOf("source", "com.samsung.health.heart_rate.start_time", "com.samsung.health.heart_rate.binning_data",
+        "com.samsung.health.heart_rate.time_offset", "com.samsung.health.heart_rate.end_time", "com.samsung.health.heart_rate.heart_rate",
+        "com.samsung.health.heart_rate.comment")
+    private val sleepHeader = listOf("edit_original_start_time", "sleep_score", "com.samsung.health.sleep.start_time",
+        "com.samsung.health.sleep.time_offset", "com.samsung.health.sleep.end_time", "com.samsung.health.sleep.datauuid")
+
+    private fun zip(vararg entries: Pair<String, String>): ByteArray = ByteArrayOutputStream().also { out ->
+        ZipOutputStream(out).use { z -> entries.forEach { (name, text) -> z.putNextEntry(ZipEntry(name)); z.write(text.toByteArray()); z.closeEntry() } }
+    }.toByteArray()
+
+    private fun export(heartBase: Int = 55): ByteArray {
+        val hrvBins = (0 until 20).joinToString(",", "[", "]") { i ->
+            val s = t("2026-10-02T01:00:00Z") + i * 30_000L
+            """{"start_time":$s,"end_time":${s + 300_000},"sdnn":${50 + i}.5,"rmssd":${40 + i}.25}"""
+        }
+        val heartBins = (0 until 3).joinToString(",", "[", "]") { i ->
+            val s = t("2026-10-02T02:00:00Z") + i * 60_000L
+            """{"heart_rate":${heartBase + i}.0,"heart_rate_max":70.0,"heart_rate_min":50.0,"start_time":$s,"end_time":${s + 59_999}}"""
+        }
+        val rawNight = """{"data":[{"acc":[1,2],"rri_info":[[1,200,1000],[1,180,1000.0],[0,10,50]]},{"acc":[3],"rri_info":[[1,220,800]]}],"version":"1"}"""
+        val trend = (0 until 144).joinToString(",", "[", "]") { i -> """{"calorie":0.1,"count":${if (i == 6) 100 else 0},"distance":1.0,"speed":1.0}""" }
+        val live = """[{"start_time":${t("2026-10-03T07:00:05Z")},"heart_rate":120},{"start_time":${t("2026-10-03T07:00:35Z")},"heart_rate":130},{"start_time":${t("2026-10-03T07:01:05Z")}}]"""
+        return zip(
+            // The night's beats come before the sleep that places them, as the exporter may order them.
+            "$root/jsons/com.samsung.shealth.sleep_raw_data/3/3a-night.data.json" to rawNight,
+            table("com.samsung.shealth.sleep_raw_data", listOf("create_sh_ver", "sleep_uuid", "data", "version"),
+                listOf("1", "night-1", "3a-night.data.json", "2")),
+            "$root/jsons/com.samsung.health.hrv/h/h1.binning_data.json" to hrvBins,
+            "$root/jsons/com.samsung.shealth.tracker.heart_rate/b/b1.com.samsung.health.heart_rate.binning_data.json" to heartBins,
+            "$root/jsons/com.samsung.shealth.step_daily_trend/d/d1.binning_data.json" to trend,
+            "$root/jsons/com.samsung.shealth.step_daily_trend/d/d0.binning_data.json" to trend.replace("\"count\":100", "\"count\":7"),
+            "$root/jsons/com.samsung.shealth.exercise/e/e1.com.samsung.health.exercise.live_data.json" to live,
+            "$root/jsons/com.samsung.shealth.exercise/e/e1.com.samsung.health.exercise.location_data.json" to """[{"latitude":1.0}]""",
+            table("com.samsung.shealth.tracker.heart_rate", heartHeader,
+                listOf("0", "2026-10-02 03:00:00.000", "", "UTC+0300", "2026-10-02 03:00:00.000", "61", "\"quoted, with \"\"comma\"\"\""),
+                listOf("0", "2026-10-02 02:00:00.000", "b1.com.samsung.health.heart_rate.binning_data.json", "UTC+0300", "2026-10-02 02:03:00.000", "56", ""),
+                listOf("0", "2026-10-02 04:00:00.000", "missing.binning_data.json", "UTC+0300", "2026-10-02 04:01:00.000", "64", ""),
+                listOf("0", "2026-10-02 05:00:00.000", "", "UTC+0300", "2026-10-02 05:00:00.000", "300", "")),
+            table("com.samsung.shealth.sleep", sleepHeader,
+                listOf("2026-10-01 18:00:00.000", "80", "2026-10-01 22:00:00.000", "UTC+0300", "2026-10-02 06:00:00.000", "night-1"),
+                listOf("", "70", "2026-10-02 22:00:00.000", "UTC+0300", "2026-10-03 05:00:00.000", "night-2")),
+            table("com.samsung.shealth.exercise", listOf("title", "com.samsung.health.exercise.duration", "com.samsung.health.exercise.start_time",
+                "com.samsung.health.exercise.exercise_type", "com.samsung.health.exercise.mean_heart_rate", "com.samsung.health.exercise.time_offset",
+                "com.samsung.health.exercise.end_time", "com.samsung.health.exercise.datauuid"),
+                listOf("", "1800000", "2026-10-03 07:00:00.000", "1002", "140", "UTC+0300", "2026-10-03 07:30:00.000", "ex-1"),
+                listOf("", "600000", "2026-10-04 07:00:00.000", "99999", "", "UTC+0300", "", "ex-2")),
+            table("com.samsung.shealth.step_daily_trend", listOf("binning_data", "update_time", "source_type", "count", "deviceuuid", "datauuid", "day_time"),
+                listOf("d0.binning_data.json", "2026-10-01 10:00:00.000", "-2", "7", "x", "t0", "2026-10-01 00:00:00.000"),
+                listOf("d1.binning_data.json", "2026-10-01 23:00:00.000", "-2", "100", "x", "t1", "2026-10-01 00:00:00.000"),
+                listOf("d1.binning_data.json", "2026-10-01 23:00:00.000", "0", "100", "x", "t2", "2026-10-01 00:00:00.000")),
+            table("com.samsung.shealth.tracker.pedometer_step_count", listOf("com.samsung.health.step_count.start_time",
+                "com.samsung.health.step_count.end_time", "com.samsung.health.step_count.count", "com.samsung.health.step_count.deviceuuid"),
+                listOf("2026-10-01 00:00:00.000", "2026-10-01 00:01:00.000", "999", "phone")),
+            table("com.samsung.shealth.badge", listOf("a"), listOf("b")),
+        )
+    }
+
+    private fun read() = SamsungHealthExport.read(ByteArrayInputStream(export()))
+    private fun rows(e: SamsungHealthExport, signal: String) = e.members(0).filter { it.signal == signal }.flatMap { it.tracks.single().rows }.toList()
+
+    @Test fun `quoted fields with commas, doubled quotes and line breaks`() {
+        val r = SamsungHealthExport.records("a,\"b,c\",\"d\"\"e\",\"f\ng\",\r\nh,i,\n".reader()).toList()
+        assertEquals(listOf(listOf("a", "b,c", "d\"e", "f\ng", ""), listOf("h", "i", "")), r)
+    }
+
+    @Test fun `heart rate from bins, from the row without bins, and from bins that are missing, within range`() {
+        val heart = rows(read(), "heartrate")
+        val at = heart.associate { it.time to it.value }
+        assertEquals(55.0, at[t("2026-10-02T02:00:00Z")])
+        assertEquals(57.0, at[t("2026-10-02T02:02:00Z")])
+        assertEquals(61.0, at[t("2026-10-02T03:00:00Z")], "a row without bins is its own reading")
+        assertEquals(64.0, at[t("2026-10-02T04:00:00Z")], "a row whose bins are not in the zip keeps its own value")
+        assertNull(at[t("2026-10-02T05:00:00Z")], "300 bpm is a sensor error")
+        assertEquals(180, heart.first { it.time == t("2026-10-02T03:00:00Z") }.offsetMinutes)
+        // The workout's own samples, one per minute.
+        assertEquals(125.0, at[t("2026-10-03T07:00:00Z")])
+    }
+
+    @Test fun `hrv bins thinned to one five-minute window and placed at their middle`() {
+        val e = read()
+        val rmssd = rows(e, "hrv_rmssd")
+        assertEquals(2, rmssd.size)
+        assertEquals(t("2026-10-02T01:02:30Z"), rmssd[0].time)
+        assertEquals(40.25, rmssd[0].value)
+        assertEquals(50.25, rmssd[1].value, "the first window starting in the second five minutes")
+        assertEquals(2, rows(e, "hrv_sdnn").size)
+    }
+
+    @Test fun `beats of a night placed from the sleep's start, epoch by epoch`() {
+        val e = read()
+        val beats = rows(e, "beat_interval")
+        val start = t("2026-10-01T22:00:00Z")
+        assertEquals(listOf(start + 1000, start + 2000, start + 30_000 + 800), beats.map { it.time }, "a 50 ms interval is not a beat")
+        assertEquals(listOf(1000.0, 1000.0, 800.0), beats.map { it.value })
+        assertEquals(200f, beats[0].confidence)
+        assertEquals(1, e.beatNights)
+    }
+
+    @Test fun `sleep sessions from the exact start column and workouts by sport`() {
+        val e = read()
+        val sleep = rows(e, "sleep_stage")
+        assertEquals(listOf(t("2026-10-01T22:00:00Z"), t("2026-10-02T22:00:00Z")), sleep.map { it.time })
+        assertEquals(t("2026-10-02T06:00:00Z"), sleep[0].end)
+        assertTrue(sleep.all { it.label == "sleep" })
+        val workouts = rows(e, "exercise")
+        assertEquals(listOf("Run", "Workout"), workouts.map { it.label })
+        assertEquals(t("2026-10-03T07:30:00Z"), workouts[0].end)
+        assertEquals(t("2026-10-04T07:10:00Z"), workouts[1].end, "no end time: start plus duration")
+        assertEquals("ex-1", workouts[0].recordId)
+    }
+
+    @Test fun `steps from the merged trend of the latest write, on the person's clock`() {
+        val steps = rows(read(), "steps")
+        assertEquals(1, steps.size, "the per-device trend and the minute counts are not added")
+        // Bin 6 of 2026-10-01 on a clock three hours ahead of UTC: 01:00 local, 22:00 UTC the day before.
+        assertEquals(t("2026-09-30T22:00:00Z"), steps[0].time)
+        assertEquals(t("2026-09-30T22:10:00Z"), steps[0].end)
+        assertEquals(100.0, steps[0].value)
+    }
+
+    @Test fun `summary lines and counts`() {
+        val e = read()
+        assertEquals(2, e.counts["sleep_stage"]); assertEquals(3, e.counts["beat_interval"])
+        val summary = e.summary().joinToString("\n")
+        assertTrue("Beat intervals: 1 night, 3 beats" in summary, summary)
+        assertTrue("Workouts: 2 sessions, 2026-10-03 to 2026-10-04" in summary, summary)
+    }
+
+    @Test fun `a zip that is not an export is refused`() {
+        assertFailsWith<IllegalArgumentException> { SamsungHealthExport.read(ByteArrayInputStream(zip("a.csv" to "x\n"))) }
+    }
+
+    @Test fun `the same export imported again writes nothing, and a changed month replaces its rows`() {
+        val store = TrackStore.open(Files.createTempDirectory("samsung"))
+        val imports = TrackImports(store)
+        fun import(e: SamsungHealthExport, arrived: Long) = e.members(arrived).map {
+            imports.member("body", SamsungHealthExport.SOURCE, it.id, it.input, SamsungHealthExport.SOURCE, it.tracks)
+        }.toList()
+        assertTrue(import(read(), 1).all { it })
+        val sequence = store.generation().sequence
+        assertTrue(import(read(), 2).none { it }, "nothing written for an unchanged export")
+        assertEquals(sequence, store.generation().sequence)
+        fun heart() = StoreTracks(store, store.refresh(), setOf("body")).read("heartrate", 0, Long.MAX_VALUE).rows
+        val before = heart().size
+        val changed = SamsungHealthExport.read(ByteArrayInputStream(export(heartBase = 65)))
+        assertEquals(1, import(changed, 3).count { it }, "only the month whose heart rate changed")
+        val after = heart()
+        assertEquals(before, after.size, "no rows doubled")
+        assertEquals(65.0, after.first { it.time == t("2026-10-02T02:00:00Z") }.value)
+    }
+
+    /**
+     * The real export, when SAMSUNG_EXPORT names it: counts and date ranges only, never values. Skipped otherwise.
+     */
+    @Test fun `counts from a real export`() {
+        val path = System.getenv("SAMSUNG_EXPORT")?.takeIf { it.isNotBlank() } ?: return
+        val started = System.currentTimeMillis()
+        val e = File(path).inputStream().buffered(1 shl 16).use { SamsungHealthExport.read(it) }
+        fun day(ms: Long) = Instant.ofEpochMilli(ms).atOffset(ZoneOffset.UTC).toLocalDate()
+        println("SAMSUNG read in ${(System.currentTimeMillis() - started) / 1000} s; heap used ${(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) shr 20} MB")
+        e.counts.toSortedMap().forEach { (signal, n) -> val (a, b) = e.span(signal)!!; println("SAMSUNG $signal: $n rows, ${day(a)} to ${day(b)}") }
+        println("SAMSUNG beat nights: ${e.beatNights}; members: ${e.members(0).count()}; notes: ${e.notes.size}")
+        e.summary().forEach { println("SAMSUNG summary: $it") }
+    }
+}
