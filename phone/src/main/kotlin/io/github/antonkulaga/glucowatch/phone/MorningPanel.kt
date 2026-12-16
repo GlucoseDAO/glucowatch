@@ -117,16 +117,18 @@ internal object MorningData {
             windowed?.let { MorningDebrief.lowestWhileHigh(it, highs, settings.unit, zone) })
     }
 
+    private val DEBUG_SIGNALS = setOf("beat_interval", "heartrate", "steps", "hrv_rmssd", "resting_heart_rate")
+
     /**
      * Development only: a file of `signal,offset_ms,value[,end_offset_ms]` lines, offsets from the start of last
      * night on this device, kept in the store as body rows of the source "debug_synthetic". The emulator has no
-     * watch; this is how the morning card can be shown on it. Signals: beat_interval, heartrate, steps.
+     * watch; this is how the morning card can be shown on it. Signals: beat_interval, heartrate, steps, hrv_rmssd, resting_heart_rate.
      */
     fun debugSeed(context: Context, file: File, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()) {
         val anchor = clock.from(clock.lastMorning(now, zone), zone)
         val rows = file.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.mapNotNull { line ->
             val p = line.split(',')
-            if (p.size < 3 || p[0] !in setOf("beat_interval", "heartrate", "steps")) null
+            if (p.size < 3 || p[0] !in DEBUG_SIGNALS) null
             else p[0] to TrackRow(anchor + p[1].toLong(), now, p[2].toDouble(), end = p.getOrNull(3)?.let { anchor + it.toLong() })
         }
         val tracks = rows.groupBy({ it.first }, { it.second }).map { (signal, r) -> ImportedTrack(signal, r.sortedBy { it.time }) }
