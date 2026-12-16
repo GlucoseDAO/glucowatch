@@ -10,6 +10,9 @@ import java.util.Locale
 /** The last meal of the day before: when, and its carbs and name where the log has them. */
 data class MealSeen(val timeMillis: Long, val carbs: Double? = null, val label: String? = null)
 
+/** A workout or other exercise session: its sport as the app names it, end exclusive. */
+data class Session(val sport: String, val from: Long, val until: Long)
+
 /** A stretch with glucose above the high line, end exclusive. */
 data class HighStretch(val from: Long, val until: Long) {
     val minutes get() = ((until - from) / 60_000L).toInt()
@@ -54,9 +57,26 @@ object MorningDebrief {
 
     fun clock(millis: Long, zone: ZoneId): String = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT).format(Instant.ofEpochMilli(millis).atZone(zone))
 
-    /** "Yesterday": steps, the last meal, time above 10 mmol/L; a line only where there is data for it. */
-    fun lines(steps: Long?, meal: MealSeen?, highs: List<HighStretch>, unit: GlucoseUnit, zone: ZoneId): List<String> = buildList {
+    /**
+     * "Walk 42 min, Run 20 min": the minutes of [sessions] inside [from]..[until], summed per sport, the two longest.
+     * Null when there are none (a session under a minute counts for nothing).
+     */
+    fun activity(sessions: List<Session>, from: Long, until: Long): String? {
+        val minutes = sessions.distinct().groupBy { sport(it.sport) }.mapValues { (_, s) ->
+            (s.sumOf { (minOf(it.until, until) - maxOf(it.from, from)).coerceAtLeast(0L) } / 60_000L).toInt()
+        }.filterValues { it > 0 }
+        if (minutes.isEmpty()) return null
+        return minutes.entries.sortedByDescending { it.value }.take(2).joinToString(", ") { "${it.key} ${duration(it.value)}" }
+    }
+
+    /** "WALK", "walk" and "Walk" all read "Walk"; an empty sport is "Exercise". */
+    fun sport(name: String): String = name.trim().replace('_', ' ').lowercase(Locale.ROOT)
+        .replaceFirstChar { it.titlecase(Locale.ROOT) }.ifEmpty { "Exercise" }
+
+    /** "Yesterday": steps, walks and workouts, the last meal, time above 10 mmol/L; a line only where there is data for it. */
+    fun lines(steps: Long?, meal: MealSeen?, highs: List<HighStretch>, unit: GlucoseUnit, zone: ZoneId, activity: String? = null): List<String> = buildList {
         if (steps != null && steps > 0) add("%,d steps".format(Locale.ROOT, steps))
+        if (activity != null) add(activity)
         if (meal != null) {
             val detail = listOfNotNull(meal.label?.takeIf { it.isNotBlank() }, meal.carbs?.takeIf { it > 0 }?.let { "%.0f g carbs".format(Locale.ROOT, it) })
             add("Last meal ${clock(meal.timeMillis, zone)}" + if (detail.isEmpty()) "" else " (${detail.joinToString(", ")})")

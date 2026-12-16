@@ -97,4 +97,21 @@ class NightSourcesTest {
         assertEquals("From Health Connect", NightSource.HEALTH_CONNECT_HRV.label)
         assertEquals("From your watch's beats", NightSource.WATCH_BEATS.label)
     }
+
+    @Test
+    fun `yesterday's walks are summed per sport, the two longest, inside the day`() {
+        val day = morning.minusDays(1)
+        val from = at(day, 0); val until = at(morning, 0)
+        val sessions = listOf(Session("Walk", at(day, 9), at(day, 9, 30)), Session("walk", at(day, 18), at(day, 18, 12)),
+            Session("Run", at(day, 7), at(day, 7, 20)), Session("Yoga", at(day, 20), at(day, 20, 5)),
+            // Half of it falls before the day began.
+            Session("Cycling", at(day.minusDays(1), 23, 30), at(day, 1, 0)))
+        assertEquals("Cycling 1 h, Walk 42 min", MorningDebrief.activity(sessions, from, until))
+        assertEquals("Walk 42 min", MorningDebrief.activity(sessions.take(2), from, until))
+        assertNull(MorningDebrief.activity(emptyList(), from, until))
+        assertNull(MorningDebrief.activity(listOf(Session("Walk", at(day.minusDays(1), 9), at(day.minusDays(1), 10))), from, until))
+        assertEquals("Exercise 1 h", MorningDebrief.activity(listOf(Session(" ", at(day, 9), at(day, 10))), from, until))
+        assertEquals(listOf("9,800 steps", "Walk 42 min"),
+            MorningDebrief.lines(9800, null, emptyList(), glucowatch.core.GlucoseUnit.MMOL, zone, "Walk 42 min"))
+    }
 }
