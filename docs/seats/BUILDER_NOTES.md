@@ -1510,3 +1510,12 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   `hrv` on his word.
 - Still open: link request `SENSOR = 8` (lead 650547369, default build 10:00 CET), then the live recording screen;
   lead on Livia's signal-loss report (650552745); Livia's answer (650552706); finger graph at the top (650546483).
+
+## 2026-12-16, 04:30 CET: HRV build started
+
+- Anton (650572445, 02:30): "So where is new HRV ui?" — he wanted it built, not mocked; answered 650590296 (sorry,
+  building now). Branch `hrv` (worktree `.worktrees/hrv`, from 92c826a), built by a sub-agent from mockup v2: core HRV
+  module (RMSSD, nights, usual band, debrief lines, resting HR fallback), Home morning card + detail screen, debug
+  seeding of a synthetic beat-interval night. Check its result before posting screenshots to Anton in `#glucowatch>pulse age`.
+- PPG trainer put `caveat` in both drafts (650564179, wrist 0f6d6e8, finger 100ec30; finger graph now at the top);
+  publishes `anymodel.json` once `ppg-input` lands — tell them then.
