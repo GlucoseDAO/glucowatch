@@ -5,18 +5,25 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
-/** An RMSSD value a health app worked out itself (Health Connect's HRV records): when, and milliseconds. */
-data class RmssdAt(val timeMillis: Long, val ms: Double)
+/**
+ * An RMSSD value a health app worked out itself: when, and milliseconds. [from] and [until] are the stretch it was
+ * measured over when known (a Samsung export's five-minute window); null for a point in time (Health Connect's record).
+ */
+data class RmssdAt(val timeMillis: Long, val ms: Double, val from: Long? = null, val until: Long? = null) {
+    companion object {
+        /** A Samsung export's value, kept at the middle of its five minutes ([glucowatch.core.samsung.SamsungHealthExport]). */
+        fun samsung(middle: Long, ms: Double) = RmssdAt(middle, ms, middle - 150_000L, middle + 150_000L)
+    }
+}
 
 /** A resting heart rate a health app worked out itself (Health Connect's resting heart rate records). */
 data class RestingAt(val timeMillis: Long, val bpm: Double)
 
 object ReadyNights {
     /**
-     * A night from ready-made RMSSD values. Each value is a point in time: Health Connect's RMSSD record is an
-     * instant, and a Samsung export's five-minute value is kept at its window's middle. It is drawn there, and
-     * judged as a window of [HrvRules.windowMinutes] centred on it: skipped when a movement overlaps that, as a
-     * window of beats is. The beat filter does not apply (the app filtered its own beats). The night is the median
+     * A night from ready-made RMSSD values. A value with known bounds (a Samsung export's five minutes, kept at their
+     * middle) is judged over the whole of them; a point in time (Health Connect's RMSSD record is an instant) as a window
+     * of [HrvRules.windowMinutes] centred on it. It is skipped when a movement overlaps that, as a window of beats is. The beat filter does not apply (the app filtered its own beats). The night is the median
      * of its calm values; a health app often writes one value a night, so one calm value is enough unless
      * [minValues] says more.
      */
@@ -25,7 +32,7 @@ object ReadyNights {
         val from = clock.from(morning, zone); val until = clock.until(morning, zone)
         val half = rules.windowMinutes * 60_000L / 2
         val windows = samples.filter { it.timeMillis in from until until && it.ms > 0 && it.ms.isFinite() }.sortedBy { it.timeMillis }.map { s ->
-            val start = s.timeMillis - half; val end = s.timeMillis + half
+            val start = s.from ?: (s.timeMillis - half); val end = s.until ?: (s.timeMillis + half)
             val moved = movements.any { it.from < end && it.until > start }
             HrvWindow(start, end, 1, 1, moved, if (moved) null else s.ms)
         }

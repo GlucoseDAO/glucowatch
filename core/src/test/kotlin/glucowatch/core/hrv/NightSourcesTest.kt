@@ -5,6 +5,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -92,6 +93,17 @@ class NightSourcesTest {
         assertEquals(t, (w.start + w.end) / 2, "a five-minute value kept at 01:02:30 is drawn at 01:02:30")
         assertTrue(ReadyNights.night(listOf(RmssdAt(t, 40.0)), morning, zone, movements = listOf(Movement(at(morning, 1, 3), at(morning, 1, 4)))).windows.single().moved)
         assertTrue(!ReadyNights.night(listOf(RmssdAt(t, 40.0)), morning, zone, movements = listOf(Movement(at(morning, 1, 5), at(morning, 1, 6)))).windows.single().moved)
+    }
+
+    @Test
+    fun `a Samsung five-minute value is checked for movement over all five minutes, a point over a minute and a half each side`() {
+        val middle = at(morning, 1, 2) + 30_000L
+        // Walking at 01:04:30, inside Samsung's 01:00 to 01:05 but outside 01:01 to 01:04.
+        val walk = listOf(Movement(at(morning, 1, 4) + 30_000L, at(morning, 1, 4) + 40_000L))
+        val samsung = ReadyNights.night(listOf(RmssdAt.samsung(middle, 40.0)), morning, zone, movements = walk).windows.single()
+        assertTrue(samsung.moved)
+        assertEquals(at(morning, 1, 0), samsung.start); assertEquals(at(morning, 1, 5), samsung.end)
+        assertFalse(ReadyNights.night(listOf(RmssdAt(middle, 40.0)), morning, zone, movements = walk).windows.single().moved)
     }
 
     private fun hrvOf(vararg c: Pair<NightSource, List<NightHrv>>) = c.map { (s, n) -> s to { n } }

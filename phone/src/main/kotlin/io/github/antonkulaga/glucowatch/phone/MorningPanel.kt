@@ -87,7 +87,7 @@ internal object MorningData {
         // Each source is a candidate of its own (D43): nights and the usual band never mix two of them.
         val hrv = NightPick.ordered(
             tracks.sourcesOf(settings, "hrv_rmssd").mapNotNull { src -> BodySources.hrv(src)?.let { kind -> kind to {
-                val ready = source.read("hrv_rmssd", from, until, source = src).rows.mapNotNull { r -> r.value?.let { RmssdAt(r.time, it) } }
+                val ready = source.read("hrv_rmssd", from, until, source = src).rows.mapNotNull { r -> r.value?.let { if (src == BodySources.SAMSUNG) RmssdAt.samsung(r.time, it) else RmssdAt(r.time, it) } }
                 ReadyNights.nights(ready, last, NIGHTS, zone, clock, movements) } } } +
             tracks.sourcesOf(settings, "beat_interval").mapNotNull { src -> BodySources.beats(src)?.let { kind -> kind to {
                 val beats = source.read("beat_interval", from, until, source = src).rows.mapNotNull { r -> r.value?.let { Beat(r.time, it) } }
