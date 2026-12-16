@@ -1635,3 +1635,7 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   cmd-244 with the rel41 apk (12:23), check Home has no card and the Analysis entry opens the night screen; then release
   0.1.42 (make_fdroid on head, release-build-guh + full-both-41, sign-release-0.1.42.sh, tags, gh release) and tell both.
 - Open: reply to Livia on "allow all" (new permissions made HC ask again; now only asked from Analysis).
+- 15:27 CET: **0.1.42 published** (gh: not a draft, latest, 7 files). Main 9d964cf (= 76311a2 + notes), F-Droid commit 66f7206
+  (tag v0.1.42; fdroid history also holds the unused d2f6aab), full-v0.1.42 on 9d964cf. Jobs 6896367 free, 6896368 full,
+  sign-release-0.1.42.sh five compare ok. Emulator cmd-244/245: Home without card, Analysis entry asks HC. Told 650698081.
+- Next version commit `48L to "0.1.43"`. Draft `test-hrv-ae66196` still exists: delete when Anton agrees.
