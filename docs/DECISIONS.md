@@ -496,3 +496,18 @@ line at the top) and **Technical Side Chubby** (a tall hour over minutes on the 
 Iris so earlier choices keep their numbers. The app is unchanged: the reading stays at the left as on every clock.
 Rejected: the pull request's own design, a style picked in the phone app with the face's clock drawn by a hidden slot,
 which conflicts with the clock list main has had since the Gluco Arc clocks.
+
+## D43 — HRV: the phone reads Health Connect HRV and resting heart rate, and the watch records beat intervals at night (2026-12-16)
+
+The owner, in `#glucowatch>pulse age` (650638288), after the HRV morning card ran on the emulator on synthetic nights:
+"Why synthetic, did not you have them from samsung health at least? Also what is the problem of giving permission?
+Can you just implement everything and I will just test on real device?"
+
+Decided: the phone app asks for two more Health Connect read permissions, heart rate variability (RMSSD) and resting
+heart rate, and the morning card uses what they give. Samsung Health writes no HRV to Health Connect, so on a Galaxy
+watch the HRV comes from our watch app recording beat-to-beat intervals at night through Samsung's Health Sensor SDK and
+sending them to the phone over the existing link. That SDK is closed, so the recording is in the full build only (D17);
+a build for F-Droid gets the Health Connect reading alone. The owner tests on a real device.
+
+Rejected: keeping the card on the heart rate the app already reads, with no new permission (no HRV on any phone);
+HRV from Samsung Health (it does not write it to Health Connect).
