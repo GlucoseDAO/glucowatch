@@ -145,16 +145,18 @@ snapshot even when it has no new reading.
 {"v":1,"type":"beat_intervals","id":"b4","time_quality":"estimated","beats":[{"t_ms":1760000000000,"ibi_ms":802},{"t_ms":1760000000782,"ibi_ms":782}]}
 {"v":1,"type":"motion","id":"m7","start_ms":1760000040000,"sample_count":600,"rms_mg":42}
 {"v":1,"type":"button","id":"p1","button":"primary","t_ms":1760000000000}
+{"v":1,"type":"ppg","id":"g3","sensor":"green","start_ms":1760000000000,"rate_hz":25,"values":[1012345,1012290,1012201,1012160]}
 ```
 
 | Type | Fields and rules | Existing binary mapping |
 | --- | --- | --- |
-| `request` | `horizon_min` integer 0–120, zero requests no forecast. `capabilities` object is required. `raw_ppg`, `alarm_ack`, and `buttons` are booleans. `heart_rate` and `beat_intervals` each use `none`, `stream`, `batch`, or `both`. `motion` is `none` or `minute`. `max_message_bytes` integer 256–1048576. `screens` is a nonempty array of unique values from `app`, `glance`, `watch_face`, `data_field`, `complication`. `delivery` is a nonempty array of unique values from `push`, `poll`. Raw PPG capability is reserved for negotiation, with no v1 PPG payload | `SYNC` carries the requested horizon. Everything else is new in this spec. |
+| `request` | `horizon_min` integer 0–120, zero requests no forecast. `capabilities` object is required. `raw_ppg`, `alarm_ack`, and `buttons` are booleans. `heart_rate` and `beat_intervals` each use `none`, `stream`, `batch`, or `both`. `motion` is `none` or `minute`. `max_message_bytes` integer 256–1048576. `screens` is a nonempty array of unique values from `app`, `glance`, `watch_face`, `data_field`, `complication`. `delivery` is a nonempty array of unique values from `push`, `poll`. `raw_ppg` true lets the watch send `ppg` packets | `SYNC` carries the requested horizon. Everything else is new in this spec. |
 | `alarm_ack` | `source` and `alarm_id` as above. `t_ms` is when the user acknowledged the alarm | New in this spec. |
 | `heart_rate` | `id` unique per pairing and type, 1–32 chars. `samples` array of 1–60 entries with strictly increasing `t_ms` and integer `bpm` 1–300. Stream one sample at a time | New in this spec. |
 | `beat_intervals` | `id` as above. `time_quality` is `measured` or `estimated` for the whole batch. `beats` array of 1–60 entries with strictly increasing ending beat time `t_ms` and integer `ibi_ms` 1–10000. Never claim measured times when only intervals are provided | `SENSOR` (8), one `SensorBatch` a request, kind `beat_intervals`: the same `id`, `time_quality` and beats, up to 50 000 beats a batch on that transport (D43, Wear OS full build). |
 | `motion` | `id` as above. `start_ms` is the UTC minute boundary. Summarize the half-open 60-second window using `sample_count` (integer 1–100000) and `rms_mg` (real 0–100000 in milli-g). Compute RMS of the vector magnitude minus 1 g. Omit a minute with no samples | New in this spec. |
 | `button` | `id` as above. `t_ms` is the press time. `button` is `primary`, `secondary` or `refresh`. Acknowledgement uses its own message | New in this spec. |
+| `ppg` | `id` as above. `sensor` is `green`, `red` or `infrared`. The raw optical pulse signal as the sensor gives it, without a gap: `values` is an array of 1–1500 finite numbers within ±1e9, the first at `start_ms` and one every 1/`rate_hz` s after it (`rate_hz` integer 1–1000). A gap starts a new packet; no value is invented for it. Sent only with `raw_ppg` and the person's consent, split to fit `max_message_bytes`. The phone's pulse models (issue 49) read 25 Hz green | New in this spec (2026-12-16). |
 
 For a `stream` capability use single-entry packets for that stream. Use
 ordered entries in a batch and keep the same ID when retrying. Do not

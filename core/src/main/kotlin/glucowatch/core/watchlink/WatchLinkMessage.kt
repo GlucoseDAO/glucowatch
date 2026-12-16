@@ -71,6 +71,7 @@ data class Capabilities(
         is BeatIntervals -> beatIntervals.supports(message.beats.size)
         is Motion -> motion == MotionMode.MINUTE
         is Button -> buttons
+        is Ppg -> rawPpg && message.values.size <= MAX_PPG_VALUES
     }
 
     /**
@@ -121,3 +122,15 @@ data class Motion(override val id: String, val startMs: Long, val sampleCount: I
 data class Button(override val id: String, val button: ButtonAction, val tMs: Long) : WatchEvent
 
 enum class ButtonAction { PRIMARY, SECONDARY, REFRESH }
+
+/**
+ * A stretch of the watch's raw optical pulse signal, without a gap: [values] as the sensor gives them, the first at
+ * [startMs] and one every 1/[rateHz] s after it. A gap starts a new packet. Sent only when the watch advertises
+ * `raw_ppg` and the person agreed to share it.
+ */
+data class Ppg(override val id: String, val sensor: PpgSensor, val startMs: Long, val rateHz: Int, val values: List<Double>) : WatchEvent
+
+enum class PpgSensor { GREEN, RED, INFRARED }
+
+/** The most values one `ppg` packet carries: a minute at 25 Hz. */
+const val MAX_PPG_VALUES = 1500
