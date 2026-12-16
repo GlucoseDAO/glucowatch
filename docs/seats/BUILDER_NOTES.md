@@ -1557,3 +1557,7 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - Watch beats need Samsung Health Sensor SDK; its download needs a Samsung login: asked Anton (650640148) to put the
   zip/aar in `private/samsung-sdk/` under the data root and to turn on Health Platform dev mode on the watch. Blocked on that.
 - Next emulator file cmd-234.
+- 09:45 CET: Anton (650639256) asked for a Samsung Health export import on GlucoPhone (none existed); answered 650641718.
+  Sub-agent building it on branch `samsung-import` (worktree `.worktrees/shealth`, from hrv be9a87b): core reader of
+  the export zip (HR, HRV bins, night beats, sleep, steps, workouts), phone picker entry, debug extra `importSamsung`.
+  Merge into `hrv` after both agents finish; one APK to Anton.
