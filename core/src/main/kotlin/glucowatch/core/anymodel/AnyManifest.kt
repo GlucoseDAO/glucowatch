@@ -18,6 +18,11 @@ data class AnyManifest(
      * Below [Quality.min] the app asks for another recording and shows no result.
      */
     val quality: Quality? = null,
+    /**
+     * The makers' own words on how far the model's answer can be off, quoted from its card; shown under every result,
+     * word for word. Null when the manifest gives none: the app then invents no error band of its own.
+     */
+    val caveat: String? = null,
 ) {
     /**
      * The model's own score of a recording. From [min] up the result counts. From [showFrom] up to [min], when the
@@ -73,6 +78,23 @@ data class AnyManifest(
         fun asSensors() = SensorsInput(tensor, channels.map { "camera." + COLOURS.getValue(it) }, rateHz, minSeconds, maxSeconds)
     }
 
+    /**
+     * A raw optical pulse recording (PPG) fed to a streaming graph (issue 49): the recording goes through [PpgPrep] at
+     * [rateHz], is cut into windows of [windowSeconds], and each window the gate accepts is fed as chunks of
+     * [chunkSamples] samples (float32 `[1, chunk]` in [tensor]) with a mask of one boolean per [patchSamples] samples
+     * ([validTensor]). The graph's [state] tensors go back in at the next chunk; those in [PpgState.resetEachWindow]
+     * start at zero with every window. [invert] turns the sensor's sign first.
+     */
+    data class PpgInput(override val tensor: String, val validTensor: String, val rateHz: Int, val chunkSamples: Int,
+                        val patchSamples: Int, val windowSeconds: Int, val minSeconds: Int, val maxSeconds: Int,
+                        val invert: Boolean, val state: PpgState, val minPeriodicity: Float, val maxAbsScaled: Float) : Input {
+        val windowSamples get() = windowSeconds * rateHz
+    }
+
+    /** Each of [inputs] is fed the graph output of the same position in [outputs], of [shapes] after a batch of 1. */
+    data class PpgState(val inputs: List<String>, val outputs: List<String>, val shapes: Map<String, List<Int>>,
+                        val resetEachWindow: Set<String>)
+
     /** The field order is the vector order, so a dropped number cannot shift its neighbours. */
     data class ValuesOutput(override val tensor: String, val values: List<Value>) : Output
     data class Value(val name: String, val unit: String, val low: Float, val high: Float)
@@ -101,6 +123,10 @@ data class AnyManifest(
         /** The colour channels of a camera recording, and the axis each is kept on. */
         val COLOURS = mapOf("red_mean" to "x", "green_mean" to "y", "blue_mean" to "z")
         private const val MAX_CAMERA_HZ = 60
+        /** The rate the pulse models read; the Galaxy Watch's green PPG is already at it, so no resampling is needed. */
+        const val PPG_RATE_HZ = 25
+        private const val MAX_STATE = 4L * 1024 * 1024
+        private const val MAX_CAVEAT = 800
 
         fun parse(text: String): AnyManifest {
             val root = runCatching { Json.parseToJsonElement(text) }.getOrNull() as? JsonObject
@@ -170,7 +196,8 @@ data class AnyManifest(
                         }
                         CameraInput(input.text("tensor"), camera, torch, channels, rate, shortest, longest)
                     }
-                    else -> throw IllegalArgumentException("The input kind must be image, sensors or camera")
+                    "ppg" -> ppgInput(root, input)
+                    else -> throw IllegalArgumentException("The input kind must be image, sensors, camera or ppg")
                 }
             }
 
@@ -202,8 +229,8 @@ data class AnyManifest(
                     else -> throw IllegalArgumentException("The output kind must be values or events")
                 }
             }
-            require((input !is ImageInput) == (output is EventsOutput)) {
-                "A photo model answers with values, a sensor model with events (and so does a camera model)"
+            require((input is ImageInput || input is PpgInput) == (output is ValuesOutput)) {
+                "A photo or pulse model answers with values, a sensor model with events (and so does a camera model)"
             }
             val quality = (root["quality"] as? JsonObject)?.let { q ->
                 require(output is EventsOutput) { "Only a sensor or camera model can give a quality score" }
@@ -216,7 +243,62 @@ data class AnyManifest(
                 } else null
                 Quality(tensor, min, showFrom)
             }
-            return AnyManifest(file, task, licence, input, output, maxBytes, quality)
+            val caveat = root["caveat"]?.let { c ->
+                val text = (c as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                require(!text.isNullOrEmpty() && text.length <= MAX_CAVEAT && text.none { it.isISOControl() && it != '\n' }) {
+                    "Give caveat as plain text of at most $MAX_CAVEAT characters"
+                }
+                text
+            }
+            return AnyManifest(file, task, licence, input, output, maxBytes, quality, caveat)
+        }
+
+        private fun ppgInput(root: JsonObject, input: JsonObject): PpgInput {
+            fun whole(key: String) = input.number(key).toIntOrNull()?.takeIf { it > 0 }
+                ?: throw IllegalArgumentException("Give $key as a positive whole number")
+            val rate = whole("rate_hz")
+            require(rate == PPG_RATE_HZ) { "A pulse model reads $PPG_RATE_HZ Hz for now" }
+            val chunk = whole("chunk_samples")
+            val patch = whole("patch_samples")
+            require(chunk % patch == 0) { "chunk_samples must be a whole number of patch_samples" }
+            val window = whole("window_seconds")
+            require((window * rate) % chunk == 0) { "A window must be a whole number of chunks" }
+            val shortest = whole("min_seconds")
+            val longest = whole("max_seconds")
+            require(window <= shortest && shortest <= longest && longest <= MAX_SECONDS) {
+                "min_seconds and max_seconds must hold at least one window, shortest first, at most $MAX_SECONDS"
+            }
+            val invert = (input["invert"] as? JsonPrimitive)?.takeUnless { it.isString }?.content?.toBooleanStrictOrNull() ?: false
+            val state = root.obj("state")
+            fun names(key: String) = (state[key] as? JsonArray)?.map {
+                (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: throw IllegalArgumentException("List state.$key as text")
+            } ?: throw IllegalArgumentException("List the state's $key")
+            val ins = names("inputs")
+            val outs = names("outputs")
+            require(ins.size == outs.size && ins.isNotEmpty() && ins.distinct().size == ins.size && outs.distinct().size == outs.size) {
+                "state.inputs and state.outputs must pair one to one"
+            }
+            val shapes = (state["shapes"] as? JsonObject ?: throw IllegalArgumentException("Give state.shapes")).let { obj ->
+                ins.associateWith { name ->
+                    val dims = (obj[name] as? JsonArray)?.map { (it as? JsonPrimitive)?.content?.toIntOrNull() ?: -1 }
+                    require(!dims.isNullOrEmpty() && dims.all { it > 0 } && dims.fold(1L) { a, d -> a * d } <= MAX_STATE) {
+                        "Give state.shapes.$name as positive sizes"
+                    }
+                    dims
+                }
+            }
+            val reset = names("reset_each_window").toSet()
+            require(reset.all { it in ins }) { "state.reset_each_window names only state inputs" }
+            val tensor = input.text("tensor")
+            val valid = input.text("valid_tensor")
+            require(tensor != valid && tensor !in ins && valid !in ins) { "The samples, mask and state tensors need their own names" }
+            val gate = root.obj("window_quality")
+            require(gate.text("metric") == "periodicity") { "The window gate's metric must be periodicity" }
+            val min = gate.number("min").toFloatOrNull()
+            val maxAbs = gate.number("max_abs_scaled").toFloatOrNull()
+            require(min != null && min.isFinite() && maxAbs != null && maxAbs > 0) { "Give window_quality.min and max_abs_scaled as numbers" }
+            return PpgInput(tensor, valid, rate, chunk, patch, window, shortest, longest, invert,
+                PpgState(ins, outs, shapes, reset), min, maxAbs)
         }
 
         private fun JsonObject.obj(key: String) = this[key] as? JsonObject

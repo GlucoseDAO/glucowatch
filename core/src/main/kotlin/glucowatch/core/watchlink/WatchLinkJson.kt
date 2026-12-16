@@ -67,6 +67,13 @@ object WatchLinkJson {
                     }
                 }))
             }
+            is Ppg -> {
+                put("id", message.id)
+                put("sensor", message.sensor.wireName)
+                put("start_ms", message.startMs)
+                put("rate_hz", message.rateHz)
+                put("values", JsonArray(message.values.map { JsonPrimitive(if (it == Math.rint(it) && kotlin.math.abs(it) < 1e15) it.toLong() as Number else it) }))
+            }
             is Motion -> {
                 put("id", message.id)
                 put("start_ms", message.startMs)
@@ -106,6 +113,7 @@ object WatchLinkJson {
                 "beat_intervals" -> body.beatIntervals()
                 "motion" -> body.motion()
                 "button" -> Button(body.text("id", 32), body.choice<ButtonAction>("button"), body.time("t_ms"))
+                "ppg" -> body.ppg()
                 else -> return Result.Ignored("Unsupported watch link message type")
             }
             Result.Decoded(message)
@@ -125,6 +133,7 @@ internal val WatchLinkMessage.type: String
         is BeatIntervals -> "beat_intervals"
         is Motion -> "motion"
         is Button -> "button"
+        is Ppg -> "ppg"
     }
 
 private val Enum<*>.wireName: String get() = name.lowercase()
@@ -272,6 +281,19 @@ private fun JsonObject.beatIntervals(): BeatIntervals {
     }
     requireAscending("Beat intervals", beats.map { it.tMs })
     return BeatIntervals(id, quality, beats)
+}
+
+private fun JsonObject.ppg(): Ppg {
+    val id = text("id", 32)
+    val sensor = choice<PpgSensor>("sensor")
+    val startMs = time("start_ms")
+    val rate = integer("rate_hz", 1..1000)
+    val values = array("values", 1..MAX_PPG_VALUES).mapIndexed { i, element ->
+        val value = element.numberToken("values[$i]", NUMBER, "a number").toDoubleOrNull()
+        if (value == null || !value.isFinite() || kotlin.math.abs(value) > 1e9) invalid("values must be finite numbers within 1e9")
+        value
+    }
+    return Ppg(id, sensor, startMs, rate, values)
 }
 
 private fun JsonObject.motion(): Motion {

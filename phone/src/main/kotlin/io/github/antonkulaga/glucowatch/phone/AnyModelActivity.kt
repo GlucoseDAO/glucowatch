@@ -156,7 +156,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
     /** Back inside Any model: from a model's page to the list. False on the list, where Back leaves the screen. */
     private fun up(): Boolean {
         if (page == "list") return false
-        clearPhone(); page = "list"; current = null; turns.clear(); attached = null; show(); return true
+        clearPhone(); downloadOnOpen = false; page = "list"; current = null; turns.clear(); attached = null; show(); return true
     }
 
     private fun show() {
@@ -180,6 +180,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             body.addView(caption("My models"))
             mine.forEach { model -> body.addView(entry(model.name, lineOf(model), "open:${model.id}") { open(model) }) }
         }
+        showCatalogue(mine)
         val fresh = AnyModel.examples.filter { example -> mine.none { it.id == example.id } }
         if (fresh.isNotEmpty()) {
             body.addView(caption(if (mine.isEmpty()) "Start with one of these" else "More ready-made ones"))
@@ -188,6 +189,58 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         body.addView(caption("Your own"))
         body.addView(button("Add a model", primary = mine.isEmpty() && fresh.isEmpty()) { current = null; template = null; page = "form"; show() })
         body.addView(note("From an online service, or an ONNX model from Hugging Face."))
+    }
+
+    // ---- GlucoseDao's models ----
+
+    /** The catalogue as last read (kept in prefs, so it stands at once and offline), and the one lookup on its way. */
+    private var catalogue: List<glucowatch.core.anymodel.HubEntry>? = null
+    private var catalogueLookup: Job? = null
+    private var catalogueAsked = false
+    private var catalogueProblem = ""
+    /** Set by a catalogue tap: the model's page starts its download at once, so one tap installs it. */
+    private var downloadOnOpen = false
+
+    /**
+     * Every GlucoseDao model with `anymodel.json`: the ones this phone runs with one tap to install, the others greyed
+     * with why. Asked of huggingface.co once each time the screen opens, never at the app's launch.
+     */
+    private fun showCatalogue(mine: List<AnyModel>) {
+        val known = catalogue ?: store.hubCatalogKept().also { catalogue = it }
+        if (!catalogueAsked) {
+            catalogueAsked = true
+            catalogueLookup = scope.launch {
+                try { catalogue = store.hubCatalog(); catalogueProblem = "" }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { catalogueProblem = "GlucoseDao's models could not be listed: ${e.message ?: "no answer from huggingface.co"}" }
+                catalogueLookup = null
+                if (page == "list") show()
+            }
+        }
+        body.addView(caption("GlucoseDao's models"))
+        known.forEach { item ->
+            val added = mine.firstOrNull { it.place == AnyPlace.PHONE && it.phoneRepository()?.repo == item.repo }
+            val state = when {
+                !item.runsHere -> item.why
+                added != null && store.installed(added) != null -> "✓ on this phone"
+                added != null -> "added, not downloaded yet"
+                else -> "tap to install"
+            }
+            // Two models of one task differ by what they are built on and how well they did (the cards say both).
+            val line = listOf(item.summary, item.detail, listOf(item.size, state).filter { it.isNotEmpty() }.joinToString(" · "))
+                .filter { it.isNotEmpty() }.joinToString("\n")
+            body.addView(entry(item.name, line, "hub:${item.repo}") {
+                if (!item.runsHere) return@entry
+                val model = store.entryFor(item)
+                downloadOnOpen = store.installed(model) == null
+                open(model)
+            }.apply { if (!item.runsHere) { alpha = 0.5f; isClickable = false } })
+        }
+        when {
+            catalogueLookup != null && known.isEmpty() -> body.addView(note("Asking huggingface.co…"))
+            catalogueProblem.isNotEmpty() -> body.addView(note("⚠ $catalogueProblem"))
+            known.isEmpty() -> body.addView(note("No model listed yet."))
+        }
     }
 
     /** A tapped photo waiting for its model's card (issue 50); cancelled by anything else the person does. */
@@ -318,19 +371,22 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
                     withContext(Dispatchers.IO) {
                         val token = PhoneSettingsStore(application).load().otherModelToken
                         fun page(address: String) = HuggingFaceDownload.read(java.net.URL(address), token, 4L * 1024 * 1024).toString(Charsets.UTF_8)
-                        HubCatalog.candidates(page(HubCatalog.listingUrl())).take(40).mapNotNull { repo ->
-                            // A model the app cannot run yet (another kind of input) is left out, not offered.
+                        HubCatalog.candidates(page(HubCatalog.listingUrl())).take(40).map { repo ->
+                            // A model the app cannot run yet (another kind of input) is not offered; a failed lookup is counted.
                             runCatching {
                                 val detail = page(HubCatalog.detailUrl(repo))
                                 HubCatalog.manifestUrl(detail)?.let { HubCatalog.runnable(detail, page(it)) }
-                            }.getOrNull()
+                            }
                         }
                     }
                 }
-                val choices = found.getOrNull()
+                val choices = found.getOrNull()?.mapNotNull { it.getOrNull() }
+                val failed = found.getOrNull()?.count { it.isFailure } ?: 0
                 hubNote.text = when {
                     choices == null -> "⚠ The list could not be read: ${found.exceptionOrNull()?.message ?: "no answer"}. Type the repository below."
+                    choices.isEmpty() && failed > 0 -> "⚠ $failed of GlucoseDao's models could not be read from huggingface.co. Try again, or type a repository below."
                     choices.isEmpty() -> "No model there fits the phone yet. Type a repository below."
+                    failed > 0 -> "⚠ $failed of GlucoseDao's models could not be read from huggingface.co and are not in the list."
                     else -> ""
                 }
                 if (!choices.isNullOrEmpty() && !isFinishing) AlertDialog.Builder(this@AnyModelActivity)
@@ -502,12 +558,19 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             actions.addView(button("Change this model") { clearPhone(); page = "form"; show() })
             return
         }
+        val pulseInput = installed?.ppg
+        if (installed != null && pulseInput != null) {
+            showPulseModel(model, installed, pulseInput, status, actions, ::run)
+            actions.addView(button("Change this model") { clearPhone(); page = "form"; show() })
+            return
+        }
         if (installed == null) {
-            actions.addView(button("Download", primary = true) {
-                run("Reading the repository…") {
-                    store.download(model) { progress -> runOnUiThread { status.text = progress.label } }
-                }
-            })
+            fun download() = run("Reading the repository…") {
+                store.download(model) { progress -> runOnUiThread { status.text = progress.label } }
+            }
+            actions.addView(button("Download", primary = true) { download() })
+            // A tap in GlucoseDao's list installs: the download starts as the page opens.
+            if (downloadOnOpen) { downloadOnOpen = false; if (phoneJob == null) download() }
         } else {
             val photo = phonePhoto
             if (photo != null) {
@@ -655,6 +718,88 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
                 else "Record at least ${input.minSeconds} s, at most ${input.maxSeconds} s."
     }
 
+    /** A pulse model's last result on this page: the number, or why there is none, and when it was measured. */
+    private data class PulseShown(val value: String?, val from: String, val at: String)
+    private var pulseShown: PulseShown? = null
+
+    /**
+     * A pulse model (issue 49), as the owner's mockup of 16 December lays it out: what it reads, how to record, then
+     * the number with how many stretches it came from and the makers' own caveat. The watch does not send its pulse
+     * sensor yet, so a saved recording (one sample per line at the model's rate) is the way in for now.
+     */
+    private fun showPulseModel(model: AnyModel, installed: AnyPhoneModel, input: glucowatch.core.anymodel.AnyManifest.PpgInput,
+                               status: TextView, actions: LinearLayout, run: (String, suspend () -> Unit) -> Unit) {
+        actions.addView(box(label("Reads").apply { setPadding(0, 0, 0, 0) },
+            TextView(this).apply { text = "Your watch's pulse sensor (green light)"; textSize = 16f; setTextColor(Brand.TEXT) }))
+        val shown = pulseShown
+        if (shown == null) {
+            if (phoneProblem.isEmpty()) status.text = ""
+            actions.addView(TextView(this).apply {
+                text = "Wear the watch snugly and keep your arm still."; textSize = 16f; setTextColor(Brand.TEXT); setPadding(0, dp(18), 0, 0)
+            })
+            actions.addView(note(if (input.minSeconds <= 60) "At least ${if (input.minSeconds == 60) "one minute" else "${input.minSeconds} s"}; " +
+                "two minutes give a steadier number." else "At least ${input.minSeconds / 60} minutes."))
+            actions.addView(note("Recording on the watch is not built yet: choose a saved recording, one sample per line at ${input.rateHz} Hz."))
+        } else {
+            if (shown.value != null) {
+                actions.addView(TextView(this).apply { text = "About"; textSize = 18f; setTextColor(Brand.MUTED); setPadding(0, dp(18), 0, 0) })
+                actions.addView(TextView(this).apply { text = shown.value; textSize = 44f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT); tag = "pulse-value" })
+                actions.addView(note("${shown.from} · ${shown.at}"))
+            } else {
+                actions.addView(TextView(this).apply { text = shown.from; textSize = 16f; setTextColor(Brand.TEXT); setPadding(0, dp(18), 0, 0); tag = "pulse-none" })
+            }
+            val quoted = installed.manifest.caveat != null
+            actions.addView(box(TextView(this).apply {
+                text = glucowatch.core.anymodel.PulseReading.caveat(installed.manifest); textSize = 15f; setTextColor(Brand.TEXT); setLineSpacing(0f, 1.2f)
+            }, *if (quoted) arrayOf(label("(from the model's card)").apply { setPadding(0, dp(4), 0, 0) }) else emptyArray()))
+        }
+        actions.addView(button(if (shown == null) "Choose a recording" else "Choose another recording", primary = shown == null, tag = "pulse-file") {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/*", "application/octet-stream")), REQUEST_PULSE)
+        })
+        pulseRun = { raw ->
+            run("Reading the pulse…") {
+                pulseShown = null
+                val result = installed.run(raw)
+                phoneTiming = installed.lastTiming?.line.orEmpty()
+                val total = result.accepted + result.refused
+                val at = System.currentTimeMillis()
+                val clock = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(at))
+                val value = result.values?.firstOrNull()?.takeIf { result.accepted > 0 }
+                val number = value?.value
+                pulseShown = if (value != null && number != null) PulseShown(glucowatch.core.anymodel.PulseReading.value(number, value.unit),
+                    glucowatch.core.anymodel.PulseReading.from(result.accepted, total, input.windowSeconds), clock)
+                    else PulseShown(null, glucowatch.core.anymodel.PulseReading.noneUsable(total, input.windowSeconds), clock)
+                // Only a number read from steady stretches is kept, with how many it came from.
+                if (value != null && number != null) withContext(Dispatchers.IO) {
+                    PhoneTracks(this@AnyModelActivity).keepModelResult(model.id, at, values = listOf(value.name to number.toDouble()),
+                        details = org.json.JSONObject().put("accepted", result.accepted).put("windows", total).toString())
+                }
+            }
+        }
+    }
+
+    /** Runs the pulse model on the page on a recording; set while a pulse model's page is shown. */
+    private var pulseRun: ((DoubleArray) -> Unit)? = null
+
+    /** Reads a saved pulse recording and runs the page's pulse model on it; the file itself is not kept. */
+    private fun readPulse(read: () -> String) {
+        val go = pulseRun ?: return
+        scope.launch {
+            val raw = withContext(Dispatchers.IO) { runCatching { glucowatch.core.anymodel.PulseReading.parse(read()) } }
+            raw.onSuccess(go).onFailure { phoneProblem = "⚠ The recording could not be read: ${it.message ?: it.javaClass.simpleName}"; pulseShown = null; show() }
+        }
+    }
+
+    /** A rounded panel, as the mockup's "Reads" and caveat boxes. */
+    private fun box(vararg views: View) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12))
+        background = android.graphics.drawable.GradientDrawable().apply { setColor(Brand.ROW); cornerRadius = dp(12).toFloat() }
+        views.forEach(::addView)
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) }
+    }
+
     /**
      * Ends a recording: what it took becomes the recording to run, unless the camera failed on the way, when nothing
      * is run (a broken capture must not give a heart rate).
@@ -694,6 +839,7 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         return when {
             installed?.camera != null && output != null -> (if (output.event == "beat") "Heart rate from a fingertip on the camera" else "Fingertip on the camera in, ${output.event}s out") + " · on this phone"
             installed?.sensors != null && output != null -> "Phone sensors in, ${output.event}s out · on this phone"
+            installed?.ppg != null -> "Experimental · runs on this phone"
             else -> model.line
         }
     }
@@ -706,6 +852,8 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         take.clear()
         phoneWalk = null
+        pulseShown = null
+        pulseRun = null
         phoneJob?.cancel()
         phoneJob = null
         phoneCapture?.delete()
@@ -853,6 +1001,9 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
                 }
             }
             REQUEST_VIDEO -> data?.data?.takeIf { resultCode == RESULT_OK }?.let(::readVideo)
+            REQUEST_PULSE -> data?.data?.takeIf { resultCode == RESULT_OK }?.let { uri ->
+                readPulse { contentResolver.openInputStream(uri)?.use { it.readBounded() } ?: throw IllegalStateException("The file could not be opened") }
+            }
             REQUEST_PICK -> data?.data?.takeIf { resultCode == RESULT_OK }?.let { uri ->
                 if (page == "model" && current?.place == AnyPlace.PHONE) {
                     clearPhone()
@@ -898,6 +1049,10 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
             intent.getStringExtra("anyVideo")?.let { name ->
                 filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { readVideo(android.net.Uri.fromFile(it)) }
             }
+            // A saved pulse recording (one sample per line, as the makers' raw.csv) for a pulse model: the emulator has no watch sensor.
+            intent.getStringExtra("anyPulse")?.let { name ->
+                filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { file -> show(); readPulse { file.inputStream().use { it.readBounded() } } }
+            }
             // A saved camera recording (CSV: t_ns,red_mean,green_mean,blue_mean) for a camera model: the emulator has no fingertip.
             intent.getStringExtra("anyCamera")?.let { name ->
                 filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { take.put(take.begin(), CameraRecorder.read(it), ""); show() }
@@ -935,5 +1090,18 @@ class AnyModelActivity : PhoneScreenActivity(PhoneDestination.ANY_MODEL) {
         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
     }
 
-    private companion object { const val REQUEST_TAKE = 71; const val REQUEST_PICK = 72; const val REQUEST_CAMERA_MODEL = 73; const val REQUEST_VIDEO = 75; const val REQUEST_CAMERA_PHOTO = 76 }
+    private companion object { const val REQUEST_TAKE = 71; const val REQUEST_PICK = 72; const val REQUEST_CAMERA_MODEL = 73; const val REQUEST_VIDEO = 75; const val REQUEST_CAMERA_PHOTO = 76; const val REQUEST_PULSE = 77
+        /** A pulse recording of 24 hours at 25 Hz fits well under this; a larger file is refused unread. */
+        const val MAX_PULSE_BYTES = 64L * 1024 * 1024
+        fun java.io.InputStream.readBounded(): String {
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = read(buffer); if (n < 0) break
+                out.write(buffer, 0, n)
+                require(out.size() <= MAX_PULSE_BYTES) { "The file is larger than 64 MB" }
+            }
+            return out.toString(Charsets.UTF_8.name())
+        }
+    }
 }

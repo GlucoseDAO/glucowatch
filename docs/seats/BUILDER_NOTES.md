@@ -1456,3 +1456,156 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - **Open with others:** lead on Livia's signal-loss report (650552745, by 10:00 CET); Livia's answer on what the watch
   shows (650552706).
 - Worktrees of mine: `.worktrees/ppg-input`, `.worktrees/card-refresh`. Next emulator command file cmd-228.
+
+## 2026-12-16, 01:10 CET: issue 50 landed, 0.1.40 building
+
+- gluco-astra's seat was free (no session), so the review of `card-refresh` went to Codex by hand (`codex exec`, four
+  rounds: holds on 00fb623, 9ae8d1b, 2fff675, 58333fe, each fixed). Landed on main as 337c60d..bbfcc76: the store holds one
+  look at a card per model (`cardLooks`, `cardPending`), writes the card only over the installation it compared,
+  marks a model only once settled; a tapped photo waits up to 4 s (`photoWait`), cancelled by leaving, pausing or
+  Pick a photo. Accepted: a fetch over 4 s opens the rear camera (the switch is there). **Not run on an emulator or
+  phone**; no Android tests for the store. Codex did not see the last fix (bbfcc76, its two holds on 58333fe).
+- **0.1.40**: version commit a230e00 (45), F-Droid commit 7035f75 on local `fdroid` (not pushed yet), install-watch at
+  a230e00 with extra b5c73bf. Jobs 6886334 (free + core check), 6886335 (full). Then `jobs/sign-release-0.1.40.sh`,
+  tags `v0.1.40` on 7035f75 and `full-v0.1.40` on a230e00, push `fdroid`, `gh release create`, `gh release view`,
+  tell Livia under 650551169.
+- Anton tonight in `#glucowatch>pulse age`: what PPG can measure (answered 650554357), HRV (650554796, 650555072,
+  650555286: one value per night vs own baseline; **HRV mockup promised after 0.1.40**, check whether Samsung Health
+  writes HRV to Health Connect first), the longevity clinic meeting tomorrow (650555467; offered a one-page handout,
+  default none).
+
+## 2026-12-16, 01:25 CET: 0.1.40 is published
+
+- **Published 01:18 CET** (`gh release view`: not a draft, latest, seven files):
+  https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.40. Tag `v0.1.40` on F-Droid commit 7035f75, `full-v0.1.40` on
+  a230e00, `fdroid` pushed. Jobs 6886334 (free + core check), 6886335 (full + check_builds), `jobs/sign-release-0.1.40.sh`
+  (five "compare ok"), files and `NOTES.md` in `release-0.1.40/`. Livia told (650558809). Next version commit: `45L` →
+  `46L to "0.1.41"`, version 46.
+- **HRV (Anton, tonight, `#glucowatch>hrv`):** he asked to prototype it (650555771). Mockup v1 posted 650557637
+  (`jobs/hrv/mockup-1.png`, script `jobs/hrv/mockup.py`, run with `uv run --no-project --with pillow python`: Pillow, DejaVu fonts in
+  `/usr/share/fonts/dejavu-sans-fonts/`). Answered: watch measures beat intervals (Samsung sensor SDK, full build;
+  Samsung Health writes no HRV to Health Connect), phone computes RMSSD per night; other watches get resting heart
+  rate per night plus Health Connect HRV where written; setting Off / nights / day and night, every 15/30/60 min;
+  windows gated by accelerometer stillness and beat quality (650558199, 650558363 answer). Codex brainstorm posted
+  650558859: my plan is the morning debrief (what the day before had), overnight HRV over glucose, and the
+  other-watch fallback in the first build; drop the age-range card. **Next: mockup v2 on his word**, then the build
+  on a branch `hrv`.
+- Longevity clinic meeting 16 Dec (650555467): offered a one-page handout, default none.
+- Still open from before: pulse age (issue 49) on `ppg-input`, the screen from `jobs/ppg/mockup-1.png` next; lead's
+  answer on `SENSOR = 8` (default build at 10:00 CET); lead on Livia's signal-loss report (650552745).
+- gluco-astra's seat has no session tonight; reviews went to `codex exec ... < /dev/null` (with `-i IMG` after the prompt).
+
+## 2026-12-16, 01:35 CET: pulse age page on the emulator, HRV mockup v2
+
+- **Pulse age page** (issue 49, branch `ppg-input`, 214ccb7, main merged in): `showPulseModel` in `AnyModelActivity` from
+  `jobs/ppg/mockup-1.png`; manifest's optional `caveat` (the makers' words, shown verbatim, else a pointer to the card);
+  `core/.../PulseReading.kt` (recording parser, stretch wording) with tests. Source for now: "Choose a recording"
+  (one sample per line at 25 Hz), debug extra `anyPulse`. Job 6886561 (core check + phone debug) passed; emulator
+  `iow/cmd-228.sh` (seed `jobs/ppg/seed/` = wrist bec83c65 + caveat from the card): 23 years from 2 of 3 stretches on
+  the GalaxyPPG fixture, a flat file gives none. Shots `jobs/ppg/shots/pulse-emulator-1.png`, posted 650560665.
+  Trainer asked for `caveat` in both manifests (650560067). Not run on a phone or a watch. Next emulator file cmd-229;
+  emulator runner job 6886566 (gpu1, IDLE 1800).
+- **HRV mockup v2** posted 650560476 (`jobs/hrv/mockup-2.png`, script `jobs/hrv/mockup2.py`): Anton (650559306) wants no
+  card before data; morning card after the first night with 4 calm windows, usual after 7 nights. Build on branch
+  `hrv` on his word.
+- Still open: link request `SENSOR = 8` (lead 650547369, default build 10:00 CET), then the live recording screen;
+  lead on Livia's signal-loss report (650552745); Livia's answer (650552706); finger graph at the top (650546483).
+
+## 2026-12-16, 04:30 CET: HRV build started
+
+- Anton (650572445, 02:30): "So where is new HRV ui?" — he wanted it built, not mocked; answered 650590296 (sorry,
+  building now). Branch `hrv` (worktree `.worktrees/hrv`, from 92c826a), built by a sub-agent from mockup v2: core HRV
+  module (RMSSD, nights, usual band, debrief lines, resting HR fallback), Home morning card + detail screen, debug
+  seeding of a synthetic beat-interval night. Check its result before posting screenshots to Anton in `#glucowatch>pulse age`.
+- PPG trainer put `caveat` in both drafts (650564179, wrist 0f6d6e8, finger 100ec30; finger graph now at the top);
+  publishes `anymodel.json` once `ppg-input` lands — tell them then.
+- 05:00 CET: `hrv` pushed (7044ba5 core `core/.../hrv/` NightHrv + MorningDebrief, 13 tests; c36e932 phone
+  `MorningPanel.kt`, `MorningDetailActivity.kt`, `PhoneTracks.keepBodyRows`, debug extra `debugNights`). Jobs 6888567,
+  6888645 passed; emulator cmd-229..232, shots `jobs/hrv/shots/hrv-emulator-1.png` posted 650593438 (Nocturne glucose,
+  synthetic beats from `jobs/hrv/synthetic_nights.py`). Worktree `.worktrees/hrv` has a gitignored `.env` symlink.
+  Missing: beat intervals watch→phone (no path today), Health Connect HRV (new permission: owner's call), walk line.
+  Next emulator file cmd-233.
+
+## 2026-12-16, 08:00 CET: HRV for a real device (D43), state before a reset
+
+- Anton (650638288): "implement everything and I will just test on real device"; answered 650638429; decision D43
+  (f675cdf). Build on branch `hrv` (worktree `.worktrees/hrv`, head c36e932):
+  1. Health Connect: READ_HEART_RATE_VARIABILITY and READ_RESTING_HEART_RATE, asked like the existing heart-rate/steps
+     permissions (`HeartRateSource.kt`, `StepsSource.kt`); the morning card prefers HC HRV, then watch beats, then
+     computed resting HR.
+  2. Watch: beat intervals at night via Samsung Health Sensor SDK, full build only (find the existing full-build
+     extra/ layout and RM20/RM23 notes; `docs/watch-link.md` already has `beat_intervals`), batched to the phone over
+     the RFCOMM link; phone receives (`LinkService.kt`) and stores with `PhoneTracks.keepBodyRows` as `beat_interval`.
+     Free build: no recording. Setting Off / nights (default nights) as in mockup v2 talk.
+  3. Walk line under Yesterday (workouts / exercise sessions the app already has).
+  4. Build free + full debug APKs (phone, watch), post them to Anton in `#glucowatch>pulse age` with what to check.
+     Lead checks paired emulators before landing on main.
+- Pulse age (`ppg-input` 214ccb7) waits on the link request `SENSOR = 8` (lead 650547369; default build at 10:00 CET).
+
+## 2026-12-16, 09:30 CET: HRV on Anton's real nights; SDK download is his step
+
+- Anton (650638755) asked why not his Samsung Health data. His export (2026-10-24) is at
+  `private/anton_samsung/` under the data root (private, never git/chat): `com.samsung.shealth.sleep_raw_data` holds per-beat
+  RR for 8 sleeps (30 s epochs of [flag, confidence, RR ms]); `com.samsung.health.hrv` holds Samsung's 30 s RMSSD bins.
+  `glucowatch-data/jobs/hrv/real_nights.py` turns the beats into a debugNights seed (out `.../anton_samsung/out/nights-anton.csv`;
+  export times taken as UTC + time_offset, as the trainer did). Emulator job 6891040 (gpu8, GPUrequeue), cmd-233: card
+  78 ms last night (trainer 81, Samsung 91); shots in `.../anton_samsung/out/shots/`, sent to Anton by DM (650640488,
+  650640498), not the channel. Found: fixed 23:00–07:00 night cuts a late sleeper; sub-agent widening it (20:00–noon,
+  axis over the data).
+- Sub-agent on `hrv`: Health Connect READ_HEART_RATE_VARIABILITY + READ_RESTING_HEART_RATE, core RMSSD-sample nights and
+  source preference (HC HRV, watch beats, resting HR), debugSeed signals `hrv_rmssd`/`resting_heart_rate`, walk line.
+- Watch beats need Samsung Health Sensor SDK; its download needs a Samsung login: asked Anton (650640148) to put the
+  zip/aar in `private/samsung-sdk/` under the data root and to turn on Health Platform dev mode on the watch. Blocked on that.
+- Next emulator file cmd-234.
+- 09:45 CET: Anton (650639256) asked for a Samsung Health export import on GlucoPhone (none existed); answered 650641718.
+  Sub-agent building it on branch `samsung-import` (worktree `.worktrees/shealth`, from hrv be9a87b): core reader of
+  the export zip (HR, HRV bins, night beats, sleep, steps, workouts), phone picker entry, debug extra `importSamsung`.
+  Merge into `hrv` after both agents finish; one APK to Anton.
+- 09:40 CET: HRV agent done on `hrv` (26b423f HC HRV + resting HR read, 5c1e260 core RMSSD nights + source order +
+  20:00–12:00 night, ffd00f3 card source line, be9a87b seed signals, fcd56d2/f6eb775 walk line from kept workouts);
+  job 6891116 passed. Its open calls taken as defaults (mine, reversible): one-time Home request for the 2 new
+  permissions; "last night" switches at 05:00; one HC HRV value suffices for a night; its source wording.
+  Emulator cmd-234: whole night on the card (shot DM'd 650643958). Debug seeds now anchor at 20:00, not 23:00.
+- Anton (650642563, `#glucowatch>photo camera`): face-age models missing from model choice, few models in Any model.
+  Claimed phone side (650643300); sub-agent on branch `any-catalog` (`.worktrees/catalog`, from 448e925): live-Hub
+  diagnostic test, catalogue on Any model's first page, photo choice with image models, shots in
+  `glucowatch-data/jobs/catalog/shots/`. glucosuite-ml/builder keeps the models' cards.
+- Anton (650642253) on storage: answered that the import goes through the track store (TsFile/Avro) already.
+- Plan change (09:50): link request `SENSOR = 8` is built as one request carrying both `ppg` and `beat_intervals`
+  batches (watch→phone), so pulse age and D43's night beats share it; phone receive/store unit-tested with a fake
+  sender while the SDK download waits on Anton. Starts when an agent slot frees (import or catalogue done).
+
+## 2026-12-16, 10:15 CET: import and catalogue done, test APK out, watch beats building
+
+- Samsung import (cc1690d core reader, 8be6742 phone: Workouts › Import › "Import Samsung Health export"; debug extra
+  `importSamsung`) merged into `hrv` (e9c9ee4). Emulator cmd-236 on the real export: 107 s, Java heap 47 MB after,
+  store 12 MB; 1.03 M HR, 47 k HRV, 149,904 beats over 8 nights, 785 sleeps, 3969 workouts. Skipped: sleep stages,
+  SpO2/stress/skin temp/resp rate, free-space check.
+- Any-model catalogue (d64407d, fc35100, 3c1fdbf, cd3b97a) landed on main (c2d4fe4, pushed): Any model's first page
+  lists all 11 GlucoseDao models, 3 greyed with why; meal's "Estimates from" stays food-only with a line to Any model.
+  Shots posted in `#glucowatch>photo camera` (650649930 ff.); Livia told the 0.1.40 path and the fix (650649588).
+- `hrv` merged with main (ae66196), pushed. Test APK (release-signed, 0.1.40, free, no credentials) as a maintainers-only
+  **draft** GitHub release `test-hrv-ae66196` (Zulip refused 122 MB twice): told Anton 650651107. Delete the draft
+  once he has tested.
+- Anton's SDK (he had sent it before; I missed it, apologised 650649503): `private/samsung-sdk/1.4.1/libs/
+  samsung-health-sensor-api-1.4.1.aar` under the data root, never in git. Sub-agent on branch `watch-beats`
+  (`.worktrees/beats`, from ae66196) + glucowatch-extra branch `samsung-sensor`: BeatSource seam, night recording
+  22:00–10:00, link `SENSOR = 8` with `beat_intervals` batches, phone stores `beat_interval` rows.
+- Next emulator file cmd-238.
+
+## 2026-12-16, 10:40 CET: Livia's exports, Astra review, watch beats built
+
+- Livia's exports (private `livia_samsung/` under the data root): 2024-11, 2025-10, 2026-10, 2026-12-16. Today's would
+  not open by stream (STORED + data descriptor): fixed 7dfd2e9 (read as file via ZipFile; phone copies to cache).
+  All five real exports read (job 6891796, counts only). Her Dec export has beats 12-09..12-16 (9 nights): her own
+  HRV + her own Nocturne glucose is the honest demo; needs her word before any picture of it goes out.
+- Gradle homes per job now (`GUH` env in `core-phone-debug.sbatch`, `samsung-export-counts.sbatch`): the shared
+  `.gradle-builder-check` lock failed parallel jobs.
+- Catalogue backbone/accuracy line (glucosuite-ml cards fe421ed, cb0be44) on main 1d6a02c; shot posted 650660268.
+- Astra seat dark; ran Codex myself on `origin/main...hrv` diff: request changes, 18 findings
+  (`glucowatch-data/jobs/hrv/astra-review-1.md`); relayed 650660041. Sub-agent fixing them on `hrv`.
+- Watch beats (sub-agent): watch-beats d84cfdd (link SENSOR=8, SensorBatch), 5bf1463 (watch NightBeats, BeatSource
+  seam), 8b4e419 (phone stores watch beats); extra `samsung-sensor` 85b7544. Free + full builds pass. Follow-up asked:
+  module optional when the AAR is missing. extra.lock not moved yet. Only a real Galaxy watch (Health Platform dev
+  mode) can check it. Samsung partner approval needed for distribution outside dev mode: owner's call before release.
+- Draft release `test-hrv-ae66196` holds the first test APK; replace after the fixes.

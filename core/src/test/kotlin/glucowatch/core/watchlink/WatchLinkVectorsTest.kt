@@ -104,6 +104,10 @@ class WatchLinkVectorsTest {
             "motion-rms-negative" to "rms_mg must be from 0.0 to 100000.0",
             "motion-rms-not-finite" to "rms_mg must be finite",
             "button-unknown" to "button has an unknown value",
+            "ppg-values-empty" to "values must have from 1 to 1500 entries",
+            "ppg-rate-zero" to "rate_hz must be from 1 to 1000",
+            "ppg-sensor-unknown" to "sensor has an unknown value",
+            "ppg-value-is-a-string" to "values[1] must be a number",
         )
         val files = filesIn("invalid")
         assertEquals(reasons.keys, files.map { it.nameWithoutExtension }.toSet())

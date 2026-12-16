@@ -286,6 +286,9 @@ open class MainActivity : Activity() {
     private val historyLookups = mutableMapOf<String, Job>()
     private val historyTempFiles = mutableSetOf<File>()
 
+    /** Last night's HRV or resting heart rate under the glucose; absent until a night has data. */
+    private lateinit var morning: MorningPanel
+
     /** Heart rate for the chart's track and the current value: Health Connect, or demo data. */
     private var heartSamples: List<HeartSample> = emptyList()
     private var heartRead: Job? = null
@@ -354,6 +357,23 @@ open class MainActivity : Activity() {
             val placed = filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }
             val photo = placed?.let { from -> foodLog.newPhotoFile().also { from.copyTo(it, overwrite = true) } }
             if (photo != null) window.decorView.post { mealDialog(photo, null) }
+        }
+        // Development: synthetic nights for the morning card, placed in the app's files by a test script (no watch on an emulator).
+        if (BuildConfig.DEBUG) intent.getStringExtra("debugNights")?.let { name ->
+            filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { file ->
+                runCatching { MorningData.debugSeed(this, file) }.onFailure { android.util.Log.w("GlucoPhone", "Debug nights failed", it) }
+            }
+        }
+        // Development: a Samsung Health export zip placed in the app's files by a test script, imported as the button would.
+        if (BuildConfig.DEBUG) intent.getStringExtra("importSamsung")?.let { name ->
+            intent.removeExtra("importSamsung")
+            filesDir.resolve(name).takeIf { it.isFile && it.parentFile == filesDir }?.let { file ->
+                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { SamsungHealthImport.run(this@MainActivity, file, { false }) {} }
+                        .onSuccess { android.util.Log.i("GlucoPhone", "Debug Samsung import: " + SamsungHealthImport.message(it).replace('\n', ' ')) }
+                        .onFailure { android.util.Log.w("GlucoPhone", "Debug Samsung import failed", it) }
+                }
+            }
         }
         if (BuildConfig.DEBUG && intent.getBooleanExtra("importDebugModel", false)) {
             runCatching { modelStore.importDebugBundle() }.onSuccess {
@@ -1581,9 +1601,10 @@ open class MainActivity : Activity() {
         }
         mealSummary.setOnClickListener { showMeals() }
 
+        morning = MorningPanel(this, scope)
         val offer = defaultCard(today = true)
         val disclaimer = hint("For information only. ${getString(R.string.app_name)} is not a medical device; keep using your CGM's official alerts.")
-        listOf(hero, summary, chartHeader, chart, periodPicker(), sideMenu, insulinLine, metrics, offer,
+        listOf(hero, summary, morning, chartHeader, chart, periodPicker(), sideMenu, insulinLine, metrics, offer,
             mealSummary, heartRow, disclaimer)
             .forEach(today::addView)
     }
@@ -1633,7 +1654,7 @@ open class MainActivity : Activity() {
             demo || heartSource.supported() && heartSource.permitted() -> { setHeartTrack(true); refreshHeartRate() }
             heartSource.supported() && Build.VERSION.SDK_INT >= 34 -> {
                 heartOnPending = true
-                requestPermissions(arrayOf(HealthPermissions.READ_HEART_RATE), REQUEST_HEART)
+                requestPermissions(arrayOf(HealthPermissions.READ_HEART_RATE) + NightHealthSource.NIGHT_PERMISSIONS, REQUEST_HEART)
             }
             else -> { heartSwitch?.isChecked = false; connectHeartRate() }
         }
@@ -1647,7 +1668,7 @@ open class MainActivity : Activity() {
         if (!want) { stepsOnPending = false; homeChoices.steps = false; return }
         if (stepsReadable() || Build.VERSION.SDK_INT < 34) { homeChoices.steps = true; refreshSteps(); return }
         stepsOnPending = true
-        requestPermissions(arrayOf(HealthPermissions.READ_STEPS), REQUEST_STEPS)
+        requestPermissions(arrayOf(HealthPermissions.READ_STEPS) + NightHealthSource.NIGHT_PERMISSIONS, REQUEST_STEPS)
     }
 
     /** Customize Home: what appears with the glucose. */
@@ -2293,6 +2314,13 @@ open class MainActivity : Activity() {
             anyModels.foodChoice = key
             phoneFoods = anyModels.foodModelsNamed()
             choose(key); showPhotos(); arrange(); changed("the model")
+        })
+        // A meal is read by food models only: it logs carbohydrates. Photo models of other kinds (face age, expression)
+        // run in Any model, where a face model opens the front camera; this line says where they are.
+        more.addView(TextView(this).apply {
+            text = "Face age, expression and other photo models: Any model ›"; textSize = 14f; setTextColor(Brand.MUTED); tag = "otherPhotoModels"
+            setPadding(0, dp(6), 0, dp(6)); isClickable = true; isFocusable = true
+            setOnClickListener { startActivity(Intent(this@MainActivity, AnyModelActivity::class.java)) }
         })
         // The list is asked for when it is opened: a meal dialog that only logs a meal asks huggingface.co nothing.
         if (more.visibility == View.VISIBLE) refreshHubFoods()
@@ -3487,6 +3515,7 @@ open class MainActivity : Activity() {
         alarmsPanel.refresh()
         PhoneAlertReceiver.schedule(this)
         updateVisibility()
+        askNightOnce()
         // Back on Home after leaving the app: the cursor is on now again, so the readout is the latest.
         DexcomNotificationService.rebind(this)
         foregroundRefresh = scope.launch {
@@ -3508,6 +3537,22 @@ open class MainActivity : Activity() {
         }
     }
 
+    /**
+     * A person who already gave Health Connect heart rate or steps is asked once, on Home, for its HRV and resting
+     * heart rate too (D43): the request that now carries them would otherwise never come again. A refusal is final
+     * here; the morning card then uses heart rate, and everything else stays as it was.
+     */
+    private fun askNightOnce() {
+        if (Build.VERSION.SDK_INT < 34 || store.load().demo) return
+        val night = NightHealthSource(this)
+        if (!night.supported() || night.hrvPermitted() && night.restingPermitted()) return
+        if (!heartSource.permitted() && !stepsSource.permitted()) return
+        val prefs = getSharedPreferences("track-health", MODE_PRIVATE)
+        if (prefs.getBoolean("nightAsked", false)) return
+        prefs.edit().putBoolean("nightAsked", true).apply()
+        requestPermissions(NightHealthSource.NIGHT_PERMISSIONS, REQUEST_NIGHT)
+    }
+
     override fun onStop() {
         foregroundRefresh?.cancel()
         foregroundRefresh = null
@@ -3526,6 +3571,13 @@ open class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // Heart rate and steps ask for HRV and resting heart rate in the same dialog: that was the once.
+        if (requestCode == REQUEST_HEART || requestCode == REQUEST_STEPS || requestCode == REQUEST_NIGHT) {
+            getSharedPreferences("track-health", MODE_PRIVATE).edit().putBoolean("nightAsked", true).apply()
+            // Any of the three dialogs may have given HRV, resting heart rate or steps: the card reads again now.
+            if (::morning.isInitialized) { morning.forget(); morning.update(repository.state()) }
+        }
+        if (requestCode == REQUEST_NIGHT) { render(repository.state()); return }
         if (requestCode == REQUEST_HEART) {
             if (heartOnPending) {
                 heartOnPending = false
@@ -3663,7 +3715,7 @@ open class MainActivity : Activity() {
                 .setMessage("Health Connect heart rate is available on Android 14 and later.")
                 .setPositiveButton("Close", null).show()
             !heartSource.permitted() -> if (Build.VERSION.SDK_INT >= 34)
-                requestPermissions(arrayOf(HealthPermissions.READ_HEART_RATE), REQUEST_HEART)
+                requestPermissions(arrayOf(HealthPermissions.READ_HEART_RATE) + NightHealthSource.NIGHT_PERMISSIONS, REQUEST_HEART)
             else -> startActivity(Intent(this, HealthPrivacyActivity::class.java))
         }
     }
@@ -3774,6 +3826,7 @@ open class MainActivity : Activity() {
         valueUnit.text = u.label
 
         updateMealSummary()
+        morning.update(state)
 
         if (latest == null) {
             value.text = "—"
@@ -4481,6 +4534,7 @@ open class MainActivity : Activity() {
         const val REQUEST_MODEL = 2
         const val REQUEST_HEART = 3
         const val REQUEST_STEPS = 31
+        const val REQUEST_NIGHT = 32
         const val REQUEST_FOOD_PHOTO = 4
         const val REQUEST_CONFIG = 5
         const val REQUEST_EXPORT = 6

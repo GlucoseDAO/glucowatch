@@ -3,7 +3,9 @@ package glucowatch.core.store
 import java.io.IOException
 
 /** The rows of one signal that an import brings, with the stretches its source vouches for. */
-class ImportedTrack(val signal: String, val rows: List<TrackRow>, val covered: List<Span> = emptyList())
+class ImportedTrack(val signal: String, val rows: List<TrackRow>, val covered: List<Span> = emptyList(),
+                    /** A stored row this import makes obsolete, dropped by [TrackImports.merge] (a day's pedometer counts once its merged trend came). */
+                    val supersedes: (TrackRow) -> Boolean = { false })
 
 /**
  * Imports by batch, and deletion (docs/multimodal-storage.md, "A re-import replaces by batch").
@@ -43,6 +45,52 @@ class TrackImports(private val store: TrackStore) {
             } catch (_: StoreConflict) {
                 if (!guard()) throw StoreConflict("The import's source profile changed")
                 // Another writer committed meanwhile: look again and decide afresh.
+            }
+        }
+    }
+
+    /**
+     * Brings in one member whose rows add to what is kept, never take from it (D19): the member becomes the rows
+     * already stored and [track]'s rows together, one per record ([sameRecord]), the incoming row winning for a record
+     * both have; rows [ImportedTrack.supersedes] names are the only stored rows that go. A
+     * stored row the new one repeats unchanged keeps its arrival time, so a reading known on one day is still
+     * known on that day after a later import. An older or partial export of the same member therefore adds what
+     * it has and removes nothing. The member's input is the digest ([rowsDigest]) of the rows it then holds.
+     * Returns false, having written nothing, when nothing new came. A stored file that cannot be read stops the
+     * import: its rows could not be carried over.
+     */
+    fun merge(owner: String, source: String, member: String, batch: String, track: ImportedTrack,
+              guard: () -> Boolean = { true }): Boolean {
+        require(member.isNotEmpty()) { "A member needs an id that is stable within its archive" }
+        val signal = Signals[track.signal]
+        val incoming = rowsDigest(signal.id, track.rows)
+        while (true) {
+            if (!guard()) throw StoreConflict("The import's source profile changed")
+            val generation = store.refresh()
+            val older = generation.segments.filter { it.spec.owner == owner && it.spec.source == source && it.spec.member == member }
+            if (older.isNotEmpty() && older.all { it.spec.input == incoming }) return false
+            val stored = ArrayList<TrackRow>()
+            val coverage = ArrayList<TrackRow>()
+            for (segment in older) {
+                if (segment.file in generation.unavailable) throw SegmentUnavailable(segment.file, "a saved part of $member cannot be read")
+                val rows = store.read(segment)
+                if (segment.spec.kind == Kind.COVERAGE) coverage += rows
+                else if (segment.spec.signal == signal.id) for (row in rows) if (!track.supersedes(row)) stored += row
+            }
+            val merged = mergeRows(stored, track.rows).filter { row -> generation.tombstones.none { it.hides(owner, signal.id, row.time) } }
+            val input = rowsDigest(signal.id, merged)
+            if (older.isNotEmpty() && older.all { it.spec.input == input }) return false
+            val spec = SegmentSpec(owner, signal.id, source, signal.unit, signal.shape, batch, Kind.ROWS, member, input)
+            val adds = ArrayList<Segment>()
+            if (merged.isNotEmpty()) adds += store.writeSegment(spec, merged)
+            val covered = coverage + track.covered.map { TrackRow(it.from, System.currentTimeMillis(), end = it.until) }
+            if (covered.isNotEmpty()) adds += store.writeSegment(spec.copy(kind = Kind.COVERAGE), covered)
+            if (adds.isEmpty() && older.isEmpty()) return false
+            try {
+                store.publish(adds, older.map { it.file }, note = "import $source $member", expected = generation.sequence, guard = guard)
+                return true
+            } catch (_: StoreConflict) {
+                if (!guard()) throw StoreConflict("The import's source profile changed")
             }
         }
     }
@@ -127,5 +175,83 @@ class TrackImports(private val store: TrackStore) {
     companion object {
         private const val DERIVED = TrackStore.DERIVED
         private const val ROOM_FACTOR = 2
+
+        /**
+         * The same record in two imports: the same time and end, and, when it has one, the same identity (its record
+         * id, else its label). Two workouts that start in the same second are two records.
+         */
+        fun sameRecord(a: TrackRow, b: TrackRow): Boolean =
+            a.time == b.time && a.end == b.end && (a.recordId ?: a.label) == (b.recordId ?: b.label)
+
+        /**
+         * [stored] and [incoming] as one list by time, a record both have once: the incoming row, or the stored one when
+         * the incoming repeats it unchanged (it keeps its first arrival). Nothing distinct from either side is dropped.
+         * Sorted on primitive arrays and merged in one pass, so a million rows are not boxed into a map.
+         */
+        fun mergeRows(stored: List<TrackRow>, incoming: List<TrackRow>): List<TrackRow> {
+            val a = sortedIndices(stored); val b = sortedIndices(incoming)
+            val out = ArrayList<TrackRow>(stored.size + incoming.size)
+            var i = 0; var j = 0
+            while (i < a.size || j < b.size) {
+                val ta = if (i < a.size) stored[a[i]].time else Long.MAX_VALUE
+                val tb = if (j < b.size) incoming[b[j]].time else Long.MAX_VALUE
+                if (i < a.size && ta < tb) { out += stored[a[i++]]; continue }
+                if (j < b.size && tb < ta) { out += incoming[b[j++]]; continue }
+                // The rows of both at one time: few, matched record by record.
+                val i0 = i; while (i < a.size && stored[a[i]].time == ta) i++
+                val j0 = j; while (j < b.size && incoming[b[j]].time == tb) j++
+                val used = BooleanArray(i - i0)
+                for (y in j0 until j) {
+                    val row = incoming[b[y]]
+                    var match = -1
+                    for (x in i0 until i) if (!used[x - i0] && sameRecord(stored[a[x]], row)) { match = x; break }
+                    if (match < 0) { out += row; continue }
+                    used[match - i0] = true
+                    val known = stored[a[match]]
+                    out += if (known.copy(arrived = row.arrived) == row) known else row
+                }
+                for (x in i0 until i) if (!used[x - i0]) out += stored[a[x]]
+            }
+            return out
+        }
+
+        /** Positions of [rows] ordered by time, an earlier position first at equal times. */
+        private fun sortedIndices(rows: List<TrackRow>): IntArray {
+            val n = rows.size
+            val time = LongArray(n) { rows[it].time }
+            var sorted = true
+            for (k in 1 until n) if (time[k] < time[k - 1]) { sorted = false; break }
+            if (sorted) return IntArray(n) { it }
+            var src = IntArray(n) { it }; var dst = IntArray(n)
+            var width = 1
+            while (width < n) {
+                var lo = 0
+                while (lo < n) {
+                    val mid = minOf(lo + width, n); val hi = minOf(lo + 2 * width, n)
+                    var x = lo; var y = mid; var k = lo
+                    while (x < mid && y < hi) dst[k++] = if (time[src[y]] < time[src[x]]) src[y++] else src[x++]
+                    while (x < mid) dst[k++] = src[x++]
+                    while (y < hi) dst[k++] = src[y++]
+                    lo = hi
+                }
+                val swap = src; src = dst; dst = swap
+                width *= 2
+            }
+            return src
+        }
+
+        /** SHA-256 of a signal's rows by their content, arrival left out, so rows learned again read the same. */
+        fun rowsDigest(signal: String, rows: List<TrackRow>): String {
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            md.update(signal.toByteArray(Charsets.UTF_8))
+            val b = StringBuilder()
+            for (r in rows) {
+                b.setLength(0)
+                b.append('\n').append(r.time).append(',').append(r.value).append(',').append(r.end).append(',').append(r.label)
+                    .append(',').append(r.recordId).append(',').append(r.offsetMinutes).append(',').append(r.confidence)
+                md.update(b.toString().toByteArray(Charsets.UTF_8))
+            }
+            return md.digest().joinToString("") { "%02x".format(it) }
+        }
     }
 }

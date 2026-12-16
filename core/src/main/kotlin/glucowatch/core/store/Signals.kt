@@ -62,6 +62,8 @@ object Signals {
         Signal("hrv_sdnn", "ms", Shape.SAMPLE, Fill.LATEST),
         Signal("hrv_rmssd", "ms", Shape.SAMPLE, Fill.LATEST),
         Signal("beat_interval", "ms", Shape.SAMPLE, Fill.AS_STORED),
+        // A night's resting heart rate as a health app worked it out (Health Connect), one sample per night or day.
+        Signal("resting_heart_rate", "bpm", Shape.SAMPLE, Fill.LATEST),
         Signal("sleep_stage", "stage", Shape.INTERVAL, Fill.SHARE),
         Signal("exercise", "sport", Shape.INTERVAL, Fill.SHARE),
         Signal("speed", "m/s", Shape.SAMPLE, Fill.MEAN),

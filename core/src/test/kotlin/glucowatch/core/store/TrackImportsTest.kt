@@ -135,4 +135,53 @@ class TrackImportsTest {
         assertFailsWith<IOException> { TrackImports(again).requireRoom(Long.MAX_VALUE / 4) }
         TrackImports(again).requireRoom(1)
     }
+
+    @Test fun `two workouts starting in the same second are both kept, first import and again (merge)`() {
+        val store = TrackStore.open(Files.createTempDirectory("imports-merge"))
+        val imports = TrackImports(store)
+        val start = 1_000 * minute
+        fun rows(arrived: Long) = listOf(TrackRow(start, arrived, end = start + 30 * minute, label = "Run", recordId = "a"),
+            TrackRow(start, arrived, end = start + 30 * minute, label = "Run", recordId = "b"),
+            TrackRow(start, arrived, end = start + 10 * minute, label = "Walk"))
+        assertTrue(imports.merge("body", "samsung_health", "exercise-1", "b1", ImportedTrack("exercise", rows(1))))
+        fun stored() = StoreTracks(store, store.refresh(), setOf("body")).read("exercise", 0, Long.MAX_VALUE).rows
+        assertEquals(3, stored().size)
+        assertFalse(imports.merge("body", "samsung_health", "exercise-1", "b2", ImportedTrack("exercise", rows(2))), "the same rows again write nothing")
+        // An export that has only one of them takes the others away from nothing.
+        imports.merge("body", "samsung_health", "exercise-1", "b3", ImportedTrack("exercise", rows(3).take(1)))
+        assertEquals(setOf("a", "b", null), stored().map { it.recordId }.toSet())
+    }
+
+    @Test fun `merged rows keep every distinct record of both sides, by time`() {
+        val stored = listOf(TrackRow(5, 1, 1.0), TrackRow(1, 1, 2.0), TrackRow(3, 1, 3.0, end = 4))
+        val incoming = listOf(TrackRow(3, 2, 3.0, end = 9), TrackRow(5, 2, 7.0), TrackRow(0, 2, 8.0))
+        val merged = TrackImports.mergeRows(stored, incoming)
+        assertEquals(listOf(0L, 1L, 3L, 3L, 5L), merged.map { it.time })
+        assertEquals(7.0, merged.last().value, "the incoming value wins for the same record")
+        assertEquals(setOf(4L, 9L), merged.filter { it.time == 3L }.map { it.end }.toSet(), "different ends are different records")
+    }
+
+    @Test fun `a million rows merge in a 128 MB heap`() {
+        val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
+        val process = ProcessBuilder(java, "-Xmx128m", "-cp", System.getProperty("java.class.path"), MergeHeapProbe::class.java.name)
+            .redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText()
+        assertEquals(0, process.waitFor(), output)
+        assertTrue(output.contains("merged 1000000"), output)
+    }
+}
+
+/** Run in its own small JVM by the test above: one million incoming rows merged into a hundred thousand stored. */
+object MergeHeapProbe {
+    @JvmStatic fun main(args: Array<String>) {
+        val n = 1_000_000
+        val incoming = ArrayList<TrackRow>(n)
+        // Out of order, as a file's rows may come: the sort has to do work.
+        for (k in 0 until n) { val t = ((k * 7919L) % n) * 1_000L; incoming += TrackRow(t, 1, 60.0 + k % 50) }
+        val stored = ArrayList<TrackRow>(n / 10)
+        for (k in 0 until n / 10) stored += TrackRow(k * 10_000L + 500L, 1, 70.0)
+        val merged = TrackImports.mergeRows(stored, incoming)
+        TrackImports.rowsDigest("heartrate", merged)
+        println("merged ${merged.size - stored.size}")
+    }
 }

@@ -748,6 +748,7 @@ data class PhoneExport(
             "nightscout"->"Nightscout"
             "phone_log"->"Phone log"
             "workout"->"Workout recordings"
+            "watch"->"GlucoWatch on the watch"
             else->if(source.startsWith("health_connect:"))"Health Connect · ${source.substringAfter(':')}"else source
         }
         fun empty(zone: ZoneId) = PhoneExport(
