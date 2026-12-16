@@ -195,4 +195,16 @@ object RestingHeart {
         }
         return best
     }
+
+    /**
+     * Resting heart rate of a night of sleep: [night] over [from] to [until] (00:00 to 10:00 of the morning), and only
+     * when the samples there cover at least [minCoverMinutes] in 10-minute slots. Heart rate that stops at midnight,
+     * or a watch off at night, gives null: an evening awake is not a resting heart rate (the owner's phone, 2026-12-16).
+     */
+    fun asleep(samples: List<HeartRateAt>, from: Long, until: Long, minCoverMinutes: Int = 120): Double? {
+        val slots = samples.asSequence().filter { it.timeMillis in from until until && it.bpm > 0 }
+            .map { (it.timeMillis - from) / 600_000L }.toSet().size
+        if (slots * 10 < minCoverMinutes) return null
+        return night(samples, from, until)
+    }
 }

@@ -131,6 +131,16 @@ class NightHrvTest {
         assertNull(RestingHeart.night(samples, nightStart - 120 * min, nightStart))
     }
 
+    @Test
+    fun `resting heart rate needs two hours of heart rate after midnight, so an evening awake is not one`() {
+        val midnight = nightStart + 4 * 60 * min
+        val evening = (0 until 240).map { HeartRateAt(nightStart + it * min, 69.0) }
+        assertNull(RestingHeart.asleep(evening, midnight, midnight + 10 * 60 * min), "heart rate stops at midnight")
+        val asleep = (0 until 180).map { HeartRateAt(midnight + 60 * min + it * min, if (it in 90..94) 44.0 else 50.0) }
+        assertEquals(44.0, RestingHeart.asleep(evening + asleep, midnight, midnight + 10 * 60 * min)!!, 1e-9)
+        assertNull(RestingHeart.asleep(asleep.take(100), midnight, midnight + 10 * 60 * min), "under two hours")
+    }
+
     private fun reading(minute: Long, mgdl: Int) = GlucoseReading(nightStart + minute * min, mgdl, Trend.Flat)
 
     @Test
