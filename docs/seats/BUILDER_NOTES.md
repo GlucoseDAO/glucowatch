@@ -1473,3 +1473,24 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   650555286: one value per night vs own baseline; **HRV mockup promised after 0.1.40**, check whether Samsung Health
   writes HRV to Health Connect first), the longevity clinic meeting tomorrow (650555467; offered a one-page handout,
   default none).
+
+## 2026-12-16, 01:25 CET: 0.1.40 is published
+
+- **Published 01:18 CET** (`gh release view`: not a draft, latest, seven files):
+  https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.40. Tag `v0.1.40` on F-Droid commit 7035f75, `full-v0.1.40` on
+  a230e00, `fdroid` pushed. Jobs 6886334 (free + core check), 6886335 (full + check_builds), `jobs/sign-release-0.1.40.sh`
+  (five "compare ok"), files and `NOTES.md` in `release-0.1.40/`. Livia told (650558809). Next version commit: `45L` →
+  `46L to "0.1.41"`, version 46.
+- **HRV (Anton, tonight, `#glucowatch>hrv`):** he asked to prototype it (650555771). Mockup v1 posted 650557637
+  (`jobs/hrv/mockup-1.png`, script in this session's scratchpad, lost on reset: Pillow, DejaVu fonts in
+  `/usr/share/fonts/dejavu-sans-fonts/`). Answered: watch measures beat intervals (Samsung sensor SDK, full build;
+  Samsung Health writes no HRV to Health Connect), phone computes RMSSD per night; other watches get resting heart
+  rate per night plus Health Connect HRV where written; setting Off / nights / day and night, every 15/30/60 min;
+  windows gated by accelerometer stillness and beat quality (650558199, 650558363 answer). Codex brainstorm posted
+  650558859: my plan is the morning debrief (what the day before had), overnight HRV over glucose, and the
+  other-watch fallback in the first build; drop the age-range card. **Next: mockup v2 on his word**, then the build
+  on a branch `hrv`.
+- Longevity clinic meeting 16 Dec (650555467): offered a one-page handout, default none.
+- Still open from before: pulse age (issue 49) on `ppg-input`, the screen from `jobs/ppg/mockup-1.png` next; lead's
+  answer on `SENSOR = 8` (default build at 10:00 CET); lead on Livia's signal-loss report (650552745).
+- gluco-astra's seat has no session tonight; reviews went to `codex exec ... < /dev/null` (with `-i IMG` after the prompt).
