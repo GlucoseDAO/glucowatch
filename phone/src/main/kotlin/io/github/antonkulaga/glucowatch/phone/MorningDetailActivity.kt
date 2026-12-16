@@ -34,6 +34,8 @@ class MorningDetailActivity : PhoneScreenActivity(PhoneDestination.HOME) {
         text(when (m.source) {
             NightSource.HEALTH_CONNECT_HRV -> "RMSSD, one number per night · from Health Connect"
             NightSource.WATCH_BEATS -> "RMSSD, one number per night · from your watch's beat intervals"
+            NightSource.SAMSUNG_HRV -> "RMSSD, one number per night · from your Samsung Health export"
+            NightSource.SAMSUNG_BEATS -> "RMSSD, one number per night · from the beat intervals in your Samsung Health export"
             NightSource.HEALTH_CONNECT_RESTING -> "One number per night · from Health Connect"
             NightSource.HEART_RATE -> "Lowest 5-minute heart rate, one number per night"
         }, 14f, Brand.MUTED)
@@ -50,7 +52,7 @@ class MorningDetailActivity : PhoneScreenActivity(PhoneDestination.HOME) {
                 val minutes = night.windows.firstOrNull()?.let { w -> (w.end - w.start) / 60_000L } ?: 3
                 val skipped = if (night.skipped == 0) "" else " · ${night.skipped} skipped " +
                     if (night.skippedForMovement) "(you moved)" else "(movement or unclear beats)"
-                text(if (m.source == NightSource.HEALTH_CONNECT_HRV) "${night.accepted} " + (if (night.accepted == 1) "value" else "values") + " from Health Connect$skipped"
+                text(if (m.source.ready) "${night.accepted} " + (if (night.accepted == 1) "value" else "values") + " " + m.source.label.replaceFirstChar { it.lowercase() } + skipped
                     else "${night.accepted} calm windows of $minutes min$skipped", 13f, Brand.MUTED, it)
             }
         }
