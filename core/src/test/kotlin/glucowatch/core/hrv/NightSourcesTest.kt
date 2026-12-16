@@ -70,32 +70,85 @@ class NightSourcesTest {
 
     @Test
     fun `resting heart rate from records is the lowest in the night, else one dated on the morning`() {
+        fun one(samples: List<RestingAt>) = ReadyNights.resting(samples, listOf(morning), zone).singleOrNull()?.second
         val inNight = listOf(RestingAt(at(morning, 3), 55.0), RestingAt(at(morning, 5), 52.0), RestingAt(at(morning, 15), 48.0))
-        assertEquals(52.0, ReadyNights.resting(inNight, morning, zone)!!, 1e-9)
-        assertEquals(48.0, ReadyNights.resting(listOf(RestingAt(at(morning, 15), 48.0)), morning, zone)!!, 1e-9)
-        assertNull(ReadyNights.resting(listOf(RestingAt(at(morning.minusDays(2), 15), 48.0)), morning, zone))
+        assertEquals(52.0, one(inNight)!!, 1e-9)
+        assertEquals(48.0, one(listOf(RestingAt(at(morning, 15), 48.0)))!!, 1e-9)
+        assertNull(one(listOf(RestingAt(at(morning.minusDays(2), 15), 48.0))))
     }
 
     @Test
-    fun `the card prefers Health Connect HRV, then beats, then Health Connect resting, then heart rate`() {
+    fun `one resting heart rate record counts for one night only`() {
+        // 21:00 on the 15th is inside the night that ends on the 16th; it is not also the 15th's daily value.
+        val evening = listOf(RestingAt(at(morning.minusDays(1), 21), 50.0))
+        assertEquals(listOf(morning to 50.0), ReadyNights.resting(evening, listOf(morning.minusDays(1), morning), zone))
+    }
+
+    @Test
+    fun `a ready-made value is a point, drawn at its time and judged over a window centred on it`() {
+        val t = at(morning, 1, 2) + 30_000L
+        val night = ReadyNights.night(listOf(RmssdAt(t, 40.0)), morning, zone)
+        val w = night.windows.single()
+        assertEquals(t, (w.start + w.end) / 2, "a five-minute value kept at 01:02:30 is drawn at 01:02:30")
+        assertTrue(ReadyNights.night(listOf(RmssdAt(t, 40.0)), morning, zone, movements = listOf(Movement(at(morning, 1, 3), at(morning, 1, 4)))).windows.single().moved)
+        assertTrue(!ReadyNights.night(listOf(RmssdAt(t, 40.0)), morning, zone, movements = listOf(Movement(at(morning, 1, 5), at(morning, 1, 6)))).windows.single().moved)
+    }
+
+    private fun hrvOf(vararg c: Pair<NightSource, List<NightHrv>>) = c.map { (s, n) -> s to { n } }
+    private fun bpmOf(vararg c: Pair<NightSource, List<Pair<LocalDate, Double>>>) = c.map { (s, n) -> s to { n } }
+
+    @Test
+    fun `the card prefers Health Connect HRV, then beats, then the Samsung export, then resting heart rate`() {
         val hc = ReadyNights.nights(listOf(RmssdAt(at(morning, 3), 45.0)), morning, 15, zone)
         val watch = NightHrvs.nights((0 until 5).flatMap { beats(at(morning, 1) + it * 30 * min, 100) }, morning, 15, zone)
-        val resting = listOf(morning to 52.0)
+        val samsung = ReadyNights.nights(listOf(RmssdAt(at(morning, 3), 30.0)), morning, 15, zone)
+        val resting = NightSource.HEALTH_CONNECT_RESTING to listOf(morning to 52.0)
         var heartAsked = false
-        val heart = { heartAsked = true; listOf(morning to 58.0) }
-        assertEquals(NightSource.HEALTH_CONNECT_HRV, NightPick.pick(morning, hc, watch, resting, heart)!!.source)
-        assertEquals(45.0, NightPick.pick(morning, hc, watch, resting, heart)!!.value, 1e-9)
-        assertEquals(NightSource.WATCH_BEATS, NightPick.pick(morning, emptyList(), watch, resting, heart)!!.source)
-        assertEquals(NightSource.HEALTH_CONNECT_RESTING, NightPick.pick(morning, emptyList(), emptyList(), resting, heart)!!.source)
+        val heart = NightSource.HEART_RATE to { heartAsked = true; listOf(morning to 58.0) }
+        fun pick(vararg hrv: Pair<NightSource, List<NightHrv>>, bpm: List<Pair<NightSource, () -> List<Pair<LocalDate, Double>>>> = bpmOf(resting) + heart) =
+            NightPick.pick(morning, hrvOf(*hrv), bpm)
+        assertEquals(NightSource.HEALTH_CONNECT_HRV, pick(NightSource.HEALTH_CONNECT_HRV to hc, NightSource.WATCH_BEATS to watch)!!.source)
+        assertEquals(45.0, pick(NightSource.HEALTH_CONNECT_HRV to hc)!!.value, 1e-9)
+        assertEquals(NightSource.WATCH_BEATS, pick(NightSource.HEALTH_CONNECT_HRV to emptyList(), NightSource.WATCH_BEATS to watch, NightSource.SAMSUNG_HRV to samsung)!!.source)
+        assertEquals(NightSource.SAMSUNG_HRV, pick(NightSource.WATCH_BEATS to emptyList(), NightSource.SAMSUNG_HRV to samsung)!!.source)
+        assertEquals(NightSource.HEALTH_CONNECT_RESTING, pick()!!.source)
         assertTrue(!heartAsked, "heart rate is not read while a better source has last night")
-        val last = NightPick.pick(morning, emptyList(), emptyList(), emptyList(), heart)!!
+        val last = pick(bpm = listOf(heart))!!
         assertEquals(NightSource.HEART_RATE, last.source); assertEquals(58.0, last.value, 1e-9)
         // A source counts only with last night: older Health Connect HRV does not hide last night's beats.
         val old = ReadyNights.nights(listOf(RmssdAt(at(morning.minusDays(1), 3), 45.0)), morning, 15, zone)
-        assertEquals(NightSource.WATCH_BEATS, NightPick.pick(morning, old, watch, resting, heart)!!.source)
-        assertNull(NightPick.pick(morning, emptyList(), emptyList(), listOf(morning.minusDays(1) to 50.0)) { emptyList() })
+        assertEquals(NightSource.WATCH_BEATS, pick(NightSource.HEALTH_CONNECT_HRV to old, NightSource.WATCH_BEATS to watch)!!.source)
+        assertNull(NightPick.pick(morning, emptyList(), bpmOf(NightSource.HEALTH_CONNECT_RESTING to listOf(morning.minusDays(1) to 50.0))))
         assertEquals("From Health Connect", NightSource.HEALTH_CONNECT_HRV.label)
         assertEquals("From your watch's beats", NightSource.WATCH_BEATS.label)
+    }
+
+    @Test
+    fun `Samsung's HRV is its own source, never mixed with Health Connect's`() {
+        val hc = listOf(RmssdAt(at(morning, 3), 60.0))
+        val samsung = listOf(RmssdAt(at(morning, 2), 30.0), RmssdAt(at(morning, 4), 32.0))
+        val bySource = mapOf("health_connect:com.app" to hc, BodySources.SAMSUNG to samsung)
+        val candidates = NightPick.ordered(bySource.mapNotNull { (source, values) ->
+            BodySources.hrv(source)?.let { it to { ReadyNights.nights(values, morning, 15, zone) } } })
+        val metric = NightPick.pick(morning, candidates, emptyList())!!
+        assertEquals(NightSource.HEALTH_CONNECT_HRV, metric.source)
+        assertEquals(60.0, metric.value, 1e-9, "Health Connect's own value, not the median of both")
+        val samsungOnly = NightPick.pick(morning, listOf(NightSource.SAMSUNG_HRV to { ReadyNights.nights(samsung, morning, 15, zone) }), emptyList())!!
+        assertEquals(31.0, samsungOnly.value, 1e-9)
+        assertEquals("From your Samsung Health export", samsungOnly.source.label)
+        assertEquals(NightSource.SAMSUNG_BEATS, BodySources.beats(BodySources.SAMSUNG))
+        assertEquals("From your Samsung Health export", NightSource.SAMSUNG_BEATS.label)
+        assertEquals(NightSource.WATCH_BEATS, BodySources.beats(BodySources.WATCH))
+        assertNull(BodySources.hrv("workout"))
+        assertEquals(listOf(NightSource.HEALTH_CONNECT_HRV, NightSource.WATCH_BEATS, NightSource.SAMSUNG_HRV, NightSource.SAMSUNG_BEATS),
+            NightPick.ordered(listOf(NightSource.SAMSUNG_BEATS to 1, NightSource.SAMSUNG_HRV to 2, NightSource.WATCH_BEATS to 3, NightSource.HEALTH_CONNECT_HRV to 4)).map { it.first })
+    }
+
+    @Test
+    fun `only Health Connect and the paired watch are live, never imports or the debug nights`() {
+        assertTrue(BodySources.live("health_connect:com.sec.android.app.shealth"))
+        assertTrue(BodySources.live(BodySources.WATCH))
+        listOf(BodySources.SAMSUNG, BodySources.DEBUG, "workout", "phone_log").forEach { assertTrue(!BodySources.live(it), it) }
     }
 
     @Test
