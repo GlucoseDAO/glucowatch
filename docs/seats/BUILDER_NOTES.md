@@ -1561,3 +1561,13 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   Sub-agent building it on branch `samsung-import` (worktree `.worktrees/shealth`, from hrv be9a87b): core reader of
   the export zip (HR, HRV bins, night beats, sleep, steps, workouts), phone picker entry, debug extra `importSamsung`.
   Merge into `hrv` after both agents finish; one APK to Anton.
+- 09:40 CET: HRV agent done on `hrv` (26b423f HC HRV + resting HR read, 5c1e260 core RMSSD nights + source order +
+  20:00–12:00 night, ffd00f3 card source line, be9a87b seed signals, fcd56d2/f6eb775 walk line from kept workouts);
+  job 6891116 passed. Its open calls taken as defaults (mine, reversible): one-time Home request for the 2 new
+  permissions; "last night" switches at 05:00; one HC HRV value suffices for a night; its source wording.
+  Emulator cmd-234: whole night on the card (shot DM'd 650643958). Debug seeds now anchor at 20:00, not 23:00.
+- Anton (650642563, `#glucowatch>photo camera`): face-age models missing from model choice, few models in Any model.
+  Claimed phone side (650643300); sub-agent on branch `any-catalog` (`.worktrees/catalog`, from 448e925): live-Hub
+  diagnostic test, catalogue on Any model's first page, photo choice with image models, shots in
+  `glucowatch-data/jobs/catalog/shots/`. glucosuite-ml/builder keeps the models' cards.
+- Anton (650642253) on storage: answered that the import goes through the track store (TsFile/Avro) already.
