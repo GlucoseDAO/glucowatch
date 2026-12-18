@@ -1639,3 +1639,8 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   (tag v0.1.42; fdroid history also holds the unused d2f6aab), full-v0.1.42 on 9d964cf. Jobs 6896367 free, 6896368 full,
   sign-release-0.1.42.sh five compare ok. Emulator cmd-244/245: Home without card, Analysis entry asks HC. Told 650698081.
 - Next version commit `48L to "0.1.43"`. Draft `test-hrv-ae66196` still exists: delete when Anton agrees.
+
+## 2026-12-19
+- 76334fc on main (after 0.1.42): night HRV and beats only from inside recorded sleep on nights that have sleep (core `Asleep`, test `AsleepTest`); the Samsung zip copy stops between buffers when cancelled. core:check and phone debug pass; no emulator check yet. Ships in 0.1.43.
+- Open from Astra (651729858, addressed to Anton): compare nights within one source only, show how many calm windows counted, withhold the comparison on sparse nights.
+- Draft release `test-hrv-ae66196` still waits on the person's word to delete.
