@@ -25,7 +25,15 @@ internal object SamsungHealthImport {
         try {
             progress("Copying the Samsung Health export…")
             (context.contentResolver.openInputStream(uri) ?: error("Could not open the zip.")).use { input ->
-                copy.outputStream().use { input.copyTo(it, 1 shl 16) }
+                // Cancelled between buffers, as the Strava copy is: leaving the page stops the copy, and finally removes it.
+                copy.outputStream().use { output ->
+                    val buffer = ByteArray(1 shl 16)
+                    while (true) {
+                        if (cancelled()) throw CancellationException("Import cancelled")
+                        val n = input.read(buffer); if (n < 0) break
+                        output.write(buffer, 0, n)
+                    }
+                }
             }
             return run(context, copy, cancelled, progress)
         } finally {
