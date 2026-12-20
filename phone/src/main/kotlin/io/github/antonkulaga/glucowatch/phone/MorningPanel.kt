@@ -153,12 +153,12 @@ internal object MorningData {
             windowed?.let { MorningDebrief.lowestWhileHigh(it, nightHighs, settings.unit, zone) })
     }
 
-    private val DEBUG_SIGNALS = setOf("beat_interval", "heartrate", "steps", "hrv_rmssd", "resting_heart_rate")
+    private val DEBUG_SIGNALS = setOf("beat_interval", "heartrate", "steps", "hrv_rmssd", "resting_heart_rate", "sleep_stage")
 
     /**
      * Development only: a file of `signal,offset_ms,value[,end_offset_ms]` lines, offsets from the start of last
      * night on this device, kept in the store as body rows of the source "debug_synthetic". The emulator has no
-     * watch; this is how the morning card can be shown on it. Signals: beat_interval, heartrate, steps, hrv_rmssd, resting_heart_rate.
+     * watch; this is how the morning card can be shown on it. Signals: beat_interval, heartrate, steps, hrv_rmssd, resting_heart_rate, sleep_stage (a session, with its end).
      */
     fun debugSeed(context: Context, file: File, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()) {
         val anchor = clock.from(clock.lastMorning(now, zone), zone)
