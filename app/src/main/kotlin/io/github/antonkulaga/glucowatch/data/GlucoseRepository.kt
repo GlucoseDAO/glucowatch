@@ -55,6 +55,8 @@ data class GlucoseState(
     /** The last fetch failures, oldest first, for the connection check. */
     val failures: List<FailureRecord> = emptyList(),
     val relayedAccount: String? = null,
+    /** Failed tries in a row to reach the paired phone; 0 when the last one worked or the source is not the phone. */
+    val linkFailures: Int = 0,
 ) {
     val latest get() = readings.lastOrNull()
     val forecastMinutes get() = prediction?.points?.lastOrNull()?.let { point ->
@@ -112,6 +114,7 @@ class GlucoseRepository(context: Context) {
             lastError = listOfNotNull(cache.getString("error", null), cache.getString(EXTRA_ERROR, null).takeIf { extras.isNotEmpty() })
                 .joinToString("\n").ifEmpty { null },
             lastFetchMillis = cache.getLong("fetchedAt", 0),
+            linkFailures = if (settings.source == DataSource.PHONE) cache.getInt(LINK_FAILURES, 0) else 0,
             treatments = treatments,
             loop = loop,
             relayedSource = cached(settings, RELAYED_SOURCE).ifEmpty { null }.takeIf { settings.source == DataSource.PHONE },
@@ -134,8 +137,12 @@ class GlucoseRepository(context: Context) {
                 settings.source == DataSource.DEMO -> Unit
                 missing != null -> saveError(missing)
                 else -> runCatching { fetch(settings, pairing) }
-                    .onSuccess(::saveError)
-                    .onFailure { recordFailure(settings, it) }
+                    .onSuccess { saveError(it); cache.edit().putInt(LINK_FAILURES, 0).apply() }
+                    .onFailure {
+                        recordFailure(settings, it)
+                        // Failed tries in a row on the phone link, for the watch's wait before the next ([LinkBackoff]).
+                        if (settings.source == DataSource.PHONE) cache.edit().putInt(LINK_FAILURES, cache.getInt(LINK_FAILURES, 0) + 1).apply()
+                    }
             }
             if (settings.source != DataSource.DEMO) refreshExtras(settings)
             cache.edit().putLong("fetchedAt", System.currentTimeMillis()).apply()
@@ -498,6 +505,7 @@ class GlucoseRepository(context: Context) {
         private const val RELAYED_SOURCE = "relayedSource"
         private const val FALLBACK_ATTEMPT = "fallbackAttempt"
         private const val FAILURES = "failures"
+        private const val LINK_FAILURES = "linkFailures"
         private const val EXTRA = "also:"
         private const val EXTRA_ERROR = "extraError"
         private const val MAX_DOH_ADDRESSES = 3

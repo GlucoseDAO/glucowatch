@@ -134,11 +134,29 @@ class MainActivity : Activity() {
         super.onResume()
         scroll.requestFocus()
         show(GlucoseRepository(this).state())
+        askBatteryOnce()
         if (checkOnReturn) {
             checkOnReturn = false
             if (SettingsStore(this).load().predictionEnabled) return checkPrediction()
         }
         refresh()
+    }
+
+    /**
+     * Once, on the phone link: Android's own question to let GlucoWatch run in the background without battery limits.
+     * A watch app opened rarely is held back by Wear OS, and its 5-minute fetches can then wait for hours (Livia,
+     * 2026-12-21: the watch 6 h behind the phone). The answer is the system's and stays; asked again only if refused
+     * and the person opens Settings › Battery themselves.
+     */
+    private fun askBatteryOnce() {
+        val prefs = getSharedPreferences("asked", MODE_PRIVATE)
+        if (prefs.getBoolean("battery", false) || SettingsStore(this).load().source != DataSource.PHONE) return
+        val power = getSystemService(android.os.PowerManager::class.java)
+        if (power.isIgnoringBatteryOptimizations(packageName)) return
+        prefs.edit().putBoolean("battery", true).apply()
+        runCatching {
+            startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName")))
+        }
     }
 
     override fun onDestroy() {

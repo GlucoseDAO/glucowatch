@@ -92,6 +92,8 @@ class RefreshReceiver : BroadcastReceiver() {
          */
         fun kickIfMissed(context: Context, state: GlucoseState, now: Long = System.currentTimeMillis()) {
             if (now - state.lastFetchMillis < MISSED_MS) return
+            // A wait after failed tries to reach the phone is meant: only an alarm that is late past its own time was missed.
+            if (now < nextAt + 90_000) return
             synchronized(this) {
                 if (now - lastMissedKick < 60_000) return
                 lastMissedKick = now
@@ -123,20 +125,27 @@ class RefreshReceiver : BroadcastReceiver() {
         private fun scheduleNext(context: Context, state: GlucoseState) {
             val now = System.currentTimeMillis()
             val latest = state.latest?.timeMillis
-            val delay = when {
+            val phone = state.settings.source == DataSource.PHONE
+            val delay = glucowatch.core.link.LinkBackoff.delayMs(state.linkFailures) ?: when {
                 state.settings.source == DataSource.DEMO -> INTERVAL_MS
                 latest == null -> INTERVAL_MS
                 else -> {
                     val expected = latest + INTERVAL_MS + 20_000 - now
                     when {
                         expected > 30_000 -> expected.coerceAtMost(INTERVAL_MS + 20_000)
-                        now - latest < 20 * 60_000 -> 60_000L // reading is late: poll every minute for a while
+                        // The reading is late: ask again soon for a while; every 2 minutes over the phone link, whose
+                        // tries cost the watch more than a fetch of its own.
+                        now - latest < 20 * 60_000 -> if (phone) 2 * 60_000L else 60_000L
                         else -> INTERVAL_MS
                     }
                 }
             }
             arm(context, delay)
+            nextAt = now + delay
         }
+
+        /** When the next fetch is due, so a face asking in between does not undo a longer wait ([kickIfMissed]). */
+        @Volatile private var nextAt = 0L
 
         /** One alarm at a time: the same pending intent, so a later call replaces an earlier one. */
         private fun arm(context: Context, delay: Long) {

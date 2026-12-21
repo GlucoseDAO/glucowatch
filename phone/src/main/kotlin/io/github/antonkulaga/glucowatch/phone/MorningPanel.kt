@@ -84,13 +84,18 @@ internal object MorningData {
         val movements = stepRows.filter { (it.value ?: 0.0) > 0 }.map { Movement(it.time, maxOf(it.end ?: it.time, it.time + 60_000L)) } +
             healthSteps.map { Movement(it.startMillis, it.startMillis + glucowatch.core.MyViewSeries.BIN_MS) }
         val mornings = (NIGHTS - 1 downTo 0).map { last.minusDays(it.toLong()) }
+        // Recorded sleep, where there is some: HRV and resting heart rate of such a night come only from inside it.
+        val sleeps = source.read("sleep_stage", from, until).rows.mapNotNull { r -> r.end?.takeIf { it > r.time }?.let { r.time to it } }
+        val nightSpans = mornings.map { clock.from(it, zone) to clock.until(it, zone) }
         // Each source is a candidate of its own (D43): nights and the usual band never mix two of them.
         val hrv = NightPick.ordered(
             tracks.sourcesOf(settings, "hrv_rmssd").mapNotNull { src -> BodySources.hrv(src)?.let { kind -> kind to {
                 val ready = source.read("hrv_rmssd", from, until, source = src).rows.mapNotNull { r -> r.value?.let { if (src == BodySources.SAMSUNG) RmssdAt.samsung(r.time, it) else RmssdAt(r.time, it) } }
+                    .let { Asleep.keep(it, RmssdAt::timeMillis, sleeps, nightSpans) }
                 ReadyNights.nights(ready, last, NIGHTS, zone, clock, movements) } } } +
             tracks.sourcesOf(settings, "beat_interval").mapNotNull { src -> BodySources.beats(src)?.let { kind -> kind to {
                 val beats = source.read("beat_interval", from, until, source = src).rows.mapNotNull { r -> r.value?.let { Beat(r.time, it) } }
+                    .let { Asleep.keep(it, Beat::timeMillis, sleeps, nightSpans) }
                 NightHrvs.nights(beats, last, NIGHTS, zone, clock, movements) } } })
         val resting = tracks.sourcesOf(settings, "resting_heart_rate").filter { BodySources.hrv(it) == NightSource.HEALTH_CONNECT_HRV }.map { src ->
             NightSource.HEALTH_CONNECT_RESTING to {
@@ -103,7 +108,6 @@ internal object MorningData {
         // data you make assumptions on sleep heart rate and if you don't have data you don't clutter the ui").
         val fromHeart = NightSource.HEART_RATE to {
             val heart = source.read("heartrate", from, until).rows.mapNotNull { r -> r.value?.let { HeartRateAt(r.time, it) } }
-            val sleeps = source.read("sleep_stage", from, until).rows.mapNotNull { r -> r.end?.takeIf { it > r.time }?.let { r.time to it } }
             mornings.mapNotNull { m ->
                 val nightFrom = clock.from(m, zone); val nightUntil = clock.until(m, zone)
                 val asleep = sleeps.filter { (a, b) -> b > nightFrom && a < nightUntil }
@@ -149,12 +153,12 @@ internal object MorningData {
             windowed?.let { MorningDebrief.lowestWhileHigh(it, nightHighs, settings.unit, zone) })
     }
 
-    private val DEBUG_SIGNALS = setOf("beat_interval", "heartrate", "steps", "hrv_rmssd", "resting_heart_rate")
+    private val DEBUG_SIGNALS = setOf("beat_interval", "heartrate", "steps", "hrv_rmssd", "resting_heart_rate", "sleep_stage")
 
     /**
      * Development only: a file of `signal,offset_ms,value[,end_offset_ms]` lines, offsets from the start of last
      * night on this device, kept in the store as body rows of the source "debug_synthetic". The emulator has no
-     * watch; this is how the morning card can be shown on it. Signals: beat_interval, heartrate, steps, hrv_rmssd, resting_heart_rate.
+     * watch; this is how the morning card can be shown on it. Signals: beat_interval, heartrate, steps, hrv_rmssd, resting_heart_rate, sleep_stage (a session, with its end).
      */
     fun debugSeed(context: Context, file: File, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()) {
         val anchor = clock.from(clock.lastMorning(now, zone), zone)

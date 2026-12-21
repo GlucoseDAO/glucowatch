@@ -95,7 +95,10 @@ object AlertNotifications {
             .setContentText("${event.mgdl} mg/dL. ${event.message}")
             .setStyle(Notification.BigTextStyle().bigText("${event.mgdl} mg/dL${if (event.predicted) " now; forecast crosses threshold" else ""}. ${event.message}"))
             .setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setContentIntent(open).setAutoCancel(true).setLocalOnly(true).build()
+            .setContentIntent(open).setAutoCancel(true)
+            // The phone's warning goes on to a paired watch through the watch's own app (Galaxy Wearable, Wear OS), so the
+            // watch buzzes with the phone even when its own readings are behind; the watch's own warning stays on the watch.
+            .setLocalOnly(!AlertBridge.onPhone(context)).build()
         try { manager.notify(ID, notification) } catch (_: SecurityException) { return }
         val history = JSONArray(p.getString("history", "[]"))
         history.put(JSONObject().put("time", now).put("title", event.title).put("mgdl", event.mgdl))

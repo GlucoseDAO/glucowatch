@@ -9,6 +9,9 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 
 /** Evaluates only fresh selected-model output. Delivery, acknowledgement and snooze are device-local. */
+/** Whether this is the phone app, whose warnings a paired watch also shows (forwarded by the watch's companion app). */
+object AlertBridge { fun onPhone(context:Context)=context.packageName.contains(".phone") }
+
 object PredictiveAlarmMonitor {
     const val ID=37
     private fun runtime(c:Context)=c.getSharedPreferences("predictive-alarm-runtime",Context.MODE_PRIVATE)
@@ -79,7 +82,7 @@ object PredictiveAlarmMonitor {
         return NotificationCompat.Builder(context,p.getString("channel","").orEmpty()).setSmallIcon(p.getInt("icon",android.R.drawable.ic_lock_idle_alarm))
             .setContentTitle(p.getString("title","Predictive alarm")).setContentText(p.getString("message",""))
             .setStyle(NotificationCompat.BigTextStyle().bigText(p.getString("message",""))).setCategory(Notification.CATEGORY_ALARM)
-            .setVisibility(Notification.VISIBILITY_PRIVATE).setLocalOnly(true).setContentIntent(open).setDeleteIntent(action("ack"))
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setLocalOnly(!AlertBridge.onPhone(context)).setContentIntent(open).setDeleteIntent(action("ack"))
             .addAction(NotificationCompat.Action.Builder(0,"Acknowledge",action("ack")).build())
             .addAction(NotificationCompat.Action.Builder(0,"Snooze",action("snooze")).build()).setSilent(silent).setOnlyAlertOnce(silent).build()
     }

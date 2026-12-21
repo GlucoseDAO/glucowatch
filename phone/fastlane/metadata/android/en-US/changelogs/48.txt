@@ -1,0 +1,1 @@
+Glucose warnings and predictive alarms now reach a paired watch too. Alarms are louder by default: the phone's alarm tone at full volume for a minute. Last night's heart in Analysis leaves out awake readings when sleep is recorded, and leaving a Samsung Health import stops it.
