@@ -1,0 +1,1 @@
+The watch now buzzes when the phone app warns (the phone's warnings and predictive alarms are forwarded to the watch), waits longer between tries when it cannot reach the phone, and asks once to run without battery limits, to save battery.
