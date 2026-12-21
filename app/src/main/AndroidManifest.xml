@@ -24,6 +24,8 @@
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
     <!-- Exact 5-minute refresh. USE_EXACT_ALARM is granted at install on API 33 and later. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Asked once on the phone link, so Wear OS does not hold back the 5-minute fetches of a rarely opened app. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- The face is its own package: the app reads its version (Watch info, and the paired phone shows it). -->
     <queries>
