@@ -511,3 +511,11 @@ a build for F-Droid gets the Health Connect reading alone. The owner tests on a 
 
 Rejected: keeping the card on the heart rate the app already reads, with no new permission (no HRV on any phone);
 HRV from Samsung Health (it does not write it to Health Connect).
+
+## D44 — Night beat recording is off by default; the person turns it on in watch Settings (2026-12-21; amends D43)
+
+The full build's night recorder (D43: Samsung's continuous heart rate tracker from 22:00 to 10:00) starts **off**, and
+watch Settings › Heart rate keeps the choice to turn it on. Livia (2026-12-21) found the night detail of little use and
+her watch drained; Anton: "maybe we can have it off by default and have an on option somewhere in settings?".
+A watch that had never chosen goes to off; one where the person chose Nights keeps it. Rejected: on by default (D43 as
+first built), which spends battery every night for people who never open the night view.
