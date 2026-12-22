@@ -28,9 +28,10 @@ class GlucoseAlertsActivity : AlertsActivity() {
 }
 
 object PhoneAlerts {
-    fun enabled(context:Context)=AlertPreferences(context).load().enabled||PredictiveAlarmPreferences(context).requested
+    fun enabled(context:Context)=AlertPreferences(context).load().enabled||PredictiveAlarmPreferences(context).requested||LockScreenGlucose.enabled(context)
     fun evaluate(context: Context, state: PhoneState) {
         if (PhoneSettingsStore(context).load().configurationKey != state.settings.configurationKey) return
+        runCatching { LockScreenGlucose.update(context, state) }.onFailure { android.util.Log.w("GlucoPhoneAlerts", "Could not update the lock-screen glucose", it) }
         val config = AlertPreferences(context).load()
         val prediction = if (config.enabled && state.settings.source != LinkSource.DEMO)
             PhoneRepository(context).forecast(state, config.forecastMinutes) else null

@@ -511,3 +511,28 @@ a build for F-Droid gets the Health Connect reading alone. The owner tests on a 
 
 Rejected: keeping the card on the heart rate the app already reads, with no new permission (no HRV on any phone);
 HRV from Samsung Health (it does not write it to Health Connect).
+
+## D44 — Night beat recording is off by default; the person turns it on in watch Settings (2026-12-21; amends D43)
+
+The full build's night recorder (D43: Samsung's continuous heart rate tracker from 22:00 to 10:00) starts **off**, and
+watch Settings › Heart rate keeps the choice to turn it on. Livia (2026-12-21) found the night detail of little use and
+her watch drained; Anton: "maybe we can have it off by default and have an on option somewhere in settings?".
+A watch that had never chosen goes to off; one where the person chose Nights keeps it. Rejected: on by default (D43 as
+first built), which spends battery every night for people who never open the night view.
+
+## D45 — The watch keeps asking the phone on a schedule, and asks at once when the app or a tile is opened (2026-12-22)
+
+Livia, choosing among three ways for the phone's readings to reach the watch: "Go c+".
+
+- The watch keeps its 5-minute schedule on the phone link, with the backoff after failed tries (0.1.43). Opening
+  the app asks the phone at once. A tile shown with a reading over 5 minutes old does the same, at most once a minute,
+  while the phone answers ([4e8e4fa](https://github.com/GlucoseDAO/glucowatch/commit/4e8e4fa)).
+- Why: it keeps the watch face as fresh as before and shows no permanent notice. The estimated cost is a few percent
+  of the battery a day; this was not measured.
+- Rejected: A, the watch listening all the time for the phone to push, which needs a permanent notice and the app
+  running, for an estimated 4–7 % a day. Rejected: C, asking only every 15 minutes, which saves an estimated 2–3 % a day
+  more but lets the face fall up to 15 minutes behind.
+- Not possible: the Wearable Data Layer, which links only apps with the same package name (phone
+  `io.github.antonkulaga.glucowatch.phone`, watch `io.github.antonkulaga.glucowatch`), and a broadcast the sleeping
+  watch picks up later, since Bluetooth keeps nothing for a receiver that is asleep. Lifting the wrist wakes the face
+  without telling the app, so the app cannot ask the phone at that moment.

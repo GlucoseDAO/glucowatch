@@ -118,6 +118,11 @@ class MainActivity : Activity() {
             text = "Alarms"; Brand.style(this, primary = false)
             setOnClickListener { startActivity(Intent(this@MainActivity, AlarmsActivity::class.java)) }
         }, wrap(10))
+        // The version page on its own, not only under Settings (Livia, 2026-12-21: "easier and faster to check").
+        column.addView(Button(this).apply {
+            text = "Version"; Brand.style(this, primary = false)
+            setOnClickListener { startActivity(Intent(this@MainActivity, WatchInfoActivity::class.java)) }
+        }, wrap(6))
         column.addView(refresh, wrap(14))
         column.addView(check, wrap(6))
         column.addView(history, wrap(6))
@@ -263,11 +268,25 @@ class MainActivity : Activity() {
                 DataSource.SHARE -> "Dexcom Share · $region"
                 DataSource.NIGHTSCOUT -> "Nightscout · API ${state.settings.nightscoutApi.name.lowercase()}"
                 DataSource.CARELINK -> "CareLink"
-                DataSource.PHONE -> "Phone app" + state.relayedSource?.let { " · $it" }.orEmpty()
+                // When the watch last heard from the phone, so a stalled link shows at a glance (Livia, 2026-12-21).
+                DataSource.PHONE -> "Phone app" + state.relayedSource?.let { " · $it" }.orEmpty() + "\n" + phoneSync(state)
             } + state.settings.extras.joinToString("") { " + " + if (it == DataSource.CARELINK) "CareLink" else it.label },
             state.lastError?.let { "⚠ $it" },
         ).joinToString("\n")
         source.setTextColor(if (state.lastError != null) ChartRenderer.COLOR_HIGH else Brand.MUTED)
+    }
+
+    /** "Synced 23:41" after a good sync with the phone, else how many tries in a row it did not answer. */
+    private fun phoneSync(state: GlucoseState): String {
+        if (state.lastFetchMillis <= 0) return "Not synced yet"
+        val at = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(
+            java.time.Instant.ofEpochMilli(state.lastFetchMillis).atZone(java.time.ZoneId.systemDefault()))
+        if (state.fetchedWithoutPhone > 0) return "Phone away · from ${state.withoutPhoneFrom} " + java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(
+            java.time.Instant.ofEpochMilli(state.fetchedWithoutPhone).atZone(java.time.ZoneId.systemDefault()))
+        if (state.linkFailures > 0) return "Phone not answering · ${state.linkFailures} tries, last $at"
+        // A watch not yet paired also records a try: "Synced" only when the phone answered (its own source's
+        // trouble, "Phone: …", is still an answer).
+        return if (state.lastError == null || state.lastError.startsWith("Phone:")) "Synced $at" else "Not synced"
     }
 
     private fun text(size: Float, color: Int) = TextView(this).apply {

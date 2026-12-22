@@ -28,6 +28,7 @@ import glucowatch.core.ShareFallbackPolicy
 import glucowatch.core.UrlConnectionTransport
 import glucowatch.core.mergeTreatments
 import glucowatch.core.Probe
+import glucowatch.core.link.PhoneFallback
 import glucowatch.core.link.PhoneLink
 import glucowatch.core.link.WatchLinkClient
 import java.net.URI
@@ -57,6 +58,10 @@ data class GlucoseState(
     val relayedAccount: String? = null,
     /** Failed tries in a row to reach the paired phone; 0 when the last one worked or the source is not the phone. */
     val linkFailures: Int = 0,
+    /** When the watch last fetched the phone's account itself, the phone being out of reach ([PhoneFallback]); 0: not since the phone answered. */
+    val fetchedWithoutPhone: Long = 0L,
+    /** "Dexcom" or "Nightscout": what [fetchedWithoutPhone] read. */
+    val withoutPhoneFrom: String = "",
 ) {
     val latest get() = readings.lastOrNull()
     val forecastMinutes get() = prediction?.points?.lastOrNull()?.let { point ->
@@ -111,10 +116,16 @@ class GlucoseRepository(context: Context) {
                 runCatching { DebugModelForecast.predict(appContext, readings, treatments, settings.forecastHorizonMinutes, glucowatch.core.ForecastTherapy.read(listOf(syncCache(settings)) + extras.map { extraCache(settings, it) })) }
                     .onFailure { Log.w(TAG, "Debug ONNX forecast failed", it) }.getOrNull()
                 else predict(settings, readings, loop, phoneForecast),
-            lastError = listOfNotNull(cache.getString("error", null), cache.getString(EXTRA_ERROR, null).takeIf { extras.isNotEmpty() })
+            lastError = listOfNotNull(
+                cache.getString("error", null), cache.getString(EXTRA_ERROR, null).takeIf { extras.isNotEmpty() },
+                cache.getString(FALLBACK_ERROR, null).takeIf { settings.source == DataSource.PHONE && PhoneFallbackStore(appContext).enabled },
+            )
                 .joinToString("\n").ifEmpty { null },
             lastFetchMillis = cache.getLong("fetchedAt", 0),
             linkFailures = if (settings.source == DataSource.PHONE) cache.getInt(LINK_FAILURES, 0) else 0,
+            // Readings the watch fetched itself since the phone last answered, and from where.
+            fetchedWithoutPhone = cache.getLong(FALLBACK_AT, 0L).takeIf { settings.source == DataSource.PHONE && it > cache.getLong(PHONE_OK_AT, 0L) } ?: 0L,
+            withoutPhoneFrom = PhoneFallbackStore(appContext).label,
             treatments = treatments,
             loop = loop,
             relayedSource = cached(settings, RELAYED_SOURCE).ifEmpty { null }.takeIf { settings.source == DataSource.PHONE },
@@ -133,21 +144,88 @@ class GlucoseRepository(context: Context) {
             if (settings.source != DataSource.DEMO && cache.getString(ACCOUNT, null) != settings.accountKey) {
                 cache.edit().clear().putString(ACCOUNT, settings.accountKey).apply()
             }
+            val phone = settings.source == DataSource.PHONE
+            val started = System.currentTimeMillis()
+            val fallback = phone && pairing != null && fallbackActive(settings, started)
             when {
                 settings.source == DataSource.DEMO -> Unit
                 missing != null -> saveError(missing)
-                else -> runCatching { fetch(settings, pairing) }
-                    .onSuccess { saveError(it); cache.edit().putInt(LINK_FAILURES, 0).apply() }
-                    .onFailure {
-                        recordFailure(settings, it)
-                        // Failed tries in a row on the phone link, for the watch's wait before the next ([LinkBackoff]).
-                        if (settings.source == DataSource.PHONE) cache.edit().putInt(LINK_FAILURES, cache.getInt(LINK_FAILURES, 0) + 1).apply()
-                    }
+                // Fetching for itself, the watch asks a phone out of reach only as often as the backoff allows.
+                phone && !PhoneFallback.askPhone(fallback, cache.getInt(LINK_FAILURES, 0), cache.getLong(PHONE_TRY_AT, 0L), started) -> Unit
+                else -> {
+                    if (phone) cache.edit().putLong(PHONE_TRY_AT, started).apply()
+                    runCatching { fetch(settings, pairing) }
+                        .onSuccess {
+                            saveError(it)
+                            cache.edit().putInt(LINK_FAILURES, 0).apply { if (phone) putLong(PHONE_OK_AT, System.currentTimeMillis()).remove(FALLBACK_ERROR) }.apply()
+                        }
+                        .onFailure {
+                            recordFailure(settings, it)
+                            // Failed tries in a row on the phone link, for the watch's wait before the next ([LinkBackoff]).
+                            if (phone) cache.edit().putInt(LINK_FAILURES, cache.getInt(LINK_FAILURES, 0) + 1).apply()
+                        }
+                }
             }
+            if (fallback && cache.getLong(PHONE_OK_AT, 0L) < started) fetchForPhone(settings)
             if (settings.source != DataSource.DEMO) refreshExtras(settings)
             cache.edit().putLong("fetchedAt", System.currentTimeMillis()).apply()
             state()
         }
+    }
+
+    /** [PhoneFallback.active] for this watch: turned on, a login of the phone's current account held, the phone quiet. */
+    private fun fallbackActive(settings: Settings, now: Long): Boolean {
+        val copied = PhoneFallbackStore(appContext)
+        return copied.account() != null &&
+            PhoneFallback.active(copied.enabled, copied.upstream, cached(settings, UPSTREAM), cache.getLong(PHONE_OK_AT, 0L), now)
+    }
+
+    /**
+     * The phone has not answered: fetch its account with the login copied from it. Its readings join the phone's
+     * cached ones, which belong to the same account ([PhoneFallback]); everything else it fetches stays apart under
+     * [FALLBACK], since the phone's treatments and loop are merged from its extras and must not be overwritten.
+     */
+    private fun fetchForPhone(settings: Settings) {
+        val copied = PhoneFallbackStore(appContext)
+        val account = copied.account() ?: return
+        val own = object : SyncCache {
+            private fun same() = cache.getString(ACCOUNT, null) == settings.accountKey && cached(settings, UPSTREAM) == copied.upstream
+
+            override fun get(key: String): String? = when {
+                !same() -> null
+                key == SourceSync.READINGS -> cache.getString(key, null)
+                else -> cache.getString(FALLBACK + key, null)
+            }
+
+            override fun put(values: Map<String, String?>) {
+                if (!same()) return
+                store(settings) { values.forEach { (key, value) -> putString(if (key == SourceSync.READINGS) key else FALLBACK + key, value) } }
+            }
+        }
+        val error = runCatching { SourceSync(own).fetch(account, settings.chartHours) }.exceptionOrNull()
+        if (error == null) cache.edit().putLong(FALLBACK_AT, System.currentTimeMillis()).remove(FALLBACK_ERROR).apply()
+        else {
+            Log.w(TAG, "Fetch without the phone failed", error)
+            cache.edit().putString(FALLBACK_ERROR, "${copied.label}: ${NetworkFailure.describe(error)}").apply()
+        }
+    }
+
+    /**
+     * After a good sync: copy the phone's login when the fallback is on and the phone now relays another account than
+     * the login held (or none is held yet). Once per change of account, not on every sync.
+     */
+    private fun copyLoginForFallback(pairing: PhonePairing, upstream: String) {
+        val copied = PhoneFallbackStore(appContext)
+        if (!copied.enabled || copied.upstream == upstream) return
+        runCatching {
+            PhoneConnection(appContext).open(pairing.address) { _, input, output ->
+                WatchLinkClient(PhonePairingStore(appContext).watchId).account(input, output, pairing.key)
+            }
+        }.onSuccess { account ->
+            if (account.source == glucowatch.core.link.LinkSource.SHARE || account.source == glucowatch.core.link.LinkSource.NIGHTSCOUT) copied.save(account, upstream)
+            else copied.failed("The phone reads ${account.source.name.lowercase()}, which the watch cannot fetch itself.", upstream)
+        // A link that failed is tried again at the next sync: no upstream is recorded for it.
+        }.onFailure { copied.failed(it.message ?: "The phone did not give its login.", "") }
     }
 
     /** Why [of] cannot be fetched yet, as the message for the settings screen, or null when it can. */
@@ -345,6 +423,7 @@ class GlucoseRepository(context: Context) {
             putString(UPSTREAM, snapshot.upstream)
             putString(RELAYED_SOURCE, snapshot.sourceLabel)
         }
+        if (pairing != null) copyLoginForFallback(pairing, snapshot.upstream)
         afterPhoneSync(pairing)
         return snapshot.error?.let { "Phone: $it" }
     }
@@ -506,6 +585,11 @@ class GlucoseRepository(context: Context) {
         private const val FALLBACK_ATTEMPT = "fallbackAttempt"
         private const val FAILURES = "failures"
         private const val LINK_FAILURES = "linkFailures"
+        private const val PHONE_OK_AT = "phoneOkAt"
+        private const val PHONE_TRY_AT = "phoneTryAt"
+        private const val FALLBACK = "withoutPhone:"
+        private const val FALLBACK_AT = "withoutPhoneAt"
+        private const val FALLBACK_ERROR = "withoutPhoneError"
         private const val EXTRA = "also:"
         private const val EXTRA_ERROR = "extraError"
         private const val MAX_DOH_ADDRESSES = 3

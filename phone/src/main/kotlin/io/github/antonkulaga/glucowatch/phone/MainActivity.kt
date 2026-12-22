@@ -1707,6 +1707,13 @@ open class MainActivity : Activity() {
         section("Shortcuts under the chart")
         toggle("Log food", null, homeChoices.logFood) { homeChoices.logFood = it }
         toggle("Log insulin", null, homeChoices.logInsulin) { homeChoices.logInsulin = it }
+        section("Outside the app")
+        toggle("Glucose on the lock screen", "A quiet notification. Anyone holding the phone can read it.", LockScreenGlucose.enabled(this)) { on ->
+            if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_LOCK_SCREEN)
+            LockScreenGlucose.setEnabled(this, on)
+        }
         AlertDialog.Builder(this).setTitle("Customize Home").setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("Done", null).show()
     }
@@ -3572,6 +3579,7 @@ open class MainActivity : Activity() {
         }
         // Asked from Analysis › Last night's heart: the screen opens whatever the answer, and says what it has.
         if (requestCode == REQUEST_NIGHT) { startActivity(Intent(this, MorningDetailActivity::class.java)); return }
+        if (requestCode == REQUEST_LOCK_SCREEN) { LockScreenGlucose.setEnabled(this, LockScreenGlucose.enabled(this)); return }
         if (requestCode == REQUEST_HEART) {
             if (heartOnPending) {
                 heartOnPending = false
@@ -3905,8 +3913,10 @@ open class MainActivity : Activity() {
         // stay usable. The chart keeps the previous forecast until the new one is ready.
         forecastJob?.cancel()
         forecastJob = scope.launch {
-            val forecast = withContext(Dispatchers.Default) { repository.forecast(state, forecastMinutes) }
+            val (forecast, problem) = withContext(Dispatchers.Default) { repository.forecast(state, forecastMinutes).let { it to repository.forecastProblem } }
             showForecast(state, forecast)
+            // No forecast: say why under the number, instead of a bare dash.
+            if (forecast == null && problem != null && state.latest != null) forecastNote.text = problem
         }
     }
 
@@ -4528,6 +4538,7 @@ open class MainActivity : Activity() {
         const val REQUEST_HEART = 3
         const val REQUEST_STEPS = 31
         const val REQUEST_NIGHT = 32
+        const val REQUEST_LOCK_SCREEN = 33
         const val REQUEST_FOOD_PHOTO = 4
         const val REQUEST_CONFIG = 5
         const val REQUEST_EXPORT = 6

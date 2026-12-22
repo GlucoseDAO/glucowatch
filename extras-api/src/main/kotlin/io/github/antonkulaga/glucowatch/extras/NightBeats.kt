@@ -71,7 +71,8 @@ object NightBeats {
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("night_beats", Context.MODE_PRIVATE)
     private fun folder(context: Context) = context.applicationContext.filesDir.resolve("night-beats").also { it.mkdirs() }
 
-    fun mode(context: Context): Mode = prefs(context).getString("mode", null)?.let { m -> Mode.entries.firstOrNull { it.name == m } } ?: Mode.NIGHTS
+    /** Off until the person turns it on in watch Settings (D44): the sensor runs all night, which costs battery. */
+    fun mode(context: Context): Mode = prefs(context).getString("mode", null)?.let { m -> Mode.entries.firstOrNull { it.name == m } } ?: Mode.OFF
 
     fun setMode(context: Context, mode: Mode) {
         prefs(context).edit().putString("mode", mode.name).remove("problem").apply()

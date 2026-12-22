@@ -102,6 +102,27 @@ class RefreshReceiver : BroadcastReceiver() {
             kick(context)
         }
 
+        @Volatile private var lastLookKick = 0L
+
+        /**
+         * Someone is looking at a tile: on the phone link, a reading older than 5 minutes is asked for at once while the
+         * phone answers, at most once a minute (Livia, 2026-12-22: the watch should get the data "when
+         * I get the watch out of sleep"). The app does the same on opening, through its own refresh.
+         */
+        fun kickIfLookedAt(context: Context, state: GlucoseState, now: Long = System.currentTimeMillis()) {
+            if (state.settings.source != DataSource.PHONE) return kickIfMissed(context, state, now)
+            val latest = state.latest?.timeMillis
+            if (latest != null && now - latest < INTERVAL_MS) return
+            // A phone that is not answering is left to the backoff: a tile shown again and again adds no tries.
+            if (state.linkFailures > 0) return kickIfMissed(context, state, now)
+            synchronized(this) {
+                if (now - lastLookKick < 60_000) return
+                lastLookKick = now
+            }
+            Log.i(TAG, "a tile is shown with an old reading: asking the phone now")
+            kick(context)
+        }
+
         fun updateComplications(receiverContext: Context) {
             // A receiver's own context may not bind to services (ReceiverCallNotAllowedException, the stale alarm's
             // crash in 0.1.27); the requesters bind, so they get the application's.
@@ -126,7 +147,8 @@ class RefreshReceiver : BroadcastReceiver() {
             val now = System.currentTimeMillis()
             val latest = state.latest?.timeMillis
             val phone = state.settings.source == DataSource.PHONE
-            val delay = glucowatch.core.link.LinkBackoff.delayMs(state.linkFailures) ?: when {
+            // While the watch fetches the phone's account itself it keeps the normal schedule; the phone is asked less often.
+            val delay = glucowatch.core.link.LinkBackoff.delayMs(state.linkFailures).takeIf { state.fetchedWithoutPhone == 0L } ?: when {
                 state.settings.source == DataSource.DEMO -> INTERVAL_MS
                 latest == null -> INTERVAL_MS
                 else -> {

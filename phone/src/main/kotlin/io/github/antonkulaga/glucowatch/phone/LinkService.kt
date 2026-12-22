@@ -89,17 +89,12 @@ class LinkService : Service() {
     override fun onCreate() {
         super.onCreate()
         val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.channel_link), NotificationManager.IMPORTANCE_MIN))
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val notification = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("Sharing glucose with your watch")
-            .setContentText("Over Bluetooth, only with watches you paired")
-            .setContentIntent(open)
-            .setOngoing(true)
-            .build()
+        val notification = linkNotification(this)
         try {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+            active = true
+            // The glucose takes over this notification; the forecast may take seconds, so not on the main thread.
+            if (LockScreenGlucose.enabled(this)) Thread { LockScreenGlucose.update(this, PhoneRepository(this).state()) }.start()
         } catch (e: Exception) {
             // Android 14 and later refuse a connected-device service without the Nearby devices permission.
             Log.w(TAG, "Cannot start the link service", e)
@@ -116,6 +111,9 @@ class LinkService : Service() {
 
     override fun onDestroy() {
         running = false
+        active = false
+        // The foreground notification goes with the service; the glucose comes back as its own notification.
+        if (LockScreenGlucose.enabled(this)) Thread { LockScreenGlucose.update(this, PhoneRepository(this).state()) }.start()
         runCatching { server?.close() }
         super.onDestroy()
     }
@@ -283,7 +281,24 @@ class LinkService : Service() {
         /** The store's source of what a paired watch recorded itself (D43). */
         const val WATCH_SOURCE = "watch"
         private const val CHANNEL = "link"
-        private const val NOTIFICATION_ID = 1
+        const val NOTIFICATION_ID = 1
+        /** True while the service holds its foreground notification, which then carries the lock-screen glucose. */
+        @Volatile var active = false
+            private set
+
+        /** The link's own notification, hidden from the lock screen (minimum importance). */
+        fun linkNotification(context: Context): Notification {
+            context.getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.channel_link), NotificationManager.IMPORTANCE_MIN))
+            val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            return Notification.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_launcher)
+                .setContentTitle("Sharing glucose with your watch")
+                .setContentText("Over Bluetooth, only with watches you paired")
+                .setContentIntent(open)
+                .setOngoing(true)
+                .build()
+        }
         private const val RETRY_MS = 2_000L
         private const val TIMEOUT_MS = 60_000L
         @Volatile var problem: String? = null

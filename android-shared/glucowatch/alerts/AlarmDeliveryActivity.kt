@@ -26,6 +26,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import glucowatch.core.AlarmVolume
 import glucowatch.core.GlucosePalette
 
 /** A default style or an independent pattern style, with progressive disclosure. */
@@ -57,6 +58,22 @@ abstract class AlarmDeliveryActivity : Activity() {
         body.addView(label(alarmPattern?.styleTitle ?: "Default alert style", if (round) 24f else 30f, bold = true))
         body.addView(label(if (!detailed) "Saved on this watch." else if (alarmPattern == null) "Shared by patterns that use the default style." else
             "Choose a separate sound, vibration or tempo for ${alarmPattern!!.title.lowercase()}.", if (round) 13f else 16f, muted = true))
+        // A quiet device alarm volume makes every alert quiet, whatever is chosen here (Livia, 2026-12-21: "the alarms
+        // on phone are really quiet"). Said at the top, with a button that raises it.
+        val audio = getSystemService(android.media.AudioManager::class.java)
+        val quiet = label("", if (round) 14f else 16f, bold = true).apply { setTextColor(GlucosePalette.ORANGE) }
+        val raise = button("Raise to full") {
+            runCatching { audio.setStreamVolume(android.media.AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM), android.media.AudioManager.FLAG_SHOW_UI) }
+            refresh()
+        }
+        body.addView(quiet); body.addView(raise)
+        refreshers.add {
+            val percent = AlarmVolume.percent(audio.getStreamVolume(android.media.AudioManager.STREAM_ALARM), audio.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM))
+            val low = AlarmVolume.tooLow(percent)
+            quiet.text = if (percent == 0) "⚠ The device alarm volume is off. Alerts make no sound." else "⚠ The device alarm volume is at $percent%. Alerts may be hard to hear."
+            quiet.visibility = if (low) View.VISIBLE else View.GONE
+            raise.visibility = quiet.visibility
+        }
         val inherited = label("", if (round) 14f else 16f, muted = true)
         if (alarmPattern != null) {
             toggle(body, "Use default alert style", { store.usesDefault }) {
@@ -252,6 +269,9 @@ abstract class AlarmDeliveryActivity : Activity() {
     }
 
     private fun refresh() { syncing = true; refreshers.forEach { it() }; syncing = false }
+
+    // The device volume may have changed while this screen was away.
+    override fun onResume() { super.onResume(); refresh() }
     private fun previewStatus(message: String) { status.text = message; stop.visibility = if (preview.isActive) View.VISIBLE else View.GONE }
     override fun onStop() {
         val wasPlaying = preview.isActive
