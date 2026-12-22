@@ -3905,8 +3905,10 @@ open class MainActivity : Activity() {
         // stay usable. The chart keeps the previous forecast until the new one is ready.
         forecastJob?.cancel()
         forecastJob = scope.launch {
-            val forecast = withContext(Dispatchers.Default) { repository.forecast(state, forecastMinutes) }
+            val (forecast, problem) = withContext(Dispatchers.Default) { repository.forecast(state, forecastMinutes).let { it to repository.forecastProblem } }
             showForecast(state, forecast)
+            // No forecast: say why under the number, instead of a bare dash.
+            if (forecast == null && problem != null && state.latest != null) forecastNote.text = problem
         }
     }
 

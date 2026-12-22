@@ -261,9 +261,15 @@ class PhoneRepository(context: Context) {
         }
     }
 
+    /** Why the last [forecast] gave none, in words for Home (Livia, 2026-12-21: the phone "gets sometimes stuck without prediction"); null when it gave one. */
+    @Volatile var forecastProblem: String? = null
+        private set
+
     fun forecast(state: PhoneState, horizonMinutes: Int, allowFallback: Boolean = true): Prediction? {
+        forecastProblem = null
         val latest = state.latest ?: return null
-        if (System.currentTimeMillis() - latest.timeMillis > 15 * 60_000L) return null
+        val age = (System.currentTimeMillis() - latest.timeMillis) / 60_000L
+        if (age > 15) { forecastProblem = "No forecast: the newest reading is $age min old."; return null }
         val predictor = if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor() ?: if(allowFallback)glucowatch.core.LinearTrendPredictor()else null
             else Predictors.byId(state.settings.predictorId)
         // The same question gets the same answer without running the model again: Home, the warnings and each watch
@@ -274,12 +280,13 @@ class PhoneRepository(context: Context) {
         val key = ForecastKey(state.settings.accountKey, state.settings.predictorId, predictor, horizonMinutes, state.readings, log, state.therapy)
         synchronized(forecasts) { forecasts.firstOrNull { it.first == key } }?.let { return it.second }
         // A forecast that failed is not kept: the next call tries again, as before.
-        return predictor?.let { runCatching {
+        if (predictor == null) { forecastProblem = "No forecast: the imported model is not ready."; return null }
+        return predictor.let { runCatching {
             val minutes = if (state.settings.predictorId == OnnxPredictor.ID) minOf(horizonMinutes, it.defaultHorizonMinutes) else horizonMinutes
             if (it is GlucoseDaoPredictor) it.predict(state.readings, log!!.treatments, minutes, state.therapy, log.plan, madeAt = now)
                 else it.predict(state.readings, minutes)
         }
-            .onFailure { Log.w(TAG, "Predictor ${state.settings.predictorId} failed", it) }
+            .onFailure { Log.w(TAG, "Predictor ${state.settings.predictorId} failed", it); forecastProblem = "No forecast: the model failed (${it.message ?: it.javaClass.simpleName})." }
             .getOrNull() }?.let(::present)?.also { made ->
                 synchronized(forecasts) { forecasts.addLast(key to made); while (forecasts.size > 6) forecasts.removeFirst() }
             }
