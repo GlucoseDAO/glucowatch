@@ -109,6 +109,8 @@ class SettingsActivity : Activity() {
     private lateinit var pairButton: Button
     private lateinit var cancelPairButton: Button
     private lateinit var copyButton: Button
+    private lateinit var withoutPhone: CheckBox
+    private lateinit var withoutPhoneHint: TextView
     private lateinit var codeBlock: View
     private lateinit var codeView: TextView
 
@@ -257,6 +259,12 @@ class SettingsActivity : Activity() {
         }
         phoneResult = TextView(this).apply { textSize = 12f; gravity = Gravity.CENTER; setTextColor(Brand.TEXT) }
         copyButton = Button(this).apply { text = "Copy login from phone"; Brand.style(this, primary = false); setOnClickListener { copyLogin() } }
+        val fallback = io.github.antonkulaga.glucowatch.data.PhoneFallbackStore(this)
+        withoutPhone = CheckBox(this).apply {
+            text = "Without the phone, fetch myself"; isChecked = fallback.enabled
+            setOnCheckedChangeListener { _, on -> fallback.enabled = on; updatePhone() }
+        }
+        withoutPhoneHint = hint("")
 
         listOf(label("Glucose from"), source).forEach(column::addView)
         alsoFromNotes = listOf(
@@ -270,7 +278,7 @@ class SettingsActivity : Activity() {
         nightscoutFields.forEach(column::addView)
         carelinkFields.forEach(column::addView)
         phoneFields.forEach(column::addView)
-        listOf(label("Phone"), phoneStatus, pairButton, cancelPairButton, codeBlock, copyButton, phoneResult).forEach(column::addView)
+        listOf(label("Phone"), phoneStatus, pairButton, cancelPairButton, codeBlock, copyButton, phoneResult, withoutPhone, withoutPhoneHint).forEach(column::addView)
         val forecastLabel = label("Forecast")
         heartButton = Button(this).apply {
             text = "Allow heart rate"; Brand.style(this, primary = false)
@@ -459,6 +467,15 @@ class SettingsActivity : Activity() {
         cancelPairButton.visibility = if (pairingSearch != null) View.VISIBLE else View.GONE
         codeBlock.visibility = if (pending) View.VISIBLE else View.GONE
         copyButton.visibility = if (pairing != null && !pending && pairingSearch == null) View.VISIBLE else View.GONE
+        val fallback = io.github.antonkulaga.glucowatch.data.PhoneFallbackStore(this)
+        withoutPhone.visibility = copyButton.visibility
+        withoutPhoneHint.visibility = copyButton.visibility
+        withoutPhoneHint.text = when {
+            !fallback.enabled -> "After 15 min without the phone, the watch reads the phone's Dexcom or Nightscout itself. Copies the phone's login."
+            fallback.problem != null -> "⚠ ${fallback.problem}"
+            fallback.account() != null -> "Uses the phone's ${fallback.label} login, copied at the last sync."
+            else -> "The phone's login is copied at the next sync."
+        }
         if (::carelinkButton.isInitialized) updateCareLink()
     }
 

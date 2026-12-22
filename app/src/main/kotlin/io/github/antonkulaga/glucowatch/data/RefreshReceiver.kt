@@ -126,7 +126,8 @@ class RefreshReceiver : BroadcastReceiver() {
             val now = System.currentTimeMillis()
             val latest = state.latest?.timeMillis
             val phone = state.settings.source == DataSource.PHONE
-            val delay = glucowatch.core.link.LinkBackoff.delayMs(state.linkFailures) ?: when {
+            // While the watch fetches the phone's account itself it keeps the normal schedule; the phone is asked less often.
+            val delay = glucowatch.core.link.LinkBackoff.delayMs(state.linkFailures).takeIf { state.fetchedWithoutPhone == 0L } ?: when {
                 state.settings.source == DataSource.DEMO -> INTERVAL_MS
                 latest == null -> INTERVAL_MS
                 else -> {

@@ -281,6 +281,8 @@ class MainActivity : Activity() {
         if (state.lastFetchMillis <= 0) return "Not synced yet"
         val at = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(
             java.time.Instant.ofEpochMilli(state.lastFetchMillis).atZone(java.time.ZoneId.systemDefault()))
+        if (state.fetchedWithoutPhone > 0) return "Phone away · from ${state.withoutPhoneFrom} " + java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(
+            java.time.Instant.ofEpochMilli(state.fetchedWithoutPhone).atZone(java.time.ZoneId.systemDefault()))
         if (state.linkFailures > 0) return "Phone not answering · ${state.linkFailures} tries, last $at"
         // A watch not yet paired also records a try: "Synced" only when the phone answered (its own source's
         // trouble, "Phone: …", is still an answer).
