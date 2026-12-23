@@ -27,6 +27,7 @@ internal class PageScroll(context: Context) : ScrollView(context) {
     private var stops = intArrayOf(0)
     private var pageTops = intArrayOf(0)
     private var flung = false
+    private var downY = 0
     private var rotary = 0f
     private var lastRotaryMove = 0L
     private var shown = -1
@@ -80,14 +81,23 @@ internal class PageScroll(context: Context) : ScrollView(context) {
         if (smooth) smoothScrollTo(0, y) else scrollTo(0, y)
     }
 
+    // Here, not in onTouchEvent: a swipe that starts on a button reaches this view only by interception, without its DOWN.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) { flung = false; downY = scrollY }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) flung = false
         val handled = super.onTouchEvent(ev)
-        if ((ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) && !flung) settle(0)
+        if ((ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) && !flung) {
+            // A slow swipe still turns the page once it has gone an eighth of the screen; a shorter one springs back.
+            val moved = scrollY - downY
+            settle(if (abs(moved) > height / 8) moved else 0)
+        }
         return handled
     }
 
-    /** A fling goes one stop in its direction, never several pages at once. */
+    /** A fling goes one stop in its direction from where the touch began, never several pages at once. */
     override fun fling(velocityY: Int) {
         flung = true
         settle(velocityY)

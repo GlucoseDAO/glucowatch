@@ -64,10 +64,10 @@ class MainActivity : Activity() {
         // through the middle. No clock, battery or heart rate here: the face has them.
         val side = (screen * 0.09).toInt()
         value = TextView(this).apply {
-            textSize = 38f; gravity = Gravity.CENTER; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            textSize = 35f; gravity = Gravity.CENTER; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             includeFontPadding = false
         }
-        status = text(13f, Brand.MUTED)
+        status = text(12f, Brand.MUTED)
         iob = chip(ChartRenderer.COLOR_INSULIN)
         cob = chip(ChartRenderer.COLOR_CARBS)
         chips = LinearLayout(this).apply {
@@ -75,17 +75,17 @@ class MainActivity : Activity() {
             addView(iob); addView(cob, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
         }
         chart = ImageView(this).apply { adjustViewBounds = true }
-        forecast = text(13f, ChartRenderer.COLOR_FORECAST)
+        forecast = text(12f, ChartRenderer.COLOR_FORECAST)
         therapy = text(12f, Brand.TEXT).apply { setLineSpacing(dp(2).toFloat(), 1f) }
         source = text(11f, Brand.MUTED)
 
-        val glucose = page(side, screen).apply {
+        val glucose = page(side, screen, top = 0.06, bottom = 0.03).apply {
             addView(value, wrap(0))
             addView(status, wrap(2))
             // Rim to rim, like the face: the chart ignores the page's side padding.
-            addView(chart, wrap(6).apply { marginStart = -side; marginEnd = -side })
-            addView(forecast, wrap(4))
-            addView(chips, wrap(6))
+            addView(chart, wrap(4).apply { marginStart = -side; marginEnd = -side })
+            addView(forecast, wrap(2))
+            addView(chips, wrap(4))
         }
         val actions = page(side, screen).apply {
             addView(row(
@@ -218,7 +218,7 @@ class MainActivity : Activity() {
         chips.visibility = if (fresh == null) View.GONE else View.VISIBLE
 
         val width = resources.displayMetrics.widthPixels
-        chart.setImageBitmap(ChartRenderer.render(state, width, (width * 0.38).toInt(), edge = true, appMarks = true))
+        chart.setImageBitmap(ChartRenderer.render(state, width, (width * 0.34).toInt(), edge = true, appMarks = true))
 
         val p = state.prediction?.points?.lastOrNull()
         val fromLoop = state.settings.predictorId == LoopStatus.MODEL_ID && state.settings.source in GlucoseRepository.LOOP_SOURCES
@@ -274,10 +274,10 @@ class MainActivity : Activity() {
     }
 
     /** One screen of the pager: a centred column inside the circle. */
-    private fun page(side: Int, screen: Int) = LinearLayout(this).apply {
+    private fun page(side: Int, screen: Int, top: Double = 0.1, bottom: Double = 0.1) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
-        setPadding(side, (screen * 0.1).toInt(), side, (screen * 0.1).toInt())
+        setPadding(side, (screen * top).toInt(), side, (screen * bottom).toInt())
         clipToPadding = false  // the chart reaches into the side padding
     }
 
@@ -313,8 +313,8 @@ class MainActivity : Activity() {
 
     /** A rounded pill with a dark fill and the value in [color]. */
     private fun chip(color: Int) = TextView(this).apply {
-        textSize = 13f; setTextColor(color); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        setPadding(dp(10), dp(4), dp(10), dp(4))
+        textSize = 12f; setTextColor(color); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setPadding(dp(9), dp(3), dp(9), dp(3))
         background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Brand.SURFACE) }
     }
 
