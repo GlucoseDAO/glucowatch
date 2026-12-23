@@ -73,7 +73,7 @@ class Rotary:
 
 
 def tap(desc):
-    xml = S.adb('shell', 'uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml', check=False)
+    xml = dump()
     match = re.search(r'content-desc="' + re.escape(desc) + r'"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
     if not match:
         return False
@@ -87,26 +87,65 @@ def open_app():
     S.nap(6)
 
 
+def dump():
+    return S.adb('shell', 'uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml', check=False)
+
+
+def current_page():
+    """The page the app says it shows ("Page 2 of 3" on the page dots), not any movement on screen."""
+    match = re.search(r'content-desc="Page (\d+) of \d+"', dump())
+    return int(match.group(1)) if match else 0
+
+
+def turn_to(page, out, name, limit=5):
+    """Bezel detents until the app reports [page]; returns how many it took, or 0 if it never got there."""
+    for turns in range(1, limit + 1):
+        now = current_page()
+        if now == page:
+            return turns - 1
+        Rotary.turn(-1 if page > now else 1, out, name)
+    return limit if current_page() == page else 0
+
+
 def pages(case, out):
-    """The three pages by bezel; returns their files. Then back up by bezel, then down and up by swipe."""
+    """Each page by bezel, the last one turned to its end; back to page 1; a swipe; the bezel after Settings."""
+    from PIL import Image
     open_app()
     files = [out / f'{case}-page1.png']
     shot(files[0])
+    note(f'{case}: page 1 reported: {current_page() == 1}')
     for page in (2, 3):
-        moved = Rotary.turn(-1, out, f'{case}-page{page}')
+        turns = turn_to(page, out, f'{case}-page{page}')
+        shot(out / f'{case}-page{page}.png')
         files.append(out / f'{case}-page{page}.png')
-        note(f'{case}: bezel to page {page}: {"moved" if moved else "DID NOT MOVE"}')
-    back = Rotary.turn(1, out, f'{case}-back2') and Rotary.turn(1, out, f'{case}-back1')
-    same = hashlib.md5((out / f'{case}-back1.png').read_bytes()).digest() == hashlib.md5(files[0].read_bytes()).digest()
-    note(f'{case}: bezel back to page 1: {"yes" if back else "NO"}{", same picture as at the start" if same else ", picture differs (a refresh may have landed)"}')
+        note(f'{case}: bezel to page {page}: ' + (f'{turns} detent(s)' if turns else 'NOT REACHED'))
+    # The rest of the last page: turn until the picture stops changing.
+    extra = 0
+    while extra < 4 and Rotary.turn(-1, out, f'{case}-page3-end'):
+        extra += 1
+    if extra:
+        files.append(out / f'{case}-page3-end.png')
+    xml = dump()
+    whole = re.search(r'content-desc="Check prediction"[^>]*?bounds="\[\d+,\d+\]\[\d+,(\d+)\]"', xml)
+    note(f'{case}: end of page 3 after {extra} more detent(s); Check prediction bottom edge at '
+         f'{whole.group(1) if whole else "?"} of {2 * S.MIDDLE} px')
+    back = turn_to(1, out, f'{case}-back')
+    note(f'{case}: bezel back to page 1: ' + (f'{back} detent(s)' if back else 'NOT REACHED'))
     m = S.MIDDLE
     S.adb('shell', 'input', 'swipe', str(m), str(m * 16 // 10), str(m), str(m * 6 // 10), '300')
     S.nap(1.5)
-    swiped = shot(out / f'{case}-swipe2.png') == hashlib.md5(files[1].read_bytes()).hexdigest()
-    S.adb('shell', 'input', 'swipe', str(m), str(m * 6 // 10), str(m), str(m * 16 // 10), '300')
-    S.nap(1.5)
-    note(f'{case}: one swipe up lands on page 2 exactly: {"yes" if swiped else "no (compare " + case + "-swipe2.png)"}')
-    from PIL import Image
+    note(f'{case}: one swipe up shows page {current_page()}')
+    shot(out / f'{case}-swipe2.png')
+    # The wheel after a round trip to Settings: the pager must take the bezel again.
+    if tap('Settings'):
+        S.nap(3)
+        S.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        S.nap(2)
+        before = current_page()
+        Rotary.turn(-1, out, f'{case}-after-settings')
+        note(f'{case}: bezel after Settings and Back: page {before} -> {current_page()}')
+    else:
+        note(f'{case}: Settings not found on the swiped page')
     S.side_by_side([S.round_frame(Image.open(f)) for f in files]).save(out / f'{case}-pages.png')
     return files
 
@@ -142,8 +181,8 @@ def buttons(out):
     for page, items in BUTTONS.items():
         for name, activity in items:
             open_app()
-            for _ in range(page - 1):
-                Rotary.turn(-1, out, '_nav')
+            if not turn_to(page, out, '_nav') and page != 1:
+                note(f'page {page} not reached for "{name}"')
             if not tap(name):
                 note(f'button "{name}" on page {page}: NOT FOUND')
                 continue

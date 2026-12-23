@@ -86,7 +86,8 @@ class MainActivity : Activity() {
             addView(chips, wrap(4))
             // Rim to rim, like the face: the chart ignores the page's side padding.
             addView(chart, wrap(4).apply { marginStart = -side; marginEnd = -side })
-            addView(forecast, wrap(2))
+            // Narrower than the page: it sits low, where the circle is narrow, and wraps there instead of running off it.
+            addView(forecast, across(screen, 0.66, 2))
         }
         val actions = page((screen * 0.12).toInt(), screen, top = 0.08, bottom = 0.08).apply {
             addView(row(
@@ -107,7 +108,7 @@ class MainActivity : Activity() {
         }
         pager = PageScroll(this).apply { addPage(glucose); addPage(actions); addPage(more) }
         val dots = PageDots(this).apply { count = pager.pageCount() }
-        pager.onPage = { dots.current = it }
+        pager.onPage = { dots.current = it; dots.contentDescription = "Page ${it + 1} of ${pager.pageCount()}" }
         setContentView(FrameLayout(this).apply {
             addView(pager, FrameLayout.LayoutParams(-1, -1))
             addView(dots, FrameLayout.LayoutParams(-1, -1))
