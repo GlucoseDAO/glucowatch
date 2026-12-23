@@ -480,7 +480,7 @@ class GlucoseRepository(context: Context) {
     /**
      * Sends the paired phone the lines of the refresh log it has not had ([FetchLog.unsent]), at most once an hour,
      * so the phone's "Share logs" carries the watch's log too. Rides on a sync that runs anyway: no wake-up of its own.
-     * A phone app before 0.1.46 does not know the request; the lines stay, and the watch asks again an hour later.
+     * A phone app before 0.1.45 does not know the request; the lines stay, and the watch asks again an hour later.
      * Blocks while it sends: call it off the fetch.
      */
     private fun sendRefreshLog(pairing: PhonePairing) {

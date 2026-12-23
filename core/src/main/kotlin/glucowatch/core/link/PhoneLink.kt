@@ -70,7 +70,7 @@ object PhoneLink {
     internal const val SENSOR = 8
 
     /**
-     * Added in 0.1.46, without a version change: the watch sends the lines of its refresh log the phone has not had
+     * Added in 0.1.45, without a version change: the watch sends the lines of its refresh log the phone has not had
      * ([glucowatch.core.FetchLogText]), at most [LOG_MAX_LINES] lines of at most [LOG_MAX_LINE] characters, so the
      * phone can share them with its own. A phone app without it answers "Unknown request", which the watch reads as
      * "keep them for a later phone".
@@ -225,7 +225,7 @@ class WatchLinkClient(private val watchId: ByteArray) {
     }
 
     /**
-     * Sends refresh-log [lines]. True once the phone kept them; false when the phone app is from before 0.1.46 and does
+     * Sends refresh-log [lines]. True once the phone kept them; false when the phone app is from before 0.1.45 and does
      * not know the request. Any other refusal is a [LinkException].
      */
     fun log(input: InputStream, output: OutputStream, key: ByteArray, lines: List<String>): Boolean = try {

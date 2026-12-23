@@ -188,7 +188,7 @@ extra wakeups, so it costs no battery of its own. It keeps the last 7 days.
   A refresh that ran 2 minutes or more after its scheduled time says how late it was, and one in Doze says
   "doze".
 
-**On the phone (from 0.1.46):** the phone keeps the same kind of log for its own fetches, one line each time it
+**On the phone (from 0.1.45):** the phone keeps the same kind of log for its own fetches, one line each time it
 fetches from your source. Demo data never fetches, so it writes nothing. A paired watch sends the phone its log
 about once an hour, after a sync it makes anyway. To read both, open GlucoPhone, then **About**, then
 **Troubleshooting**, and scroll down to **Refresh log**. It shows the trouble of each device, its battery drain and
@@ -200,7 +200,7 @@ battery saving.
 drive. The files stay on the phone until you do. They hold times, battery levels and the age of each reading, but
 no glucose values.
 
-**Without the phone app, or with a watch before 0.1.46:** connect the watch to a computer over Wi-Fi debugging
+**Without the phone app, or with a watch before 0.1.45:** connect the watch to a computer over Wi-Fi debugging
 ([install-watch.md](install-watch.md)) and run `uv run scripts/watch_diagnose.py` from a clone of this repository.
 It saves a zip on the computer that holds the watch's log (`fetch-log.csv`) and its system logs.
 

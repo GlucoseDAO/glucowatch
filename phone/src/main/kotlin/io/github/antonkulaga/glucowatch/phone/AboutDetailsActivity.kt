@@ -116,7 +116,7 @@ open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
         logSummary(phone,"Android","No line yet. The phone writes one each time it fetches from your source; demo data never fetches.")
         val prefs=getSharedPreferences("fetch_log",MODE_PRIVATE);val at=prefs.getLong("watch_at",0L)
         text(if(at>0)"Watch (${prefs.getString("watch_name","paired watch")}, last sent ${android.text.format.DateUtils.formatDateTime(this,at,android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_ABBREV_MONTH)})"else"Watch",16f)
-        logSummary(PhoneFetchLog.lines(PhoneFetchLog.watchFile(this)),"Wear OS","Nothing from a watch yet. A paired watch with GlucoWatch 0.1.46 or later sends its log about once an hour, after it syncs with this phone. The watch also shows its own log: GlucoWatch → Settings → Connection check.")
+        logSummary(PhoneFetchLog.lines(PhoneFetchLog.watchFile(this)),"Wear OS","Nothing from a watch yet. A paired watch with GlucoWatch 0.1.45 or later sends its log about once an hour, after it syncs with this phone. The watch also shows its own log: GlucoWatch → Settings → Connection check.")
         button("Share logs"){
             val share=PhoneFetchLog.shareIntent(this)
             if(share==null)message("There is no log to share yet.")else startActivity(share)
