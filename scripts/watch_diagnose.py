@@ -24,6 +24,7 @@ What it saves, each as its own text file in the zip:
     bluetooth.txt     paired devices and the link to the phone
     log-app.txt       the system log lines from the app's process and its tags
     log-full.txt      the whole system log buffer, for what the app's own lines do not show
+    fetch-log.csv     the watch's own log of every refresh in the last week (from 0.1.45 on)
     errors.txt        any command here that failed, with its message
 """
 from __future__ import annotations
@@ -113,6 +114,8 @@ def main() -> None:
         + '\n' + shell('logcat', '-d', '-v', 'threadtime', '-s', *[f'{t}:V' for t in TAGS]),
         'log-full.txt': shell('logcat', '-d', '-v', 'threadtime', '-b', 'main,system,crash,events', timeout=240),
     }
+    log_path = f'/sdcard/Android/data/{APP}/files/fetch-log.csv'
+    files['fetch-log.csv'] = shell('cat', log_path).split('\n', 1)[-1]
     files['errors.txt'] = '\n'.join(errors) or 'none\n'
 
     stamp = dt.datetime.now().strftime('%Y%m%d-%H%M%S')
