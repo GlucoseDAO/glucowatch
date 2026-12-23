@@ -405,3 +405,5 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
 - **Pending, mine:** when #39 merges (the Home Forecast number becomes +30 min), update scripts/meal_forecast_check.py. Its Home-vs-snapshot match uses the snapshot endpoint, so it would report inconclusive. PR marks: #39 posted 13:5x UTC; #31 comment only; #30, #29 and #33 merged.
 - **Done:** #39 is merged (fbdba23 and 6ecb759, identical trees); fix/pr39-review is deleted.
 - **Open, 2026-12-23:** Livia asked (654444411) to make every public KronLSTM item on Hugging Face private. Asked Anton (654445106, copied as keep `decision-kron-private`): R.80 is the app's default forecast (HuggingFaceModel.DEFAULT_GLUCOSE_DAO), the kron-ppg models feed pulse age. Nothing changed until he answers.
+
+- 2026-12-24: Livia (654497609) wants a log on watch and phone and how to find and pass it on. Told her the script steps and the 0.1.45 watch log (Settings > Connection check); phone log and export routed to the lead (fetch-log). Pending: once it lands, add "find and pass on the log" to docs/usage.md.
