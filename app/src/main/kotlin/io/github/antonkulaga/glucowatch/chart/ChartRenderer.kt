@@ -127,16 +127,16 @@ object ChartRenderer {
         washOnly: Boolean = false,
         amounts: Boolean = true,
         caption: Boolean = true,
-        marks: Boolean = false,
+        appMarks: Boolean = false,
     ): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val s = state.settings
-        // [marks], the app's own chart: the forecast only to the right of the last reading, that reading's time
+        // [appMarks], the app's own chart: the forecast only to the right of the last reading, that reading's time
         // above it, and the forecast's end value inside the circle. The face and the tiles keep theirs.
         val lastReadingMillis = state.readings.lastOrNull { it.timeMillis <= now }?.timeMillis
         val forecast = state.prediction?.points.orEmpty()
-            .let { points -> if (marks && lastReadingMillis != null) points.filter { it.timeMillis > lastReadingMillis } else points }
+            .let { points -> if (appMarks && lastReadingMillis != null) points.filter { it.timeMillis > lastReadingMillis } else points }
         val glanceStyle = palette === Palette.GLUCOSE_ALL || palette === Palette.GLUCOSE_LIGHT
         val inset = if (edge && !overlay) width * 0.07f else 0f
 
@@ -367,7 +367,7 @@ object ChartRenderer {
             c.drawCircle(cx, cy, stroke * if (glanceStyle) 2.5f else 1.5f, paint)
         }
 
-        if (marks && last != null) {
+        if (appMarks && last != null) {
             val small = Paint(label).apply { this.textSize = textSize * 0.95f; textAlign = Paint.Align.LEFT; typeface = Typeface.DEFAULT_BOLD }
             val taken = mutableListOf<RectF>()
             fun place(text: String, cx: Float, cy: Float, color: Int) {

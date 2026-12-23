@@ -218,7 +218,7 @@ class MainActivity : Activity() {
         chips.visibility = if (fresh == null) View.GONE else View.VISIBLE
 
         val width = resources.displayMetrics.widthPixels
-        chart.setImageBitmap(ChartRenderer.render(state, width, (width * 0.38).toInt(), edge = true, marks = true))
+        chart.setImageBitmap(ChartRenderer.render(state, width, (width * 0.38).toInt(), edge = true, appMarks = true))
 
         val p = state.prediction?.points?.lastOrNull()
         val fromLoop = state.settings.predictorId == LoopStatus.MODEL_ID && state.settings.source in GlucoseRepository.LOOP_SOURCES
