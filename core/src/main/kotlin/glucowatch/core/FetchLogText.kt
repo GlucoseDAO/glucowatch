@@ -40,6 +40,27 @@ object FetchLogText {
         return body(lines).filter { it.isNotBlank() }.map { line -> head.zip(line.split(',')).toMap() }
     }
 
+    /** [lines] with only the rows of the last week ([KEEP_MS]) before [now], header first. What is shown and sent. */
+    fun recent(lines: List<String>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<String> {
+        val since = format(now - KEEP_MS, zone)
+        return listOf(HEADER) + body(lines).filter { it.isNotBlank() && it >= since }
+    }
+
+    /** Whether a file whose first data line is [firstLine] and whose size is [bytes] must be trimmed before [now]. */
+    fun needsTrim(firstLine: String?, bytes: Long, now: Long, zone: ZoneId = ZoneId.systemDefault(), maxBytes: Long = MAX_BYTES): Boolean =
+        bytes > maxBytes || (firstLine != null && firstLine.isNotBlank() && firstLine < format(now - KEEP_MS, zone))
+
+    /**
+     * Writes a copy of the log [source] to [dest] as it is at [now], last week's rows only: what a share hands out, so
+     * lines written later never reach the recipient. False when the copy has no row.
+     */
+    fun snapshot(source: java.io.File, dest: java.io.File, now: Long, zone: ZoneId = ZoneId.systemDefault()): Boolean {
+        val lines = if (source.isFile) recent(source.readLines(), now, zone) else listOf(HEADER)
+        dest.parentFile?.mkdirs()
+        dest.writeText(lines.joinToString("\n", postfix = "\n"))
+        return lines.size > 1
+    }
+
     /** The lines to keep: the last week, and at most half the size cap, so a file never grows past [MAX_BYTES]. */
     fun trimmed(lines: List<String>, now: Long, zone: ZoneId = ZoneId.systemDefault(), maxBytes: Long = MAX_BYTES): List<String> {
         val since = format(now - KEEP_MS, zone)

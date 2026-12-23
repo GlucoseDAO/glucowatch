@@ -45,7 +45,8 @@ object FetchLog {
             val f = file(context)
             if (!f.exists()) f.writeText(HEADER + "\n")
             f.appendText(line(context, trigger, state, started, now) + "\n")
-            if (f.length() > MAX_BYTES) trim(f, now)
+            // Past the size cap or past a week at its first line: a week's rows at most, on each write.
+            if (FetchLogText.needsTrim(f.bufferedReader().use { it.readLine(); it.readLine() }, f.length(), now)) trim(f, now)
         }.onFailure { Log.w("GlucoFetchLog", "could not write the fetch log", it) }
     }
 
@@ -89,9 +90,11 @@ object FetchLog {
 
     /** The last [count] refreshes, newest first, as written. */
     fun last(context: Context, count: Int): List<String> =
-        runCatching { FetchLogText.body(file(context).readLines()).takeLast(count).reversed() }.getOrDefault(emptyList())
+        FetchLogText.body(lines(context)).takeLast(count).reversed()
 
-    private fun lines(context: Context): List<String> = runCatching { file(context).readLines() }.getOrDefault(emptyList())
+    /** The last week's lines, header first: what the screen shows and the phone is sent. */
+    private fun lines(context: Context, now: Long = System.currentTimeMillis()): List<String> =
+        runCatching { FetchLogText.recent(file(context).readLines(), now) }.getOrDefault(emptyList())
 
     /** The kinds of trouble [FetchLogText.gaps] finds, newest first, as (when, what the log says about it). */
     fun gaps(context: Context, minutes: Long = 12): List<Pair<String, String>> = FetchLogText.gaps(lines(context), minutes, "Wear OS")
@@ -106,7 +109,7 @@ object FetchLog {
     fun unsent(context: Context, now: Long = System.currentTimeMillis()): Pair<List<String>, String>? {
         val prefs = context.getSharedPreferences("fetch_log", Context.MODE_PRIVATE)
         if (now - prefs.getLong("sent_at", 0L) in 0 until SEND_EVERY_MS) return null
-        val lines = FetchLogText.newerThan(lines(context), prefs.getString("sent_mark", null))
+        val lines = FetchLogText.newerThan(lines(context, now), prefs.getString("sent_mark", null))
         return if (lines.isEmpty()) null else lines to lines.last().take(19)
     }
 

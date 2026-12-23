@@ -30,7 +30,9 @@ object PhoneFetchLog {
     fun phoneFile(context: Context) = File(folder(context), PHONE_FILE)
     fun watchFile(context: Context) = File(folder(context), WATCH_FILE)
 
-    fun lines(file: File): List<String> = runCatching { if (file.isFile) file.readLines() else emptyList() }.getOrDefault(emptyList())
+    /** The last week's lines of [file], header first; empty when it has none. */
+    fun lines(file: File, now: Long = System.currentTimeMillis()): List<String> =
+        runCatching { if (file.isFile) FetchLogText.recent(file.readLines(), now) else emptyList() }.getOrDefault(emptyList())
 
     /** One line for a fetch from the phone's source that began at [started], started by [trigger]. */
     @Synchronized
@@ -39,7 +41,8 @@ object PhoneFetchLog {
             val f = phoneFile(context)
             if (!f.exists()) f.writeText(FetchLogText.HEADER + "\n")
             f.appendText(line(context, trigger, state, started, now) + "\n")
-            if (f.length() > FetchLogText.MAX_BYTES) f.writeText(FetchLogText.trimmed(f.readLines(), now).joinToString("\n", postfix = "\n"))
+            // Past the size cap or past a week at its first line: a week's rows at most, on each write.
+            if (FetchLogText.needsTrim(f.bufferedReader().use { it.readLine(); it.readLine() }, f.length(), now)) f.writeText(FetchLogText.trimmed(f.readLines(), now).joinToString("\n", postfix = "\n"))
         }.onFailure { Log.w("GlucoFetchLog", "could not write the phone's refresh log", it) }
     }
 
@@ -83,11 +86,15 @@ object PhoneFetchLog {
     }
 
     /**
-     * The share sheet for both logs, or null when neither has a line yet. The files go out only through the app the
-     * person picks; each is readable by that app alone, for this share.
+     * The share sheet for both logs, or null when neither has a row from the last week. It hands out copies taken now
+     * (cacheDir/share), never the live files, so a line written after the tap never reaches the recipient
+     * (gluco-astra, 2026-12-24). Each copy is readable by the app the person picks alone, for this share.
      */
-    fun shareIntent(context: Context): Intent? {
-        val files = listOf(phoneFile(context), watchFile(context)).filter { FetchLogText.body(lines(it)).isNotEmpty() }
+    fun shareIntent(context: Context, now: Long = System.currentTimeMillis()): Intent? {
+        val folder = File(context.cacheDir, "share").apply { deleteRecursively(); mkdirs() }
+        val files = listOf(phoneFile(context), watchFile(context)).mapNotNull { live ->
+            File(folder, live.name).takeIf { FetchLogText.snapshot(live, it, now) }
+        }
         if (files.isEmpty()) return null
         val uris = ArrayList(files.map { FileProvider.getUriForFile(context, "${context.packageName}.photos", it) })
         val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType("text/csv")

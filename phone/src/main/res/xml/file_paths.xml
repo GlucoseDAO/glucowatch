@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The folder the camera writes a meal photo into, shared only with the camera app, and the refresh logs. -->
+<!-- The folder the camera writes a meal photo into, shared only with the camera app, and the copies of the refresh logs a person shares. -->
 <paths>
     <files-path name="food" path="food/" />
-    <!-- The refresh logs, shared only when the person taps Share logs (Troubleshooting). -->
-    <files-path name="logs" path="logs/" />
+    <!-- Copies of the refresh logs taken when the person taps Share logs (Troubleshooting); never the live files. -->
+    <cache-path name="share" path="share/" />
 </paths>

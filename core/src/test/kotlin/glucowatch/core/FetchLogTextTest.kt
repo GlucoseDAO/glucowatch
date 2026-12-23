@@ -108,4 +108,32 @@ class FetchLogTextTest {
     fun `a field never breaks the CSV`() {
         assertEquals("a; b c", FetchLogText.field("a, b\nc"))
     }
+
+    @Test
+    fun `a share is a snapshot of last week's rows, and later lines never reach it`() {
+        val now = FetchLogText.millis("2026-12-24 12:00:00", zone)!!
+        val dir = kotlin.io.path.createTempDirectory("fetchlog").toFile()
+        try {
+            val live = java.io.File(dir, "phone-refresh-log.csv")
+            live.writeText(log(line("2026-12-16 12:00:00"), line("2026-12-24 11:55:00")).joinToString("\n", postfix = "\n"))
+            val copy = java.io.File(dir, "share/phone-refresh-log.csv")
+            assertTrue(FetchLogText.snapshot(live, copy, now, zone))
+            live.appendText(line("2026-12-24 12:00:00") + "\n")
+            assertEquals(log(line("2026-12-24 11:55:00")), copy.readLines())
+            val empty = java.io.File(dir, "share/none.csv")
+            assertTrue(!FetchLogText.snapshot(java.io.File(dir, "missing.csv"), empty, now, zone))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a log is trimmed on a write once its first row is over a week old or it is past the cap`() {
+        val now = FetchLogText.millis("2026-12-24 12:00:00", zone)!!
+        assertTrue(FetchLogText.needsTrim(line("2026-12-16 12:00:00"), 100, now, zone))
+        assertTrue(!FetchLogText.needsTrim(line("2026-12-20 12:00:00"), 100, now, zone))
+        assertTrue(FetchLogText.needsTrim(line("2026-12-20 12:00:00"), FetchLogText.MAX_BYTES + 1, now, zone))
+        assertTrue(!FetchLogText.needsTrim(null, 100, now, zone))
+        assertEquals(log(line("2026-12-20 12:00:00")), FetchLogText.recent(log(line("2026-12-16 12:00:00"), line("2026-12-20 12:00:00")), now, zone))
+    }
 }
