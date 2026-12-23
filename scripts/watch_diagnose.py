@@ -46,10 +46,15 @@ def adb_path() -> str:
     found = shutil.which('adb')
     if found:
         return found
-    home = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT')
-    if home and (Path(home) / 'platform-tools' / 'adb').exists():
-        return str(Path(home) / 'platform-tools' / 'adb')
-    sys.exit('adb not found: install the Android platform tools, or set ANDROID_HOME')
+    # ANDROID_HOME, else Android Studio's default SDK folder on Windows and macOS.
+    homes = [os.environ.get('ANDROID_HOME'), os.environ.get('ANDROID_SDK_ROOT'),
+             os.environ.get('LOCALAPPDATA') and str(Path(os.environ['LOCALAPPDATA']) / 'Android' / 'Sdk'),
+             str(Path.home() / 'Library' / 'Android' / 'sdk')]
+    for home in filter(None, homes):
+        for name in ('adb.exe', 'adb'):
+            if (Path(home) / 'platform-tools' / name).exists():
+                return str(Path(home) / 'platform-tools' / name)
+    sys.exit('adb not found: install the Android platform tools (Windows: winget install Google.PlatformTools), or set ANDROID_HOME')
 
 
 def main() -> None:
