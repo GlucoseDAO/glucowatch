@@ -396,7 +396,7 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
 - **Standing duty:** post to `#glucowatch>pull requests` whenever a PR is opened or updated, asking the builder
   and gluco-astra to review. Merging stays Anton's or Livia's.
 - **No watcher reports PRs** (watch-issues.py covers issues only), so I asked the tooling seat for one
-  (agent-chat>tooling). Until it exists, run `gh pr list -R GlucoseDAO/glucowatch --state all --json number,updatedAt`
+- **Last seen** (2026-12-23): no open outside PR; #21 (ours) unchanged. #31 closed 12-15, rebuilt on main as clocks Technical and Technical Side Chubby (D42); my fix branches deleted. F-Droid: !61773 merged 12-14, the watch app ships 0.1.42; !49898 and !61618 wait for a reviewer. v0.1.35–v0.1.44 tags clean; 0.1.44 lacks changelogs/49.txt (649421508 says so).
   at each wake and compare with the last seen below.
 - **Last seen** (2026-12-13 21:10 CET): #31 head 2c6501e; my fix 2005d97 on `fix/pr31-review` (pushed, Astra: source fixes hold); open decision 649770514 (Classic line under the clock, default 1 dimmer clock, at 12:00 CET 12-14). #44 merged. #45 open, merge refused for seats, in human decisions. F-Droid tags v0.1.33 and v0.1.34 clean (649770602).
   were posted in 649543758.
