@@ -24,6 +24,23 @@ SHARED_ID = 'bc32a188f5633c98f6b1dcacb07def1b8c427077c81ef22ad685cd14e730dac5'
 
 
 class FileTest(unittest.TestCase):
+    def test_a_version_with_models_and_tasks_matches_the_kotlin_reference(self):
+        # The same file and id as core's TrialProtocolTest.lunchV2.
+        v2 = {'title': 'Lunch', 'x-previous': '9a18a36eeeee9c58d381b9cebbef1cd31759ca937370e35c581319472e98845d',
+              'x-tracks': [{'track': 'glucose'}, {'track': 'heart_rate', 'predict': False}],
+              'x-models': [{'track': 'glucose', 'name': 'GluFormer small', 'sha256': 'ab' * 32}, {'track': 'glucose', 'name': 'linear'}],
+              'x-tasks': [{'id': 'hunger', 'kind': 'question', 'prompt': 'How hungry are you?', 'answer': 'scale', 'min': 1, 'max': 5, 'when': 'guess'},
+                          {'id': 'meal', 'kind': 'question', 'prompt': 'What did you eat?', 'answer': 'choice', 'choices': ['Pasta', 'Salad', 'Nothing'], 'when': 'join'},
+                          {'id': 'finger', 'kind': 'measure', 'prompt': 'Type your fingerstick glucose', 'unit': 'mg/dL', 'min': 20, 'max': 600, 'when': 'every', 'every_s': 3600}]}
+        self.assertEqual(trial_id(normal_trial(v2)), '058a37cd125a7b9f53b1cbe64df356531a9bbc357c2094fc6b0e3d3a9d0122b8')
+        self.assertEqual(trial_id(normal_trial({'title': 'Lunch', 'x-previous': '', 'x-models': [], 'x-prediction': {'track': 'glucose'}})),
+                         '9a18a36eeeee9c58d381b9cebbef1cd31759ca937370e35c581319472e98845d')
+        for bad in ({'x-models': [{'track': 'heart_rate', 'name': 'm'}]}, {'x-previous': 'ABC'},
+                    {'x-tasks': [{'id': 'q', 'kind': 'question', 'prompt': 'p', 'answer': 'choice', 'choices': ['a'], 'when': 'join'}]},
+                    {'x-tasks': [{'id': 'glucose', 'kind': 'question', 'prompt': 'p', 'answer': 'text', 'when': 'join'}]}):
+            with self.assertRaises(BadTrial):
+                normal_trial({**v2, **bad})
+
     def test_the_canonical_form_is_fixed(self):
         self.assertEqual(canonical(normal_trial(SHARED)).decode(), SHARED_CANONICAL)
 
@@ -41,7 +58,7 @@ class FileTest(unittest.TestCase):
 
     def test_a_field_these_rules_do_not_know_is_refused(self):
         with self.assertRaises(BadTrial):
-            normal_trial({'title': 'Workshop', 'x-prediction': {'track': 'glucose'}, 'x-tasks': []})
+            normal_trial({'title': 'Workshop', 'x-prediction': {'track': 'glucose'}, 'x-rounds': {}})
         normal_trial({'title': 'Workshop', 'x-prediction': {'track': 'glucose'}, 'other': 1})   # only x- fields are rules
 
     def test_a_streamed_trial_names_its_subject_and_others_do_not(self):

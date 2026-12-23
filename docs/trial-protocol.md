@@ -1,0 +1,125 @@
+# The trial file: an open protocol
+
+A trial is one JSON file. It holds everything a participant's app needs to run the trial the same way as everyone
+else: what is shared, what is guessed and how a guess is judged, what is asked, which models every guess is set
+against, and the consent form. Any app may implement it. Two implementations exist and are tested on the same files:
+
+- Kotlin, for the apps: [`core/.../trial/TrialProtocol.kt`](../core/src/main/kotlin/glucowatch/core/trial/TrialProtocol.kt)
+- Python, the reference: [`scripts/trial_rules.py`](../scripts/trial_rules.py)
+
+A machine-readable outline is [`docs/trial-protocol.schema.json`](trial-protocol.schema.json) (JSON Schema 2020-12).
+The schema checks shapes only. The rules below that it cannot express (a model must name a guessed track, a task's id
+must not be a track's name, the canonical form) are checked by the two implementations.
+
+How trials run, for hosts and participants: [trials.md](trials.md). Why the protocol is shaped this way:
+[citizen-trials.md](citizen-trials.md).
+
+## Identity and versions
+
+A trial's **id** is the SHA-256, in lowercase hex, of its canonical JSON:
+
+- keys sorted, no spaces, UTF-8, strings escaped as RFC 8785 does (only `"`, `\` and control characters);
+- every default filled in, so a file that leaves out a field and one that spells out its default are the same trial;
+- text fields normalised: runs of spaces, tabs and line ends become one space, the ends trimmed, cut to the field's
+  length;
+- lists sorted: tracks by name, models by track, name and hash, tasks by id.
+
+Changing any rule, question, model or word of the consent form makes another trial, with another id. Consent records
+name the id, so they say exactly which text a person agreed to.
+
+**`x-previous`** links a version to the one it replaces. An app that edits a trial writes the earlier trial's id
+there. Because the field is part of the new version's id, each id fixes its whole line of descent. A participant's
+app that knows the earlier version can then list what changed (`TrialProtocol.changesFrom`). A first version leaves
+the field out.
+
+**Unknown fields.** A field starting `x-` that an app does not know makes it refuse the trial with "update the
+app". An older app therefore never runs a trial with rules it would ignore. Other unknown fields are not rules and
+are ignored. A new field is added only in a way that leaves the ids of files without it unchanged: it is written
+only when it is set.
+
+## Fields
+
+| Field | Required | What it is |
+|---|---|---|
+| `title` | yes | up to 80 characters |
+| `summary` | no | up to 400 characters |
+| `organizer` | no | up to 80 characters |
+| `dot`, `type` | written by the app | always `"0.1"` and `"Protocol"` |
+| `x-tracks` | yes | 1 to 16 tracks; see below. One `x-prediction` object in place of the list is read as a list of that one track |
+| `x-nonce` | no | up to 32 letters and digits a host's app adds, so two trials with the same title and rules are still two |
+| `x-subject` | no | `"host"`: the host streams and everyone guesses the host's readings. Left out: each person guesses their own |
+| `x-consent` | no | the host's consent form; see below |
+| `x-previous` | no | the id of the version this one replaces |
+| `x-models` | no | up to 8 models every guess is compared against; see below |
+| `x-tasks` | no | up to 20 questions and measurement requests; see below |
+
+### A track
+
+| Key | Default | What it is |
+|---|---|---|
+| `track` | (required) | a name of letters, digits and `_`, up to 32: `glucose`, `heart_rate`, `steps`, ... |
+| `unit` | known tracks: `mg/dL`, `beats/min` | required for a track the rules do not know |
+| `predict` | `true` | people draw guesses for it; `false`: only shared |
+| `start_in_s` | 0 | a guess starts this long after it is locked (0 to 3600) |
+| `horizon_s` | 3600 for known tracks, else 1800 | how far a guess reaches: a whole number of steps, at most 240 |
+| `step_s` | 300 | one point every step; a drawing snaps to these moments |
+| `smooth_s` | heart rate 300, else 0 | truth is the mean of the readings in a window this wide; 0 takes the nearest reading |
+| `low`, `high` | glucose 30–450, heart rate 30–230, else 0–1000 | the values a reading may have |
+
+A guess is scored by its mean absolute error against what happened, beside "no change", a flat line at the last
+value the person saw. Only readings that arrived after the lock count. A guess with truth for fewer than half its
+points is "missing", never a score.
+
+### The consent form (`x-consent`)
+
+`controller` (who is responsible for the data), `contact` (to ask, withdraw or ask for deletion) and `purpose` are
+required, as is `retention_days` (1 to 3650). `legal_basis` and `link` (an http(s) address of the full information
+sheet) are optional. An app shows the form before joining and records the person's yes against the trial's id.
+
+### Models to compare against (`x-models`)
+
+```json
+{"track": "glucose", "name": "GluFormer small", "sha256": "<64 hex digits of the model file>"}
+```
+
+Each guess on `track`, which must be a guessed track, is scored beside the forecast this model made for the same
+moment, so a person sees how they did against each model. `sha256` is the hash of the model file a participant
+imports (an ONNX model), so everyone compares against the same weights. A participant whose app has no file with
+that hash is told which one to import, and their guesses are still scored. Left empty, `name` refers to one of the
+app's own predictors. A model runs only when a guess is locked, never in the background.
+
+### Questions and measurement requests (`x-tasks`)
+
+```json
+{"id": "hunger", "kind": "question", "prompt": "How hungry are you?", "answer": "scale", "min": 1, "max": 5, "when": "guess"}
+{"id": "meal", "kind": "question", "prompt": "What did you eat?", "answer": "choice", "choices": ["Pasta", "Salad", "Nothing"], "when": "join"}
+{"id": "finger", "kind": "measure", "prompt": "Type your fingerstick glucose", "unit": "mg/dL", "min": 20, "max": 600, "when": "every", "every_s": 3600}
+```
+
+| Key | What it is |
+|---|---|
+| `id` | letters, digits and `_`, up to 32, not a track's name; the answers are stored under it |
+| `kind` | `question`, or `measure` for a value the person takes themselves. A measurement is kept as a track of its own |
+| `prompt` | the text the person answers, up to 200 characters |
+| `answer` | `scale` (whole numbers `min` to `max`, at most 100 apart), `number` (`min` below `max`), `choice` (2 to 8 different `choices`), or `text`. A measurement is always a `number` and needs a `unit` |
+| `when` | `join` (once), `guess` (with each locked guess), or `every` (every `every_s` seconds, 900 to 86400, while the session runs) |
+
+Defaults written into the canonical form: `choices` `[]`, `min`, `max` and `every_s` 0, `unit` `""`. A reminder
+for an `every` task is a local notification on the person's phone.
+
+## An example
+
+```json
+{
+  "title": "Lunch",
+  "x-previous": "9a18a36eeeee9c58d381b9cebbef1cd31759ca937370e35c581319472e98845d",
+  "x-tracks": [{"track": "glucose"}, {"track": "heart_rate", "predict": false}],
+  "x-models": [{"track": "glucose", "name": "linear"}],
+  "x-tasks": [{"id": "hunger", "kind": "question", "prompt": "How hungry are you?", "answer": "scale", "min": 1, "max": 5, "when": "guess"}]
+}
+```
+
+The tests hold fixed ids for files like this one, in both languages:
+[`TrialProtocolTest.kt`](../core/src/test/kotlin/glucowatch/core/trial/TrialProtocolTest.kt) and
+[`test_trial_rules.py`](../scripts/test_trial_rules.py). An implementation that gives the same ids for those files
+reads trials the same way.

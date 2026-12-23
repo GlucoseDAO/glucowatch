@@ -302,11 +302,12 @@ runs now.
 | Asynchronous, own data | Each person plays whenever they like; no schedule, the host need not be online | Runs: a trial has no start time |
 | Live, the host's data (streamed) | The host streams, everyone guesses the host's readings; no sensor needed | Built 2026-12-11 (`x-subject: "host"`) |
 | Consent and data protection | The host states who is responsible, the purpose, a contact and how long data is kept; joining needs an explicit yes, recorded on the server; a participant can withdraw | Built now (`x-consent`) |
+| Versions and models to compare | An edited trial names the version it replaces (`x-previous`) and the join page can list what changed; `x-models` names models every guess is scored beside | The file is built and tested (2026-12-23, [trial-protocol.md](trial-protocol.md)); the screens are next |
 | Newer trial, older app | A trial file using a field this app does not know is refused with "update the app", not read wrongly | Built now |
 | Rounds | Everyone locks at the same moments (every 15 min from a start time), for a class scoreboard | Later: `x-rounds` (start, every, window); a lock outside a window is refused |
 | Asynchronous, the host's data (replay) | A late participant plays a recorded stretch of the host's data as if live | Later: needs a reader that releases readings only up to each participant's moving "now". IoTDB cannot limit reads by time per login, so it is a small helper beside the server, or the host's phone; `x-replay` reserved |
-| Questionnaires | Questions at joining, with each guess, or at set times: a scale, a number, a choice, a short text | Later: `x-tasks` items of kind `question`; answers as series `q_<id>` in the person's branch |
-| Measurement requests | "Type your fingerstick glucose", "count your pulse for 30 s", "log your meal", "walk 10 minutes", at set times or after a guess | Later: `x-tasks` items of kind `measure`, each answered as a track of its own, so it is scored and charted like glucose; a reminder is a local notification |
+| Questionnaires | Questions at joining, with each guess, or at set times: a scale, a number, a choice, a short text | The file's `x-tasks` is built and tested (2026-12-23, [trial-protocol.md](trial-protocol.md)); the screens that ask and store answers are next |
+| Measurement requests | "Type your fingerstick glucose", "count your pulse for 30 s", "log your meal", "walk 10 minutes", at set times or after a guess | The file's `x-tasks` of kind `measure` is built and tested (2026-12-23); each answer becomes a track of its own; the screens are next |
 
 What keeps the later ones open:
 

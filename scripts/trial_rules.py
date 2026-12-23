@@ -35,7 +35,9 @@ BLANKS = re.compile(r'[ \t\n\r]+')
 NONCE_RE = re.compile(r'^[A-Za-z0-9]{0,32}$')
 WHOLE_RE = re.compile(r'^-?[0-9]{1,9}$')
 # The extension fields these rules read; a trial with another one is refused, as its rules would be ignored.
-KNOWN_EXTENSIONS = {'x-consent', 'x-nonce', 'x-prediction', 'x-subject', 'x-tracks'}
+KNOWN_EXTENSIONS = {'x-consent', 'x-models', 'x-nonce', 'x-prediction', 'x-previous', 'x-subject', 'x-tasks', 'x-tracks'}
+PREVIOUS_RE = re.compile(r'^([0-9a-f]{64})?$')
+SHA256_RE = re.compile(r'^[0-9a-f]{64}$')
 
 DEFAULTS = {
     'heart_rate': dict(unit='beats/min', start_in_s=0, horizon_s=3600, step_s=300, smooth_s=300, low=30, high=230),
@@ -145,7 +147,104 @@ def normal_trial(body):
     consent = body.get('x-consent')
     if consent is not None:
         spec['x-consent'] = normal_consent(consent)
+    # The version this one replaces, the models to compare against and the questions: written only when set,
+    # so trials made before them keep their ids (docs/trial-protocol.md).
+    previous = body.get('x-previous', '')
+    if not isinstance(previous, str) or not PREVIOUS_RE.match(previous):
+        raise BadTrial('x-previous is the id of an earlier version: 64 lowercase hex digits')
+    if previous:
+        spec['x-previous'] = previous
+    guessed = {t['track'] for t in tracks if t['predict']}
+    models = sorted((normal_model(m) for m in listed_field(body, 'x-models', 8)), key=lambda m: (m['track'], m['name'], m['sha256']))
+    for m in models:
+        if m['track'] not in guessed:
+            raise BadTrial(f"Model {m['name']} compares on {m['track']}, which this trial does not guess")
+    if len({(m['track'], m['name'], m['sha256']) for m in models}) != len(models):
+        raise BadTrial('A model is listed once in a trial')
+    if models:
+        spec['x-models'] = models
+    tasks = sorted((normal_task(t) for t in listed_field(body, 'x-tasks', 20)), key=lambda t: t['id'])
+    if len({t['id'] for t in tasks}) != len(tasks):
+        raise BadTrial("A task's id is used once in a trial")
+    for t in tasks:
+        if t['id'] in names:
+            raise BadTrial(f"Task {t['id']} has the name of a track")
+    if tasks:
+        spec['x-tasks'] = tasks
     return spec
+
+
+def listed_field(body, key, most):
+    value = body.get(key)
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise BadTrial(f'{key} is a list')
+    if len(value) > most:
+        raise BadTrial(f'{key} has at most {most} entries')
+    return value
+
+
+def normal_model(raw):
+    """A model every guess on a track is compared against: a name, and the SHA-256 of its file, or empty for one
+    of the app's own predictors."""
+    if not isinstance(raw, dict):
+        raise BadTrial('A model in x-models is a JSON object')
+    model = {'name': text(raw.get('name'), 60), 'sha256': text(raw.get('sha256'), 64), 'track': text(raw.get('track'), 32)}
+    if not model['name']:
+        raise BadTrial('A model in x-models needs a name')
+    if model['sha256'] and not SHA256_RE.match(model['sha256']):
+        raise BadTrial('x-models.sha256 is 64 lowercase hex digits or left out')
+    return model
+
+
+def normal_task(raw):
+    """A question or a measurement request, every key filled so the same task always gives the same id."""
+    if not isinstance(raw, dict):
+        raise BadTrial('A task in x-tasks is a JSON object')
+
+    def whole(key):
+        value = raw.get(key, 0)
+        if isinstance(value, bool) or not isinstance(value, int) or not WHOLE_RE.match(str(value)):
+            raise BadTrial(f'x-tasks.{key} is a whole number')
+        return value
+
+    kind = text(raw.get('kind'), 16)
+    task = {
+        'answer': text(raw.get('answer'), 16) or ('number' if kind == 'measure' else ''),
+        'choices': [text(c, 40) for c in listed_field(raw, 'choices', 8)],
+        'every_s': whole('every_s'), 'id': text(raw.get('id'), 32), 'kind': kind,
+        'max': whole('max'), 'min': whole('min'),
+        'prompt': text(raw.get('prompt'), 200), 'unit': text(raw.get('unit'), 24), 'when': text(raw.get('when'), 16),
+    }
+    tid, answer, low, high, choices = task['id'], task['answer'], task['min'], task['max'], task['choices']
+    if not ID_RE.match(tid):
+        raise BadTrial("A task's id is a short name of letters, digits and _")
+    if kind not in ('question', 'measure'):
+        raise BadTrial(f'{tid}.kind is "question" or "measure"')
+    if not task['prompt']:
+        raise BadTrial(f'{tid}.prompt is the text a person answers')
+    if answer not in ('scale', 'number', 'choice', 'text'):
+        raise BadTrial(f'{tid}.answer is scale, number, choice or text')
+    if task['when'] not in ('join', 'guess', 'every'):
+        raise BadTrial(f'{tid}.when is join, guess or every')
+    if kind == 'measure' and (answer != 'number' or not task['unit']):
+        raise BadTrial(f'{tid}: a measurement is a number with a unit')
+    if answer == 'scale' and (low >= high or high - low > 100):
+        raise BadTrial(f'{tid}: a scale runs from min to a higher max, at most 100 apart')
+    if answer == 'number' and low >= high:
+        raise BadTrial(f'{tid}: a number has a min below its max')
+    if answer in ('text', 'choice') and (low or high):
+        raise BadTrial(f'{tid}: min and max belong to a scale or a number')
+    if answer == 'choice' and (not 2 <= len(choices) <= 8 or not all(choices) or len(set(choices)) != len(choices)):
+        raise BadTrial(f'{tid}: a choice has 2 to 8 different options')
+    if answer != 'choice' and choices:
+        raise BadTrial(f'{tid}: choices belong to a choice')
+    if task['when'] == 'every' and not 900 <= task['every_s'] <= 86400:
+        raise BadTrial(f'{tid}.every_s is 900 to 86400 seconds')
+    if task['when'] != 'every' and task['every_s']:
+        raise BadTrial(f'{tid}.every_s belongs to a task asked every so often')
+    return task
 
 
 def normal_consent(raw):

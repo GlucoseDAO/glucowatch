@@ -49,7 +49,7 @@ class TrialProtocolTest {
     }
 
     @Test fun `a trial using a field this app does not know is refused with a reason, other fields are not rules`() {
-        val refused = assertFailsWith<BadTrial> { TrialProtocol.parse("""{"title":"x","x-prediction":{"track":"glucose"},"x-tasks":[]}""") }
+        val refused = assertFailsWith<BadTrial> { TrialProtocol.parse("""{"title":"x","x-prediction":{"track":"glucose"},"x-rounds":{}}""") }
         assertTrue("Update the app" in refused.message!!)
         TrialProtocol.parse("""{"title":"x","x-prediction":{"track":"glucose"},"other":1}""")
     }
@@ -155,5 +155,66 @@ class TrialProtocolTest {
         val glucose = TrialProtocol.parse("""{"title":"g","x-prediction":{"track":"glucose","horizon_s":1800}}""").tracks.single()
         assertContentEquals(longArrayOf(1000, 1300, 1600, 1900, 2200, 2500, 2800).map { it * 1000 }.toLongArray(), glucose.grid(1_000_000))
         assertEquals(2_950_000, glucose.ends(1_000_000))
+    }
+
+    private val lunch = """{"title":"Lunch","x-prediction":{"track":"glucose"}}"""
+    private val lunchV2 = """{"title":"Lunch","x-previous":"9a18a36eeeee9c58d381b9cebbef1cd31759ca937370e35c581319472e98845d",
+        "x-tracks":[{"track":"glucose"},{"track":"heart_rate","predict":false}],
+        "x-models":[{"track":"glucose","name":"GluFormer small","sha256":"abababababababababababababababababababababababababababababababab"},{"track":"glucose","name":"linear"}],
+        "x-tasks":[{"id":"hunger","kind":"question","prompt":"How hungry are you?","answer":"scale","min":1,"max":5,"when":"guess"},
+                   {"id":"meal","kind":"question","prompt":"What did you eat?","answer":"choice","choices":["Pasta","Salad","Nothing"],"when":"join"},
+                   {"id":"finger","kind":"measure","prompt":"Type your fingerstick glucose","unit":"mg/dL","min":20,"max":600,"when":"every","every_s":3600}]}"""
+
+    @Test fun `a version that names the one it replaces, its models and its tasks matches the Python reference`() {
+        val trial = TrialProtocol.parse(lunchV2)
+        assertEquals(TrialProtocol.parse(lunch).id, trial.previous)
+        assertEquals(listOf("GluFormer small", "linear"), trial.models.map { it.name })
+        assertEquals(listOf(false, true), trial.models.map { it.builtIn })
+        assertEquals(listOf("finger", "hunger", "meal"), trial.tasks.map { it.id })
+        assertEquals(TrialTask.NUMBER, trial.tasks[0].answer)
+        assertEquals("058a37cd125a7b9f53b1cbe64df356531a9bbc357c2094fc6b0e3d3a9d0122b8", trial.id)
+        assertEquals(trial, TrialProtocol.parse(trial.canonical()))
+    }
+
+    @Test fun `a trial without the new fields keeps its id`() {
+        assertEquals("9a18a36eeeee9c58d381b9cebbef1cd31759ca937370e35c581319472e98845d",
+            TrialProtocol.parse("""{"title":"Lunch","x-previous":"","x-models":[],"x-tasks":null,"x-prediction":{"track":"glucose"}}""").id)
+    }
+
+    @Test fun `an edit names its earlier version and says what changed`() {
+        val first = TrialProtocol.parse(lunch)
+        val second = TrialProtocol.parse(lunchV2).copy(previous = "").editOf(first)
+        assertEquals(first.id, second.previous)
+        assertEquals(listOf(
+            "Track added: heart_rate, shared only",
+            "Model added: GluFormer small on glucose",
+            "Model added: linear on glucose",
+            "Measurement added: Type your fingerstick glucose",
+            "Question added: How hungry are you?",
+            "Question added: What did you eat?",
+        ), second.changesFrom(first))
+        val longer = second.copy(tracks = second.tracks.map { if (it.track == "glucose") it.copy(horizonS = 7200) else it }, title = "Long lunch")
+        assertEquals(listOf("Title: \"Lunch\" is now \"Long lunch\"", "Track glucose: guesses cover 120 min (was 60 min)"), longer.changesFrom(second))
+        assertEquals(emptyList(), second.changesFrom(second.copy(nonce = "abc")))
+    }
+
+    @Test fun `models and tasks that break the rules are refused with a reason`() {
+        val base = """"title":"x","x-tracks":[{"track":"glucose"},{"track":"heart_rate","predict":false}]"""
+        for (bad in listOf(
+            """"x-previous":"ABC"""",
+            """"x-models":{}""",
+            """"x-models":[{"track":"heart_rate","name":"m"}]""",
+            """"x-models":[{"track":"glucose","name":""}]""",
+            """"x-models":[{"track":"glucose","name":"m","sha256":"12"}]""",
+            """"x-models":[{"track":"glucose","name":"m"},{"track":"glucose","name":"m"}]""",
+            """"x-tasks":[{"id":"q","kind":"poll","prompt":"p","answer":"text","when":"join"}]""",
+            """"x-tasks":[{"id":"q","kind":"question","prompt":"","answer":"text","when":"join"}]""",
+            """"x-tasks":[{"id":"q","kind":"question","prompt":"p","answer":"scale","min":5,"max":1,"when":"join"}]""",
+            """"x-tasks":[{"id":"q","kind":"question","prompt":"p","answer":"choice","choices":["a"],"when":"join"}]""",
+            """"x-tasks":[{"id":"q","kind":"question","prompt":"p","answer":"text","when":"every","every_s":60}]""",
+            """"x-tasks":[{"id":"q","kind":"measure","prompt":"p","when":"join","min":0,"max":9}]""",
+            """"x-tasks":[{"id":"glucose","kind":"question","prompt":"p","answer":"text","when":"join"}]""",
+            """"x-tasks":[{"id":"q","kind":"question","prompt":"p","answer":"text","when":"join"},{"id":"q","kind":"question","prompt":"r","answer":"text","when":"join"}]""",
+        )) assertFailsWith<BadTrial>(bad) { TrialProtocol.parse("{$base,$bad}") }
     }
 }
