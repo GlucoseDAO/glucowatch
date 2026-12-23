@@ -167,6 +167,33 @@ its host's server after **Start sharing**. See [solo and shared trials](trials.m
   Some manufacturers stop background services; see [known limits](phone-link.md#known-limits).
 - **Empty face:** install both the watch app and face, open the app once, then check complication providers.
 
+### The watch's refresh log
+
+From version 0.1.45 the watch keeps a log of its refreshes. It writes one line each time a refresh runs and adds no
+extra wakeups, so it costs no battery of its own. It keeps the last 7 days.
+
+**To read it on the watch:** open GlucoWatch, then **Settings**, then **Connection check**, and scroll down to
+**Refresh log**.
+
+- **Trouble in the last week** lists two kinds of stretch, newest first. **No refresh** means that the app did not
+  run at all for that time. The line under it says what started the next refresh and whether the watch was in Doze. Long stretches of this kind point to power saving or app
+  sleeping (see the point above on hours-late updates). **No fresh reading** means that refreshes ran but either
+  failed or brought a reading older than 15 minutes. The line names the source and the error, such as "Phone: not
+  answering". That points to the phone, Bluetooth range or the CGM upload, not to the watch.
+- **Battery** is the watch's average drain an hour off the charger. It counts the whole watch, not GlucoWatch alone.
+- **Last refreshes** shows each refresh with its time and what started it. **alarm** is the 5-minute schedule,
+  **app** is opening the app, and **complication** is the face asking for data. **looked** means a
+  face or tile was shown with an old reading, so the watch asked the phone at once. **missed** means the face
+  noticed that the 5-minute schedule had not run and started a refresh itself. Each line also shows the source, the network, the age of the reading and the battery.
+  A refresh that ran 2 minutes or more after its scheduled time says how late it was, and one in Doze says
+  "doze".
+
+**To send it to someone:** for now this needs a computer with `adb` and this repository. Connect the watch
+over Wi-Fi debugging ([install-watch.md](install-watch.md)) and run `uv run scripts/watch_diagnose.py`. It saves a
+zip on the computer that holds the log (`fetch-log.csv`) and the watch's system logs. Send the zip to whomever you
+choose; it stays on your computer until you do. A **Share logs** button on the phone, which collects the phone's and
+the watch's logs without a computer, is planned for the next version.
+
 ### Battery and processor use
 
 If the phone's battery screen flags GlucoPhone (on Samsung: Device care, "High CPU usage"), do not put the app in
