@@ -76,36 +76,34 @@ class MainActivity : Activity() {
         }
         chart = ImageView(this).apply { adjustViewBounds = true }
         forecast = text(12f, ChartRenderer.COLOR_FORECAST)
-        therapy = text(12f, Brand.TEXT).apply { setLineSpacing(dp(2).toFloat(), 1f) }
+        therapy = text(11f, Brand.TEXT).apply { setLineSpacing(dp(2).toFloat(), 1f) }
         source = text(11f, Brand.MUTED)
 
-        val glucose = page(side, screen, top = 0.06, bottom = 0.03).apply {
+        val glucose = page(side, screen, top = 0.05, bottom = 0.05).apply {
             addView(value, wrap(0))
             addView(status, wrap(2))
+            // IOB and COB under the change, where the circle is still wide; the bottom keeps only one short line.
+            addView(chips, wrap(4))
             // Rim to rim, like the face: the chart ignores the page's side padding.
             addView(chart, wrap(4).apply { marginStart = -side; marginEnd = -side })
             addView(forecast, wrap(2))
-            addView(chips, wrap(4))
         }
-        val actions = page(side, screen).apply {
+        val actions = page((screen * 0.12).toInt(), screen, top = 0.08, bottom = 0.08).apply {
             addView(row(
                 round("Refresh", R.drawable.ic_refresh, primary = true) { refresh() },
                 round("Alarms", R.drawable.ic_bell) { open(AlarmsActivity::class.java) },
                 round("Settings", R.drawable.ic_settings) { open(SettingsActivity::class.java) },
             ), wrap(0))
-            addView(source, wrap(12))
-            addView(therapy, wrap(8))
+            addView(source, wrap(10))
+            addView(therapy, wrap(6))
         }
-        val more = page(side, screen).apply {
+        val more = page(side, screen, top = 0.06, bottom = 0.06).apply {
             // The version page on its own, not only under Settings (Livia, 2026-12-21: "easier and faster to check").
-            addView(row(
-                round("Version and update", R.drawable.ic_info) { open(WatchInfoActivity::class.java) },
-                round("Check graphs", R.drawable.ic_chart) { open(HistoryActivity::class.java) },
-            ), wrap(0))
-            addView(row(
-                round("Prediction history", R.drawable.ic_history) { open(PredictionHistoryActivity::class.java) },
-                round("Check prediction", R.drawable.ic_check) { checkPrediction() },
-            ), wrap(10))
+            // Wide pills, one under another: the round screen keeps their labels whole, as a 2 x 2 grid did not.
+            addView(pill("Version and update", R.drawable.ic_info) { open(WatchInfoActivity::class.java) }, across(screen, 0.70, 0))
+            addView(pill("Check graphs", R.drawable.ic_chart) { open(HistoryActivity::class.java) }, across(screen, 0.82, 6))
+            addView(pill("Prediction history", R.drawable.ic_history) { open(PredictionHistoryActivity::class.java) }, across(screen, 0.82, 6))
+            addView(pill("Check prediction", R.drawable.ic_check) { checkPrediction() }, across(screen, 0.70, 6))
         }
         pager = PageScroll(this).apply { addPage(glucose); addPage(actions); addPage(more) }
         val dots = PageDots(this).apply { count = pager.pageCount() }
@@ -304,6 +302,25 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(dp(50), dp(50)))
         addView(text(11f, Brand.MUTED).apply { text = label; maxLines = 2 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
     }
+
+    /** A wide rounded button with its icon on the left, as Wear OS lists its chips. */
+    private fun pill(label: String, icon: Int, action: () -> Unit) = TextView(this).apply {
+        text = label; textSize = 12f; setTextColor(Brand.TEXT); maxLines = 2
+        gravity = Gravity.CENTER_VERTICAL
+        contentDescription = label
+        minHeight = dp(36)
+        setPadding(dp(14), dp(6), dp(14), dp(6))
+        compoundDrawablePadding = dp(10)
+        setCompoundDrawablesRelative(getDrawable(icon)!!.mutate().apply { setTint(Brand.TEXT); setBounds(0, 0, dp(20), dp(20)) }, null, null, null)
+        val shape = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(Brand.SURFACE) }
+        background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40FFFFFF), shape, null)
+        isClickable = true
+        setOnClickListener { action() }
+    }
+
+    /** [share] of the screen's width, centred: the top and bottom pills are narrower, where the circle is. */
+    private fun across(screen: Int, share: Double, top: Int) =
+        LinearLayout.LayoutParams((screen * share).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(top) }
 
     private fun open(activity: Class<out Activity>) = startActivity(Intent(this, activity))
 
