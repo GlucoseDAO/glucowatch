@@ -167,7 +167,7 @@ its host's server after **Start sharing**. See [solo and shared trials](trials.m
   Some manufacturers stop background services; see [known limits](phone-link.md#known-limits).
 - **Empty face:** install both the watch app and face, open the app once, then check complication providers.
 
-### The watch's refresh log
+### The refresh logs on the watch and the phone
 
 From version 0.1.45 the watch keeps a log of its refreshes. It writes one line each time a refresh runs and adds no
 extra wakeups, so it costs no battery of its own. It keeps the last 7 days.
@@ -188,11 +188,21 @@ extra wakeups, so it costs no battery of its own. It keeps the last 7 days.
   A refresh that ran 2 minutes or more after its scheduled time says how late it was, and one in Doze says
   "doze".
 
-**To send it to someone:** for now this needs a computer with `adb` and this repository. Connect the watch
-over Wi-Fi debugging ([install-watch.md](install-watch.md)) and run `uv run scripts/watch_diagnose.py`. It saves a
-zip on the computer that holds the log (`fetch-log.csv`) and the watch's system logs. Send the zip to whomever you
-choose; it stays on your computer until you do. A **Share logs** button on the phone, which collects the phone's and
-the watch's logs without a computer, is planned for the next version.
+**On the phone (from 0.1.46):** the phone keeps the same kind of log for its own fetches, one line each time it
+fetches from your source. Demo data never fetches, so it writes nothing. A paired watch sends the phone its log
+about once an hour, after a sync it makes anyway. To read both, open GlucoPhone, then **About**, then
+**Troubleshooting**, and scroll down to **Refresh log**. It shows the trouble of each device, its battery drain and
+its last refreshes. **Android in Doze** on the phone's lines means that Android had put the phone into its deepest
+battery saving.
+
+**To send the logs to someone:** on that screen, tap **Share logs**. Android's share menu opens with two files,
+`phone-refresh-log.csv` and `watch-refresh-log.csv`. Pick the app to send them with: mail, a chat app or a cloud
+drive. The files stay on the phone until you do. They hold times, battery levels and the age of each reading, but
+no glucose values.
+
+**Without the phone app, or with a watch before 0.1.46:** connect the watch to a computer over Wi-Fi debugging
+([install-watch.md](install-watch.md)) and run `uv run scripts/watch_diagnose.py` from a clone of this repository.
+It saves a zip on the computer that holds the watch's log (`fetch-log.csv`) and its system logs.
 
 ### Battery and processor use
 

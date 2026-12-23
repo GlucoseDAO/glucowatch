@@ -120,8 +120,11 @@ class PhoneRepository(context: Context) {
         return glucowatch.core.MealGathering.merged(liveMeals(settings, now), glucowatch.core.MealGathering.stored(stored, PhoneMeals.account(settings)), refreshed)
     }
 
-    /** Fetches unless the last fetch for this account is younger than [maxAgeMs]. Never throws. */
-    suspend fun refresh(maxAgeMs: Long = 0): PhoneState = fetch(maxAgeMs).also { freshForExtras(); repairHistoryLater() }
+    /**
+     * Fetches unless the last fetch for this account is younger than [maxAgeMs]. Never throws. [trigger] names what
+     * asked, for the refresh log ([PhoneFetchLog]).
+     */
+    suspend fun refresh(maxAgeMs: Long = 0, trigger: String = "app"): PhoneState = fetch(maxAgeMs, trigger).also { freshForExtras(); repairHistoryLater() }
 
     /**
      * The full build's extras (D17) hear of each refresh, off this call: a bridge to another watch (Garmin) sends
@@ -138,7 +141,7 @@ class PhoneRepository(context: Context) {
         }.start()
     }
 
-    private suspend fun fetch(maxAgeMs: Long): PhoneState = lock.withLock {
+    private suspend fun fetch(maxAgeMs: Long, trigger: String = "app"): PhoneState = lock.withLock {
         withContext(Dispatchers.IO) {
             modelStore.prepareDefault()
             val settings = settingsStore.load()
@@ -183,6 +186,8 @@ class PhoneRepository(context: Context) {
                 }
             }
             val after = if (fetching || switched) state().also(::archiveAvailable) else before
+            // One line per fetch that went to the source, written inside it: the log wakes nothing by itself.
+            if (fetching) PhoneFetchLog.record(appContext, trigger, after, now)
             after.also { PhoneAlerts.evaluate(appContext, it) }
         }
     }
@@ -396,7 +401,7 @@ class PhoneRepository(context: Context) {
         // from here would have them ask for a snapshot again, without end (seen with the Garmin simulator, 2026-12-12).
         // A watch is answered with what the phone holds; a hole in the G6 notification history is filled after the
         // answer ([repairHistoryLater]). Until 0.1.35 the answer waited for that, longer than the watch waits (45 s).
-        val state = runBlocking { fetch(FRESH_MS) }
+        val state = runBlocking { fetch(FRESH_MS, "watch") }
         repairHistoryLater()
         val settings = state.settings
         // The watch asks for as much as it can draw; the person's chosen length on the phone caps it, so the

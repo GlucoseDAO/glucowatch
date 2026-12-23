@@ -68,6 +68,16 @@ object PhoneLink {
      * with an error, and the watch keeps that batch too.
      */
     internal const val SENSOR = 8
+
+    /**
+     * Added in 0.1.46, without a version change: the watch sends the lines of its refresh log the phone has not had
+     * ([glucowatch.core.FetchLogText]), at most [LOG_MAX_LINES] lines of at most [LOG_MAX_LINE] characters, so the
+     * phone can share them with its own. A phone app without it answers "Unknown request", which the watch reads as
+     * "keep them for a later phone".
+     */
+    internal const val LOG = 9
+    const val LOG_MAX_LINES = 4_000
+    const val LOG_MAX_LINE = 1_000
     const val FILE_MAX = 256L * 1024 * 1024
     internal const val OK = 0
     internal const val ERROR = 1
@@ -214,6 +224,19 @@ class WatchLinkClient(private val watchId: ByteArray) {
         if (e.message.orEmpty().startsWith("Unknown request")) false else throw e
     }
 
+    /**
+     * Sends refresh-log [lines]. True once the phone kept them; false when the phone app is from before 0.1.46 and does
+     * not know the request. Any other refusal is a [LinkException].
+     */
+    fun log(input: InputStream, output: OutputStream, key: ByteArray, lines: List<String>): Boolean = try {
+        require(lines.size <= PhoneLink.LOG_MAX_LINES && lines.all { it.length <= PhoneLink.LOG_MAX_LINE }) { "A log of at most ${PhoneLink.LOG_MAX_LINES} short lines" }
+        val kept = PhoneLink.request(Frames(input, output), watchId, key, PhoneLink.LOG) { writeInt(lines.size); lines.forEach { writeText(it) } }.read { readInt() }
+        if (kept != lines.size) throw LinkException("The phone kept $kept of ${lines.size} log lines")
+        true
+    } catch (e: LinkException) {
+        if (e.message.orEmpty().startsWith("Unknown request")) false else throw e
+    }
+
     /** [length] bytes of [file] from [offset]; fewer only at its end. */
     fun fileChunk(input: InputStream, output: OutputStream, key: ByteArray, file: LinkFile, offset: Long, length: Int): ByteArray {
         require(offset in 0 until file.size && length in 1..PhoneLink.FILE_CHUNK_MAX)
@@ -272,6 +295,12 @@ interface PhoneLinkHandler {
      */
     fun sensor(watchId: ByteArray, batch: SensorBatch): Unit = throw LinkException("This phone keeps no sensor data")
 
+    /**
+     * The watch [watchId] sends refresh-log [lines] the phone has not had (the same line may come twice after a lost
+     * answer; keep it once). Return once they are kept.
+     */
+    fun log(watchId: ByteArray, lines: List<String>): Unit = throw LinkException("This phone keeps no watch log")
+
     /** [length] bytes of the offered file [name] at [versionCode] from [offset]. */
     fun fileChunk(name: String, versionCode: Long, offset: Long, length: Int): ByteArray = throw LinkException("This phone offers no files")
 }
@@ -289,7 +318,7 @@ object PhoneLinkServer {
             val watchId = request.readBytes(PhoneLink.ID_BYTES)
             when (kind) {
                 PhoneLink.PAIR -> pair(link, handler, watchId, request.readBlob())
-                PhoneLink.SYNC, PhoneLink.ACCOUNT, PhoneLink.CARELINK, PhoneLink.FILES, PhoneLink.FILE_CHUNK, PhoneLink.VERSIONS, PhoneLink.SENSOR -> {
+                PhoneLink.SYNC, PhoneLink.ACCOUNT, PhoneLink.CARELINK, PhoneLink.FILES, PhoneLink.FILE_CHUNK, PhoneLink.VERSIONS, PhoneLink.SENSOR, PhoneLink.LOG -> {
                     val key = handler.keyFor(watchId) ?: throw LinkException("This phone does not know this watch. Pair them again.")
                     PhoneLink.answer(link, watchId, key, kind, request.readBlob()) { body ->
                         when (kind) {
@@ -320,6 +349,13 @@ object PhoneLinkServer {
                                 val batch = body.readSensorBatch()
                                 handler.sensor(watchId, batch)
                                 message { writeInt(batch.beats.size) }
+                            }
+                            PhoneLink.LOG -> {
+                                val count = body.readInt()
+                                if (count !in 0..PhoneLink.LOG_MAX_LINES) throw LinkException("The watch sent $count log lines")
+                                val lines = List(count) { body.readText().also { if (it.length > PhoneLink.LOG_MAX_LINE) throw LinkException("A log line too long") } }
+                                handler.log(watchId, lines)
+                                message { writeInt(lines.size) }
                             }
                             else -> message { writeText(handler.handOverCareLink().orEmpty()) }
                         }

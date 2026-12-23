@@ -289,7 +289,7 @@ class GlucoseRepository(context: Context) {
             else -> return fetchPhone(settings, pairing)
         }
         // A watch that fetches for itself never syncs with its paired phone; it still says what it runs.
-        if (pairing != null && DebugPhoneSnapshot.read(appContext) == null) Thread { reportVersions(pairing); sendNightBeats(pairing) }.start()
+        if (pairing != null && DebugPhoneSnapshot.read(appContext) == null) Thread { reportVersions(pairing); sendRefreshLog(pairing); sendNightBeats(pairing) }.start()
         return null
     }
 
@@ -436,7 +436,7 @@ class GlucoseRepository(context: Context) {
         val extras = io.github.antonkulaga.glucowatch.extras.WatchExtras.all
         android.util.Log.i("GlucoExtras", "After the phone sync: ${extras.size} extras")
         if (pairing == null || DebugPhoneSnapshot.read(appContext) != null) return
-        if (extras.isEmpty()) { Thread { reportVersions(pairing); sendNightBeats(pairing) }.start(); return }
+        if (extras.isEmpty()) { Thread { reportVersions(pairing); sendRefreshLog(pairing); sendNightBeats(pairing) }.start(); return }
         val watchId = PhonePairingStore(appContext).watchId
         val phone = object : io.github.antonkulaga.glucowatch.extras.PhoneFiles {
             override fun files(installed: Map<String, Long>) = PhoneConnection(appContext).open(pairing.address) { _, input, output ->
@@ -447,7 +447,7 @@ class GlucoseRepository(context: Context) {
             }
         }
         // One after the other: the link takes one connection at a time.
-        Thread { reportVersions(pairing); sendNightBeats(pairing); io.github.antonkulaga.glucowatch.extras.WatchExtras.afterSync(appContext, phone) }.start()
+        Thread { reportVersions(pairing); sendRefreshLog(pairing); sendNightBeats(pairing); io.github.antonkulaga.glucowatch.extras.WatchExtras.afterSync(appContext, phone) }.start()
     }
 
     /**
@@ -475,6 +475,22 @@ class GlucoseRepository(context: Context) {
         } finally {
             sendingBeats.set(false)
         }
+    }
+
+    /**
+     * Sends the paired phone the lines of the refresh log it has not had ([FetchLog.unsent]), at most once an hour,
+     * so the phone's "Share logs" carries the watch's log too. Rides on a sync that runs anyway: no wake-up of its own.
+     * A phone app before 0.1.46 does not know the request; the lines stay, and the watch asks again an hour later.
+     * Blocks while it sends: call it off the fetch.
+     */
+    private fun sendRefreshLog(pairing: PhonePairing) {
+        val (lines, mark) = FetchLog.unsent(appContext) ?: return
+        val watchId = PhonePairingStore(appContext).watchId
+        Thread.sleep(2_000)
+        val kept = runCatching {
+            PhoneConnection(appContext).open(pairing.address) { _, input, output -> WatchLinkClient(watchId).log(input, output, pairing.key, lines) }
+        }.onFailure { Log.w("GlucoLink", "The phone did not take the refresh log: ${it.message}") }.getOrNull()
+        FetchLog.sent(appContext, mark.takeIf { kept == true })
     }
 
     /**

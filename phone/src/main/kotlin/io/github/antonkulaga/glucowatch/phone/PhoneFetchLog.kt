@@ -1,0 +1,102 @@
+package io.github.antonkulaga.glucowatch.phone
+
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import android.os.PowerManager
+import android.util.Log
+import androidx.core.content.FileProvider
+import glucowatch.core.FetchLogText
+import java.io.File
+
+/**
+ * The phone's refresh log and the copy of its watches' logs (Livia, 2026-12-24: "we need the logger to be there on
+ * both watch and phone", and a way "to pass it further").
+ *
+ * The phone writes one line each time it really fetches from its source, inside that fetch: no wake-up of its own.
+ * A watch sends the lines of its own log over the link at most once an hour, after a sync it makes anyway; they are
+ * kept here beside the phone's. Both stay private in the app's files, a week at most, and leave the phone only when
+ * the person shares them.
+ */
+object PhoneFetchLog {
+    const val PHONE_FILE = "phone-refresh-log.csv"
+    const val WATCH_FILE = "watch-refresh-log.csv"
+
+    fun folder(context: Context) = File(context.filesDir, "logs").apply { mkdirs() }
+    fun phoneFile(context: Context) = File(folder(context), PHONE_FILE)
+    fun watchFile(context: Context) = File(folder(context), WATCH_FILE)
+
+    fun lines(file: File): List<String> = runCatching { if (file.isFile) file.readLines() else emptyList() }.getOrDefault(emptyList())
+
+    /** One line for a fetch from the phone's source that began at [started], started by [trigger]. */
+    @Synchronized
+    fun record(context: Context, trigger: String, state: PhoneState, started: Long, now: Long = System.currentTimeMillis()) {
+        runCatching {
+            val f = phoneFile(context)
+            if (!f.exists()) f.writeText(FetchLogText.HEADER + "\n")
+            f.appendText(line(context, trigger, state, started, now) + "\n")
+            if (f.length() > FetchLogText.MAX_BYTES) f.writeText(FetchLogText.trimmed(f.readLines(), now).joinToString("\n", postfix = "\n"))
+        }.onFailure { Log.w("GlucoFetchLog", "could not write the phone's refresh log", it) }
+    }
+
+    /** Keeps the lines [added] a watch sent, each once, a week at most. */
+    @Synchronized
+    fun keepWatchLines(context: Context, added: List<String>, now: Long = System.currentTimeMillis()) {
+        val f = watchFile(context)
+        val merged = FetchLogText.trimmed(FetchLogText.merged(lines(f), added.map { it.replace("\n", " ").replace("\r", " ") }), now)
+        val tmp = File(f.parentFile, f.name + ".tmp")
+        tmp.writeText(merged.joinToString("\n", postfix = "\n"))
+        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+    }
+
+    private fun line(context: Context, trigger: String, state: PhoneState, started: Long, now: Long): String {
+        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.let {
+            val l = it.getIntExtra(BatteryManager.EXTRA_LEVEL, -1); val s = it.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+            if (l >= 0 && s > 0) (l * 100 / s).toString() else ""
+        }.orEmpty()
+        val plugged = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+        val power = context.getSystemService(PowerManager::class.java)
+        val result = state.lastError?.let { "error: " + FetchLogText.field(it) } ?: "ok"
+        val age = state.latest?.let { ((now - it.timeMillis) / 60_000).toString() }.orEmpty()
+        return listOf(
+            FetchLogText.format(started), trigger, state.settings.source.name.lowercase(), result, age,
+            network(context), level, plugged, power?.isDeviceIdleMode ?: false, power?.isPowerSaveMode ?: false,
+            "", "", state.latest?.let { FetchLogText.format(it.timeMillis) }.orEmpty(),
+            state.settings.extras.joinToString("+") { it.name.lowercase() }, "", "", ((now - started) / 1000).toString(),
+        ).joinToString(",")
+    }
+
+    private fun network(context: Context): String {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return "unknown"
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return "none") ?: return "none"
+        return when {
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "bluetooth"
+            else -> "other"
+        }
+    }
+
+    /**
+     * The share sheet for both logs, or null when neither has a line yet. The files go out only through the app the
+     * person picks; each is readable by that app alone, for this share.
+     */
+    fun shareIntent(context: Context): Intent? {
+        val files = listOf(phoneFile(context), watchFile(context)).filter { FetchLogText.body(lines(it)).isNotEmpty() }
+        if (files.isEmpty()) return null
+        val uris = ArrayList(files.map { FileProvider.getUriForFile(context, "${context.packageName}.photos", it) })
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType("text/csv")
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            .putExtra(Intent.EXTRA_SUBJECT, "GlucoWatch refresh logs")
+            .putExtra(Intent.EXTRA_TEXT, "GlucoWatch refresh logs: " + files.joinToString(" and ") { it.name } +
+                ". One line per refresh, the last 7 days. GlucoPhone ${BuildConfig.VERSION_NAME}.")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(files.first().name, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+        return Intent.createChooser(send, "Share logs").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+}
