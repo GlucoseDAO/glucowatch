@@ -235,7 +235,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(lengthView)
         body.addView(note("Predict lets you draw a guess, a point every five minutes, for glucose and heart rate alike. " +
             "Heart rate needs samples available through Health Connect. Demo data works without an account or network."))
-        body.addView(button("Create solo trial", primary = true) {
+        body.addView(button("Create solo trial", primary = true, tag = "solo-create") {
             val horizon = length() ?: return@button
             val tracks = boxes.filter { it.second.isChecked }.mapNotNull { (track, _, prediction) -> TrialRunner.rulesFor(track, prediction.isChecked, horizon) }
             val entry = try { TrialEntry.solo(name.text.toString(), tracks, PhoneSettingsStore(this).load().accountKey) }
@@ -976,6 +976,13 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             val (mine, flat, count) = session.standing(rules.track)
             if (count > 0) body.addView(note("Your guesses so far: off by ${one(mine)} ${rules.unit} on average over $count. " +
                 "\"No change\" was off by ${one(flat)}."))
+            // The models that played beside the person (x-models, or the forecaster chosen on the Model tab), run once at each lock.
+            val playing = session.openModels(rules.track).keys
+            if (playing.isNotEmpty()) body.addView(note("Locked beside your guess: ${playing.sorted().joinToString(", ")}'s forecast."))
+            session.modelStanding(rules.track).forEach { m ->
+                body.addView(note(if (m.error == null) "${m.model}: not scored yet."
+                    else "${m.model}: off by ${one(m.error)} ${rules.unit} on average over ${m.scored}. You were closer in ${m.personCloser} of ${m.paired}."))
+            }
         }
         val results = session.results.takeLast(5).reversed()
         if (results.isNotEmpty()) {
@@ -984,7 +991,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 val name = known[r.track] ?: r.track
                 body.addView(note(if (r.error == null) "${clock.format(Instant.ofEpochMilli(r.lockedMs))} $name: too few readings came (${r.known} of ${r.of}), not scored"
                     else "${clock.format(Instant.ofEpochMilli(r.lockedMs))} $name: off by ${one(r.error)}, \"no change\" by ${one(r.baseError)}" +
-                        if (r.baseError != null && r.error!! < r.baseError!!) "  ✓" else ""))
+                        (if (r.baseError != null && r.error!! < r.baseError!!) "  ✓" else "") +
+                        session.modelResults.filter { it.track == r.track && it.lockedMs == r.lockedMs && it.error != null }
+                            .joinToString("") { ", ${it.model} by ${one(it.error)}" }))
             }
         }
         // The settings come after the game: most people choose nothing here.
@@ -1065,11 +1074,31 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         if (entry.endsAtMs?.let { it <= System.currentTimeMillis() } == true) { hint.text = "This trial's time is up; it stops in a moment. Start it again to guess."; return }
         val out = try { session.lock(rules.track, guesses, System.currentTimeMillis()) } catch (e: GuessRefused) { hint.text = e.message; return }
         drafts.remove("${entry.id}/${rules.track}")
+        val models = modelsFor(entry, session, rules)
         scope.launch {
+            models()
             status[entry.id] = try { words(runner.send(entry, out), entry.localOnly) } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 "⚠ ${e.message ?: e.javaClass.simpleName}"
             }
             if (current === entry) show()
+        }
+    }
+
+    /**
+     * The models' part of a guess just locked on [rules]: taken now, on the main thread, from the readings the guess was
+     * drawn on; the returned step runs them once off the main thread and sets their curves beside the guess (x-models).
+     * Call the step before the lock is sent, so the save after it keeps them.
+     */
+    private fun modelsFor(entry: TrialEntry, session: TrialSession, rules: TrialRules): suspend () -> Unit {
+        val lockedMs = session.openCurve(rules.track)?.lockedMs ?: return {}
+        val drawnOn = session.readings(rules.track).toList()
+        val players = TrialModelPlayers.players(this, entry.trial, rules)
+        if (players.isEmpty()) return {}
+        return {
+            runCatching {
+                val curves = withContext(Dispatchers.Default) { TrialModelPlayers.curves(players, rules, drawnOn, lockedMs) }
+                session.lockModels(rules.track, curves, System.currentTimeMillis())
+            }.onFailure { if (it is CancellationException) throw it }
         }
     }
 
@@ -1155,6 +1184,13 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                     repeat(40) { if (entry.session == null) delay(500) }
                 }
             }
+            if ("solo" in auto && entries.none { it.session != null }) {
+                // A solo trial on this phone's own source; "short" guesses a quarter hour, so one run sees it scored.
+                page = "solo"; show()
+                if ("short" in auto) body.findViewWithTag<android.widget.RadioButton>("length:15")?.performClick()
+                body.findViewWithTag<Button>("solo-create")?.performClick()
+                repeat(40) { if (current?.session == null) delay(500) }
+            }
             repeat(40) { if (page == "join" && entries.none { it.session != null }) {
                 // "agree" ticks the consent box, as a person who read it would; without it, joining such a trial is refused.
                 if ("agree" in auto) body.findViewWithTag<CheckBox>("consent")?.isChecked = true
@@ -1170,7 +1206,11 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                     if (session.choices[rules.track]?.predict != true || session.openCurve(rules.track) != null) continue
                     val last = session.readings(rules.track).lastOrNull()?.value ?: continue
                     val guesses = List(rules.points) { (last + (it - rules.points / 3.0) * (rules.high - rules.low) * 0.004).coerceIn(rules.low.toDouble(), rules.high.toDouble()) }
-                    runCatching { runner.send(entry, session.lock(rules.track, guesses, System.currentTimeMillis())) }
+                    runCatching {
+                        val out = session.lock(rules.track, guesses, System.currentTimeMillis())
+                        modelsFor(entry, session, rules)()
+                        runner.send(entry, out)
+                    }
                 }
                 show()
             }

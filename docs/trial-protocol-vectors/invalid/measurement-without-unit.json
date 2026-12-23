@@ -1,0 +1,25 @@
+{
+ "file": {
+  "title": "x",
+  "x-tracks": [
+   {
+    "track": "glucose"
+   },
+   {
+    "track": "heart_rate",
+    "predict": false
+   }
+  ],
+  "x-tasks": [
+   {
+    "id": "q",
+    "kind": "measure",
+    "prompt": "p",
+    "min": 0,
+    "max": 9,
+    "when": "join"
+   }
+  ]
+ },
+ "refused": "unit"
+}

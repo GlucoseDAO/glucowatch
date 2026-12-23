@@ -1,0 +1,17 @@
+{
+ "file": {
+  "title": "Steps",
+  "x-tracks": [
+   {
+    "track": "steps",
+    "unit": "count",
+    "horizon_s": 600,
+    "step_s": 60,
+    "low": 0,
+    "high": 5000
+   }
+  ]
+ },
+ "canonical": "{\"dot\":\"0.1\",\"organizer\":\"\",\"summary\":\"\",\"title\":\"Steps\",\"type\":\"Protocol\",\"x-nonce\":\"\",\"x-tracks\":[{\"high\":5000,\"horizon_s\":600,\"low\":0,\"predict\":true,\"smooth_s\":0,\"start_in_s\":0,\"step_s\":60,\"track\":\"steps\",\"unit\":\"count\"}]}",
+ "id": "372a4763194c47c5fce60062f4fc75f70b60523d64f8efdc8270ceef5db75287"
+}

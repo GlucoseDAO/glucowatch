@@ -1,0 +1,22 @@
+{
+ "file": {
+  "title": "x",
+  "x-tracks": [
+   {
+    "track": "glucose"
+   },
+   {
+    "track": "heart_rate",
+    "predict": false
+   }
+  ],
+  "x-models": [
+   {
+    "track": "glucose",
+    "name": "m",
+    "sha256": "12"
+   }
+  ]
+ },
+ "refused": "sha256"
+}

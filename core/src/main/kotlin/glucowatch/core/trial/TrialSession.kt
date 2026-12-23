@@ -26,6 +26,15 @@ data class OpenCurve(val lockedMs: Long, val guesses: List<Double>, val base: Do
 /** A finished curve as the person's history keeps it. [error] is null when too few readings came to score it. */
 data class CurveResult(val track: String, val lockedMs: Long, val endsMs: Long, val error: Double?, val baseError: Double?, val known: Int, val of: Int)
 
+/**
+ * A model's curve for the guess the person locked at [lockedMs], scored beside it: [error] null when too few readings
+ * came, [personError] the person's own error on the same guess, so the two are compared on identical occasions.
+ */
+data class ModelResult(val track: String, val model: String, val lockedMs: Long, val error: Double?, val personError: Double?, val known: Int, val of: Int)
+
+/** How a model did over a person's guesses on one track: its mean error, and how often the person was closer. */
+data class ModelStanding(val model: String, val error: Double?, val scored: Int, val personCloser: Int, val paired: Int)
+
 /** Rows of one track that are ready to be written to the trial's server. */
 data class Outgoing(val track: String, val rows: List<TrialRow>)
 
@@ -81,6 +90,15 @@ class TrialSession(
     private val sent = mutableMapOf<String, MutableSet<Long>>()
     private val open = mutableMapOf<String, OpenCurve>()
     private val finished = mutableListOf<CurveResult>()
+    /** The models' curves locked with the person's open curve, by track and model name. */
+    private val modelOpen = mutableMapOf<String, MutableMap<String, List<Double>>>()
+    private val modelFinished = mutableListOf<ModelResult>()
+
+    /** Finished model curves, oldest first. */
+    val modelResults: List<ModelResult> get() = modelFinished.toList()
+
+    /** The model curves waiting with the open curve on [track], by model name. */
+    fun openModels(track: String): Map<String, List<Double>> = modelOpen[track].orEmpty().toMap()
 
     /** The curve waiting on [track], if any. */
     fun openCurve(track: String): OpenCurve? = open[track]
@@ -102,6 +120,7 @@ class TrialSession(
     fun stop(nowMs: Long) {
         if (running) stoppedMs = nowMs
         open.clear()
+        modelOpen.clear()
     }
 
     /**
@@ -155,6 +174,12 @@ class TrialSession(
             }
             finished += CurveResult(track, curve.lockedMs, rules.ends(curve.lockedMs), score.error, score.baseError, score.known, score.points.size)
             if (finished.size > KEPT_RESULTS) finished.removeAt(0)
+            // The models are scored on the same readings and the same "no change" as the person: one occasion, all players.
+            modelOpen.remove(track)?.forEach { (model, values) ->
+                val modelScore = TrialScoring.score(rules, curve.lockedMs, values, kept, curve.base)
+                modelFinished += ModelResult(track, model, curve.lockedMs, modelScore.error, score.error, modelScore.known, modelScore.points.size)
+            }
+            while (modelFinished.size > KEPT_RESULTS * 4) modelFinished.removeAt(0)
             open.remove(track)
         }
         return Outgoing(track, rows)
@@ -178,6 +203,30 @@ class TrialSession(
         val moments = rules.grid(nowMs)
         return Outgoing(track, moments.indices.map { TrialRow(moments[it], mapOf(TrialLayout.GUESS to guesses[it], TrialLayout.GUESS_MADE to nowMs.toDouble())) })
     }
+
+    /**
+     * Sets the models' curves beside the person's guess just locked on [track], by model name: each a value per moment
+     * of the same grid (see [TrialModels.curve]). Taken only right after [lock], while that guess is open, so a model
+     * never sees more than the person did. Refused with the reason otherwise, or for a curve of the wrong length.
+     */
+    fun lockModels(track: String, curves: Map<String, List<Double>>, nowMs: Long) {
+        val rules = trial.track(track) ?: throw GuessRefused("This trial has no track \"$track\"")
+        val curve = open[track] ?: throw GuessRefused("Lock your own guess first")
+        if (nowMs - curve.lockedMs > MODEL_LOCK_MS) throw GuessRefused("The models run when you lock your guess, not later")
+        if (track in modelOpen) throw GuessRefused("The models already have a guess beside yours")
+        curves.forEach { (name, values) ->
+            if (values.size != rules.points || values.any { !it.isFinite() }) throw GuessRefused("$name's curve does not fit this trial's grid")
+        }
+        if (curves.isNotEmpty()) modelOpen[track] = curves.toMutableMap()
+    }
+
+    /** Each model's standing on [track]: its mean error, and on how many of the guesses both scored the person was closer. */
+    fun modelStanding(track: String): List<ModelStanding> = modelFinished.filter { it.track == track }.groupBy { it.model }.map { (model, results) ->
+        val scored = results.filter { it.error != null }
+        val paired = scored.filter { it.personError != null }
+        ModelStanding(model, scored.map { it.error!! }.average().takeIf { scored.isNotEmpty() }, scored.size,
+            paired.count { it.personError!! < it.error!! }, paired.size)
+    }.sortedBy { it.model }
 
     /** The mean error of the person's scored curves on [track] and of "no change" on the same curves, with their count. */
     fun standing(track: String): Triple<Double?, Double?, Int> {
@@ -209,12 +258,22 @@ class TrialSession(
             result.error?.let { put("error", it) }; result.baseError?.let { put("base_error", it) }
             put("known", result.known); put("of", result.of)
         }) } })
+        if (modelOpen.isNotEmpty()) put("model_open", buildJsonObject { modelOpen.forEach { (track, curves) -> put(track, buildJsonObject {
+            curves.forEach { (model, values) -> put(model, buildJsonArray { values.forEach { add(JsonPrimitive(it)) } }) }
+        }) } })
+        if (modelFinished.isNotEmpty()) put("model_results", buildJsonArray { modelFinished.forEach { result -> add(buildJsonObject {
+            put("track", result.track); put("model", result.model); put("locked", result.lockedMs)
+            result.error?.let { put("error", it) }; result.personError?.let { put("person_error", it) }
+            put("known", result.known); put("of", result.of)
+        }) } })
     }.toString()
 
     companion object {
         /** Readings older than this are dropped from the session: more than any curve's truth or chart needs. */
         const val KEEP_MS = 26 * 3_600_000L
         const val KEPT_RESULTS = 200
+        /** How long after the person's lock the models' curves may still be set beside it: the time a forecast takes, no more. */
+        const val MODEL_LOCK_MS = 60_000L
 
         /** How far back the host of a streamed trial sends readings when streaming starts: the three hours a chart shows. */
         const val STREAM_HISTORY_MS = 3 * 3_600_000L
@@ -252,6 +311,14 @@ class TrialSession(
                 val o = item.jsonObject
                 session.finished += CurveResult(o["track"]!!.jsonPrimitive.content, o["locked"]!!.jsonPrimitive.long, o["ends"]!!.jsonPrimitive.long,
                     o["error"]?.jsonPrimitive?.double, o["base_error"]?.jsonPrimitive?.double, o["known"]!!.jsonPrimitive.content.toInt(), o["of"]!!.jsonPrimitive.content.toInt())
+            }
+            entries("model_open").forEach { (track, v) ->
+                session.modelOpen[track] = v.jsonObject.mapValues { (_, values) -> values.jsonArray.map { it.jsonPrimitive.double } }.toMutableMap()
+            }
+            (json["model_results"] as? JsonArray).orEmpty().forEach { item ->
+                val o = item.jsonObject
+                session.modelFinished += ModelResult(o["track"]!!.jsonPrimitive.content, o["model"]!!.jsonPrimitive.content, o["locked"]!!.jsonPrimitive.long,
+                    o["error"]?.jsonPrimitive?.double, o["person_error"]?.jsonPrimitive?.double, o["known"]!!.jsonPrimitive.content.toInt(), o["of"]!!.jsonPrimitive.content.toInt())
             }
             return session
         }

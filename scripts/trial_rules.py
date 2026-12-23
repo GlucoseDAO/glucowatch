@@ -161,6 +161,8 @@ def normal_trial(body):
             raise BadTrial(f"Model {m['name']} compares on {m['track']}, which this trial does not guess")
     if len({(m['track'], m['name'], m['sha256']) for m in models}) != len(models):
         raise BadTrial('A model is listed once in a trial')
+    if len({(m['track'], m['name'].lower()) for m in models}) != len(models):
+        raise BadTrial('Two models on one track need different names')
     if models:
         spec['x-models'] = models
     tasks = sorted((normal_task(t) for t in listed_field(body, 'x-tasks', 20)), key=lambda t: t['id'])
@@ -240,8 +242,8 @@ def normal_task(raw):
         raise BadTrial(f'{tid}: a choice has 2 to 8 different options')
     if answer != 'choice' and choices:
         raise BadTrial(f'{tid}: choices belong to a choice')
-    if task['when'] == 'every' and not 900 <= task['every_s'] <= 86400:
-        raise BadTrial(f'{tid}.every_s is 900 to 86400 seconds')
+    if task['when'] == 'every' and not 900 <= task['every_s'] <= 604800:
+        raise BadTrial(f'{tid}.every_s is 900 to 604800 seconds (a week)')
     if task['when'] != 'every' and task['every_s']:
         raise BadTrial(f'{tid}.every_s belongs to a task asked every so often')
     return task

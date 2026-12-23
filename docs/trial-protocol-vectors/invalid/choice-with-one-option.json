@@ -1,0 +1,27 @@
+{
+ "file": {
+  "title": "x",
+  "x-tracks": [
+   {
+    "track": "glucose"
+   },
+   {
+    "track": "heart_rate",
+    "predict": false
+   }
+  ],
+  "x-tasks": [
+   {
+    "id": "q",
+    "kind": "question",
+    "prompt": "p",
+    "answer": "choice",
+    "choices": [
+     "a"
+    ],
+    "when": "join"
+   }
+  ]
+ },
+ "refused": "choice"
+}

@@ -82,6 +82,7 @@ sheet) are optional. An app shows the form before joining and records the person
 {"track": "glucose", "name": "GluFormer small", "sha256": "<64 hex digits of the model file>"}
 ```
 
+Two models on one track have different names (compared without case), since the results name a model by its name.
 Each guess on `track`, which must be a guessed track, is scored beside the forecast this model made for the same
 moment, so a person sees how they did against each model. `sha256` is the hash of the model file a participant
 imports (an ONNX model), so everyone compares against the same weights. A participant whose app has no file with
@@ -102,7 +103,7 @@ app's own predictors. A model runs only when a guess is locked, never in the bac
 | `kind` | `question`, or `measure` for a value the person takes themselves. A measurement is kept as a track of its own |
 | `prompt` | the text the person answers, up to 200 characters |
 | `answer` | `scale` (whole numbers `min` to `max`, at most 100 apart), `number` (`min` below `max`), `choice` (2 to 8 different `choices`), or `text`. A measurement is always a `number` and needs a `unit` |
-| `when` | `join` (once), `guess` (with each locked guess), or `every` (every `every_s` seconds, 900 to 86400, while the session runs) |
+| `when` | `join` (once), `guess` (with each locked guess), or `every` (every `every_s` seconds, 900 (15 minutes) to 604800 (a week), while the session runs) |
 
 Defaults written into the canonical form: `choices` `[]`, `min`, `max` and `every_s` 0, `unit` `""`. A reminder
 for an `every` task is a local notification on the person's phone.
@@ -119,7 +120,12 @@ for an `every` task is a local notification on the person's phone.
 }
 ```
 
-The tests hold fixed ids for files like this one, in both languages:
+**Test vectors** for any implementation are in [`docs/trial-protocol-vectors/`](trial-protocol-vectors/):
+`valid/` files with their canonical text and id, `invalid/` files with the reason each is refused. They are written
+from the Python reference by `uv run scripts/trial_vectors.py`. An implementation that gives the same canonical text
+and id for every valid file, and refuses every invalid one, reads trials the same way as these apps.
+
+The tests also hold fixed ids for files like this one, in both languages:
 [`TrialProtocolTest.kt`](../core/src/test/kotlin/glucowatch/core/trial/TrialProtocolTest.kt) and
 [`test_trial_rules.py`](../scripts/test_trial_rules.py). An implementation that gives the same ids for those files
 reads trials the same way.

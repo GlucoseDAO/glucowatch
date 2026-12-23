@@ -1,0 +1,51 @@
+{
+ "file": {
+  "title": "Lunch",
+  "x-prediction": {
+   "track": "glucose"
+  },
+  "x-tasks": [
+   {
+    "id": "hunger",
+    "kind": "question",
+    "prompt": "How hungry are you?",
+    "answer": "scale",
+    "min": 1,
+    "max": 5,
+    "when": "guess"
+   },
+   {
+    "id": "meal",
+    "kind": "question",
+    "prompt": "What did you eat?",
+    "answer": "choice",
+    "choices": [
+     "Pasta",
+     "Salad",
+     "Nothing"
+    ],
+    "when": "join"
+   },
+   {
+    "id": "notes",
+    "kind": "question",
+    "prompt": "Anything unusual today?",
+    "answer": "text",
+    "when": "every",
+    "every_s": 604800
+   },
+   {
+    "id": "finger",
+    "kind": "measure",
+    "prompt": "Type your fingerstick glucose",
+    "unit": "mg/dL",
+    "min": 20,
+    "max": 600,
+    "when": "every",
+    "every_s": 3600
+   }
+  ]
+ },
+ "canonical": "{\"dot\":\"0.1\",\"organizer\":\"\",\"summary\":\"\",\"title\":\"Lunch\",\"type\":\"Protocol\",\"x-nonce\":\"\",\"x-tasks\":[{\"answer\":\"number\",\"choices\":[],\"every_s\":3600,\"id\":\"finger\",\"kind\":\"measure\",\"max\":600,\"min\":20,\"prompt\":\"Type your fingerstick glucose\",\"unit\":\"mg/dL\",\"when\":\"every\"},{\"answer\":\"scale\",\"choices\":[],\"every_s\":0,\"id\":\"hunger\",\"kind\":\"question\",\"max\":5,\"min\":1,\"prompt\":\"How hungry are you?\",\"unit\":\"\",\"when\":\"guess\"},{\"answer\":\"choice\",\"choices\":[\"Pasta\",\"Salad\",\"Nothing\"],\"every_s\":0,\"id\":\"meal\",\"kind\":\"question\",\"max\":0,\"min\":0,\"prompt\":\"What did you eat?\",\"unit\":\"\",\"when\":\"join\"},{\"answer\":\"text\",\"choices\":[],\"every_s\":604800,\"id\":\"notes\",\"kind\":\"question\",\"max\":0,\"min\":0,\"prompt\":\"Anything unusual today?\",\"unit\":\"\",\"when\":\"every\"}],\"x-tracks\":[{\"high\":450,\"horizon_s\":3600,\"low\":30,\"predict\":true,\"smooth_s\":0,\"start_in_s\":0,\"step_s\":300,\"track\":\"glucose\",\"unit\":\"mg/dL\"}]}",
+ "id": "ee22f700d684f386c69ce50ab99bd3329d9c26380e905997974531b4b2c65e10"
+}

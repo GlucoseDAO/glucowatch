@@ -1,0 +1,27 @@
+{
+ "file": {
+  "title": "Lunch",
+  "x-tracks": [
+   {
+    "track": "glucose"
+   },
+   {
+    "track": "heart_rate",
+    "predict": false
+   }
+  ],
+  "x-models": [
+   {
+    "track": "glucose",
+    "name": "GluFormer small",
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   },
+   {
+    "track": "glucose",
+    "name": "linear"
+   }
+  ]
+ },
+ "canonical": "{\"dot\":\"0.1\",\"organizer\":\"\",\"summary\":\"\",\"title\":\"Lunch\",\"type\":\"Protocol\",\"x-models\":[{\"name\":\"GluFormer small\",\"sha256\":\"abababababababababababababababababababababababababababababababab\",\"track\":\"glucose\"},{\"name\":\"linear\",\"sha256\":\"\",\"track\":\"glucose\"}],\"x-nonce\":\"\",\"x-tracks\":[{\"high\":450,\"horizon_s\":3600,\"low\":30,\"predict\":true,\"smooth_s\":0,\"start_in_s\":0,\"step_s\":300,\"track\":\"glucose\",\"unit\":\"mg/dL\"},{\"high\":230,\"horizon_s\":3600,\"low\":30,\"predict\":false,\"smooth_s\":300,\"start_in_s\":0,\"step_s\":300,\"track\":\"heart_rate\",\"unit\":\"beats/min\"}]}",
+ "id": "ba68c737e49d870b9b0b2c8cbd92caccf1fe9afd059942d4686e15900f56e074"
+}

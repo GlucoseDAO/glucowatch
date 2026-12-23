@@ -116,7 +116,7 @@ data class TrialTask(
         if (answer in setOf(TEXT, CHOICE) && (min != 0 || max != 0)) throw BadTrial("$id: min and max belong to a scale or a number")
         if (answer == CHOICE && (choices.size !in 2..8 || choices.any { it.isBlank() } || choices.toSet().size != choices.size)) throw BadTrial("$id: a choice has 2 to 8 different options")
         if (answer != CHOICE && choices.isNotEmpty()) throw BadTrial("$id: choices belong to a choice")
-        if (`when` == EVERY && everyS !in 900..86400) throw BadTrial("$id.every_s is 900 to 86400 seconds")
+        if (`when` == EVERY && everyS !in 900..604800) throw BadTrial("$id.every_s is 900 to 604800 seconds (a week)")
         if (`when` != EVERY && everyS != 0) throw BadTrial("$id.every_s belongs to a task asked every so often")
     }
 
@@ -267,8 +267,21 @@ data class TrialProtocol(
                 old != new -> add("Track $name: " + trackChanges(old, new).joinToString(", "))
             }
         }
-        for (model in models - earlier.models.toSet()) add("Model added: ${model.name} on ${model.track}")
-        for (model in earlier.models - models.toSet()) add("Model removed: ${model.name} on ${model.track}")
+        val oldModels = earlier.models.associateBy { it.track to it.name }
+        val newModels = models.associateBy { it.track to it.name }
+        for (key in (oldModels.keys + newModels.keys).sortedWith(compareBy({ it.first }, { it.second }))) {
+            val old = oldModels[key]
+            val new = newModels[key]
+            when {
+                old == null -> add("Model added: ${new!!.name} on ${new.track}")
+                new == null -> add("Model removed: ${old.name} on ${old.track}")
+                old != new -> add("Model ${new.name} on ${new.track}: " + when {
+                    new.builtIn -> "now the app's own"
+                    old.builtIn -> "now a model file you import"
+                    else -> "a different model file"
+                })
+            }
+        }
         val oldTasks = earlier.tasks.associateBy { it.id }
         val newTasks = tasks.associateBy { it.id }
         for (taskId in (oldTasks.keys + newTasks.keys).sorted()) {
@@ -277,7 +290,7 @@ data class TrialProtocol(
             when {
                 old == null -> add("${if (new!!.kind == TrialTask.MEASURE) "Measurement" else "Question"} added: ${new.prompt}")
                 new == null -> add("${if (old.kind == TrialTask.MEASURE) "Measurement" else "Question"} removed: ${old.prompt}")
-                old != new -> add("${if (new.kind == TrialTask.MEASURE) "Measurement" else "Question"} changed: ${new.prompt}")
+                old != new -> add("${if (new.kind == TrialTask.MEASURE) "Measurement" else "Question"} \"${new.prompt}\": " + taskChanges(old, new).joinToString(", "))
             }
         }
     }
@@ -290,6 +303,26 @@ data class TrialProtocol(
         if (old.smoothS != new.smoothS) add("judged on ${if (new.smoothS > 0) "a ${minutes(new.smoothS)} average" else "the nearest reading"}")
         if (old.low != new.low || old.high != new.high) add("values ${new.low} to ${new.high} ${new.unit}")
         if (old.unit != new.unit) add("unit ${new.unit} (was ${old.unit})")
+    }
+
+    private fun taskChanges(old: TrialTask, new: TrialTask): List<String> = buildList {
+        if (old.prompt != new.prompt) add("was \"${old.prompt}\"")
+        if (old.kind != new.kind) add(if (new.kind == TrialTask.MEASURE) "now a measurement" else "now a question")
+        if (old.`when` != new.`when` || old.everyS != new.everyS) add("asked ${asked(new)} (was ${asked(old)})")
+        if (old.answer != new.answer) add("answered as ${new.answer} (was ${old.answer})")
+        if (old.min != new.min || old.max != new.max) add("from ${new.min} to ${new.max} (was ${old.min} to ${old.max})")
+        if (old.choices != new.choices) add("options: ${new.choices.joinToString(" / ")} (was ${old.choices.joinToString(" / ")})")
+        if (old.unit != new.unit) add("unit ${new.unit} (was ${old.unit})")
+    }
+
+    private fun asked(task: TrialTask): String = when (task.`when`) {
+        TrialTask.JOIN -> "once, when joining"
+        TrialTask.GUESS -> "with each guess"
+        else -> when {
+            task.everyS % 86400 == 0 -> if (task.everyS == 86400) "every day" else "every ${task.everyS / 86400} days"
+            task.everyS % 3600 == 0 -> if (task.everyS == 3600) "every hour" else "every ${task.everyS / 3600} hours"
+            else -> "every ${minutes(task.everyS)}"
+        }
     }
 
     private fun minutes(seconds: Int): String = if (seconds % 60 == 0) "${seconds / 60} min" else "$seconds s"
@@ -393,6 +426,8 @@ data class TrialProtocol(
             models.firstOrNull { it.track !in guessed }?.let { throw BadTrial("Model ${it.name} compares on ${it.track}, which this trial does not guess") }
             val sortedModels = models.sortedWith(compareBy({ it.track }, { it.name }, { it.sha256 }))
             if (sortedModels.toSet().size != sortedModels.size) throw BadTrial("A model is listed once in a trial")
+            // Results name a model by its name: two models of one name on a track would be one row (gluco-astra, 654441786).
+            if (sortedModels.map { it.track to it.name.lowercase() }.toSet().size != sortedModels.size) throw BadTrial("Two models on one track need different names")
             val sortedTasks = tasks.sortedBy { it.id }
             if (sortedTasks.map { it.id }.toSet().size != sortedTasks.size) throw BadTrial("A task's id is used once in a trial")
             sortedTasks.firstOrNull { it.id in sorted.map { t -> t.track } }?.let { throw BadTrial("Task ${it.id} has the name of a track") }

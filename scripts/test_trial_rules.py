@@ -24,6 +24,12 @@ SHARED_ID = 'bc32a188f5633c98f6b1dcacb07def1b8c427077c81ef22ad685cd14e730dac5'
 
 
 class FileTest(unittest.TestCase):
+    def test_the_shared_vectors_are_what_the_reference_gives(self):
+        # docs/trial-protocol-vectors, which core's TrialVectorsTest also reads.
+        import trial_vectors
+        on_disk = {str(p.relative_to(trial_vectors.ROOT)): p.read_text() for p in trial_vectors.ROOT.rglob('*.json')}
+        self.assertEqual(on_disk, trial_vectors.files())
+
     def test_a_version_with_models_and_tasks_matches_the_kotlin_reference(self):
         # The same file and id as core's TrialProtocolTest.lunchV2.
         v2 = {'title': 'Lunch', 'x-previous': '9a18a36eeeee9c58d381b9cebbef1cd31759ca937370e35c581319472e98845d',

@@ -1,0 +1,15 @@
+{
+ "file": {
+  "title": "x",
+  "x-prediction": {
+   "track": "glucose"
+  },
+  "x-consent": {
+   "controller": "U",
+   "contact": "",
+   "purpose": "p",
+   "retention_days": 9
+  }
+ },
+ "refused": "contact"
+}

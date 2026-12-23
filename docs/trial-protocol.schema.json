@@ -56,7 +56,7 @@
           "max": {"type": "integer"},
           "choices": {"type": "array", "maxItems": 8, "items": {"type": "string", "minLength": 1}},
           "unit": {"type": "string"},
-          "every_s": {"type": "integer", "minimum": 0, "maximum": 86400}
+          "every_s": {"type": "integer", "minimum": 0, "maximum": 604800}
         }
       }
     }

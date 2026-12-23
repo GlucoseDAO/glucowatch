@@ -196,6 +196,11 @@ class TrialProtocolTest {
         val longer = second.copy(tracks = second.tracks.map { if (it.track == "glucose") it.copy(horizonS = 7200) else it }, title = "Long lunch")
         assertEquals(listOf("Title: \"Lunch\" is now \"Long lunch\"", "Track glucose: guesses cover 120 min (was 60 min)"), longer.changesFrom(second))
         assertEquals(emptyList(), second.changesFrom(second.copy(nonce = "abc")))
+        val swapped = second.copy(models = second.models.map { if (it.name == "GluFormer small") it.copy(sha256 = "cd".repeat(32)) else it })
+        assertEquals(listOf("Model GluFormer small on glucose: a different model file"), swapped.changesFrom(second))
+        val daily = second.copy(tasks = second.tasks.map { if (it.id == "finger") it.copy(everyS = 86400, unit = "mmol/L") else it })
+        assertEquals(listOf("Measurement \"Type your fingerstick glucose\": asked every day (was every hour), unit mmol/L (was mg/dL)"),
+            daily.changesFrom(second))
     }
 
     @Test fun `models and tasks that break the rules are refused with a reason`() {

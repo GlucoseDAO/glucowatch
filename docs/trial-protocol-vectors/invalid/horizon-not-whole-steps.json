@@ -1,0 +1,12 @@
+{
+ "file": {
+  "title": "x",
+  "x-tracks": [
+   {
+    "track": "glucose",
+    "horizon_s": 1000
+   }
+  ]
+ },
+ "refused": "whole number of steps"
+}
