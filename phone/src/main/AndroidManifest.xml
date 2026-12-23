@@ -102,6 +102,18 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="glucowatch" android:host="trial" />
             </intent-filter>
+            <!-- A trial file (JSON) opened from a file manager or a chat, or shared to the app, opens as "A trial file". -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/json" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/json" />
+            </intent-filter>
         </activity>
         <activity android:name=".ExerciseActivity" android:exported="true">
             <intent-filter>

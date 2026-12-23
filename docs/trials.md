@@ -52,6 +52,23 @@ belongs to the data source/account it started with: switch back to continue it a
 source change, or create a new trial. Existing results stay available locally. Other shared
 trials retain their own separate sharing choices.
 
+### A trial file someone sent you
+
+A trial is one small JSON file ([the trial file](trial-protocol.md)). Open one from a file
+manager or a chat, share it to GlucoWatch, or tap **Open a trial file** on the Trials screen.
+The phone shows what it asks for: the tracks you guess or share, the models your guesses are
+compared with and its questions. A file that is not a trial says why.
+
+When the file is a new version of a trial you already have (its `x-previous` names that
+version), **What changed since the version you have** lists each change in plain words: a
+title, a longer guess, a track, model or question added or removed. A file older than the one
+you hold says so.
+
+**Play it on my own** makes a solo trial on the file's rules. It gets an id of its own, has
+no consent form and no host's stream, and sends nothing; it is never the shared trial. To take
+part in the shared trial, open the invitation link or QR code from its host: a file carries no
+server.
+
 ## What the phone keeps
 
 From **0.1.22**, readings, locked guesses and results are archived without an age or count limit until

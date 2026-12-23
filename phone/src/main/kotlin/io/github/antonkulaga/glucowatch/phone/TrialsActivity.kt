@@ -106,13 +106,100 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         page = state?.getString("page") ?: "list"
         current = state?.getString("trial")?.let { id -> entries.firstOrNull { it.id == id } }
         val link = linkFrom(intent)
-        if (state == null && link != null) showJoin(link) else show()
+        when {
+            state == null && link != null -> showJoin(link)
+            state == null && fileFrom(intent) != null -> { show(); openFile(fileFrom(intent)!!) }
+            else -> show()
+        }
         if (auto.isNotEmpty()) automate(auto, intent)
     }
 
     override fun onNewIntent(next: Intent) {
         super.onNewIntent(next)
-        linkFrom(next)?.let(::showJoin)
+        linkFrom(next)?.let(::showJoin) ?: fileFrom(next)?.let(::openFile)
+    }
+
+    @Deprecated("A one-off file pick; this screen has no ComponentActivity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PICK_TRIAL && resultCode == RESULT_OK) data?.data?.let(::openFile)
+    }
+
+    /** A trial file handed to this screen: opened from a file manager or a chat (VIEW), or shared to it (SEND). */
+    private fun fileFrom(intent: Intent): android.net.Uri? = when (intent.action) {
+        Intent.ACTION_VIEW -> intent.data?.takeIf { it.scheme == "content" || it.scheme == "file" }
+        Intent.ACTION_SEND -> @Suppress("DEPRECATION") (intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM))
+        else -> null
+    }
+
+    /** Reads a trial file (at most [MAX_FILE] bytes) and shows it; a file that is not a trial says why. */
+    private fun openFile(uri: android.net.Uri) {
+        scope.launch {
+            val read = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = contentResolver.openInputStream(uri)?.use { input -> java.io.ByteArrayOutputStream().also { out -> val buf = ByteArray(8192); while (out.size() <= MAX_FILE) { val n = input.read(buf); if (n < 0) break; out.write(buf, 0, n) } }.toByteArray() } ?: error("The file could not be opened")
+                    if (bytes.size > MAX_FILE) throw BadTrial("This file is too large to be a trial file")
+                    TrialProtocol.parse(String(bytes, Charsets.UTF_8))
+                }
+            }
+            showFile(read.getOrNull(), read.exceptionOrNull()?.let { (it as? BadTrial)?.message ?: "This is not a trial file." })
+        }
+    }
+
+    /**
+     * A trial file someone sent: what it asks, what changed from the version this phone already holds, and a solo game
+     * on its rules. Joining the shared trial needs the host's invitation, which carries the server; a file has none.
+     */
+    /** A track as a person reads it, lower case inside a sentence: "heart rate", not heart_rate. */
+    private fun trackLabel(track: String): String = (TrialRunner.available.toMap()[track] ?: track.replace('_', ' ')).lowercase()
+
+    private fun showFile(trial: TrialProtocol?, problem: String?) {
+        page = "file"; current = null
+        body.removeAllViews(); charts.clear(); hints.clear(); statusView = null; boardReload = null
+        body.addView(title("A trial file"))
+        if (trial == null) {
+            body.addView(note("⚠ This is not a trial file" + (problem?.takeIf { it != "This is not a trial file." }?.let { ": " + it.replaceFirstChar(Char::lowercase) } ?: ".")))
+            body.addView(button("Back") { page = "list"; show() })
+            return
+        }
+        body.addView(caption(trial.title))
+        if (trial.summary.isNotBlank()) body.addView(note(trial.summary))
+        if (trial.organizer.isNotBlank()) body.addView(note("Run by ${trial.organizer}"))
+        val lineage = trial.lineage(entries.flatMap { listOfNotNull(it.trial, it.file) })
+        when {
+            lineage.same -> body.addView(note("You already have this trial, the same version."))
+            lineage.replaces != null -> {
+                body.addView(caption("What changed since the version you have"))
+                val changes = trial.changesFrom(lineage.replaces!!, ::trackLabel)
+                body.addView(note(if (changes.isEmpty()) "Nothing in the rules; only its version." else changes.joinToString("\n") { "• $it" }).apply { tag = "changes" })
+            }
+            lineage.replacedBy != null -> body.addView(note("You already have a newer version of this trial, \"${lineage.replacedBy!!.title}\". This file is the older one."))
+            trial.previous.isNotEmpty() -> body.addView(note("This is a new version of a trial this phone has not seen."))
+        }
+        body.addView(caption("It asks for"))
+        body.addView(note(trial.tracks.joinToString("\n") { rules ->
+            val name = TrialRunner.available.toMap()[rules.track] ?: rules.track
+            if (rules.predict) "• $name: you guess the next ${rules.horizonS / 60} min" else "• $name: shared only"
+        }))
+        if (trial.models.isNotEmpty()) {
+            body.addView(caption("Models you are compared with"))
+            body.addView(note(trial.models.joinToString("\n") { "• ${it.name}" + if (it.builtIn) "" else ", a model file you import" }))
+        }
+        if (trial.tasks.isNotEmpty()) {
+            body.addView(caption("Questions"))
+            body.addView(note(trial.tasks.joinToString("\n") { "• ${it.prompt}" }))
+        }
+        if (trial.streamed) body.addView(note("In the shared trial everyone guesses the host's readings. On your own you guess your own."))
+        val said = note("")
+        body.addView(button("Play it on my own", primary = true, tag = "file-solo") {
+            val entry = try { TrialEntry.soloFrom(trial, PhoneSettingsStore(this).load().accountKey) }
+                catch (e: BadTrial) { said.text = "⚠ ${e.message}"; return@button }
+            store.save(entry); entries += entry; open(entry)
+        })
+        body.addView(note("A copy of its rules for you alone: your readings, guesses and results stay on this phone."))
+        body.addView(said)
+        body.addView(note("To join the shared trial, open the invitation link or QR code from its host."))
+        body.addView(button("Back") { page = "list"; show() })
     }
 
     override fun onSaveInstanceState(out: Bundle) { out.putString("page", page); out.putString("trial", current?.id); super.onSaveInstanceState(out) }
@@ -201,6 +288,10 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(note("Your own readings, guesses and results stay on this phone. No server or invitation needed."))
         body.addView(button("Join a trial") { page = "join"; show() })
         body.addView(note("You got an invitation link or QR code from a trial's host."))
+        body.addView(button("Open a trial file") {
+            @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_TRIAL)
+        })
+        body.addView(note("Someone sent you a trial's file. You see what it asks and play it on your own."))
         body.addView(button("Host a trial") { page = "make"; show() })
         body.addView(note("You have a server for it and want to invite other people."))
         body.addView(note("This is a game with your own readings, not medical advice."))
@@ -516,6 +607,11 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         into.addView(caption(trial.title))
         if (trial.summary.isNotBlank()) into.addView(note(trial.summary))
         if (trial.organizer.isNotBlank()) into.addView(note("Run by ${trial.organizer}"))
+        trial.lineage(entries.flatMap { listOfNotNull(it.trial, it.file) }).replaces?.let { earlier ->
+            into.addView(caption("What changed since the version you have"))
+            val changes = trial.changesFrom(earlier, ::trackLabel)
+            into.addView(note(if (changes.isEmpty()) "Nothing in the rules; only its version." else changes.joinToString("\n") { "• $it" }).apply { tag = "changes" })
+        }
         if (trial.streamed) into.addView(note("In this trial everyone guesses the host's readings, so you need no sensor. " +
             "Nothing of yours is sent but the guesses you draw and how close they were, under a made-up id, never your name. You can watch:"))
         else into.addView(note("You choose what you give. While you are sharing, the readings you tick go to the trial's server. " +
@@ -1273,6 +1369,10 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     }
 
     private companion object {
+        /** The request code of the "Open a trial file" picker. */
+        const val PICK_TRIAL = 41
+        /** A trial file is a few kilobytes; anything over this is refused unread. */
+        const val MAX_FILE = 256 * 1024
         const val ROUND_MS = 20_000L
         const val BACKGROUND_HEALTH = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
     }

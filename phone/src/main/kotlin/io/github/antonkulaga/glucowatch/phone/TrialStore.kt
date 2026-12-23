@@ -49,6 +49,8 @@ internal class TrialEntry(
     var lengthS: Int = TrialRounds.DEFAULT_LENGTH_S,
     /** While it runs: when it stops by itself; null until the person stops it, or when it is not running. */
     var endsAtMs: Long? = null,
+    /** For a solo trial played from someone else's trial file: that file, so a later version of it finds this one. */
+    val file: TrialProtocol? = null,
 ) {
     /** Called wherever a run starts: the end follows from the length chosen. */
     fun began(nowMs: Long) { endsAtMs = lengthS.takeIf { it > 0 }?.let { nowMs + it * 1000L } }
@@ -65,10 +67,15 @@ internal class TrialEntry(
     fun acceptsSource(key: String): Boolean = session?.follows == true || sourceKey == null && !localOnly || sourceKey == key
 
     companion object {
-        fun solo(title: String, tracks: List<TrialRules>, sourceKey: String): TrialEntry {
-            val trial = TrialProtocol.parse(TrialProtocol.of(title.trim(), "", "", tracks, TrialProtocol.newNonce()).canonical())
+        fun solo(title: String, tracks: List<TrialRules>, sourceKey: String): TrialEntry =
+            soloOf(TrialProtocol.parse(TrialProtocol.of(title.trim(), "", "", tracks, TrialProtocol.newNonce()).canonical()), sourceKey)
+
+        /** A solo trial on rules someone else wrote (a trial file): [TrialProtocol.soloCopy], so never the shared trial. */
+        fun soloFrom(file: TrialProtocol, sourceKey: String): TrialEntry = soloOf(file.soloCopy(), sourceKey, file)
+
+        private fun soloOf(trial: TrialProtocol, sourceKey: String, file: TrialProtocol? = null): TrialEntry {
             val choices = trial.tracks.associate { it.track to TrackChoice(share = true, predict = it.predict) }
-            return TrialEntry(trial, session = TrialSession(trial, TrialSession.newPerson(), choices, localOnly = true), sourceKey = sourceKey)
+            return TrialEntry(trial, session = TrialSession(trial, TrialSession.newPerson(), choices, localOnly = true), sourceKey = sourceKey, file = file)
         }
     }
 }
@@ -111,7 +118,8 @@ internal class TrialStore(private val context: Context) {
                 o.optLong("consentMs", 0L).takeIf { it > 0 },
                 o.optInt("backgroundSeconds", TrialRounds.DEFAULT_SECONDS).takeIf { it in TrialRounds.CHOICES } ?: TrialRounds.DEFAULT_SECONDS,
                 o.optInt("lengthS", TrialRounds.DEFAULT_LENGTH_S).takeIf { it >= 0 } ?: TrialRounds.DEFAULT_LENGTH_S,
-                o.optLong("endsAtMs", 0L).takeIf { it > 0 })
+                o.optLong("endsAtMs", 0L).takeIf { it > 0 },
+                o.optString("file").takeIf { it.isNotEmpty() }?.let { runCatching { TrialProtocol.parse(it) }.getOrNull() })
                 .also {
                     it.rev = revision
                     // Saved before trials had an end (0.1.38 and earlier) and still running: a week from this first read,
@@ -160,6 +168,7 @@ internal class TrialStore(private val context: Context) {
         } }
         val o = JSONObject().put("trial", entry.trial.canonical())
         entry.sourceKey?.let { o.put("sourceKey", it) }
+        entry.file?.let { o.put("file", it.canonical()) }
         entry.consentMs?.let { o.put("consentMs", it) }
         o.put("backgroundSeconds", entry.backgroundSeconds)
         o.put("lengthS", entry.lengthS)

@@ -243,10 +243,32 @@ data class TrialProtocol(
     fun editOf(earlier: TrialProtocol): TrialProtocol = copy(previous = earlier.id)
 
     /**
+     * Where this version stands among the trials a phone already holds ([known]): the same trial, the version it
+     * replaces, or a version that replaces it. Only direct links are seen: a phone that skipped a version in
+     * between holds neither end of that link.
+     */
+    fun lineage(known: Collection<TrialProtocol>): Lineage = Lineage(
+        same = known.any { it.id == id },
+        replaces = previous.takeIf { it.isNotEmpty() }?.let { p -> known.firstOrNull { it.id == p } },
+        replacedBy = known.firstOrNull { it.previous == id },
+    )
+
+    /** How a trial file relates to the versions a phone holds; see [lineage]. */
+    data class Lineage(val same: Boolean, val replaces: TrialProtocol?, val replacedBy: TrialProtocol?)
+
+    /**
+     * This trial's rules for a person to play on their own: the same tracks, models and questions, under a new
+     * [nonce] so it is a trial of its own, never the shared one. No consent form and no subject, since nothing leaves
+     * the phone and there is no host's stream; not an edit of anything.
+     */
+    fun soloCopy(nonce: String = newNonce()): TrialProtocol =
+        parse(copy(nonce = nonce, previous = "", consent = null, subject = "").canonical())
+
+    /**
      * What changed from [earlier] to this version, one plain line each, in a fixed order, for a join page or a
      * group's chat: empty when the two are the same trial. Says nothing of [nonce] and [previous], which are not rules.
      */
-    fun changesFrom(earlier: TrialProtocol): List<String> = buildList {
+    fun changesFrom(earlier: TrialProtocol, label: (String) -> String = { it }): List<String> = buildList {
         if (title != earlier.title) add("Title: \"${earlier.title}\" is now \"$title\"")
         if (summary != earlier.summary) add("The description changed")
         if (organizer != earlier.organizer) add("Organiser: \"${earlier.organizer}\" is now \"$organizer\"")
@@ -262,9 +284,9 @@ data class TrialProtocol(
             val old = before[name]
             val new = after[name]
             when {
-                old == null -> add("Track added: $name${if (new!!.predict) ", guessed" else ", shared only"}")
-                new == null -> add("Track removed: $name")
-                old != new -> add("Track $name: " + trackChanges(old, new).joinToString(", "))
+                old == null -> add("Track added: ${label(name)}${if (new!!.predict) ", guessed" else ", shared only"}")
+                new == null -> add("Track removed: ${label(name)}")
+                old != new -> add("Track ${label(name)}: " + trackChanges(old, new).joinToString(", "))
             }
         }
         val oldModels = earlier.models.associateBy { it.track to it.name }
@@ -273,9 +295,9 @@ data class TrialProtocol(
             val old = oldModels[key]
             val new = newModels[key]
             when {
-                old == null -> add("Model added: ${new!!.name} on ${new.track}")
-                new == null -> add("Model removed: ${old.name} on ${old.track}")
-                old != new -> add("Model ${new.name} on ${new.track}: " + when {
+                old == null -> add("Model added: ${new!!.name} on ${label(new.track)}")
+                new == null -> add("Model removed: ${old.name} on ${label(old.track)}")
+                old != new -> add("Model ${new.name} on ${label(new.track)}: " + when {
                     new.builtIn -> "now the app's own"
                     old.builtIn -> "now a model file you import"
                     else -> "a different model file"

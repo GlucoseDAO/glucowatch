@@ -181,6 +181,30 @@ class TrialProtocolTest {
             TrialProtocol.parse("""{"title":"Lunch","x-previous":"","x-models":[],"x-tasks":null,"x-prediction":{"track":"glucose"}}""").id)
     }
 
+    @Test fun `a file opened from someone else finds the version this phone holds, on either side`() {
+        val first = TrialProtocol.parse(lunch)
+        val second = TrialProtocol.parse(lunchV2)
+        val other = TrialProtocol.parse(pulse)
+        assertEquals(TrialProtocol.Lineage(same = false, replaces = first, replacedBy = null), second.lineage(listOf(other, first)))
+        assertEquals(TrialProtocol.Lineage(same = false, replaces = null, replacedBy = second), first.lineage(listOf(second)))
+        assertEquals(TrialProtocol.Lineage(same = true, replaces = null, replacedBy = null), first.lineage(listOf(first, other)))
+        assertEquals(TrialProtocol.Lineage(same = false, replaces = null, replacedBy = null), second.lineage(listOf(other)))
+    }
+
+    @Test fun `a solo copy keeps the rules, drops consent and subject, and is a trial of its own`() {
+        val shared = TrialProtocol.parse(lunchV2).copy(subject = TrialProtocol.HOST,
+            consent = TrialConsent("Uni", "a@example.org", "Study", 30, "consent", "https://example.org"))
+        val solo = shared.soloCopy("abc123")
+        assertEquals(shared.tracks, solo.tracks)
+        assertEquals(shared.models, solo.models)
+        assertEquals(shared.tasks, solo.tasks)
+        assertEquals(null, solo.consent)
+        assertEquals("", solo.subject)
+        assertEquals("", solo.previous)
+        assertNotEquals(shared.id, solo.id)
+        assertEquals(solo, TrialProtocol.parse(solo.canonical()))
+    }
+
     @Test fun `an edit names its earlier version and says what changed`() {
         val first = TrialProtocol.parse(lunch)
         val second = TrialProtocol.parse(lunchV2).copy(previous = "").editOf(first)
@@ -193,6 +217,7 @@ class TrialProtocolTest {
             "Question added: How hungry are you?",
             "Question added: What did you eat?",
         ), second.changesFrom(first))
+        assertEquals("Track added: heart rate, shared only", second.changesFrom(first) { it.replace('_', ' ') }[0])
         val longer = second.copy(tracks = second.tracks.map { if (it.track == "glucose") it.copy(horizonS = 7200) else it }, title = "Long lunch")
         assertEquals(listOf("Title: \"Lunch\" is now \"Long lunch\"", "Track glucose: guesses cover 120 min (was 60 min)"), longer.changesFrom(second))
         assertEquals(emptyList(), second.changesFrom(second.copy(nonce = "abc")))
