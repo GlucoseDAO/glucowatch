@@ -483,7 +483,15 @@ class SettingsActivity : Activity() {
 
     /** The code and its button in the middle of the round screen: below the status text they start off screen. */
     private fun showCode() {
-        scroll.post { scroll.smoothScrollTo(0, codeBlock.top + (codeView.top + codesMatch.bottom) / 2 - scroll.height / 2) }
+        fun centre() = scroll.scrollTo(0, codeBlock.top + (codeView.top + codesMatch.bottom) / 2 - scroll.height / 2)
+        if (!scroll.isLayoutRequested) return centre()
+        // The block has no place before its first layout, which waits for the screen to come on if it went off meanwhile.
+        scroll.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                scroll.removeOnLayoutChangeListener(this)
+                scroll.post { centre() }
+            }
+        })
     }
 
     /** Agrees on a key with the phone and shows the code the user compares on both screens. */
