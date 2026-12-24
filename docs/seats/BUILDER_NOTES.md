@@ -1693,3 +1693,7 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   Next on the trial branch: questions screen (mockup 2 + gluco-astra 654422583: blank answers, unit beside field, "Average error",
   paired counts, Leave separated+confirmed), then questionnaire-only trials, then an experimental pre-release full build.
   Next emu file cmd-278. Merging main into the branch will conflict in phone/src/main/res/xml/file_paths.xml (main added logs/).
+- 2026-12-24 02:30: correspondence (654520617): F-Droid shows no "what's new" without `changelogs/<versionCode>.txt`; it wrote 49 and 50
+  ([dff9b3f](https://github.com/GlucoseDAO/glucowatch/commit/dff9b3f)). **Release step from 0.1.46 on: write
+  `fastlane/metadata/android/en-US/changelogs/<vc>.txt` and `watchface/fastlane/.../changelogs/<vc>.txt` (≤500 chars) in the version
+  commit.** `jobs/release-build-guh.sbatch` now fails when either is missing. Worktree rel45 removed.
