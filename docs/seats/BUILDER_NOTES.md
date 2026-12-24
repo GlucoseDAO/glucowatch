@@ -1738,3 +1738,9 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   Emulator lessons: close Health Connect's onboarding (`am force-stop com.android.healthconnect.controller`) before any
   `am start` with debug extras, or the intent goes to it; trialAuto "start" joins only when no trial with a session exists.
   The phone AVD now holds the signed trial build (code 50). Next emu file cmd-319. Trial worktree has an untracked `extra` symlink.
+- 2026-12-24 16:00 trial branch, phone emulator: questions after a dose and after a workout (imported GPX) appear and name their event;
+  a mmol/L fingerstick is typed in mg/dL and stored converted (120 → 6.6607); latest answers name the asking ([ea05f73](https://github.com/GlucoseDAO/glucowatch/commit/ea05f73),
+  [058fab5](https://github.com/GlucoseDAO/glucowatch/commit/058fab5)); the file screen now lists questions under their schedule ([b06fb37](https://github.com/GlucoseDAO/glucowatch/commit/b06fb37)).
+  Workday questionnaire shots posted (654718940), events report 654719067. Open: duration list recommends 2 h even for all-day questionnaires.
+  Emulator lessons: the runner needs the cluster proxy set as the emulator's global http_proxy setting for Nocturne; quote debugMeals inside the adb shell;
+  clock via adb root and date (clock.sh beside the trial files). The shared Gradle check home corrupts often: the trial-release Gradle home worked. Next emu file cmd-337.
