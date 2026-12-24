@@ -227,11 +227,15 @@ class TrialSession(
                 ?: throw GuessRefused("Pick one of the choices")
             else -> { if (typed.length > 200) throw GuessRefused("An answer here is at most 200 characters"); text = typed; null }
         }
-        answered += TaskAnswer(task.id, nowMs, value, text, asked.guessMs, forMs = asked.forMs)
+        // Each answer of a task is its own point in that task's series: two saved together (two meals answered in one
+        // Save) would otherwise share a time, and the server would keep only the last. The time is fixed here and goes
+        // out in the row, so a retry of the send carries the same one.
+        val atMs = freeTime(task.id, nowMs)
+        answered += TaskAnswer(task.id, atMs, value, text, asked.guessMs, forMs = asked.forMs)
         trimAnswers()
         if (value == null) return Outgoing(task.id, emptyList())
         val columns = buildMap<String, Double?> { put(TrialLayout.VALUE, value); asked.guessMs?.let { put(TrialLayout.GUESS_MADE, it.toDouble()) }; asked.forMs?.takeIf { it != asked.guessMs }?.let { put(TrialLayout.ASKED_FOR, it.toDouble()) } }
-        return Outgoing(task.id, listOf(TrialRow(nowMs, columns)))
+        return Outgoing(task.id, listOf(TrialRow(atMs, columns)))
     }
 
     /**
@@ -240,8 +244,16 @@ class TrialSession(
      */
     fun skip(taskId: String, nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), asking: String? = null) {
         val asked = try { asking(taskId, asking, nowMs, zone) } catch (e: GuessRefused) { if (asking != null) throw e else return }
-        answered += TaskAnswer(asked.task.id, nowMs, null, null, asked.guessMs, skipped = true, forMs = asked.forMs)
+        answered += TaskAnswer(asked.task.id, freeTime(asked.task.id, nowMs), null, null, asked.guessMs, skipped = true, forMs = asked.forMs)
         trimAnswers()
+    }
+
+    /** The first millisecond from [nowMs] on that no answer or skip of [taskId] in this session holds. */
+    private fun freeTime(taskId: String, nowMs: Long): Long {
+        val taken = answered.filter { it.task == taskId }.map { it.timeMs }.toSet()
+        var t = nowMs
+        while (t in taken) t++
+        return t
     }
 
     private fun trimAnswers() { while (answered.size > KEPT_ANSWERS) answered.removeAt(answered.indexOfFirst { t -> trial.tasks.none { it.id == t.task && it.`when` == TrialTask.JOIN } }.coerceAtLeast(0)) }

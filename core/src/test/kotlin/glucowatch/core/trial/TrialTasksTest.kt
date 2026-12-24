@@ -127,6 +127,25 @@ class TrialTasksTest {
         assertEquals(listOf(at(12), at(13)), s.answers.filter { it.task == "after_meal" }.map { it.forMs })
     }
 
+    @Test fun `two meals answered in one Save are two points in the series, kept at their times on a retry`() {
+        // gluco-astra 654616932: one Save of noon 7.1 and 13:00 8.2 gave both rows one time, and the server kept 8.2 only.
+        val s = timedSession().apply { start(at(9)) }
+        s.noteEvents(TrialTask.MEAL, listOf(at(12), at(13)), at(13))
+        val saveAt = at(15, 5)
+        val asked = s.due(saveAt, utc).filter { it.task.id == "after_meal" }
+        val rows = asked.zip(listOf("7.1", "8.2")).map { (a, typed) -> s.answer("after_meal", typed, saveAt, utc, asking = a.key).rows.single() }
+        assertEquals(2, rows.map { it.timeMs }.toSet().size)
+        assertEquals(listOf(7.1 to at(12).toDouble(), 8.2 to at(13).toDouble()), rows.map { it.values[TrialLayout.VALUE] to it.values[TrialLayout.ASKED_FOR] })
+        // The times are the answers' own, so the session written and read back (a restart before the send went out)
+        // holds the same ones, and the next answer at the same instant gets yet another.
+        val back = TrialSession.fromJson(s.toJson())
+        assertEquals(rows.map { it.timeMs }, back.answers.filter { it.task == "after_meal" }.map { it.timeMs })
+        back.noteEvents(TrialTask.MEAL, listOf(at(12), at(13), at(13, 1)), at(15, 5))
+        val third = back.due(at(15, 5), utc).filter { it.task.id == "after_meal" }
+        assertEquals(listOf(at(13, 1)), third.map { it.forMs })
+        assertTrue(back.answer("after_meal", "6.0", saveAt, utc, asking = third.single().key).rows.single().timeMs !in rows.map { it.timeMs })
+    }
+
     @Test fun `an answer or a skip for an asking that is gone is refused, never moved to another`() {
         val s = timedSession().apply { start(at(7)) }
         // Shown at 19:59 for 08:00; saved at 20:01, when 20:00 has replaced it.
