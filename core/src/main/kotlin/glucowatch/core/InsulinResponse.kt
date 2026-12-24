@@ -70,10 +70,10 @@ object InsulinResponse {
         val confounds = events.filter { it.kind in setOf("workout_start", ExportRow.KIND_TEMP_BASAL, ExportRow.KIND_SUSPEND, "pump_disconnected") }
         val settings = events.filter { (it.pumpIsfMgdlPerU ?: 0.0)>0 || (it.pumpIcrGPerU ?: 0.0)>0 }.sortedBy { it.timeMillis }
         // What makes a window unreadable, as intervals. A temporary basal whose source gave no length ends at the next
-        // temporary basal, cancel or suspend, and after a day at the latest, the longest a pump runs one. Until 0.1.45
-        // it counted as still running, so one such record hid every point after it (issue #51).
-        val basalStops = confounds.filter { it.kind == ExportRow.KIND_TEMP_BASAL || it.kind == ExportRow.KIND_SUSPEND }
-            .map { it.timeMillis }.distinct().sorted()
+        // temporary basal or cancel, and after a day at the latest, the longest a pump runs one. A suspend does not end
+        // it here: delivery may resume with it still set. Until 0.1.45 it counted as still running, so one such record
+        // hid every point after it (issue #51).
+        val basalStops = confounds.filter { it.kind == ExportRow.KIND_TEMP_BASAL }.map { it.timeMillis }.distinct().sorted()
         val running = confounds.filter { it.kind == "workout_start" || it.kind == ExportRow.KIND_TEMP_BASAL }.map { row ->
             val longest = row.timeMillis + InsulinAnalytics.DAY
             row.timeMillis to (row.durationMin?.let { row.timeMillis + (it*60_000).toLong() }
