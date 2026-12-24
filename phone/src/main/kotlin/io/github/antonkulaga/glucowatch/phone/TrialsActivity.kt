@@ -1320,7 +1320,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 val problems = mutableListOf<String>()
                 for ((asked, typed) in filled) {
                     val task = asked.task
-                    try { outs += session.answer(task.id, typed, now, asking = asked.key); answerDrafts.remove("${entry.id}/${asked.key}") }
+                    try { outs += session.answer(task.id, inTaskUnit(task, typed), now, asking = asked.key); answerDrafts.remove("${entry.id}/${asked.key}") }
                     catch (e: GuessRefused) { problems += "\"${task.prompt}\": ${e.message}" }
                 }
                 said.text = problems.joinToString("\n") { "⚠ $it" }
@@ -1339,7 +1339,10 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             body.addView(caption("Your latest answers"))
             body.addView(note(kept.joinToString("\n") { a ->
                 val task = entry.trial.tasks.firstOrNull { it.id == a.task }
-                val shown = a.text ?: a.value?.let { v -> (if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.ROOT, v)) + task?.unit?.takeIf { it.isNotEmpty() }?.let { " $it" }.orEmpty() } ?: ""
+                val own = task?.let { typedUnit(it) }
+                val shown = a.text ?: a.value?.let { raw -> val v = own?.let { u -> between(raw, GlucoseUnit.parse(task.unit), u) } ?: raw
+                    (if (own == GlucoseUnit.MGDL || v == Math.floor(v)) Math.round(v).toString() else "%.1f".format(java.util.Locale.ROOT, v)) +
+                        (own?.label ?: task?.unit)?.takeIf { it.isNotEmpty() }?.let { " $it" }.orEmpty() } ?: ""
                 // Which asking it answered, so two meals' answers on one list can be told apart.
                 val forWhat = a.forMs?.let { at ->
                     val time = clock.format(Instant.ofEpochMilli(at))
@@ -1360,6 +1363,38 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         seconds % 86400 == 0 -> if (seconds == 86400) "every day" else "every ${seconds / 86400} days"
         seconds % 3600 == 0 -> if (seconds == 3600) "every hour" else "every ${seconds / 3600} hours"
         else -> "every ${seconds / 60} min"
+    }
+
+    /**
+     * The person's own glucose unit, for a glucose measurement the trial keeps in the other one: they type what their
+     * meter shows (120 mg/dL), and it is stored in the trial's unit (6.7 mmol/L). Null when the two agree, or for any
+     * other task.
+     */
+    private fun typedUnit(task: TrialTask): GlucoseUnit? {
+        if (task.kind != TrialTask.MEASURE) return null
+        val kept = GlucoseUnit.entries.firstOrNull { it.label.equals(task.unit.trim(), ignoreCase = true) } ?: return null
+        return PhoneSettingsStore(this).load().unit.takeIf { it != kept }
+    }
+
+    private fun between(value: Double, from: GlucoseUnit, to: GlucoseUnit): Double = when {
+        from == to -> value
+        from == GlucoseUnit.MGDL -> value / GlucoseUnit.MGDL_PER_MMOL
+        else -> value * GlucoseUnit.MGDL_PER_MMOL
+    }
+
+    private fun plain(value: Double, unit: GlucoseUnit): String =
+        if (unit == GlucoseUnit.MGDL) Math.round(value).toString() else "%.1f".format(java.util.Locale.ROOT, value)
+
+    /** What the person typed, in the task's own unit: a glucose value typed in their unit is converted, and checked against the range in their unit. */
+    private fun inTaskUnit(task: TrialTask, typed: String): String {
+        val own = typedUnit(task) ?: return typed
+        val kept = GlucoseUnit.parse(task.unit)
+        val low = between(task.min.toDouble(), kept, own); val high = between(task.max.toDouble(), kept, own)
+        val v = typed.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+        // Rounding the range as it is shown, so a value at its edge (40 mg/dL for 2.2 mmol/L) is not refused.
+        if (v == null || v < plain(low, own).toDouble() || v > plain(high, own).toDouble())
+            throw GuessRefused("Type a number from ${plain(low, own)} to ${plain(high, own)} ${own.label}")
+        return "%.4f".format(java.util.Locale.ROOT, between(v, own, kept).coerceIn(task.min.toDouble(), task.max.toDouble()))
     }
 
     /** The field for one task's answer, blank at first, and a reader of what the person gave ("" for nothing). */
@@ -1400,12 +1435,15 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             }
             else -> {
                 val number = task.answer == TrialTask.NUMBER
-                val input = field(if (number) "${task.min} to ${task.max}" else "Your answer", draft,
+                val own = typedUnit(task)
+                val unitShown = own?.label ?: task.unit
+                val range = own?.let { u -> val from = GlucoseUnit.parse(task.unit); "${plain(between(task.min.toDouble(), from, u), u)} to ${plain(between(task.max.toDouble(), from, u), u)}" } ?: "${task.min} to ${task.max}"
+                val input = field(if (number) range else "Your answer", draft,
                     if (number) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_TEXT_FLAG_CAP_SENTENCES).apply {
                     // A decimal comma as well as a point, whatever the phone's language: 6,4 mmol/L is 6.4.
                     if (number) { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL; keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789.,") }
                     tag = "answer:${task.id}"
-                    contentDescription = task.prompt + if (task.unit.isNotEmpty()) ", in ${task.unit}" else ""
+                    contentDescription = task.prompt + if (unitShown.isNotEmpty()) ", in $unitShown" else ""
                     addTextChangedListener(object : android.text.TextWatcher {
                         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -1416,7 +1454,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 card.addView(LinearLayout(this).apply {
                     gravity = android.view.Gravity.CENTER_VERTICAL
                     addView(input, LinearLayout.LayoutParams(0, -2, 1f))
-                    if (task.unit.isNotEmpty()) addView(TextView(this@TrialsActivity).apply { text = task.unit; textSize = 17f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT); setPadding(dp(10), 0, 0, 0) })
+                    if (unitShown.isNotEmpty()) addView(TextView(this@TrialsActivity).apply { text = unitShown; textSize = 17f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT); setPadding(dp(10), 0, 0, 0) })
                 })
                 return { input.text.toString() }
             }
