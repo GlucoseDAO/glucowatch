@@ -612,7 +612,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val host = entry.host ?: return
         body.addView(caption("You host this trial"))
         body.addView(note("Each person you invite gets one invitation link, which lets that one person join this shared trial; send each link to one person only. They write only their own " +
-            if (entry.trial.streamed) "guesses and scores." else "readings."))
+            when { entry.trial.questionsOnly -> "answers; written notes stay on their phones."; entry.trial.streamed -> "guesses and scores."; else -> "readings." }))
         if (entry.trial.streamed) body.addView(note("Everyone you invite guesses your readings. Stream them below; they keep going with the screen closed, at the interval you choose."))
         val count = field("How many", "1").apply { inputType = InputType.TYPE_CLASS_NUMBER }
         val result = note("")
