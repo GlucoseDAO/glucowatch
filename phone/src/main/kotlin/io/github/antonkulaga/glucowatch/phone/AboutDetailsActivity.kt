@@ -118,7 +118,7 @@ open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
         text(if(at>0)"Watch (${prefs.getString("watch_name","paired watch")}, last sent ${android.text.format.DateUtils.formatDateTime(this,at,android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_ABBREV_MONTH)})"else"Watch",16f)
         logSummary(PhoneFetchLog.lines(PhoneFetchLog.watchFile(this)),"Wear OS","Nothing from a watch yet. A paired watch with GlucoWatch 0.1.45 or later sends its log about once an hour, after it syncs with this phone. The watch also shows its own log: GlucoWatch → Settings → Connection check.")
         button("Share logs"){
-            val share=PhoneFetchLog.shareIntent(this)
+            val share=try{PhoneFetchLog.shareIntent(this)}catch(e:java.io.IOException){message("Could not copy the logs to share: ${e.message}");return@button}
             if(share==null)message("There is no log to share yet.")else startActivity(share)
         }
     }

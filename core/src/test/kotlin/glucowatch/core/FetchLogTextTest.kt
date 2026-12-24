@@ -153,6 +153,17 @@ class FetchLogTextTest {
     }
 
     @Test
+    fun `a share folder that cannot be made fails at once instead of looping`() {
+        val dir = kotlin.io.path.createTempDirectory("fetchlog").toFile()
+        try {
+            val notAFolder = java.io.File(dir, "share").apply { writeText("x") }
+            assertTrue(runCatching { FetchLogText.shareFolder(notAFolder, 0L) }.exceptionOrNull() is java.io.IOException)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `a log is trimmed on a write once its first row is over a week old or it is past the cap`() {
         val now = FetchLogText.millis("2026-12-24 12:00:00", zone)!!
         assertTrue(FetchLogText.needsTrim(line("2026-12-16 12:00:00"), 100, now, zone))

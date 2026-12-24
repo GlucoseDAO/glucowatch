@@ -72,12 +72,12 @@ object FetchLogText {
         root.mkdirs()
         root.listFiles()?.filter { it.isDirectory && (it.name.substringBefore('-').toLongOrNull() ?: 0L) < now - SHARE_KEEP_MS }
             ?.forEach { it.deleteRecursively() }
-        var n = 0
-        while (true) {
+        for (n in 0 until 100) {
             val folder = java.io.File(root, "$now-$n")
             if (folder.mkdir()) return folder
-            n++
+            if (!folder.exists()) break
         }
+        throw java.io.IOException("Could not make a folder for the shared logs in $root")
     }
 
     /** The lines to keep: the last week, and at most half the size cap, so a file never grows past [MAX_BYTES]. */
