@@ -123,6 +123,13 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == PICK_TRIAL && resultCode == RESULT_OK) data?.data?.let(::openFile)
+        if (requestCode == SAVE_TRIAL && resultCode == RESULT_OK) {
+            val trial = toSave; val uri = data?.data
+            if (trial != null && uri != null) runCatching { contentResolver.openOutputStream(uri)?.use { it.write(fileText(trial).toByteArray(Charsets.UTF_8)) } }
+                .onSuccess { android.widget.Toast.makeText(this, "Trial file saved", android.widget.Toast.LENGTH_SHORT).show() }
+                .onFailure { android.widget.Toast.makeText(this, "The file could not be saved", android.widget.Toast.LENGTH_LONG).show() }
+        }
+        toSave = null
     }
 
     /** A trial file handed to this screen: opened from a file manager or a chat (VIEW), or shared to it (SEND). */
@@ -144,6 +151,70 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             }
             showFile(read.getOrNull(), read.exceptionOrNull()?.let { (it as? BadTrial)?.message ?: "This is not a trial file." })
         }
+    }
+
+    /** The trial a "Save the trial file" pick waits to write. */
+    private var toSave: TrialProtocol? = null
+
+    /** A trial file's text: the canonical form, so it reads back with the same id anywhere. */
+    private fun fileText(trial: TrialProtocol): String = trial.canonical()
+
+    private fun fileName(trial: TrialProtocol): String =
+        trial.title.replace(Regex("[^A-Za-z0-9]+"), "-").trim('-').lowercase().ifEmpty { "trial" }.take(40) + ".json"
+
+    /** Hands the trial file to the app the person picks (a chat, mail, a drive), through this app's file provider. */
+    private fun sendFile(trial: TrialProtocol) {
+        val folder = java.io.File(cacheDir, "trials").apply { mkdirs() }
+        val file = java.io.File(folder, fileName(trial)).apply { writeText(fileText(trial)) }
+        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.photos", file)
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_SUBJECT, trial.title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Send the trial file")
+            // This screen opens trial files too: without this the chooser can pick it alone and hand the file back here.
+            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(this, TrialsActivity::class.java)))
+            // The chooser shows a preview of the file: it reads it under the same grant as the app picked.
+            .apply { clipData = android.content.ClipData.newRawUri(trial.title, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) })
+    }
+
+    private fun saveFile(trial: TrialProtocol) {
+        toSave = trial
+        @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/json").putExtra(Intent.EXTRA_TITLE, fileName(trial)), SAVE_TRIAL)
+    }
+
+    /** Send and Save, for any trial file on screen. */
+    private fun shareButtons(into: LinearLayout, trial: TrialProtocol) {
+        into.addView(button("Send the trial file", tag = "file-send") { sendFile(trial) })
+        into.addView(button("Save the trial file", tag = "file-save") { saveFile(trial) })
+    }
+
+    /**
+     * A new version of [base]: the same rules with the changes typed here, naming [base] as the one it replaces. It is a
+     * file to send or play; a running trial is never changed under the people in it.
+     */
+    private fun showEdit(base: TrialProtocol) {
+        page = "edit"; current = null
+        body.removeAllViews(); charts.clear(); hints.clear(); statusView = null; boardReload = null
+        body.addView(title("A new version"))
+        body.addView(note("Change what you like. The new version names this one, so people who have it see what changed. The trial on this phone stays as it is."))
+        body.addView(caption("Title")); val name = field("Title", base.title).also(body::addView)
+        body.addView(caption("Description")); val about = field("What it is about", base.summary).also(body::addView)
+        val minutes = base.predicted.map { rules ->
+            body.addView(caption("${trackLabel(rules.track).replaceFirstChar(Char::uppercase)}: minutes you guess ahead"))
+            rules.track to field("Minutes", (rules.horizonS / 60).toString(), 0).apply { inputType = InputType.TYPE_CLASS_NUMBER; tag = "minutes:${rules.track}" }.also(body::addView)
+        }
+        val said = note("")
+        body.addView(button("Make the new version", primary = true, tag = "edit-make") {
+            val next = try {
+                val horizons = minutes.associate { (track, box) -> track to ((box.text.toString().toIntOrNull() ?: 0) * 60) }
+                if (horizons.values.any { it !in 300..86400 }) throw BadTrial("Guess between 5 minutes and 24 hours ahead")
+                TrialProtocol.parse(base.copy(title = name.text.toString().trim(), summary = about.text.toString().trim(),
+                    tracks = base.tracks.map { r -> horizons[r.track]?.let { r.copy(horizonS = it) } ?: r }).editOf(base).canonical())
+            } catch (e: BadTrial) { said.text = "⚠ ${e.message}"; return@button }
+            if (next.changesFrom(base).isEmpty()) { said.text = "Nothing changed yet."; return@button }
+            showFile(next, null)
+        })
+        body.addView(said)
+        body.addView(button("Back") { page = "list"; show() })
     }
 
     /**
@@ -190,6 +261,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             body.addView(note(trial.tasks.joinToString("\n") { "• ${it.prompt}" }))
         }
         if (trial.streamed) body.addView(note("In the shared trial everyone guesses the host's readings. On your own you guess your own."))
+        shareButtons(body, trial)
         val said = note("")
         body.addView(button("Play it on my own", primary = true, tag = "file-solo") {
             val entry = try { TrialEntry.soloFrom(trial, PhoneSettingsStore(this).load().accountKey) }
@@ -980,6 +1052,10 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 consentText(consent)))
             body.addView(button("Withdraw consent", tag = "withdraw") { withdraw(entry, consent) })
         }
+        body.addView(caption("Share"))
+        body.addView(note("The trial file holds its rules, never readings or results. Someone who gets it sees what it asks and can play it on their own."))
+        shareButtons(body, entry.file ?: entry.trial)
+        body.addView(button("Edit as a new version", tag = "edit") { showEdit(entry.file ?: entry.trial) })
         body.addView(caption("This trial"))
         body.addView(note(if (entry.localOnly) "Stored only on this phone" else "Trial ${entry.id.take(12)}" + (entry.mine ?: entry.host)?.let { " · on ${it.url.substringAfter("://").substringBefore('/')}" }.orEmpty()))
         body.addView(button(when { entry.localOnly -> "Delete solo trial"; entry.hosted -> "Remove this trial from my phone"; else -> "Leave this trial" }) {
@@ -1371,6 +1447,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private companion object {
         /** The request code of the "Open a trial file" picker. */
         const val PICK_TRIAL = 41
+        /** The request code of the "Save the trial file" picker. */
+        const val SAVE_TRIAL = 42
         /** A trial file is a few kilobytes; anything over this is refused unread. */
         const val MAX_FILE = 256 * 1024
         const val ROUND_MS = 20_000L
