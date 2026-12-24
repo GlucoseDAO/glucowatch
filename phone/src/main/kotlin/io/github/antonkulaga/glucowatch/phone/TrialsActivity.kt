@@ -1340,7 +1340,18 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             body.addView(note(kept.joinToString("\n") { a ->
                 val task = entry.trial.tasks.firstOrNull { it.id == a.task }
                 val shown = a.text ?: a.value?.let { v -> (if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.ROOT, v)) + task?.unit?.takeIf { it.isNotEmpty() }?.let { " $it" }.orEmpty() } ?: ""
-                "${clock.format(Instant.ofEpochMilli(a.timeMs))} ${task?.prompt ?: a.task}: $shown"
+                // Which asking it answered, so two meals' answers on one list can be told apart.
+                val forWhat = a.forMs?.let { at ->
+                    val time = clock.format(Instant.ofEpochMilli(at))
+                    when {
+                        task?.`when` == TrialTask.AT -> " (for $time)"
+                        task?.`when` == TrialTask.AFTER -> " (" + when (task.after) {
+                            TrialTask.MEAL -> "meal at "; TrialTask.BOLUS -> "dose at "; TrialTask.WORKOUT -> "workout ended "; else -> "guess at "
+                        } + time + ")"
+                        else -> ""
+                    }
+                } ?: a.guessMs?.takeIf { task?.`when` == TrialTask.GUESS }?.let { " (guess at ${clock.format(Instant.ofEpochMilli(it))})" }.orEmpty()
+                "${clock.format(Instant.ofEpochMilli(a.timeMs))} ${task?.prompt ?: a.task}$forWhat: $shown"
             }))
         }
     }
