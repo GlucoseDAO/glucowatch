@@ -408,3 +408,4 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
 
 - 2026-12-24: Livia (654497609) wants a log on watch and phone and how to find and pass it on. Told her the script steps and the 0.1.45 watch log (Settings > Connection check); phone log and export routed to the lead (fetch-log). Pending: once it lands, add "find and pass on the log" to docs/usage.md.
 - 2026-12-24: the lead documented the watch log itself (bd5aa21, usage.md "The watch's refresh log"). Livia (654500031) wants the phone log in 0.1.45, not 0.1.46: the lead's and builder's call. Still pending for me: check the phone log's docs once it lands.
+- 2026-12-24: Anton OK with ZXing core for the trial QR (654509651); told him it is maintained (3.6.0 of 2026-12-19, 78 merged PRs in 6 months, Apache-2.0). Pending: add ZXing to the upstream ledger when it lands on the trial branch.
