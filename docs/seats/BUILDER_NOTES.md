@@ -1686,3 +1686,10 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - Trial branch: Share step [64edfd8](https://github.com/GlucoseDAO/glucowatch/commit/64edfd8) pushed (Send/Save/Edit as new
   version; Send's chooser excludes TrialsActivity, which takes JSON itself). Posted 654517338. Next: QR (ZXing core, branch
   only, Anton 654511306), then questions screen, questionnaire-only trials. Next emu file cmd-276.
+- 2026-12-24 02:15: trial QR [fe62d1a](https://github.com/GlucoseDAO/glucowatch/commit/fe62d1a) pushed: core TrialFileLink
+  (glucowatch://trial-file?f= raw-deflate base64url, max 2000 chars) + tests; phone "Show as QR code" (ZXing core 3.6.0, branch
+  only); spec section. Emulator cmd-277: code decodes (zxing-cpp, scratch qrcheck) to v1's id; v2 link opens with changes; cut
+  link refused. Posted 654521207. **The phone AVD now holds a code-50 (0.1.45) install: use `install -r -d` for branch debug builds.**
+  Next on the trial branch: questions screen (mockup 2 + gluco-astra 654422583: blank answers, unit beside field, "Average error",
+  paired counts, Leave separated+confirmed), then questionnaire-only trials, then an experimental pre-release full build.
+  Next emu file cmd-278. Merging main into the branch will conflict in phone/src/main/res/xml/file_paths.xml (main added logs/).
