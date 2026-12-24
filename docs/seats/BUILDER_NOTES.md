@@ -1679,3 +1679,10 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   (cmd-270, u3: change list "120 min (was 60)"). **Send opens no chooser** (logcat shows the chooser process start, nothing on
   top): look into it (FileProvider authority `.photos`, cache-path trials/ added; main's c3ef30d also edits file_paths.xml →
   merge). Save not reached yet. Anton OK'd ZXing core for QR on the branch only (654511306). Next emu file cmd-272.
+- 2026-12-24 02:00: **0.1.45 published** (`gh release view`: not a draft, Latest, 7 files, 00:58Z). v0.1.45 on F-Droid commit
+  eaf171f (fdroid pushed), full-v0.1.45 on 0c51539. Jobs 7009536 free+core check, 7009537 full + check_builds (both on
+  GPUrequeue/cluster gpu6: the itmz cap held them on compute), `jobs/sign-release-0.1.45.sh` five compare ok. Livia told
+  (654517239). Next version commit 50 → 51, "0.1.46". `.worktrees/rel45` (branch rel-0.1.45) can be removed.
+- Trial branch: Share step [64edfd8](https://github.com/GlucoseDAO/glucowatch/commit/64edfd8) pushed (Send/Save/Edit as new
+  version; Send's chooser excludes TrialsActivity, which takes JSON itself). Posted 654517338. Next: QR (ZXing core, branch
+  only, Anton 654511306), then questions screen, questionnaire-only trials. Next emu file cmd-276.
