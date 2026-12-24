@@ -90,6 +90,8 @@ object Signals {
         Signal("trial_value", "track", Shape.SAMPLE, Fill.AS_STORED),
         Signal("trial_guess", "track", Shape.SAMPLE, Fill.AS_STORED),
         Signal("trial_guess_made", "ms", Shape.SAMPLE, Fill.AS_STORED),
+        // The asking an answer is for: the time of day it was due at, or the meal, dose or workout it follows.
+        Signal("trial_asked_for", "ms", Shape.SAMPLE, Fill.AS_STORED),
         Signal("trial_truth", "track", Shape.SAMPLE, Fill.AS_STORED),
         Signal("trial_error", "track", Shape.SAMPLE, Fill.AS_STORED),
         Signal("trial_base_error", "track", Shape.SAMPLE, Fill.AS_STORED),

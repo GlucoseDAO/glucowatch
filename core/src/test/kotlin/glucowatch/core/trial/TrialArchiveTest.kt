@@ -37,6 +37,17 @@ class TrialArchiveTest {
             TrialArchive.read(store, owner, id))
     }
 
+    @Test fun `every column a trial sends has its own signal, so an answer tied to a meal is kept and read back`() {
+        // The emulator, 2026-12-24: saving an after-meal answer crashed the phone (no signal trial_asked_for).
+        TrialArchive.COLUMNS.forEach { glucowatch.core.store.Signals[TrialArchive.signal(it)] }
+        val store = store()
+        val answers = Outgoing("after_meal", listOf(
+            TrialRow(base + 60 * minute, mapOf(TrialLayout.VALUE to 7.1, TrialLayout.ASKED_FOR to (base - 60 * minute).toDouble())),
+            TrialRow(base + 60 * minute + 1, mapOf(TrialLayout.VALUE to 8.2, TrialLayout.ASKED_FOR to base.toDouble()))))
+        val id = TrialArchive.keep(store, owner, answers, base + 60 * minute)
+        assertEquals(answers, TrialArchive.read(store, owner, id))
+    }
+
     @Test fun `the same rows keep one id and are written once, whatever their order`() {
         val store = store()
         val first = TrialArchive.keep(store, owner, readings, base)
