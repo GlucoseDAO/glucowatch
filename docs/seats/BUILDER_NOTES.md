@@ -1750,3 +1750,6 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   Emulator (not hardware): 66 % then 33 %, host shows the same with "as of"; posted 654768129. Lessons: the emulator's global proxy must be cleared with
   `settings put global http_proxy :0` to reach the local IoTDB (an exclusion list is not picked up); clock.sh's adb root drops adb reverse, so use 10.0.2.2;
   debug hook `trialAuto host` + `trialFile <trial-file link>` hosts a given file. Proxy set back afterwards. Next emu file cmd-361.
+- 2026-12-24 19:50 trial branch 1bec137: completion gaps gluco-astra reproduced (654769485) fixed; each new test failed on 8ac50bb first.
+  Host reader keeps the last report whose three rows share one time; dropped answers are tallies per question (saved as "dropped");
+  completion(t) counts only answers/skips recorded by t. A by-date report can call completion(cutoff).
