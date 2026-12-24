@@ -1744,3 +1744,9 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   Workday questionnaire shots posted (654718940), events report 654719067. Open: duration list recommends 2 h even for all-day questionnaires.
   Emulator lessons: the runner needs the cluster proxy set as the emulator's global http_proxy setting for Nocturne; quote debugMeals inside the adb shell;
   clock via adb root and date (clock.sh beside the trial files). The shared Gradle check home corrupts often: the trial-release Gradle home worked. Next emu file cmd-337.
+- 2026-12-24 19:30 trial branch: questionnaire completion (Livia 654754003). Participant line "Completed so far" (9c0eb08); the phone sends
+  completion_asked/answered/skipped devices, host view and `trial_iotdb.py board` list them per person, those names and "consent" reserved (e738bce);
+  text questions not counted, trimming and restart tested (7411aed, gluco-astra 654754498); shared questionnaire no longer pauses without a source (4ab8c65).
+  Emulator (not hardware): 66 % then 33 %, host shows the same with "as of"; posted 654768129. Lessons: the emulator's global proxy must be cleared with
+  `settings put global http_proxy :0` to reach the local IoTDB (an exclusion list is not picked up); clock.sh's adb root drops adb reverse, so use 10.0.2.2;
+  debug hook `trialAuto host` + `trialFile <trial-file link>` hosts a given file. Proxy set back afterwards. Next emu file cmd-361.
