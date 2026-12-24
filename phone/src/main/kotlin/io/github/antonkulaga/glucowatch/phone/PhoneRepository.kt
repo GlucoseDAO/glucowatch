@@ -598,14 +598,17 @@ class PhoneRepository(context: Context) {
         return cache.all.filter {(key,_)->key==ACCOUNT||parts.any {key==it||key.endsWith(":"+it)}}.mapValues {it.value as? String}+
             ("\u0000settings" to ExerciseHistoryStore(appContext).accountKey(settings)+"|"+settings.source+"|"+settings.extras+"|"+settings.dexcomNotifications)
     }
-    suspend fun historyRows(from:Long,until:Long):List<ExportRow> = lock.withLock {
-        withContext(Dispatchers.IO) {
-            val s=state();val history=ExerciseHistoryStore(appContext);val key=history.accountKey(s.settings)
-            val rows=ExportLog.prefer(history.load(s.settings,from,until),
-                if(s.settings.source==LinkSource.DEMO)emptyList()else availableRows(s).filter {it.timeMillis in from until until})
-            check(history.accountKey(settingsStore.load())==key){"Source changed while reading history."}
-            rows
-        }
+    /**
+     * What the phone already keeps, without the fetch lock: a fetch holds that for as long as its sources take to
+     * answer, and saved history must not wait for them (issue #51). The live cache is read before the archive, since a
+     * fetch archives a row before it trims it from the cache: read the other way round, a row could be in neither.
+     */
+    suspend fun historyRows(from:Long,until:Long):List<ExportRow> = withContext(Dispatchers.IO) {
+        val s=state();val history=ExerciseHistoryStore(appContext);val key=history.accountKey(s.settings)
+        val live=if(s.settings.source==LinkSource.DEMO)emptyList()else availableRows(s).filter {it.timeMillis in from until until}
+        val rows=ExportLog.prefer(history.load(s.settings,from,until),live)
+        check(history.accountKey(settingsStore.load())==key){"Source changed while reading history."}
+        rows
     }
 
     /** A move, under the same lock as refresh: only one device may refresh a CareLink session. */

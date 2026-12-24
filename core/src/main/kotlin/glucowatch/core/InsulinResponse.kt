@@ -69,6 +69,16 @@ object InsulinResponse {
         val meals = ReportMeal.read(events)
         val confounds = events.filter { it.kind in setOf("workout_start", ExportRow.KIND_TEMP_BASAL, ExportRow.KIND_SUSPEND, "pump_disconnected") }
         val settings = events.filter { (it.pumpIsfMgdlPerU ?: 0.0)>0 || (it.pumpIcrGPerU ?: 0.0)>0 }.sortedBy { it.timeMillis }
+        // What makes a window unreadable, as intervals. A temporary basal whose source gave no length ends at the next
+        // temporary basal, cancel or suspend, and after a day at the latest, the longest a pump runs one. Until 0.1.45
+        // it counted as still running, so one such record hid every point after it (issue #51).
+        val basalStops = confounds.filter { it.kind == ExportRow.KIND_TEMP_BASAL || it.kind == ExportRow.KIND_SUSPEND }
+            .map { it.timeMillis }.distinct().sorted()
+        val running = confounds.filter { it.kind == "workout_start" || it.kind == ExportRow.KIND_TEMP_BASAL }.map { row ->
+            val longest = row.timeMillis + InsulinAnalytics.DAY
+            row.timeMillis to (row.durationMin?.let { row.timeMillis + (it*60_000).toLong() }
+                ?: if (row.kind == ExportRow.KIND_TEMP_BASAL) minOf(longest, basalStops.firstOrNull { it > row.timeMillis } ?: longest) else longest)
+        }
         val basalRates = events.filter { it.kind==ExportRow.KIND_REPORTED_BASAL && it.basalRateUPerH!=null }.sortedBy { it.timeMillis }
         val estimates = mutableListOf<Estimate>(); val appearances = mutableListOf<Appearance>(); var excluded = 0
         fun nearest(t: Long) = between(glucose,t-450_000,t+450_000) { it.timeMillis }.minByOrNull { abs(it.timeMillis-t) }
@@ -79,8 +89,7 @@ object InsulinResponse {
             val known = confounds.filter { it.timeMillis <= b }
             if (between(basalRates,a-6*HOUR,b) {it.timeMillis}.map {it.basalRateUPerH}.distinct().size>1) return false
             if (WorkoutAnnotations.disconnected(known, a-6*HOUR, b)) return false
-            if (known.any { (it.kind == "workout_start" || it.kind == ExportRow.KIND_TEMP_BASAL) &&
-                it.timeMillis <= b && (it.durationMin?.let { d -> it.timeMillis+(d*60_000).toLong() } ?: b) >= a-6*HOUR }) return false
+            if (running.any { (start, end) -> start <= b && end >= a-6*HOUR }) return false
             if (known.any { it.kind == ExportRow.KIND_SUSPEND && it.timeMillis in (a-6*HOUR)..b }) return false
             if (between(records,a-6*HOUR,b) { it.timeMillis }.any { it.insulinU == null || confirmedAt(it) > b }) return false
             val samples = between(glucose,a,b) { it.timeMillis }
