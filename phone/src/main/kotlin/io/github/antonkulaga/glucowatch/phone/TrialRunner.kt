@@ -42,7 +42,7 @@ internal class TrialRunner(
 
     /** The latest readings of [track] this phone has, oldest first, from [fromMs] on. */
     suspend fun readings(track: String, fromMs: Long): List<TrialReading> = when (track) {
-        GLUCOSE -> repository.refresh(maxAgeMs = 60_000L).readings.filter { it.timeMillis >= fromMs }.map { TrialReading(it.timeMillis, it.mgdl.toDouble()) }
+        GLUCOSE -> repository.refresh(maxAgeMs = 60_000L, trigger = "trial").readings.filter { it.timeMillis >= fromMs }.map { TrialReading(it.timeMillis, it.mgdl.toDouble()) }
         HEART -> {
             val now = System.currentTimeMillis()
             // Demo heart rate only when demo data was chosen (D23); otherwise only what Health Connect or the paired watch

@@ -1,0 +1,1 @@
+Phone: your glucose, trend and forecast can show on the lock screen (off until you turn it on), and alarm screens warn when the alarm volume is low. Watch: it asks the phone at once when you look at an old reading, and can fetch your Dexcom or Nightscout itself when the phone is away (off by default).

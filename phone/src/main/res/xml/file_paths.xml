@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the folder the camera writes a meal photo into, shared with the camera app, and the trial files a person
-     sends from the Trials screen, shared with the app they choose. -->
+<!-- The folder the camera writes a meal photo into, shared only with the camera app; the copies of the refresh logs a
+     person shares; and the trial files a person sends from the Trials screen, shared with the app they choose. -->
 <paths>
     <files-path name="food" path="food/" />
+    <!-- Copies of the refresh logs taken when the person taps Share logs (Troubleshooting); never the live files. -->
+    <cache-path name="share" path="share/" />
     <cache-path name="trials" path="trials/" />
 </paths>

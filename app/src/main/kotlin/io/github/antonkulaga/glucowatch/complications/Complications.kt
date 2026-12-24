@@ -50,7 +50,7 @@ abstract class GlucoseComplicationService : SuspendingComplicationDataSourceServ
     abstract fun build(type: ComplicationType, state: GlucoseState): ComplicationData?
 
     override fun onComplicationActivated(complicationInstanceId: Int, type: ComplicationType) {
-        RefreshReceiver.kick(this)
+        RefreshReceiver.kick(this, "complication")
     }
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {

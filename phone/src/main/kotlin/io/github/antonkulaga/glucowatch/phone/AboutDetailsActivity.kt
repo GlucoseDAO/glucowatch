@@ -104,7 +104,31 @@ open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
         title("Missing curves or calendar values",21f)
         text("Strava activity files normally contain exercise measurements, not your complete CGM and pump history. Load the matching originals from GlucoPhone/Raw and confirm the same profile and time zone. Switching source/account keeps that profile's archive separate.\n\nA forecast comparison needs actual readings from its own dates; future readings cannot appear yet. Old unassigned forecast checks require profile confirmation before joining history. Missing measurements remain blank.\n\nSuccessful live collections now enter the shared archive. This cannot recover readings that expired before archiving was added; use saved provider CSVs or import the missing dates.",15f)
         button("View file locations and data coverage"){startActivity(Intent(this,AboutDetailsActivity::class.java).putExtra("section","storage"))}
+        refreshLog()
         button("Refresh diagnostics"){render()}
+    }
+    /** The phone's and the watch's refresh logs (Livia, 2026-12-24): their trouble in words, and a way to send both on. */
+    private fun refreshLog(){
+        title("Refresh log",21f)
+        text("The phone and a paired watch each write one line every time they fetch readings, and keep the last 7 days. Below are the stretches where no refresh ran or no fresh reading came. Share logs sends both files with the app you choose; they stay on this phone until you do.",14f)
+        val phone=PhoneFetchLog.lines(PhoneFetchLog.phoneFile(this))
+        text("This phone",16f)
+        logSummary(phone,"Android","No line yet. The phone writes one each time it fetches from your source; demo data never fetches.")
+        val prefs=getSharedPreferences("fetch_log",MODE_PRIVATE);val at=prefs.getLong("watch_at",0L)
+        text(if(at>0)"Watch (${prefs.getString("watch_name","paired watch")}, last sent ${android.text.format.DateUtils.formatDateTime(this,at,android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_ABBREV_MONTH)})"else"Watch",16f)
+        logSummary(PhoneFetchLog.lines(PhoneFetchLog.watchFile(this)),"Wear OS","Nothing from a watch yet. A paired watch with GlucoWatch 0.1.45 or later sends its log about once an hour, after it syncs with this phone. The watch also shows its own log: GlucoWatch → Settings → Connection check.")
+        button("Share logs"){
+            val share=try{PhoneFetchLog.shareIntent(this)}catch(e:java.io.IOException){message("Could not copy the logs to share: ${e.message}");return@button}
+            if(share==null)message("There is no log to share yet.")else startActivity(share)
+        }
+    }
+    private fun logSummary(lines:List<String>,system:String,empty:String){
+        if(FetchLogText.body(lines).isEmpty()){text(empty,14f);return}
+        val gaps=FetchLogText.gaps(lines,system=system)
+        text(if(gaps.isEmpty())"No trouble in the kept days."else gaps.take(5).joinToString("\n\n"){(span,why)->"$span\n$why"}+(if(gaps.size>5)"\n\n…and ${gaps.size-5} more in the file."else""),14f)
+        FetchLogText.drainPerHour(lines)?.let {(rate,hours)->text(String.format(Locale.US,"Battery: %.1f %% an hour off the charger, over %.0f h. That is the whole device, not GlucoWatch alone.",rate,hours),14f)}
+        val last=FetchLogText.rows(lines).takeLast(3).reversed()
+        text("Last refreshes:\n"+last.joinToString("\n"){r->"${r["time"].orEmpty().drop(5).dropLast(3)} · ${r["trigger"]} · ${r["result"]} · reading ${r["reading_age_min"].orEmpty().ifEmpty{"?"}} min old"},14f)
     }
     private fun openFolder(path:String){
         val uri=Uri.parse("content://com.android.externalstorage.documents/document/primary%3A"+Uri.encode("Download/$path"))

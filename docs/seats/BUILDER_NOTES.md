@@ -1653,3 +1653,75 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - 2026-12-22: 0.1.44 items 3 and 4 on main: low device alarm volume warning with "Raise to full" ([3d895a6](https://github.com/GlucoseDAO/glucowatch/commit/3d895a6)), and a reason under the phone's Forecast dash ([11779b3](https://github.com/GlucoseDAO/glucowatch/commit/11779b3)). Both shown to Livia with emulator screenshots. Item 1 changed: Livia asked (653873905) why the phone cannot "beep" readings for the watch to pick up on waking; proposed C, the watch asks the phone the moment the screen wakes and the reading is over 5 min old, else every 15 min, no permanent notice (default C, 653874540). Emulator network: the phone emulator reaches Nocturne only with `PHONE_ARGS="-http-proxy <the cluster proxy>"`; a still-running emu job picks up new cmd files, so cancel it before starting one with other args.
 - 2026-12-22: **0.1.44 published** (`gh release view`: not a draft, latest, 7 files), v0.1.44 on F-Droid commit 0e07a18, full-v0.1.44 on 4ebcddb; jobs 6994768, 6994769; lock-screen glucose + the four watch/phone items. Livia told; battery on hardware asked. Next version commit: 49 → 50, "0.1.45". Unmerged branches told to her: ui/forecast-mark-v2, PR 21, build/format-trial.
 - 2026-12-23: **Mozilla trial features** (Anton 654420051, "start building ... not blocked by humans", no Home change, battery only behind an opt-in setting). Plan posted 654420782 in #glucowatch>distributed citizen trials. In progress on branch `trial/protocol-v2` (.worktrees/trial-protocol): core only, tests: (1) `x-previous` links a version to the one it replaces + a changes summary; (2) `x-models` models to compare (name + sha256), scored beside the guess; (3) `x-tasks` questions/measurements, each answer its own track; (4) docs/trial-protocol.md + JSON Schema. Then mockups (file/QR share, questions on the trial page, models on results) before any screen. Later: browser join, lab imports, editor, free-text agent.
+  - 12-23 later: Anton (654420792): experimental branch + pre-release full build, screenshots each step; Livia's app/main untouched. Lead's order (654421065): spec+vectors, models as players, trial files from others. Done on the branch: 5d04b7e (file fields, spec, schema); then vectors (docs/trial-protocol-vectors, scripts/trial_vectors.py, core TrialVectorsTest), task change details, every_s up to a week (gluco-astra 654422583), core TrialModels + session lockModels/modelStanding, phone TrialModelPlayers + results lines, trialAuto "solo,short". core:check 7006326 passed. Debug build 7006481, emulator 7006487 (iow cmd-265, shots jobs/trial/shots/t*.png). Next emu file cmd-266. Watch-UI ugliness (654422332) is the lead's (its claim 654422614 came first). gluco-astra's mockup review (654422583) to apply when building screens: blank answers, unit beside field, "Average error" label, paired counts, Leave separated+confirmed. Questionnaire-only trial (no track) still to do.
+  - 12-23 21:40: trial branch at 3295d14 (pushed): models as players work on the emulator (cmd-265, Nocturne: you 6.6, Linear trend 6.9, no change 6.0), posted 654453352. core:check 7007176 + debug 7006481 pass. Next emu file cmd-266. Next on the trial branch: open trial files from others (link/file) with changesFrom before join; Share: QR + save file + edit as new version (mockup 4); questions screen (mockup 2, gluco-astra's notes); questionnaire-only trials. Experimental pre-release once screens exist. Anton: no SUPRHA hardcoding (654426254).
+- 2026-12-23: **Watch app redesign, NEXT, mine** (lead 654427336 + Livia 654446280, 654451824; lead 654452146): branch off main, e.g. `ui/watch-pages`. app MainActivity only; faces/tiles unchanged; no new background work. Three pages moved by swipe AND rotary bezel/crown (today's ui/Rotary.kt only scrolls): (1) glucose large as today's first screen, units, change, age; chart with forecast dots only right of the last point ("Last"/time, not "now"), endpoint+label inside circle; stale stays visibly stale; IOB/COB chips when present; NO clock, NO battery, NO heart rate (asked Livia, default off). (2) round Refresh, Alarms (bell), Settings, labelled; source line ("Nightscout", no "API v1"), errors red. (3) Version and update (WatchInfoActivity), Check graphs, Prediction history, Check prediction. Nothing lost from today's button list. Checks: smallest round screen first, then all 3 sizes (scripts/screenshots.py --watch all), forecasts on/off/stale, large text, long source name; captures on Livia's Nocturne via nightscout-replay with NIGHTSCOUT_URL=NOCTURNE_URL; plus a GIF of the bezel moving pages (scripts/ui_gifs.py if it can). Post under Livia's 654446280; lead takes to Livia for stable.
+
+- 2026-12-23 ~22:10: **watch pages built** on `ui/watch-pages` ([9fb066d](https://github.com/GlucoseDAO/glucowatch/commit/9fb066d), worktree .worktrees/watch-pages): PageScroll (ui/Pages.kt; stops per page, a second stop for a page taller than the screen; one detent or swipe = one stop), page dots, round icon buttons (Material icons, Apache-2.0), chart `marks = true` only in the app. Check script `scripts/watch_pages_check.py` (bezel via `input rotaryencoder scroll`, form tried; every button; forecast off; font 1.3; demo long source; bezel.gif). Jobs: build 7007501 (compute, all-debug), then 7007512 (GPUrequeue, `jobs/watch-pages-shots.sbatch`: screenshots.py nightscout-replay --watch all --no-build, then the walk on 432; output in the worktree's data/output/{screenshots,watch-pages}/). Emu runner 7006487 cancelled (cmd-265 done). Next: look at every picture, fix, post under Livia's 654446280.
+- 2026-12-23 22:55: **watch pages shown to Livia** (654474388, under 654446280; 5 pictures + bezel GIF). Branch `ui/watch-pages` at 59f6026, pushed. Round 3 (jobs 7007805 build, 7007806 captures + walk): bezel moves page per detent and back, swipe lands on page 2, all 7 buttons open their screens, 0 crashes, forecast on/off, font 1.3, demo long source; emulator only. Known: with font 1.3 the bottom line of pages 1 and 3 needs a second stop; demo page 2 last therapy line touches the rim. Waits on Livia's word for stable; then hand to the lead for main. Job script `jobs/watch-pages-shots.sbatch WORKTREE`.
+- 2026-12-23 23:25: **watch pages on main** ([a0dbb9e](https://github.com/GlucoseDAO/glucowatch/commit/a0dbb9e)) on Livia's word (654478857, lead 654479733), for 0.1.45. gluco-astra's four points fixed and checked (round 4, jobs 7008249/7008250; walk by reported page "Page N of 3"). Posted 654482722. Release is the lead's. The 3-size capture of round 4 failed to boot (busy emulator); round 3's still stands. Worktree .worktrees/watch-pages can go once 0.1.45 is out. Next: trial branch (open trial files from others).
+- 2026-12-23 ~23:55, done 12-24 01:00 ([1726db2](https://github.com/GlucoseDAO/glucowatch/commit/1726db2), pushed; emulator cmd-266/268 ok; posted 654505588): **trial files from others** on `trial/protocol-v2`: core
+  `TrialProtocol.lineage(known)` (same / replaces / replacedBy) and `soloCopy()` (new nonce, no consent, no subject) with tests;
+  phone "Open a trial file" (picker, VIEW/SEND application/json), page "A trial file" with "What changed since the version you
+  have", "Play it on my own" (TrialEntry.file keeps the original, so v2 finds a solo played from v1); invitations show the same
+  changes box. docs/trials.md section. Build job 7008449 (pending on the CPU cap); then emu runner with iow/cmd-266 (files in
+  `jobs/trial/files/`, shots `jobs/trial/shots/f*.png`). Then post the shots in #glucowatch>distributed citizen trials (D28).
+- 2026-12-24 01:00: 0.1.45 on hold per lead (654500252) until the phone log lands; lead names the commit. Next on the trial branch:
+  Share (QR + save file + edit as new version, mockup 4), then questions screen, then questionnaire-only trials. Next emu file cmd-269.
+- 2026-12-24 01:45: **0.1.45 release under way, NOT published.** Lead (654510535, 654511659) + Livia: cut from f041c8f. Version
+  commit [0c51539](https://github.com/GlucoseDAO/glucowatch/commit/0c51539) on main (50 / "0.1.45"); local `fdroid` at eaf171f
+  (not pushed; parents 0e07a18 + 0c51539); `.worktrees/fdroid-0.1.32` reset to it, `.worktrees/install-watch` on 0c51539 (extra
+  33c2a28 = extra.lock). Jobs 7009425 free+core check, 7009426 full (afterok), then `jobs/sign-release-0.1.45.sh` (background).
+  Notes `release-0.1.45/NOTES.md` written. Left: sign (five compare ok), push fdroid, tags v0.1.45 on eaf171f + full-v0.1.45 on
+  0c51539, `gh release create` with every path, `gh release view`, tell Livia/lead (reply 654510535). Release worktree `.worktrees/rel45`
+  can go after. Next version commit 50 → 51, "0.1.46".
+- Trial branch: Share step uncommitted in .worktrees/trial-protocol: Send/Save/Edit-as-new-version. Edit works on the emulator
+  (cmd-270, u3: change list "120 min (was 60)"). **Send opens no chooser** (logcat shows the chooser process start, nothing on
+  top): look into it (FileProvider authority `.photos`, cache-path trials/ added; main's c3ef30d also edits file_paths.xml →
+  merge). Save not reached yet. Anton OK'd ZXing core for QR on the branch only (654511306). Next emu file cmd-272.
+- 2026-12-24 02:00: **0.1.45 published** (`gh release view`: not a draft, Latest, 7 files, 00:58Z). v0.1.45 on F-Droid commit
+  eaf171f (fdroid pushed), full-v0.1.45 on 0c51539. Jobs 7009536 free+core check, 7009537 full + check_builds (both on
+  GPUrequeue/cluster gpu6: the itmz cap held them on compute), `jobs/sign-release-0.1.45.sh` five compare ok. Livia told
+  (654517239). Next version commit 50 → 51, "0.1.46". `.worktrees/rel45` (branch rel-0.1.45) can be removed.
+- Trial branch: Share step [64edfd8](https://github.com/GlucoseDAO/glucowatch/commit/64edfd8) pushed (Send/Save/Edit as new
+  version; Send's chooser excludes TrialsActivity, which takes JSON itself). Posted 654517338. Next: QR (ZXing core, branch
+  only, Anton 654511306), then questions screen, questionnaire-only trials. Next emu file cmd-276.
+- 2026-12-24 02:15: trial QR [fe62d1a](https://github.com/GlucoseDAO/glucowatch/commit/fe62d1a) pushed: core TrialFileLink
+  (glucowatch://trial-file?f= raw-deflate base64url, max 2000 chars) + tests; phone "Show as QR code" (ZXing core 3.6.0, branch
+  only); spec section. Emulator cmd-277: code decodes (zxing-cpp, scratch qrcheck) to v1's id; v2 link opens with changes; cut
+  link refused. Posted 654521207. **The phone AVD now holds a code-50 (0.1.45) install: use `install -r -d` for branch debug builds.**
+  Next on the trial branch: questions screen (mockup 2 + gluco-astra 654422583: blank answers, unit beside field, "Average error",
+  paired counts, Leave separated+confirmed), then questionnaire-only trials, then an experimental pre-release full build.
+  Next emu file cmd-278. Merging main into the branch will conflict in phone/src/main/res/xml/file_paths.xml (main added logs/).
+- 2026-12-24 02:30: correspondence (654520617): F-Droid shows no "what's new" without `changelogs/<versionCode>.txt`; it wrote 49 and 50
+  ([dff9b3f](https://github.com/GlucoseDAO/glucowatch/commit/dff9b3f)). **Release step from 0.1.46 on: write
+  `fastlane/metadata/android/en-US/changelogs/<vc>.txt` and `watchface/fastlane/.../changelogs/<vc>.txt` (≤500 chars) in the version
+  commit.** `jobs/release-build-guh.sbatch` now fails when either is missing. Worktree rel45 removed.
+- 2026-12-24 03:05: **trial questions screen** on `trial/protocol-v2` ([7befc06](https://github.com/GlucoseDAO/glucowatch/commit/7befc06),
+  [c6e157d](https://github.com/GlucoseDAO/glucowatch/commit/c6e157d), pushed). Core: `TrialSession.due/answer/skip`, `TaskAnswer`
+  (kept in the session JSON; numbers/choice index sent as `<task>.value`, guess tie in `guess_made`, text phone-only), `TrialTasksTest` (6).
+  Phone: questions under the start button, blank by default, partial save, unit beside the field, decimal comma, marked choice,
+  "Average error", a line for every named model with its compared count, Delete/Leave apart + titled confirm. Docs: trial-protocol.md, trials.md.
+  Builds 7009985/7010120/7010141 (GPUrequeue gpu8), emu runner 7009987, cmd-279..282 (shots `jobs/trial/shots/q*.png`, file
+  `jobs/trial/files/questions.json`); emulator only. Posted 654531692. Left: Join screen points and Share labels from gluco-astra
+  654422583; the person's average error on a glucose track says mg/dL while the chart shows mmol/L (existing); questionnaire-only
+  trials; experimental pre-release. Next emu file cmd-283.
+- 2026-12-24 03:30: trial questions **at times of day and after events** on `trial/protocol-v2`
+  ([35909b9](https://github.com/GlucoseDAO/glucowatch/commit/35909b9), pushed; Anton asked 654531902, answered 654538389 with
+  pictures). x-tasks `when: at` + `at: ["HH:MM",...]`, `when: after` + `after: meal|bolus|workout|guess` + `delay_s` (0..86400);
+  keys written only on tasks that use them (old ids kept); spec, schema, vectors, trial_rules.py, core tests. Phone: TrialRunner
+  notes meal/dose events (source + FoodLog, automatic doses excluded) and workout ends; card says which time/meal. Jobs 7010457/
+  7010462 core:check + phone debug pass; emulator 7010513 cmd-285/286 (Nocturne; meal by `debugMeals "'Lunch|0|45'"`, quote the
+  pipes; after a restart TrialsActivity opens the list, tap the trial). Untried: bolus, workout, hardware. Answer rows carry no
+  event time column yet. Next emu file cmd-287.
+- 2026-12-24 08:15: trial branch `trial/protocol-v2` at 9ef5ba6, pushed, posted 654604929 (5 pictures). [b47b2cf](https://github.com/GlucoseDAO/glucowatch/commit/b47b2cf):
+  "What Join sends" above Join, "Pass on the rules" share labels, `asked_for` on answer rows (template + `alter device template` in
+  trial_iotdb.py), every after-event asking listed and drafts/Save/Skip tied to the asking shown (gluco-astra 654587019, replied
+  654592745), errors in the person's glucose unit. [9ef5ba6](https://github.com/GlucoseDAO/glucowatch/commit/9ef5ba6): questionnaire-only
+  trials (no x-tracks, "x-tracks":[] canonical; spec, schema, vectors, Python reference). Jobs: builds 7012430, 7012733 (full tree),
+  7012860 (b47b2cf alone); emulator runner 7012431, cmd-287 to cmd-294, with a local IoTDB inside the cmd (invite app-url must be
+  `http://localhost:18080` + `adb reverse`; 127.0.0.1 is refused as cleartext). Checked: join summary, share section, solo/questionnaire
+  pages, questionnaire answers saved, a shared choice answer on the local IoTDB. Not checked: asked_for on a server, error unit on screen
+  (needs a scored guess), after-meal on the shared trial. Emulator gotchas: sharing heart rate opens Health Connect's first-run screen;
+  a trial left before needs Join twice; a joined trial blocks reopening its invitation. Next emu file cmd-295. Next: experimental
+  pre-release full build of the branch.
