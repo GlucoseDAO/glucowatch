@@ -127,11 +127,16 @@ object ChartRenderer {
         washOnly: Boolean = false,
         amounts: Boolean = true,
         caption: Boolean = true,
+        appMarks: Boolean = false,
     ): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val s = state.settings
+        // [appMarks], the app's own chart: the forecast only to the right of the last reading, that reading's time
+        // above it, and the forecast's end value inside the circle. The face and the tiles keep theirs.
+        val lastReadingMillis = state.readings.lastOrNull { it.timeMillis <= now }?.timeMillis
         val forecast = state.prediction?.points.orEmpty()
+            .let { points -> if (appMarks && lastReadingMillis != null) points.filter { it.timeMillis > lastReadingMillis } else points }
         val glanceStyle = palette === Palette.GLUCOSE_ALL || palette === Palette.GLUCOSE_LIGHT
         val inset = if (edge && !overlay) width * 0.07f else 0f
 
@@ -360,6 +365,33 @@ object ChartRenderer {
             }
             paint.color = color
             c.drawCircle(cx, cy, stroke * if (glanceStyle) 2.5f else 1.5f, paint)
+        }
+
+        if (appMarks && last != null) {
+            val small = Paint(label).apply { this.textSize = textSize * 0.95f; textAlign = Paint.Align.LEFT; typeface = Typeface.DEFAULT_BOLD }
+            val taken = mutableListOf<RectF>()
+            fun place(text: String, cx: Float, cy: Float, color: Int) {
+                val w = small.measureText(text)
+                val tx = (cx - w / 2).coerceIn(inset, width - inset - w)
+                // Above the point, or below it when the top of the plot is too close.
+                var baseline = cy - stroke * 3.6f
+                if (baseline - small.textSize < plot.top) baseline = cy + stroke * 3.6f + small.textSize * 0.8f
+                val box = RectF(tx, baseline - small.textSize, tx + w, baseline + stroke)
+                if (taken.any { RectF.intersects(it, box) }) return
+                outlined(c, text, tx, baseline, small, color, palette.background)
+                taken += box
+            }
+            // "Last", by its clock time: the reading's own moment, never "now" (a stale reading stays stale).
+            val at = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+                .format(java.time.Instant.ofEpochMilli(last.timeMillis).atZone(java.time.ZoneId.systemDefault()))
+            place(at, x(last.timeMillis), y(last.mgdl.toDouble()), palette.label)
+            forecast.lastOrNull()?.let { end ->
+                val ex = x(end.timeMillis).coerceAtMost(width - inset - stroke * 2)
+                val ey = y(end.mgdl)
+                paint.color = palette.forecast
+                c.drawCircle(ex, ey, stroke * 1.4f, paint)
+                place(s.unit.format(end.mgdl), ex, ey, palette.forecast)
+            }
         }
 
         // Treatments. Labels that would overlap the previous one on the same row are skipped.

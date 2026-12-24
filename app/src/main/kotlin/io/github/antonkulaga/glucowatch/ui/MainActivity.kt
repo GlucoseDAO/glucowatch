@@ -10,10 +10,9 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.widget.FrameLayout
 import android.widget.TextView
 import glucowatch.core.LoopStatus
 import glucowatch.core.PredictionChecks
@@ -26,6 +25,7 @@ import glucowatch.core.lastManualBolus
 import glucowatch.core.activeTempBasal
 import glucowatch.core.lastBasal
 import glucowatch.core.link.PhoneLink
+import io.github.antonkulaga.glucowatch.R
 import io.github.antonkulaga.glucowatch.chart.ChartRenderer
 import io.github.antonkulaga.glucowatch.data.DataSource
 import io.github.antonkulaga.glucowatch.data.GlucoseRepository
@@ -53,25 +53,21 @@ class MainActivity : Activity() {
     private lateinit var forecast: TextView
     private lateinit var therapy: TextView
     private lateinit var source: TextView
-    private lateinit var scroll: ScrollView
+    private lateinit var pager: PageScroll
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val screen = resources.displayMetrics.widthPixels
-        // Round screens clip the corners: keep text inside the circle while it scrolls past. The
-        // first screen matches the tile: value and change on top, the chart through the middle.
+        // Three pages, one screen each, moved by a swipe or the bezel (Livia, 2026-12-23): the glucose, then
+        // Refresh, Alarms and Settings, then version, graphs and forecasts. Round screens clip the corners, so
+        // text keeps inside the circle. The first page matches the tile: value and change on top, the chart
+        // through the middle. No clock, battery or heart rate here: the face has them.
         val side = (screen * 0.09).toInt()
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(side, (screen * 0.08).toInt(), side, (screen * 0.3).toInt())
-            clipToPadding = false  // the chart reaches into the side padding
-        }
         value = TextView(this).apply {
-            textSize = 38f; gravity = Gravity.CENTER; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            textSize = 35f; gravity = Gravity.CENTER; typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             includeFontPadding = false
         }
-        status = text(13f, Brand.MUTED)
+        status = text(12f, Brand.MUTED)
         iob = chip(ChartRenderer.COLOR_INSULIN)
         cob = chip(ChartRenderer.COLOR_CARBS)
         chips = LinearLayout(this).apply {
@@ -79,65 +75,52 @@ class MainActivity : Activity() {
             addView(iob); addView(cob, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
         }
         chart = ImageView(this).apply { adjustViewBounds = true }
-        forecast = text(13f, ChartRenderer.COLOR_FORECAST)
-        therapy = text(13f, Brand.TEXT).apply { setLineSpacing(dp(3).toFloat(), 1f) }
+        forecast = text(12f, ChartRenderer.COLOR_FORECAST)
+        therapy = text(11f, Brand.TEXT).apply { setLineSpacing(dp(2).toFloat(), 1f) }
         source = text(11f, Brand.MUTED)
-        val refresh = Button(this).apply {
-            text = "Refresh"; setOnClickListener { refresh() }
-            Brand.style(this, primary = true)
+
+        val glucose = page(side, screen, top = 0.05, bottom = 0.05).apply {
+            addView(value, wrap(0))
+            addView(status, wrap(2))
+            // IOB and COB under the change, where the circle is still wide; the bottom keeps only one short line.
+            addView(chips, wrap(4))
+            // Rim to rim, like the face: the chart ignores the page's side padding.
+            addView(chart, wrap(4).apply { marginStart = -side; marginEnd = -side })
+            // Narrower than the page: it sits low, where the circle is narrow, and wraps there instead of running off it.
+            addView(forecast, across(screen, 0.66, 2))
         }
-        val check = Button(this).apply {
-            text = "Check prediction"
-            setOnClickListener { checkPrediction() }
-            Brand.style(this, primary = false)
+        val actions = page((screen * 0.12).toInt(), screen, top = 0.08, bottom = 0.08).apply {
+            addView(row(
+                round("Refresh", R.drawable.ic_refresh, primary = true) { refresh() },
+                round("Alarms", R.drawable.ic_bell) { open(AlarmsActivity::class.java) },
+                round("Settings", R.drawable.ic_settings) { open(SettingsActivity::class.java) },
+            ), wrap(0))
+            addView(source, wrap(10))
+            addView(therapy, wrap(6))
         }
-        val history = Button(this).apply {
-            text = "Prediction history"
-            setOnClickListener { startActivity(Intent(this@MainActivity, PredictionHistoryActivity::class.java)) }
-            Brand.style(this, primary = false)
+        val more = page(side, screen, top = 0.06, bottom = 0.06).apply {
+            // The version page on its own, not only under Settings (Livia, 2026-12-21: "easier and faster to check").
+            // Wide pills, one under another: the round screen keeps their labels whole, as a 2 x 2 grid did not.
+            addView(pill("Version and update", R.drawable.ic_info) { open(WatchInfoActivity::class.java) }, across(screen, 0.70, 0))
+            addView(pill("Check graphs", R.drawable.ic_chart) { open(HistoryActivity::class.java) }, across(screen, 0.82, 6))
+            addView(pill("Prediction history", R.drawable.ic_history) { open(PredictionHistoryActivity::class.java) }, across(screen, 0.82, 6))
+            addView(pill("Check prediction", R.drawable.ic_check) { checkPrediction() }, across(screen, 0.70, 6))
         }
-        val graphs = Button(this).apply {
-            text = "Check graphs"
-            setOnClickListener { startActivity(Intent(this@MainActivity, HistoryActivity::class.java)) }
-            Brand.style(this, primary = false)
-        }
-        val settings = Button(this).apply {
-            text = "Settings"
-            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
-            Brand.style(this, primary = false)
-        }
-        column.addView(value, wrap(0))
-        column.addView(status, wrap(2))
-        // Rim to rim, like the face: the chart ignores the column's side padding.
-        column.addView(chart, wrap(6).apply { marginStart = -side; marginEnd = -side })
-        column.addView(forecast, wrap(4))
-        column.addView(chips, wrap(8))
-        column.addView(therapy, wrap(8))
-        column.addView(source, wrap(8))
-        column.addView(Button(this).apply {
-            text = "Alarms"; Brand.style(this, primary = false)
-            setOnClickListener { startActivity(Intent(this@MainActivity, AlarmsActivity::class.java)) }
-        }, wrap(10))
-        // The version page on its own, not only under Settings (Livia, 2026-12-21: "easier and faster to check").
-        column.addView(Button(this).apply {
-            text = "Version"; Brand.style(this, primary = false)
-            setOnClickListener { startActivity(Intent(this@MainActivity, WatchInfoActivity::class.java)) }
-        }, wrap(6))
-        column.addView(refresh, wrap(14))
-        column.addView(check, wrap(6))
-        column.addView(history, wrap(6))
-        column.addView(graphs, wrap(6))
-        column.addView(settings, wrap(6))
-        scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(column); attachRotary() }
-        setContentView(scroll)
+        pager = PageScroll(this).apply { addPage(glucose); addPage(actions); addPage(more) }
+        val dots = PageDots(this).apply { count = pager.pageCount() }
+        pager.onPage = { dots.current = it; dots.contentDescription = "Page ${it + 1} of ${pager.pageCount()}" }
+        setContentView(FrameLayout(this).apply {
+            addView(pager, FrameLayout.LayoutParams(-1, -1))
+            addView(dots, FrameLayout.LayoutParams(-1, -1))
+        })
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean =
-        if (scroll.onRotaryScroll(event)) true else super.onGenericMotionEvent(event)
+        if (pager.onRotary(event)) true else super.onGenericMotionEvent(event)
 
     override fun onResume() {
         super.onResume()
-        scroll.requestFocus()
+        pager.requestFocus()
         show(GlucoseRepository(this).state())
         askBatteryOnce()
         if (checkOnReturn) {
@@ -234,7 +217,7 @@ class MainActivity : Activity() {
         chips.visibility = if (fresh == null) View.GONE else View.VISIBLE
 
         val width = resources.displayMetrics.widthPixels
-        chart.setImageBitmap(ChartRenderer.render(state, width, (width * 0.38).toInt(), edge = true))
+        chart.setImageBitmap(ChartRenderer.render(state, width, (width * 0.34).toInt(), edge = true, appMarks = true))
 
         val p = state.prediction?.points?.lastOrNull()
         val fromLoop = state.settings.predictorId == LoopStatus.MODEL_ID && state.settings.source in GlucoseRepository.LOOP_SOURCES
@@ -266,7 +249,7 @@ class MainActivity : Activity() {
                 DataSource.DEMO -> if (state.settings.demo) "DEMO · made-up numbers, not anyone's glucose"
                     else "Not connected. Choose your source in Settings, or pair the phone app."
                 DataSource.SHARE -> "Dexcom Share · $region"
-                DataSource.NIGHTSCOUT -> "Nightscout · API ${state.settings.nightscoutApi.name.lowercase()}"
+                DataSource.NIGHTSCOUT -> "Nightscout"
                 DataSource.CARELINK -> "CareLink"
                 // When the watch last heard from the phone, so a stalled link shows at a glance (Livia, 2026-12-21).
                 DataSource.PHONE -> "Phone app" + state.relayedSource?.let { " · $it" }.orEmpty() + "\n" + phoneSync(state)
@@ -289,14 +272,67 @@ class MainActivity : Activity() {
         return if (state.lastError == null || state.lastError.startsWith("Phone:")) "Synced $at" else "Not synced"
     }
 
+    /** One screen of the pager: a centred column inside the circle. */
+    private fun page(side: Int, screen: Int, top: Double = 0.1, bottom: Double = 0.1) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(side, (screen * top).toInt(), side, (screen * bottom).toInt())
+        clipToPadding = false  // the chart reaches into the side padding
+    }
+
+    private fun row(vararg items: View) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
+        items.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
+    }
+
+    /** A round icon button with its name under it; the whole cell takes the tap. */
+    private fun round(label: String, icon: Int, primary: Boolean = false, action: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+        contentDescription = label
+        isClickable = true
+        setOnClickListener { action() }
+        val circle = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (primary) 0xFF2E3336.toInt() else Brand.SURFACE) }
+        addView(ImageView(this@MainActivity).apply {
+            setImageResource(icon)
+            imageTintList = android.content.res.ColorStateList.valueOf(Brand.TEXT)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(13), dp(13), dp(13), dp(13))
+            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40FFFFFF), circle, null)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            isDuplicateParentStateEnabled = true
+        }, LinearLayout.LayoutParams(dp(50), dp(50)))
+        addView(text(11f, Brand.MUTED).apply { text = label; maxLines = 2 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+    }
+
+    /** A wide rounded button with its icon on the left, as Wear OS lists its chips. */
+    private fun pill(label: String, icon: Int, action: () -> Unit) = TextView(this).apply {
+        text = label; textSize = 12f; setTextColor(Brand.TEXT); maxLines = 2
+        gravity = Gravity.CENTER_VERTICAL
+        contentDescription = label
+        minHeight = dp(36)
+        setPadding(dp(14), dp(6), dp(14), dp(6))
+        compoundDrawablePadding = dp(10)
+        setCompoundDrawablesRelative(getDrawable(icon)!!.mutate().apply { setTint(Brand.TEXT); setBounds(0, 0, dp(20), dp(20)) }, null, null, null)
+        val shape = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(Brand.SURFACE) }
+        background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40FFFFFF), shape, null)
+        isClickable = true
+        setOnClickListener { action() }
+    }
+
+    /** [share] of the screen's width, centred: the top and bottom pills are narrower, where the circle is. */
+    private fun across(screen: Int, share: Double, top: Int) =
+        LinearLayout.LayoutParams((screen * share).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(top) }
+
+    private fun open(activity: Class<out Activity>) = startActivity(Intent(this, activity))
+
     private fun text(size: Float, color: Int) = TextView(this).apply {
         textSize = size; gravity = Gravity.CENTER; setTextColor(color)
     }
 
     /** A rounded pill with a dark fill and the value in [color]. */
     private fun chip(color: Int) = TextView(this).apply {
-        textSize = 13f; setTextColor(color); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        setPadding(dp(10), dp(4), dp(10), dp(4))
+        textSize = 12f; setTextColor(color); typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setPadding(dp(9), dp(3), dp(9), dp(3))
         background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(Brand.SURFACE) }
     }
 

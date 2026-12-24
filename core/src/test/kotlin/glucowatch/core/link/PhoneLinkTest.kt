@@ -434,4 +434,61 @@ class PhoneLinkTest {
         }
         assertTrue(phone.kept.isEmpty())
     }
+
+    private class LogPhone : PhoneLinkHandler by FakePhone() {
+        val phone = FakePhone()
+        val kept = mutableListOf<String>()
+        override fun keyFor(watchId: ByteArray) = phone.keyFor(watchId)
+        override fun pairingOpen() = phone.pairingOpen()
+        override fun offerPairing(watchId: ByteArray, keys: PairingKeys) = phone.offerPairing(watchId, keys)
+        override fun log(watchId: ByteArray, lines: List<String>) { kept += lines }
+    }
+
+    @Test
+    fun `a watch's refresh-log lines reach the phone as sent`() {
+        val phone = LogPhone()
+        val key = connect(phone) { i, o -> WatchLinkClient(watchId).pair(i, o) }.keys.key
+        val lines = listOf(
+            "2026-12-23 20:00:00,alarm,phone,ok,3,bluetooth,89,false,false,false,2026-12-23 20:00:00,0,2026-12-23 19:57:00,,true,0,2",
+            "2026-12-23 20:05:00,alarm,phone,error: Phone: not answering,8,bluetooth,89,false,false,false,,,,,true,1,2",
+        )
+        assertTrue(connect(phone) { i, o -> WatchLinkClient(watchId).log(i, o, key, lines) })
+        assertEquals(lines, phone.kept)
+        assertTrue(connect(phone) { i, o -> WatchLinkClient(watchId).log(i, o, key, emptyList()) })
+    }
+
+    @Test
+    fun `a phone app with no log handler refuses the lines, and a wrong key keeps nothing`() {
+        val bare = FakePhone()
+        val key = connect(bare) { i, o -> WatchLinkClient(watchId).pair(i, o) }.keys.key
+        val refused = assertFailsWith<LinkException> { connect(bare) { i, o -> WatchLinkClient(watchId).log(i, o, key, listOf("x")) } }
+        assertTrue("keeps no watch log" in refused.message.orEmpty())
+        val phone = LogPhone()
+        connect(phone) { i, o -> WatchLinkClient(watchId).pair(i, o) }
+        assertFailsWith<LinkException> { connect(phone) { i, o -> WatchLinkClient(watchId).log(i, o, ByteArray(32) { 7 }, listOf("x")) } }
+        assertTrue(phone.kept.isEmpty())
+    }
+
+    @Test
+    fun `a phone app from before the log request answers unknown and the watch keeps its lines`() {
+        val oldPhone = { input: InputStream, output: OutputStream ->
+            val link = Frames(input, output)
+            val request = java.io.DataInputStream(link.receive().inputStream())
+            request.readInt(); val kind = request.readByte().toInt()
+            link.error("Unknown request $kind")
+        }
+        val toPhone = PipedOutputStream(); val phoneIn = PipedInputStream(toPhone, 1 shl 20)
+        val toWatch = PipedOutputStream(); val watchIn = PipedInputStream(toWatch, 1 shl 16)
+        val server = thread { oldPhone(phoneIn, toWatch); toWatch.close() }
+        val sent = WatchLinkClient(watchId).log(watchIn, toPhone, ByteArray(32), listOf("x"))
+        toPhone.close(); server.join(5_000)
+        assertTrue(!sent)
+    }
+
+    @Test
+    fun `the watch never sends more log lines than the phone takes`() {
+        assertFailsWith<IllegalArgumentException> {
+            WatchLinkClient(watchId).log(PipedInputStream(), PipedOutputStream(), ByteArray(32), List(PhoneLink.LOG_MAX_LINES + 1) { "x" })
+        }
+    }
 }

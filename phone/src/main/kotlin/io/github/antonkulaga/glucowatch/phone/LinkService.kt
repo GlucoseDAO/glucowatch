@@ -271,6 +271,13 @@ class LinkService : Service() {
             Log.i(TAG, "Kept ${batch.beats.size} beats from ${watchName}, batch ${batch.id}")
         }
 
+        /** Lines of the watch's refresh log, kept for Troubleshooting's Share logs ([PhoneFetchLog]). */
+        override fun log(watchId: ByteArray, lines: List<String>) {
+            PhoneFetchLog.keepWatchLines(appContext, lines)
+            appContext.getSharedPreferences("fetch_log", Context.MODE_PRIVATE).edit().putLong("watch_at", System.currentTimeMillis()).putString("watch_name", watchName).apply()
+            Log.i(TAG, "Kept ${lines.size} refresh-log lines from ${watchName}")
+        }
+
         override fun fileChunk(name: String, versionCode: Long, offset: Long, length: Int): ByteArray =
             io.github.antonkulaga.glucowatch.extras.PhoneExtras.all.firstNotNullOfOrNull { it.linkFileChunk(appContext, name, versionCode, offset, length) }
                 ?: throw glucowatch.core.link.LinkException("This phone does not offer $name $versionCode")

@@ -693,7 +693,7 @@ open class MainActivity : Activity() {
         parent.addView(hint("GlucoPhone combines your chosen glucose and pump sources and links to GlucoWatch over paired Bluetooth. Credentials and models stay in private app storage. Imported history stays on this phone, with originals and exports also saved in the GlucoPhone download folders. This is not a medical device; keep using your CGM's official alerts."))
         menuChoice(parent, "Privacy & heart-rate access", "How heart-rate and other health data are used, stored and controlled.") { startActivity(Intent(this, HealthPrivacyActivity::class.java)) }
         menuChoice(parent, "Files & storage", "Open saved folders; see glucose, insulin and activity counts, dates and storage usage.") { startActivity(Intent(this, AboutDetailsActivity::class.java).putExtra("section","storage")) }
-        menuChoice(parent, "Troubleshooting", "Alarm readiness, notification permissions, background updates and missing history.") { startActivity(Intent(this, AboutDetailsActivity::class.java).putExtra("section","troubleshooting")) }
+        menuChoice(parent, "Troubleshooting", "Alarm readiness, notification permissions, background updates, missing history, and the refresh logs to share.") { startActivity(Intent(this, AboutDetailsActivity::class.java).putExtra("section","troubleshooting")) }
     }
     private fun sectionTitle(title: String) = TextView(this).apply { text = title; textSize = 30f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT); setPadding(0, dp(10), 0, dp(16)) }
 

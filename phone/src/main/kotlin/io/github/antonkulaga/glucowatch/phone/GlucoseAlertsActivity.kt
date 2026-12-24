@@ -76,7 +76,7 @@ class PhoneAlertJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         if (!PhoneAlerts.enabled(this)) return false
         running = scope.launch {
-            try { PhoneRepository(this@PhoneAlertJob).refresh(maxAgeMs = 30_000) }
+            try { PhoneRepository(this@PhoneAlertJob).refresh(maxAgeMs = 30_000, trigger = "alerts") }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { android.util.Log.w("GlucoPhoneAlerts", "Background refresh failed", e) }
             finally { if (isActive) jobFinished(params, false) }

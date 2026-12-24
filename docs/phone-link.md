@@ -85,6 +85,12 @@ Old four-field treatment caches still read as boluses/carbs, and eight-field bas
 | `SYNC` | On every watch refresh with the source **Phone app** | The last 24 h: readings, treatments, loop status, the phone's source name and its last error, and a forecast if the watch asked for one |
 | `ACCOUNT` | The user taps **Copy login from phone** | The phone's source and login |
 | `SENSOR` | After a refresh, while the watch holds recorded night beats (full build on a Galaxy watch, D43), one request per batch | How many beats the phone kept; the watch then deletes that batch |
+| `LOG` | After a sync, at most once an hour, when the watch's refresh log has lines the phone has not had (0.1.45) | How many lines the phone kept; the watch then moves its mark past them |
+
+`LOG` came in 0.1.45 without a version change, like `SENSOR`. The watch sends at most 128 KB of its newest
+unsent lines; about a dozen lines an hour is under 2 KB. A phone app from before 0.1.45 answers "Unknown request",
+and the watch keeps the lines and tries again an hour later. The phone keeps the lines in its private files beside
+its own refresh log, a week at most, and they leave the phone only through **Share logs** in Troubleshooting.
 
 The phone sends the whole day on every sync, which is a few kB. The watch merges the readings
 into its cache while `LinkSnapshot.upstream` stays the same. `upstream` is a hash of the phone's

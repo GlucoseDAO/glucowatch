@@ -28,7 +28,7 @@ class RefreshReceiver : BroadcastReceiver() {
         val pending = goAsync()
         scope.launch {
             try {
-                refreshNow(app)
+                refreshNow(app, intent.action?.substringAfterLast('.')?.lowercase() ?: "alarm")
             } finally {
                 pending.finish()
             }
@@ -41,7 +41,7 @@ class RefreshReceiver : BroadcastReceiver() {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         /** Fetch now, update all complications and arm the next alarm. Safe to call from anywhere. */
-        suspend fun refreshNow(context: Context): GlucoseState {
+        suspend fun refreshNow(context: Context, trigger: String = "app"): GlucoseState {
             // The next run is set before this one fetches. Until 0.1.35 it was set only after the fetch and everything
             // below it, so a fetch that outlived the receiver's time, a stopped process or one failing step left the
             // watch with no alarm at all, until its face or the app asked again. The exact time replaces this one below.
@@ -49,7 +49,9 @@ class RefreshReceiver : BroadcastReceiver() {
             // The full build's night recorder (D43) follows its setting: its alarms, and a night already begun after a
             // reboot or an update. Nothing in the free build, which has no recorder.
             runCatching { io.github.antonkulaga.glucowatch.extras.NightBeats.arrange(context) }.onFailure { Log.w(TAG, "Could not arrange night beats", it) }
+            val started = System.currentTimeMillis()
             val state = GlucoseRepository(context).refresh()
+            FetchLog.record(context, trigger, state, started)
             runCatching { updateComplications(context) }.onFailure { Log.w(TAG, "Could not update the complications", it) }
             runCatching { StaleAlertReceiver.schedule(context, state) }.onFailure { Log.w(TAG, "Could not set the stale alert", it) }
             if (SettingsStore(context).load().accountKey == state.settings.accountKey) runCatching {
@@ -74,9 +76,9 @@ class RefreshReceiver : BroadcastReceiver() {
             return state
         }
 
-        fun kick(context: Context) {
+        fun kick(context: Context, trigger: String = "kick") {
             val app = context.applicationContext
-            scope.launch { refreshNow(app) }
+            scope.launch { refreshNow(app, trigger) }
         }
 
         @Volatile private var lastMissedKick = 0L
@@ -99,7 +101,7 @@ class RefreshReceiver : BroadcastReceiver() {
                 lastMissedKick = now
             }
             Log.i(TAG, "no fetch for ${(now - state.lastFetchMillis) / 60_000} min: the alarm was missed, fetching")
-            kick(context)
+            kick(context, "missed")
         }
 
         @Volatile private var lastLookKick = 0L
@@ -120,7 +122,7 @@ class RefreshReceiver : BroadcastReceiver() {
                 lastLookKick = now
             }
             Log.i(TAG, "a tile is shown with an old reading: asking the phone now")
-            kick(context)
+            kick(context, "looked")
         }
 
         fun updateComplications(receiverContext: Context) {
@@ -164,6 +166,7 @@ class RefreshReceiver : BroadcastReceiver() {
             }
             arm(context, delay)
             nextAt = now + delay
+            FetchLog.markDue(context, nextAt)
         }
 
         /** When the next fetch is due, so a face asking in between does not undo a longer wait ([kickIfMissed]). */

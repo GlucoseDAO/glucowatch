@@ -40,7 +40,7 @@ class DiagnosticsActivity : Activity() {
         val screen = resources.displayMetrics.widthPixels
         column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding((screen * 0.11).toInt(), (screen * 0.17).toInt(), (screen * 0.11).toInt(), (screen * 0.3).toInt())
+            setPadding((screen * 0.14).toInt(), (screen * 0.17).toInt(), (screen * 0.14).toInt(), (screen * 0.3).toInt())
         }
         run = Button(this).apply {
             text = "Run check"; Brand.style(this, primary = true)
@@ -57,6 +57,7 @@ class DiagnosticsActivity : Activity() {
         column.addView(run)
         column.addView(output)
         history().forEach(column::addView)
+        fetchLog().forEach(column::addView)
         scroll = ScrollView(this).apply { addView(column); attachRotary() }
         setContentView(scroll)
     }
@@ -122,6 +123,26 @@ class DiagnosticsActivity : Activity() {
         return listOf(heading("Recent failures")) + failures.reversed().map { row(stamp(it), "${it.kind.label}${route(it)}", false) }
     }
 
+    /** The watch's own refresh log: gaps longer than the 5-minute alarm first, then the last refreshes. */
+    private fun fetchLog(): List<TextView> {
+        val gaps = io.github.antonkulaga.glucowatch.data.FetchLog.gaps(applicationContext)
+        val last = io.github.antonkulaga.glucowatch.data.FetchLog.last(applicationContext, 12)
+        if (last.isEmpty()) return listOf(heading("Refresh log"), note("Nothing yet: the log starts with the next refresh."))
+        return listOf(heading("Refresh log"), note("Trouble in the last week, newest first: stretches with no refresh, and stretches where refreshes ran but brought no fresh reading."),
+            *(gaps.take(10).map { (span, why) -> row(span, why, false) }.ifEmpty { listOf(note("No gaps.")) }).toTypedArray(),
+            heading("Battery"),
+            note(io.github.antonkulaga.glucowatch.data.FetchLog.drainPerHour(applicationContext)?.let { (rate, hours) ->
+                "%.1f%% an hour on average off the charger, over %.0f h. That is the whole watch, not GlucoWatch alone.".format(rate, hours)
+            } ?: "Not enough time off the charger yet to say."),
+            heading("Last refreshes"),
+            *last.map { line ->
+                val p = line.split(',')
+                row("${p.getOrElse(0) { "" }.drop(11)} · ${p.getOrElse(1) { "" }}", "${p.getOrElse(3) { "" }} · ${p.getOrElse(5) { "" }} · reading ${p.getOrElse(4) { "?" }} min old · battery ${p.getOrElse(6) { "" }}%" +
+                    (p.getOrElse(11) { "" }.toLongOrNull()?.takeIf { it >= 2 }?.let { " · $it min late" } ?: "") + if (p.getOrElse(8) { "" } == "true") " · doze" else "", p.getOrElse(3) { "" } == "ok")
+            }.toTypedArray(),
+            note("The full week is in ${io.github.antonkulaga.glucowatch.data.FetchLog.FILE_NAME}; scripts/watch_diagnose.py copies it."))
+    }
+
     private fun stamp(record: FailureRecord) =
         DateFormat.getTimeFormat(this).format(record.timeMillis)
 
@@ -129,6 +150,7 @@ class DiagnosticsActivity : Activity() {
 
     private fun row(name: String, value: String, ok: Boolean?) = TextView(this).apply {
         text = "$name\n$value"
+        gravity = Gravity.CENTER_HORIZONTAL
         textSize = 12f
         setPadding(0, dp(4), 0, dp(4))
         setTextColor(when (ok) {
