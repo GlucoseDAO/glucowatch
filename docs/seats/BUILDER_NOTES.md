@@ -1706,3 +1706,11 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   `jobs/trial/files/questions.json`); emulator only. Posted 654531692. Left: Join screen points and Share labels from gluco-astra
   654422583; the person's average error on a glucose track says mg/dL while the chart shows mmol/L (existing); questionnaire-only
   trials; experimental pre-release. Next emu file cmd-283.
+- 2026-12-24 03:30: trial questions **at times of day and after events** on `trial/protocol-v2`
+  ([35909b9](https://github.com/GlucoseDAO/glucowatch/commit/35909b9), pushed; Anton asked 654531902, answered 654538389 with
+  pictures). x-tasks `when: at` + `at: ["HH:MM",...]`, `when: after` + `after: meal|bolus|workout|guess` + `delay_s` (0..86400);
+  keys written only on tasks that use them (old ids kept); spec, schema, vectors, trial_rules.py, core tests. Phone: TrialRunner
+  notes meal/dose events (source + FoodLog, automatic doses excluded) and workout ends; card says which time/meal. Jobs 7010457/
+  7010462 core:check + phone debug pass; emulator 7010513 cmd-285/286 (Nocturne; meal by `debugMeals "'Lunch|0|45'"`, quote the
+  pipes; after a restart TrialsActivity opens the list, tap the trial). Untried: bolus, workout, hardware. Answer rows carry no
+  event time column yet. Next emu file cmd-287.
