@@ -226,6 +226,35 @@ class TrialProtocolTest {
         val daily = second.copy(tasks = second.tasks.map { if (it.id == "finger") it.copy(everyS = 86400, unit = "mmol/L") else it })
         assertEquals(listOf("Measurement \"Type your fingerstick glucose\": asked every day (was every hour), unit mmol/L (was mg/dL)"),
             daily.changesFrom(second))
+        val timed = second.copy(tasks = second.tasks.map { if (it.id == "finger") it.copy(`when` = TrialTask.AT, everyS = 0, at = listOf("08:00", "20:00")) else it })
+        assertEquals(listOf("Measurement \"Type your fingerstick glucose\": asked at 08:00 and 20:00 (was every hour)"), timed.changesFrom(second))
+        val afterMeal = second.copy(tasks = second.tasks.map { if (it.id == "finger") it.copy(`when` = TrialTask.AFTER, everyS = 0, after = TrialTask.MEAL, delayS = 7200) else it })
+        assertEquals(listOf("Measurement \"Type your fingerstick glucose\": asked 2 h after each meal (was at 08:00 and 20:00)"),
+            afterMeal.changesFrom(timed))
+        val soon = afterMeal.copy(tasks = afterMeal.tasks.map { if (it.id == "finger") it.copy(after = TrialTask.BOLUS, delayS = 5400) else it })
+        assertEquals(listOf("Measurement \"Type your fingerstick glucose\": asked 90 min after each insulin dose (was 2 h after each meal)"), soon.changesFrom(afterMeal))
+    }
+
+    @Test fun `times of day and events are kept only on the tasks that use them`() {
+        val base = """"title":"x","x-tracks":[{"track":"glucose"}],"x-tasks":[{"id":"q","kind":"question","prompt":"p","answer":"text","""
+        val timed = TrialProtocol.parse("{$base\"when\":\"at\",\"at\":[\"20:00\",\"08:00\"]}]}")
+        assertEquals(listOf("08:00", "20:00"), timed.tasks.single().at)
+        assertTrue("\"at\":[\"08:00\",\"20:00\"]" in timed.canonical())
+        assertTrue("delay_s" !in timed.canonical() && "after" !in timed.canonical())
+        val after = TrialProtocol.parse("{$base\"when\":\"after\",\"after\":\"workout\",\"delay_s\":0}]}")
+        assertTrue("\"after\":\"workout\"" in after.canonical() && "\"delay_s\":0" in after.canonical() && "\"at\"" !in after.canonical())
+        assertEquals(after, TrialProtocol.parse(after.canonical()))
+        for ((bad, words) in listOf(
+            "\"when\":\"at\",\"at\":[\"8:00\"]" to "times of day",
+            "\"when\":\"at\",\"at\":[\"08:00\",\"08:00\"]" to "times of day",
+            "\"when\":\"join\",\"at\":[\"08:00\"]" to "asked at times of day",
+            "\"when\":\"after\",\"after\":\"nap\"" to "meal, bolus, workout or guess",
+            "\"when\":\"after\",\"after\":\"meal\",\"delay_s\":-1" to "delay_s",
+            "\"when\":\"every\",\"every_s\":3600,\"after\":\"meal\"" to "after an event",
+        )) {
+            val e = kotlin.runCatching { TrialProtocol.parse("{$base$bad}]}") }.exceptionOrNull()
+            assertTrue(e is BadTrial && words in e.message!!, "$bad: ${e?.message}")
+        }
     }
 
     @Test fun `models and tasks that break the rules are refused with a reason`() {

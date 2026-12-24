@@ -76,8 +76,11 @@ names the version it replaces. The file and the code hold the rules only, never 
 
 ### Questions and measurements
 
-A trial may ask questions besides your readings: once when you take part, with each guess you lock, or every so
-often while it runs (a fingerstick value every hour, for example). They show on the trial's page under the start
+A trial may ask questions besides your readings: once when you take part, with each guess you lock, every so
+often while it runs (a fingerstick value every hour, for example), at set times of day (08:00 and 20:00), or a
+while after something happens: a meal you logged, an insulin dose, the end of a workout, or a guess you locked
+("2 h after each meal"). The question's card says which time or which meal it is for. Meals and doses are read
+from your own data source on this phone, and workouts from the ones the app has. They show on the trial's page under the start
 button. Every answer starts blank, and a measurement shows its unit beside the field. **Save answers** keeps the
 ones you answered and leaves blank ones for later; **Skip this question** skips one asking, and a question about a
 guess never touches the guess. In a solo trial the answers stay on the phone. In a shared trial a number or a

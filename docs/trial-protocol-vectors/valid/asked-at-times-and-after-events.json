@@ -1,0 +1,45 @@
+{
+ "file": {
+  "title": "Days and meals",
+  "x-prediction": {
+   "track": "glucose"
+  },
+  "x-tasks": [
+   {
+    "id": "mood",
+    "kind": "question",
+    "prompt": "How do you feel?",
+    "answer": "scale",
+    "min": 1,
+    "max": 5,
+    "when": "at",
+    "at": [
+     "20:00",
+     "08:00"
+    ]
+   },
+   {
+    "id": "after_meal",
+    "kind": "measure",
+    "prompt": "Fingerstick 2 h after the meal",
+    "unit": "mmol/L",
+    "min": 1,
+    "max": 33,
+    "when": "after",
+    "after": "meal",
+    "delay_s": 7200
+   },
+   {
+    "id": "felt",
+    "kind": "question",
+    "prompt": "Did the guess feel right?",
+    "answer": "text",
+    "when": "after",
+    "after": "guess",
+    "delay_s": 0
+   }
+  ]
+ },
+ "canonical": "{\"dot\":\"0.1\",\"organizer\":\"\",\"summary\":\"\",\"title\":\"Days and meals\",\"type\":\"Protocol\",\"x-nonce\":\"\",\"x-tasks\":[{\"after\":\"meal\",\"answer\":\"number\",\"choices\":[],\"delay_s\":7200,\"every_s\":0,\"id\":\"after_meal\",\"kind\":\"measure\",\"max\":33,\"min\":1,\"prompt\":\"Fingerstick 2 h after the meal\",\"unit\":\"mmol/L\",\"when\":\"after\"},{\"after\":\"guess\",\"answer\":\"text\",\"choices\":[],\"delay_s\":0,\"every_s\":0,\"id\":\"felt\",\"kind\":\"question\",\"max\":0,\"min\":0,\"prompt\":\"Did the guess feel right?\",\"unit\":\"\",\"when\":\"after\"},{\"answer\":\"scale\",\"at\":[\"08:00\",\"20:00\"],\"choices\":[],\"every_s\":0,\"id\":\"mood\",\"kind\":\"question\",\"max\":5,\"min\":1,\"prompt\":\"How do you feel?\",\"unit\":\"\",\"when\":\"at\"}],\"x-tracks\":[{\"high\":450,\"horizon_s\":3600,\"low\":30,\"predict\":true,\"smooth_s\":0,\"start_in_s\":0,\"step_s\":300,\"track\":\"glucose\",\"unit\":\"mg/dL\"}]}",
+ "id": "4849ecb69c2303db19723e2a66936b79821d6535a8cd7f30ee887894b298d7c1"
+}

@@ -95,6 +95,8 @@ app's own predictors. A model runs only when a guess is locked, never in the bac
 {"id": "hunger", "kind": "question", "prompt": "How hungry are you?", "answer": "scale", "min": 1, "max": 5, "when": "guess"}
 {"id": "meal", "kind": "question", "prompt": "What did you eat?", "answer": "choice", "choices": ["Pasta", "Salad", "Nothing"], "when": "join"}
 {"id": "finger", "kind": "measure", "prompt": "Type your fingerstick glucose", "unit": "mg/dL", "min": 20, "max": 600, "when": "every", "every_s": 3600}
+{"id": "mood", "kind": "question", "prompt": "How do you feel?", "answer": "scale", "min": 1, "max": 5, "when": "at", "at": ["08:00", "20:00"]}
+{"id": "after_meal", "kind": "measure", "prompt": "Fingerstick 2 h after the meal", "unit": "mmol/L", "min": 1, "max": 33, "when": "after", "after": "meal", "delay_s": 7200}
 ```
 
 | Key | What it is |
@@ -103,17 +105,28 @@ app's own predictors. A model runs only when a guess is locked, never in the bac
 | `kind` | `question`, or `measure` for a value the person takes themselves. A measurement is kept as a track of its own |
 | `prompt` | the text the person answers, up to 200 characters |
 | `answer` | `scale` (whole numbers `min` to `max`, at most 100 apart), `number` (`min` below `max`), `choice` (2 to 8 different `choices`), or `text`. A measurement is always a `number` and needs a `unit` |
-| `when` | `join` (once), `guess` (with each locked guess), or `every` (every `every_s` seconds, 900 (15 minutes) to 604800 (a week), while the session runs) |
+| `when` | `join` (once), `guess` (with each locked guess), `every` (every `every_s` seconds, 900 (15 minutes) to 604800 (a week), while the session runs), `at` (at each time of day in `at`), or `after` (`delay_s` after each event named by `after`) |
+| `at` | for `at` only: 1 to 8 different local times of day, `HH:MM` from `00:00` to `23:59`; the canonical form sorts them |
+| `after` | for `after` only: `meal` (carbs logged), `bolus` (an insulin dose the person gave; a loop's automatic doses do not count), `workout` (the end of a recorded workout), or `guess` (a locked guess) |
+| `delay_s` | for `after` only: how long after the event the task is asked, 0 to 86400 (a day) |
 
-Defaults written into the canonical form: `choices` `[]`, `min`, `max` and `every_s` 0, `unit` `""`. A reminder
+Defaults written into the canonical form: `choices` `[]`, `min`, `max` and `every_s` 0, `unit` `""`. `at` is
+written only for an `at` task, and `after` and `delay_s` only for an `after` task (`delay_s` even when 0), so files
+made before these keys keep their ids. A reminder
 for an `every` task is a local notification on the person's phone.
 
 **When a task is asked, and what an answer stores.** A `join` task is asked until it is answered or skipped, before
 the start too. A `guess` task is asked for the person's latest locked guess, once. An `every` task is asked when
-the session starts and again `every_s` after its last answer or skip. Every answer starts blank; a blank one stays
+the session starts and again `every_s` after its last answer or skip. An `at` task is asked from its latest time of
+day that passed while the session runs, in the phone's time zone, until that asking is answered or skipped or its
+next time comes; a time before the session started is not asked. An `after` task is asked once `delay_s` has passed
+after the latest event of its kind that happened while the session runs, once per event, and lapses unanswered a
+day after it fell due; events come from the person's own data on their phone (in a streamed trial, a participant's
+`after` tasks follow only their own guesses). Every answer starts blank; a blank one stays
 asked, and a skip skips that one asking (a skipped `guess` task leaves the guess locked). An answer is stored as
 series `<id>.value` at the moment it was given: the number for `scale`, `number` and `measure`, and for `choice`
-the position of the chosen option, counted from 0. An answer asked with a guess also stores
+the position of the chosen option, counted from 0. An answer asked with a guess (a `guess` task, or an `after`
+task that follows a guess) also stores
 `<id>.guess_made`, the guess's lock time. A `text` answer stays on the person's phone and is never sent.
 
 ## A trial as a link

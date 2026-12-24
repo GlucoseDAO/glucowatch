@@ -51,12 +51,15 @@
           "kind": {"enum": ["question", "measure"]},
           "prompt": {"type": "string", "minLength": 1},
           "answer": {"enum": ["scale", "number", "choice", "text"]},
-          "when": {"enum": ["join", "guess", "every"]},
+          "when": {"enum": ["join", "guess", "every", "at", "after"]},
           "min": {"type": "integer"},
           "max": {"type": "integer"},
           "choices": {"type": "array", "maxItems": 8, "items": {"type": "string", "minLength": 1}},
           "unit": {"type": "string"},
-          "every_s": {"type": "integer", "minimum": 0, "maximum": 604800}
+          "every_s": {"type": "integer", "minimum": 0, "maximum": 604800},
+          "at": {"type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"}},
+          "after": {"enum": ["meal", "bolus", "workout", "guess"]},
+          "delay_s": {"type": "integer", "minimum": 0, "maximum": 86400}
         }
       }
     }

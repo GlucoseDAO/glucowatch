@@ -3,6 +3,8 @@ package io.github.antonkulaga.glucowatch.phone
 import android.content.Context
 import glucowatch.core.DemoData
 import glucowatch.core.link.LinkSource
+import glucowatch.core.LoggedTreatments
+import glucowatch.core.Treatment
 import glucowatch.core.trial.TrialArchive
 import glucowatch.core.trial.TrialBackends
 import glucowatch.core.trial.TrialBackend
@@ -12,6 +14,7 @@ import glucowatch.core.trial.Outgoing
 import glucowatch.core.trial.TrialProtocol
 import glucowatch.core.trial.TrialReading
 import glucowatch.core.trial.TrialRules
+import glucowatch.core.trial.TrialTask
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -52,6 +55,27 @@ internal class TrialRunner(
     }
 
     /**
+     * The times of the events "after" questions follow, by kind, from a day back: carbs logged (a meal), an insulin
+     * dose the person gave (a loop's automatic doses are not theirs), and a workout's end. Meals and doses are the data
+     * source's and those logged on this phone, one logged in both counted once, as the forecast counts them.
+     */
+    suspend fun events(kinds: Set<String>, nowMs: Long): Map<String, List<Long>> {
+        val from = nowMs - HISTORY_MS
+        val treatments = if (kinds.any { it == TrialTask.MEAL || it == TrialTask.BOLUS }) {
+            val source = repository.refresh(maxAgeMs = 60_000L).treatments
+            val logged = withContext(Dispatchers.IO) { FoodLog(context).all() }
+                .map { Treatment(it.timeMillis, insulin = it.insulin, carbs = it.carbs, insulinKind = it.insulinKind) }
+            LoggedTreatments.forForecast(source, logged, null, nowMs, false).treatments.filter { it.timeMillis in from..nowMs }
+        } else emptyList()
+        return buildMap {
+            if (TrialTask.MEAL in kinds) put(TrialTask.MEAL, treatments.filter { it.carbs > 0 }.map { it.timeMillis })
+            if (TrialTask.BOLUS in kinds) put(TrialTask.BOLUS, treatments.filter { it.isBolus && !it.automatic }.map { it.timeMillis })
+            if (TrialTask.WORKOUT in kinds) put(TrialTask.WORKOUT,
+                withContext(Dispatchers.IO) { runCatching { WorkoutStore(context).entries() }.getOrDefault(emptyList()) }.map { it.end }.filter { it in from..nowMs })
+        }
+    }
+
+    /**
      * One round for every running trial of this phone: each kind of data is read once and handed to each
      * trial's session, which picks what that trial was promised; the rows go out with whatever waited from
      * earlier rounds. What cannot be sent now stays in that trial's outbox for the next round. A reading
@@ -63,6 +87,7 @@ internal class TrialRunner(
         // another account never gets them.
         val read = mutableMapOf<Pair<String, String>, List<TrialReading>>()
         val result = mutableMapOf<String, Round>()
+        val events = mutableMapOf<String, Map<String, List<Long>>>()
         for (entry in running) {
             val session = entry.session ?: continue
             // A copy behind the store (the screen's, after a background round; a background round's, after Stop on the
@@ -126,6 +151,16 @@ internal class TrialRunner(
                 if (out.rows.isNotEmpty()) fresh += out
             }
             if (store.rev(entry.id) != entry.rev) { result[entry.id] = Round(0, 0, null); continue }
+            // Events the trial's "after" questions follow: this phone's own meals, insulin doses and workouts, read for the
+            // account the trial belongs to. A follower of a streamed trial is asked after its own guesses only.
+            val kinds = session.trial.tasks.filter { it.`when` == TrialTask.AFTER && it.after != TrialTask.GUESS }.map { it.after }.toSet()
+            if (kinds.isNotEmpty() && !sourceChanged && session.running && !session.follows) {
+                val key = PhoneSettingsStore(context).load().accountKey
+                if (entry.acceptsSource(key)) {
+                    val got = runCatching { events.getOrPut(key) { events(kinds, nowMs) } }.getOrNull()
+                    if (got != null && PhoneSettingsStore(context).load().accountKey == key) got.forEach { (kind, times) -> session.noteEvents(kind, times, at) }
+                }
+            }
             val ended = cut != null && session.running
             if (ended) { session.stop(cut!!); entry.endsAtMs = null }
             keep(entry, fresh, at)

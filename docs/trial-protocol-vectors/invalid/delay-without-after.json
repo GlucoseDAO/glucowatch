@@ -1,0 +1,27 @@
+{
+ "file": {
+  "title": "x",
+  "x-tracks": [
+   {
+    "track": "glucose"
+   },
+   {
+    "track": "heart_rate",
+    "predict": false
+   }
+  ],
+  "x-tasks": [
+   {
+    "id": "hunger",
+    "kind": "question",
+    "prompt": "How hungry are you?",
+    "answer": "scale",
+    "min": 1,
+    "max": 5,
+    "when": "guess",
+    "delay_s": 600
+   }
+  ]
+ },
+ "refused": "after an event"
+}

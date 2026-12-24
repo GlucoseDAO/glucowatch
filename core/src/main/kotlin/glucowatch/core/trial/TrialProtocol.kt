@@ -89,8 +89,10 @@ data class TrialModel(val track: String, val name: String, val sha256: String = 
  * Something a trial asks a person besides their readings (docs/trial-protocol.md, `x-tasks`). A [QUESTION] is
  * answered on a [SCALE] from [min] to [max], as a [NUMBER], one of [choices], or as a short [TEXT]. A [MEASURE] asks
  * for a value the person takes themselves ("type your fingerstick glucose") in [unit]; it is always a [NUMBER] and
- * is kept as a track of its own. Asked [JOIN] once, with each [GUESS], or [EVERY] [everyS] seconds while the
- * session runs. Each answer is stored in the person's branch as series [id].
+ * is kept as a track of its own. Asked [JOIN] once, with each [GUESS], [EVERY] [everyS] seconds while the
+ * session runs, [AT] each local time of day in [at] ("08:00"), or [AFTER] each event of kind [after] (a meal, an
+ * insulin dose, a workout or a locked guess) once [delayS] seconds have passed. Each answer is stored in the
+ * person's branch as series [id].
  */
 data class TrialTask(
     val id: String,
@@ -103,13 +105,19 @@ data class TrialTask(
     val choices: List<String> = emptyList(),
     val unit: String = "",
     val everyS: Int = 0,
+    /** For an [AT] task, the local times of day it is asked at, "HH:MM", sorted. */
+    val at: List<String> = emptyList(),
+    /** For an [AFTER] task, the event that starts it: [MEAL], [BOLUS], [WORKOUT] or [GUESS]. */
+    val after: String = "",
+    /** For an [AFTER] task, how long after the event it is asked, 0 to a day. */
+    val delayS: Int = 0,
 ) {
     init {
         if (!ID.matches(id)) throw BadTrial("A task's id is a short name of letters, digits and _")
         if (kind !in setOf(QUESTION, MEASURE)) throw BadTrial("$id.kind is \"$QUESTION\" or \"$MEASURE\"")
         if (prompt.isBlank()) throw BadTrial("$id.prompt is the text a person answers")
         if (answer !in setOf(SCALE, NUMBER, CHOICE, TEXT)) throw BadTrial("$id.answer is scale, number, choice or text")
-        if (`when` !in setOf(JOIN, GUESS, EVERY)) throw BadTrial("$id.when is join, guess or every")
+        if (`when` !in setOf(JOIN, GUESS, EVERY, AT, AFTER)) throw BadTrial("$id.when is join, guess, every, at or after")
         if (kind == MEASURE && (answer != NUMBER || unit.isBlank())) throw BadTrial("$id: a measurement is a number with a unit")
         if (answer == SCALE && (min >= max || max - min > 100)) throw BadTrial("$id: a scale runs from min to a higher max, at most 100 apart")
         if (answer == NUMBER && min >= max) throw BadTrial("$id: a number has a min below its max")
@@ -118,7 +126,16 @@ data class TrialTask(
         if (answer != CHOICE && choices.isNotEmpty()) throw BadTrial("$id: choices belong to a choice")
         if (`when` == EVERY && everyS !in 900..604800) throw BadTrial("$id.every_s is 900 to 604800 seconds (a week)")
         if (`when` != EVERY && everyS != 0) throw BadTrial("$id.every_s belongs to a task asked every so often")
+        if (`when` == AT && (at.size !in 1..8 || at.any { !TIME.matches(it) } || at.toSet().size != at.size || at != at.sorted()))
+            throw BadTrial("$id.at is 1 to 8 different times of day, each HH:MM from 00:00 to 23:59")
+        if (`when` != AT && at.isNotEmpty()) throw BadTrial("$id.at belongs to a task asked at times of day")
+        if (`when` == AFTER && after !in EVENTS) throw BadTrial("$id.after is meal, bolus, workout or guess")
+        if (`when` == AFTER && delayS !in 0..86400) throw BadTrial("$id.delay_s is 0 to 86400 seconds (a day)")
+        if (`when` != AFTER && (after.isNotEmpty() || delayS != 0)) throw BadTrial("$id.after and delay_s belong to a task asked after an event")
     }
+
+    /** The local times of [at] as hours and minutes. */
+    val times: List<java.time.LocalTime> get() = at.map { java.time.LocalTime.parse(it) }
 
     companion object {
         const val QUESTION = "question"
@@ -130,6 +147,30 @@ data class TrialTask(
         const val JOIN = "join"
         const val GUESS = "guess"
         const val EVERY = "every"
+        const val AT = "at"
+        const val AFTER = "after"
+        /** Events an [AFTER] task follows: carbs logged, an insulin dose the person gave, the end of a workout, a locked guess. */
+        const val MEAL = "meal"
+        const val BOLUS = "bolus"
+        const val WORKOUT = "workout"
+        val EVENTS = setOf(MEAL, BOLUS, WORKOUT, GUESS)
+        /** "08:00", "08:00 and 20:00", "08:00, 12:00 and 20:00". */
+        fun spoken(items: List<String>): String = if (items.size <= 1) items.joinToString("") else items.dropLast(1).joinToString(", ") + " and " + items.last()
+
+        /** "2 h after each meal", "right after each insulin dose", "90 min after each workout". */
+        fun afterWords(task: TrialTask): String {
+            val event = when (task.after) { MEAL -> "meal"; BOLUS -> "insulin dose"; WORKOUT -> "workout"; else -> "locked guess" }
+            val d = task.delayS
+            val delay = when {
+                d == 0 -> "right"
+                d % 3600 == 0 -> "${d / 3600} h"
+                d % 60 == 0 -> "${d / 60} min"
+                else -> "$d s"
+            }
+            return "$delay after each $event"
+        }
+
+        private val TIME = Regex("^([01][0-9]|2[0-3]):[0-5][0-9]$")
         private val ID = Regex("^[A-Za-z0-9_]{1,32}$")
     }
 }
@@ -205,8 +246,13 @@ data class TrialProtocol(
             append(",\"x-tasks\":[")
             tasks.forEachIndexed { index, task ->
                 if (index > 0) append(',')
-                append("{\"answer\":").append(quote(task.answer))
+                // "after", "at" and "delay_s" are written only for the tasks that use them, so files made before them keep their ids.
+                append('{')
+                if (task.`when` == TrialTask.AFTER) append("\"after\":").append(quote(task.after)).append(',')
+                append("\"answer\":").append(quote(task.answer))
+                if (task.`when` == TrialTask.AT) append(",\"at\":[").append(task.at.joinToString(",") { quote(it) }).append(']')
                 append(",\"choices\":[").append(task.choices.joinToString(",") { quote(it) }).append(']')
+                if (task.`when` == TrialTask.AFTER) append(",\"delay_s\":").append(task.delayS)
                 append(",\"every_s\":").append(task.everyS)
                 append(",\"id\":").append(quote(task.id))
                 append(",\"kind\":").append(quote(task.kind))
@@ -330,7 +376,7 @@ data class TrialProtocol(
     private fun taskChanges(old: TrialTask, new: TrialTask): List<String> = buildList {
         if (old.prompt != new.prompt) add("was \"${old.prompt}\"")
         if (old.kind != new.kind) add(if (new.kind == TrialTask.MEASURE) "now a measurement" else "now a question")
-        if (old.`when` != new.`when` || old.everyS != new.everyS) add("asked ${asked(new)} (was ${asked(old)})")
+        if (old.`when` != new.`when` || old.everyS != new.everyS || old.at != new.at || old.after != new.after || old.delayS != new.delayS) add("asked ${asked(new)} (was ${asked(old)})")
         if (old.answer != new.answer) add("answered as ${new.answer} (was ${old.answer})")
         if (old.min != new.min || old.max != new.max) add("from ${new.min} to ${new.max} (was ${old.min} to ${old.max})")
         if (old.choices != new.choices) add("options: ${new.choices.joinToString(" / ")} (was ${old.choices.joinToString(" / ")})")
@@ -340,6 +386,8 @@ data class TrialProtocol(
     private fun asked(task: TrialTask): String = when (task.`when`) {
         TrialTask.JOIN -> "once, when joining"
         TrialTask.GUESS -> "with each guess"
+        TrialTask.AT -> "at " + TrialTask.spoken(task.at)
+        TrialTask.AFTER -> TrialTask.afterWords(task)
         else -> when {
             task.everyS % 86400 == 0 -> if (task.everyS == 86400) "every day" else "every ${task.everyS / 86400} days"
             task.everyS % 3600 == 0 -> if (task.everyS == 3600) "every hour" else "every ${task.everyS / 3600} hours"
@@ -431,7 +479,8 @@ data class TrialProtocol(
             val kind = text(raw["kind"], 16)
             return TrialTask(text(raw["id"], 32), kind, text(raw["prompt"], 200),
                 text(raw["answer"], 16).ifEmpty { if (kind == TrialTask.MEASURE) TrialTask.NUMBER else "" },
-                text(raw["when"], 16), whole("min"), whole("max"), choices, text(raw["unit"], 24), whole("every_s"))
+                text(raw["when"], 16), whole("min"), whole("max"), choices, text(raw["unit"], 24), whole("every_s"),
+                list(raw["at"], "x-tasks.at", 8).map { text(it, 5) }.sorted(), text(raw["after"], 16), whole("delay_s"))
         }
 
         /** A trial from its parts, as the app's own screens make one: the tracks sorted by name, each named once. */

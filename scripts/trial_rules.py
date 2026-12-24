@@ -35,6 +35,7 @@ BLANKS = re.compile(r'[ \t\n\r]+')
 NONCE_RE = re.compile(r'^[A-Za-z0-9]{0,32}$')
 WHOLE_RE = re.compile(r'^-?[0-9]{1,9}$')
 # The extension fields these rules read; a trial with another one is refused, as its rules would be ignored.
+TIME_RE = re.compile(r'^([01][0-9]|2[0-3]):[0-5][0-9]$')
 KNOWN_EXTENSIONS = {'x-consent', 'x-models', 'x-nonce', 'x-prediction', 'x-previous', 'x-subject', 'x-tasks', 'x-tracks'}
 PREVIOUS_RE = re.compile(r'^([0-9a-f]{64})?$')
 SHA256_RE = re.compile(r'^[0-9a-f]{64}$')
@@ -219,6 +220,15 @@ def normal_task(raw):
         'max': whole('max'), 'min': whole('min'),
         'prompt': text(raw.get('prompt'), 200), 'unit': text(raw.get('unit'), 24), 'when': text(raw.get('when'), 16),
     }
+    when = task['when']
+    at = sorted(text(t, 5) for t in listed_field(raw, 'at', 8))
+    after, delay = text(raw.get('after'), 16), whole('delay_s')
+    # 'after', 'at' and 'delay_s' are kept only on the tasks that use them, so files made before them keep their ids.
+    if when == 'at':
+        task['at'] = at
+    if when == 'after':
+        task['after'], task['delay_s'] = after, delay
+    task = dict(sorted(task.items()))
     tid, answer, low, high, choices = task['id'], task['answer'], task['min'], task['max'], task['choices']
     if not ID_RE.match(tid):
         raise BadTrial("A task's id is a short name of letters, digits and _")
@@ -228,8 +238,8 @@ def normal_task(raw):
         raise BadTrial(f'{tid}.prompt is the text a person answers')
     if answer not in ('scale', 'number', 'choice', 'text'):
         raise BadTrial(f'{tid}.answer is scale, number, choice or text')
-    if task['when'] not in ('join', 'guess', 'every'):
-        raise BadTrial(f'{tid}.when is join, guess or every')
+    if when not in ('join', 'guess', 'every', 'at', 'after'):
+        raise BadTrial(f'{tid}.when is join, guess, every, at or after')
     if kind == 'measure' and (answer != 'number' or not task['unit']):
         raise BadTrial(f'{tid}: a measurement is a number with a unit')
     if answer == 'scale' and (low >= high or high - low > 100):
@@ -246,6 +256,16 @@ def normal_task(raw):
         raise BadTrial(f'{tid}.every_s is 900 to 604800 seconds (a week)')
     if task['when'] != 'every' and task['every_s']:
         raise BadTrial(f'{tid}.every_s belongs to a task asked every so often')
+    if when == 'at' and (not 1 <= len(at) <= 8 or not all(TIME_RE.match(t) for t in at) or len(set(at)) != len(at)):
+        raise BadTrial(f'{tid}.at is 1 to 8 different times of day, each HH:MM from 00:00 to 23:59')
+    if when != 'at' and at:
+        raise BadTrial(f'{tid}.at belongs to a task asked at times of day')
+    if when == 'after' and after not in ('meal', 'bolus', 'workout', 'guess'):
+        raise BadTrial(f'{tid}.after is meal, bolus, workout or guess')
+    if when == 'after' and not 0 <= delay <= 86400:
+        raise BadTrial(f'{tid}.delay_s is 0 to 86400 seconds (a day)')
+    if when != 'after' and (after or delay):
+        raise BadTrial(f'{tid}.after and delay_s belong to a task asked after an event')
     return task
 
 

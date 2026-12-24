@@ -40,10 +40,19 @@ data class ModelStanding(val model: String, val error: Double?, val scored: Int,
  * number or measurement took, or a choice's position from 0; [text] a text answer or the choice's words. [guessMs]
  * ties an answer asked with a guess to that guess's lock time.
  */
-data class TaskAnswer(val task: String, val timeMs: Long, val value: Double?, val text: String?, val guessMs: Long?, val skipped: Boolean = false)
+data class TaskAnswer(val task: String, val timeMs: Long, val value: Double?, val text: String?, val guessMs: Long?, val skipped: Boolean = false,
+                      /** The asking it answers: the time of day it was due at, for an "at" task, or the event's time, for an "after" task. */
+                      val forMs: Long? = null)
 
-/** A task the person is asked now; [guessMs] is the lock time of the guess it is asked with, for a "guess" task. */
-data class DueTask(val task: TrialTask, val guessMs: Long?)
+/**
+ * A task the person is asked now; [guessMs] is the lock time of the guess it is asked with, for a "guess" task or one
+ * asked after a guess. [forMs] is the asking: the time of day it fell due, for an "at" task, or the event's time, for an
+ * "after" task.
+ */
+data class DueTask(val task: TrialTask, val guessMs: Long?, val forMs: Long? = null) {
+    /** Tells one asking from the next, for a screen that keeps typed answers while the same questions stay. */
+    val key: String get() = task.id + "@" + (forMs ?: guessMs)
+}
 
 /** Rows of one track that are ready to be written to the trial's server. */
 data class Outgoing(val track: String, val rows: List<TrialRow>)
@@ -104,6 +113,27 @@ class TrialSession(
     private val modelOpen = mutableMapOf<String, MutableMap<String, List<Double>>>()
     private val modelFinished = mutableListOf<ModelResult>()
     private val answered = mutableListOf<TaskAnswer>()
+    /** Times of the events "after" tasks follow, by kind ([TrialTask.MEAL], [TrialTask.BOLUS], [TrialTask.WORKOUT]). */
+    private val events = mutableMapOf<String, java.util.TreeSet<Long>>()
+
+    /**
+     * Hands the session the times of [kind] events the phone knows of (a meal: carbs logged; a bolus: an insulin dose
+     * the person gave; a workout: its end). Kept only for a kind one of the trial's "after" tasks follows, and only
+     * events while the session shares; a time already known is kept once.
+     */
+    fun noteEvents(kind: String, timesMs: Collection<Long>, nowMs: Long) {
+        if (kind == TrialTask.GUESS || trial.tasks.none { it.`when` == TrialTask.AFTER && it.after == kind }) return
+        val since = sharingSince ?: return
+        if (!running) return
+        val known = events.getOrPut(kind) { java.util.TreeSet() }
+        timesMs.filter { it in since..nowMs }.forEach { known += it }
+        while (known.size > KEPT_EVENTS) known.pollFirst()
+    }
+
+    /** The event times of [kind] the session knows; for [TrialTask.GUESS], the lock times of this session's guesses. */
+    fun events(kind: String): List<Long> =
+        if (kind == TrialTask.GUESS) (open.values.map { it.lockedMs } + finished.map { it.lockedMs }).distinct().sorted()
+        else events[kind].orEmpty().toList()
 
     /** The person's answers and skips, oldest first. */
     val answers: List<TaskAnswer> get() = answered.toList()
@@ -114,9 +144,12 @@ class TrialSession(
     /**
      * The tasks the person is asked at [nowMs], in the trial's order: a "join" task until it is answered or skipped,
      * a "guess" task for the latest guess until it is answered or skipped, and an "every" task at the start and then
-     * [TrialTask.everyS] after its last answer or skip. Only "join" tasks are asked while the session does not run.
+     * [TrialTask.everyS] after its last answer or skip. An "at" task is asked at its latest time of day passed while the
+     * session shares, until that asking is answered or skipped or the next time comes; an "after" task once its delay
+     * has passed after the latest event of its kind while the session shares, for at most [AFTER_WINDOW_MS]. Only
+     * "join" tasks are asked while the session does not run. Times of day are read in [zone].
      */
-    fun due(nowMs: Long): List<DueTask> = trial.tasks.mapNotNull { task ->
+    fun due(nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<DueTask> = trial.tasks.mapNotNull { task ->
         val mine = answered.filter { it.task == task.id }
         when (task.`when`) {
             TrialTask.JOIN -> if (mine.isEmpty()) DueTask(task, null) else null
@@ -124,7 +157,7 @@ class TrialSession(
                 val lock = latestLock()
                 if (!running || lock == null || lock < (sharingSince ?: Long.MAX_VALUE) || mine.any { it.guessMs == lock }) null else DueTask(task, lock)
             }
-            else -> {
+            TrialTask.EVERY -> {
                 val since = sharingSince
                 if (!running || since == null) null
                 else {
@@ -132,7 +165,33 @@ class TrialSession(
                     if (last == null || nowMs - last >= task.everyS * 1000L) DueTask(task, null) else null
                 }
             }
+            TrialTask.AT -> {
+                val since = sharingSince
+                val occasion = if (!running || since == null) null else lastOccasion(task, since, nowMs, zone)
+                if (occasion == null || mine.any { it.forMs == occasion }) null else DueTask(task, null, occasion)
+            }
+            TrialTask.AFTER -> {
+                val since = sharingSince
+                val delayMs = task.delayS * 1000L
+                val event = if (!running || since == null) null
+                    else events(task.after).filter { it >= since && it + delayMs <= nowMs && nowMs - it - delayMs <= AFTER_WINDOW_MS }.maxOrNull()
+                if (event == null || mine.any { it.forMs == event }) null
+                else DueTask(task, if (task.after == TrialTask.GUESS) event else null, event)
+            }
+            else -> null
         }
+    }
+
+    /** The latest of [task]'s times of day at or before [nowMs], if it is not before [since]. */
+    private fun lastOccasion(task: TrialTask, since: Long, nowMs: Long, zone: java.time.ZoneId): Long? {
+        val today = java.time.Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        for (day in listOf(today, today.minusDays(1))) {
+            for (time in task.times.sortedDescending()) {
+                val at = day.atTime(time).atZone(zone).toInstant().toEpochMilli()
+                if (at <= nowMs) return at.takeIf { it >= since }
+            }
+        }
+        return null
     }
 
     /**
@@ -140,8 +199,8 @@ class TrialSession(
      * [TrialLayout.VALUE], with [TrialLayout.GUESS_MADE] for one asked with a guess. A text answer stays on the phone
      * and sends nothing. Refused, with the reason, for a task not due, a blank input or a value out of range.
      */
-    fun answer(taskId: String, input: String, nowMs: Long): Outgoing {
-        val asked = due(nowMs).firstOrNull { it.task.id == taskId } ?: throw GuessRefused("This question is not asked now")
+    fun answer(taskId: String, input: String, nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Outgoing {
+        val asked = due(nowMs, zone).firstOrNull { it.task.id == taskId } ?: throw GuessRefused("This question is not asked now")
         val task = asked.task
         val typed = input.trim()
         if (typed.isEmpty()) throw GuessRefused("Nothing was typed for \"${task.prompt}\"")
@@ -155,7 +214,7 @@ class TrialSession(
                 ?: throw GuessRefused("Pick one of the choices")
             else -> { if (typed.length > 200) throw GuessRefused("An answer here is at most 200 characters"); text = typed; null }
         }
-        answered += TaskAnswer(task.id, nowMs, value, text, asked.guessMs)
+        answered += TaskAnswer(task.id, nowMs, value, text, asked.guessMs, forMs = asked.forMs)
         trimAnswers()
         if (value == null) return Outgoing(task.id, emptyList())
         val columns = buildMap<String, Double?> { put(TrialLayout.VALUE, value); asked.guessMs?.let { put(TrialLayout.GUESS_MADE, it.toDouble()) } }
@@ -163,9 +222,9 @@ class TrialSession(
     }
 
     /** Skips [taskId] for this asking: it is not asked again until its next time. A skip never touches a guess. */
-    fun skip(taskId: String, nowMs: Long) {
-        val asked = due(nowMs).firstOrNull { it.task.id == taskId } ?: return
-        answered += TaskAnswer(asked.task.id, nowMs, null, null, asked.guessMs, skipped = true)
+    fun skip(taskId: String, nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()) {
+        val asked = due(nowMs, zone).firstOrNull { it.task.id == taskId } ?: return
+        answered += TaskAnswer(asked.task.id, nowMs, null, null, asked.guessMs, skipped = true, forMs = asked.forMs)
         trimAnswers()
     }
 
@@ -347,7 +406,9 @@ class TrialSession(
             put("task", a.task); put("time", a.timeMs)
             a.value?.let { put("value", it) }; a.text?.let { put("text", it) }; a.guessMs?.let { put("guess", it) }
             if (a.skipped) put("skipped", true)
+            a.forMs?.let { put("for", it) }
         }) } })
+        if (events.isNotEmpty()) put("events", buildJsonObject { events.forEach { (kind, times) -> put(kind, buildJsonArray { times.forEach { add(JsonPrimitive(it)) } }) } })
     }.toString()
 
     companion object {
@@ -356,6 +417,10 @@ class TrialSession(
         const val KEPT_RESULTS = 200
         /** Answers and skips kept on the phone; the oldest go first, a "join" answer last. */
         const val KEPT_ANSWERS = 2000
+        /** Event times kept per kind for "after" tasks: the oldest go first. */
+        const val KEPT_EVENTS = 200
+        /** How long an "after" task stays asked once due: a day, then the asking lapses unanswered. */
+        const val AFTER_WINDOW_MS = 24 * 3_600_000L
         /** How long after the person's lock the models' curves may still be set beside it: the time a forecast takes, no more. */
         const val MODEL_LOCK_MS = 60_000L
 
@@ -407,8 +472,10 @@ class TrialSession(
             (json["answers"] as? JsonArray).orEmpty().forEach { item ->
                 val o = item.jsonObject
                 session.answered += TaskAnswer(o["task"]!!.jsonPrimitive.content, o["time"]!!.jsonPrimitive.long, o["value"]?.jsonPrimitive?.double,
-                    o["text"]?.jsonPrimitive?.content, o["guess"]?.jsonPrimitive?.long, o["skipped"]?.jsonPrimitive?.boolean ?: false)
+                    o["text"]?.jsonPrimitive?.content, o["guess"]?.jsonPrimitive?.long, o["skipped"]?.jsonPrimitive?.boolean ?: false,
+                    o["for"]?.jsonPrimitive?.long)
             }
+            entries("events").forEach { (kind, v) -> session.events[kind] = java.util.TreeSet((v as? JsonArray).orEmpty().map { it.jsonPrimitive.long }) }
             return session
         }
     }

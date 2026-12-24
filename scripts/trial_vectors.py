@@ -37,6 +37,11 @@ VALID = {
         {'id': 'meal', 'kind': 'question', 'prompt': 'What did you eat?', 'answer': 'choice', 'choices': ['Pasta', 'Salad', 'Nothing'], 'when': 'join'},
         {'id': 'notes', 'kind': 'question', 'prompt': 'Anything unusual today?', 'answer': 'text', 'when': 'every', 'every_s': 604800},
         {'id': 'finger', 'kind': 'measure', 'prompt': 'Type your fingerstick glucose', 'unit': 'mg/dL', 'min': 20, 'max': 600, 'when': 'every', 'every_s': 3600}]},
+    'asked-at-times-and-after-events': {'title': 'Days and meals', 'x-prediction': {'track': 'glucose'}, 'x-tasks': [
+        {'id': 'mood', 'kind': 'question', 'prompt': 'How do you feel?', 'answer': 'scale', 'min': 1, 'max': 5, 'when': 'at', 'at': ['20:00', '08:00']},
+        {'id': 'after_meal', 'kind': 'measure', 'prompt': 'Fingerstick 2 h after the meal', 'unit': 'mmol/L', 'min': 1, 'max': 33,
+         'when': 'after', 'after': 'meal', 'delay_s': 7200},
+        {'id': 'felt', 'kind': 'question', 'prompt': 'Did the guess feel right?', 'answer': 'text', 'when': 'after', 'after': 'guess', 'delay_s': 0}]},
     'text-normalised': {'title': '  Пульс\t«после»\n приседаний "x" \\ y ', 'summary': 'line\u0001bell', 'x-prediction': {'track': 'glucose'}},
     'empty-new-fields-change-nothing': {'title': 'Lunch', 'x-previous': '', 'x-models': [], 'x-tasks': [], 'x-prediction': {'track': 'glucose'}},
 }
@@ -64,6 +69,11 @@ INVALID = {
     'measurement-without-unit': ({'title': 'x', 'x-tracks': TWO, 'x-tasks': [{'id': 'q', 'kind': 'measure', 'prompt': 'p', 'min': 0, 'max': 9, 'when': 'join'}]}, 'unit'),
     'repeat-too-often': ({'title': 'x', 'x-tracks': TWO, 'x-tasks': [{**SCALE, 'when': 'every', 'every_s': 60}]}, 'every_s'),
     'task-named-like-a-track': ({'title': 'x', 'x-tracks': TWO, 'x-tasks': [{**SCALE, 'id': 'glucose'}]}, 'name of a track'),
+    'time-of-day-out-of-range': ({'title': 'x', 'x-tracks': TWO, 'x-tasks': [{**SCALE, 'when': 'at', 'at': ['24:00']}]}, 'times of day'),
+    'times-without-at': ({'title': 'x', 'x-tracks': TWO, 'x-tasks': [{**SCALE, 'when': 'at'}]}, 'times of day'),
+    'after-unknown-event': ({'title': 'x', 'x-tracks': TWO, 'x-tasks': [{**SCALE, 'when': 'after', 'after': 'sleep', 'delay_s': 60}]}, 'meal, bolus, workout or guess'),
+    'delay-over-a-day': ({'title': 'x', 'x-tracks': TWO, 'x-tasks': [{**SCALE, 'when': 'after', 'after': 'meal', 'delay_s': 90000}]}, 'delay_s'),
+    'delay-without-after': ({'title': 'x', 'x-tracks': TWO, 'x-tasks': [{**SCALE, 'delay_s': 600}]}, 'after an event'),
     'task-id-twice': ({'title': 'x', 'x-tracks': TWO, 'x-tasks': [SCALE, {**SCALE, 'prompt': 'again'}]}, 'used once'),
 }
 

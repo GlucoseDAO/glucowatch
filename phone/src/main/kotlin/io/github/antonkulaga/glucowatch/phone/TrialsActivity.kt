@@ -1242,7 +1242,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
      */
     private fun showQuestions(entry: TrialEntry, session: TrialSession) {
         val due = session.due(System.currentTimeMillis())
-        shownDue = due.map { it.task.id + "@" + it.guessMs }
+        shownDue = due.map { it.key }
         if (due.isNotEmpty()) {
             body.addView(caption(if (due.size == 1) "A question for you" else "${due.size} questions for you"))
             body.addView(note(if (entry.localOnly) "Your answers stay on this phone. Answer what you like; one left blank stays here for later."
@@ -1261,10 +1261,15 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 card.addView(note(when (task.`when`) {
                     TrialTask.JOIN -> "Asked once."
                     TrialTask.GUESS -> "About your guess locked at ${clock.format(Instant.ofEpochMilli(asked.guessMs!!))}."
+                    TrialTask.AT -> "Asked at ${TrialTask.spoken(task.at)}. This one is for ${clock.format(Instant.ofEpochMilli(asked.forMs!!))}."
+                    TrialTask.AFTER -> "Asked ${TrialTask.afterWords(task)}. This one is for your " + when (task.after) {
+                        TrialTask.MEAL -> "meal at "; TrialTask.BOLUS -> "insulin dose at "; TrialTask.WORKOUT -> "workout that ended at "
+                        else -> "guess locked at "
+                    } + "${clock.format(Instant.ofEpochMilli(asked.forMs!!))}."
                     else -> "Asked ${every(task.everyS)} while the trial runs."
                 }))
                 readers += task to answerInput(card, task, key)
-                val skipWords = if (task.`when` == TrialTask.GUESS) "Skip this question (your guess stays locked)" else "Skip this question"
+                val skipWords = if (asked.guessMs != null) "Skip this question (your guess stays locked)" else "Skip this question"
                 card.addView(button(skipWords, tag = "skip:${task.id}") {
                     session.skip(task.id, System.currentTimeMillis()); answerDrafts.remove(key)
                     scope.launch { runner.send(entry, Outgoing(task.id, emptyList())); if (current === entry) show() }
@@ -1489,7 +1494,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                     // day takes seconds) would otherwise keep its empty chart until the next round.
                     val open = current
                     if (page == "trial" && open != null) {
-                        val dueNow = open.session?.due(System.currentTimeMillis())?.map { it.task.id + "@" + it.guessMs }.orEmpty()
+                        val dueNow = open.session?.due(System.currentTimeMillis())?.map { it.key }.orEmpty()
                         if (open === shown && (open.session?.results?.size != before || dueNow != shownDue)) show() else refresh(open)
                     }
                 } catch (e: CancellationException) { throw e } catch (e: Exception) { statusView?.text = "⚠ ${e.message ?: e.javaClass.simpleName}" }
