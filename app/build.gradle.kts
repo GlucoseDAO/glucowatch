@@ -62,7 +62,7 @@ android {
         minSdk = 33
         targetSdk = 36
         versionCode = 50
-        versionName = "0.1.45"
+        versionName = "0.1.46-trial.1"
     }
 
     buildFeatures {

@@ -63,7 +63,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = 50
-        versionName = "0.1.45"
+        versionName = "0.1.46-trial.1"
         testInstrumentationRunner = "io.github.antonkulaga.glucowatch.phone.ExerciseSmokeTest"
     }
 
