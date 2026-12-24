@@ -1105,7 +1105,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             else -> "Stops sharing and forgets this trial on this phone. You are asked first."
         }))
         body.addView(button(when { entry.localOnly -> "Delete solo trial"; entry.hosted -> "Remove this trial from my phone"; else -> "Leave this trial" }) {
-            val message = if (entry.localOnly) "This trial stops, and its saved readings, guesses and results are deleted from this phone. Your source history is kept."
+            val message = if (entry.localOnly) "This trial stops, and its saved readings, guesses, answers and results are deleted from this phone. Your source history is kept."
                 else "Sharing stops and this trial's results on this phone are forgotten. What was already sent stays on the server." +
                     if (entry.hosted) " The invitations you made keep working for the people who have them." else ""
             AlertDialog.Builder(this).setMessage(message)
@@ -1316,17 +1316,23 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 val options = if (task.answer == TrialTask.SCALE) (task.min..task.max).map { it.toString() } else task.choices
                 var picked = draft.takeIf { it in options }.orEmpty()
                 val buttons = mutableListOf<Button>()
-                fun mark() = buttons.forEach { b ->
-                    val on = b.tag == "answer:${task.id}:$picked"
-                    Brand.style(b, on); b.isSelected = on
-                    b.contentDescription = "${b.text}" + (if (task.answer == TrialTask.SCALE) " of ${task.min} to ${task.max}" else "") + if (on) ", selected" else ", not selected"
+                fun mark() = buttons.forEachIndexed { i, b ->
+                    val option = options[i]
+                    val on = option == picked
+                    // The chosen one carries a check mark and a white outline, not only a brighter label.
+                    Brand.style(b, on); b.isSelected = on; b.text = if (on) "✓ $option" else option
+                    b.backgroundTintList = null
+                    b.background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(8).toFloat(); setColor(if (on) Brand.ROW else Brand.SURFACE); if (on) setStroke(dp(2), Brand.TEXT)
+                    }
+                    b.contentDescription = option + (if (task.answer == TrialTask.SCALE) " of ${task.min} to ${task.max}" else "") + if (on) ", selected" else ", not selected"
                 }
                 val many = options.size > 5 || task.answer == TrialTask.CHOICE
                 val holder = LinearLayout(this).apply { orientation = if (many) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
                 options.forEach { option ->
-                    val b = Button(this).apply { text = option; tag = "answer:${task.id}:$option"; setOnClickListener { picked = if (picked == option) "" else option; answerDrafts[key] = picked; mark() } }
+                    val b = Button(this).apply { text = option; tag = "answer:${task.id}:$option"; minHeight = dp(52); setOnClickListener { picked = if (picked == option) "" else option; answerDrafts[key] = picked; mark() } }
                     buttons += b
-                    holder.addView(b, if (many) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f))
+                    holder.addView(b, (if (many) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f)).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) })
                 }
                 mark()
                 if (task.answer == TrialTask.SCALE && options.size <= 11) {
@@ -1342,7 +1348,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 val number = task.answer == TrialTask.NUMBER
                 val input = field(if (number) "${task.min} to ${task.max}" else "Your answer", draft,
                     if (number) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_TEXT_FLAG_CAP_SENTENCES).apply {
-                    if (number) inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                    // A decimal comma as well as a point, whatever the phone's language: 6,4 mmol/L is 6.4.
+                    if (number) { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL; keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789.,") }
                     tag = "answer:${task.id}"
                     contentDescription = task.prompt + if (task.unit.isNotEmpty()) ", in ${task.unit}" else ""
                     addTextChangedListener(object : android.text.TextWatcher {
@@ -1556,6 +1563,12 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             if ("start" in auto && !session.running) { session.start(System.currentTimeMillis()); entry.began(System.currentTimeMillis()); store.save(entry); TrialRounds.schedule(this@TrialsActivity); show(); startLoop() }
             if ("guess" in auto) {
                 delay(6000)
+                // The first round of a day reads for a while: wait for a fresh reading on every guessed track, at most a minute.
+                repeat(30) {
+                    val ready = entry.trial.predicted.all { r -> session.readings(r.track).lastOrNull()?.let { System.currentTimeMillis() - it.timeMs <= session.freshMs(r) } == true }
+                    if (ready) return@repeat
+                    delay(2000)
+                }
                 for (rules in entry.trial.predicted) {
                     if (session.choices[rules.track]?.predict != true || session.openCurve(rules.track) != null) continue
                     val last = session.readings(rules.track).lastOrNull()?.value ?: continue
