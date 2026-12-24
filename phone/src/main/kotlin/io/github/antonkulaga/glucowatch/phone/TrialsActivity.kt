@@ -309,7 +309,10 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         }
         if (trial.tasks.isNotEmpty()) {
             body.addView(caption("Questions"))
-            body.addView(note(trial.tasks.joinToString("\n") { "• ${it.prompt}" }))
+            // Grouped by when they are asked, so the schedule reads before anyone starts: "At 10:00 and 14:00", then its questions.
+            body.addView(note(trial.tasks.groupBy { asked(it) }.entries.joinToString("\n\n") { (whenAsked, tasks) ->
+                whenAsked.replaceFirstChar(Char::uppercase) + ":\n" + tasks.joinToString("\n") { "• ${it.prompt}" }
+            }))
         }
         if (trial.streamed) body.addView(note("In the shared trial everyone guesses the host's readings. On your own you guess your own."))
         shareButtons(body, trial)
@@ -1357,6 +1360,15 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 "${clock.format(Instant.ofEpochMilli(a.timeMs))} ${task?.prompt ?: a.task}$forWhat: $shown"
             }))
         }
+    }
+
+    /** When a task is asked, in words: "at 10:00 and 14:00", "1 min after each meal", "once, when you start". */
+    private fun asked(task: TrialTask): String = when (task.`when`) {
+        TrialTask.JOIN -> "once, when you start"
+        TrialTask.GUESS -> "with each guess you lock"
+        TrialTask.AT -> "at ${TrialTask.spoken(task.at)}"
+        TrialTask.AFTER -> TrialTask.afterWords(task)
+        else -> every(task.everyS)
     }
 
     private fun every(seconds: Int): String = when {
