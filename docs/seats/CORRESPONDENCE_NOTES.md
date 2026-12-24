@@ -410,3 +410,4 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
 - 2026-12-24: the lead documented the watch log itself (bd5aa21, usage.md "The watch's refresh log"). Livia (654500031) wants the phone log in 0.1.45, not 0.1.46: the lead's and builder's call. Still pending for me: check the phone log's docs once it lands.
 - 2026-12-24: Anton OK with ZXing core for the trial QR (654509651); told him it is maintained (3.6.0 of 2026-12-19, 78 merged PRs in 6 months, Apache-2.0). Done: docs/upstreams/ZXING.md, a384637.
 - 2026-12-24: 0.1.45 published 01:58 CET; told Livia (654520307). Tag check v0.1.45 clean, posted 654520617; changelogs 49 and 50 were missing, written on main dff9b3f; builder asked to add them before each tag.
+- 2026-12-24 lesson: Livia's "where is the one-pager" (654751108) got four answers in one minute (me, lead, builder, gluco-astra). A question about another seat's work is left to that seat, even when it looks unanswered.
