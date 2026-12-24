@@ -16,6 +16,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import glucowatch.core.GlucoseUnit
 import glucowatch.core.trial.BadTrial
+import glucowatch.core.trial.Completion
 import glucowatch.core.trial.DueTask
 import kotlin.math.roundToInt
 import glucowatch.core.trial.GuessRefused
@@ -78,6 +79,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private val answerDrafts = mutableMapOf<String, String>()
     /** The questions the open page shows, so a round that makes another one due draws the page again. */
     private var shownDue: List<String> = emptyList()
+    /** The completion each shared trial last sent from this phone, by trial id, so the same count is not sent again. */
+    private val sentCompletion = mutableMapOf<String, Completion>()
     /**
      * Insulin doses and meals of the last day, from the phone's sources and its own log: what sugar-sugar showed
      * beside the line, so a guess can take them into account. Automatic micro-boluses and basal are left out.
@@ -622,6 +625,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val labels = mutableMapOf<String, TextView>()
         val joined = note("")
         body.addView(joined)
+        val completionView = note("")
+        if (entry.trial.tasks.isNotEmpty()) { body.addView(caption("Questions completed")); body.addView(completionView.apply { tag = "host-completion"; text = "Reading…" }) }
         scope.launch {
             // The host's own stream is not a participant.
             val people = withContext(Dispatchers.IO) { runCatching { TrialBackends.open(host).participants(entry.id) - TrialProtocol.HOST }.getOrNull() }
@@ -633,6 +638,16 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 }
                 // Beside each invitation: whether its person has started sharing.
                 labels.forEach { (person, label) -> if (person in people) label.text = "${label.text} · has sent data" }
+            }
+            // How much of the questions each person did, as their phone last said (Livia 654754003).
+            if (entry.trial.tasks.isNotEmpty()) {
+                val done = withContext(Dispatchers.IO) { runCatching { TrialBackends.open(host).completions(entry.id) - TrialProtocol.HOST }.getOrNull() }
+                if (done != null && current === entry) completionView.text = if (done.isEmpty()) "Nobody's phone has reported answering questions yet."
+                    else done.entries.sortedByDescending { it.value.completion.percent ?: -1 }.joinToString("\n") { (person, r) ->
+                        val c = r.completion
+                        "p$person: ${c.percent?.let { "$it %" } ?: "nothing asked yet"} · ${c.answered} of ${c.asked} answered" +
+                            (if (c.skipped > 0) ", ${c.skipped} skipped" else "") + " · as of ${stamp.format(Instant.ofEpochMilli(r.atMs))}"
+                    } + "\nEach phone updates its count when its trial page is opened."
             }
         }
         entry.invitations.forEach { invitation ->
@@ -1280,12 +1295,18 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val due = session.due(System.currentTimeMillis())
         shownDue = due.map { it.key }
         // How much of the questionnaire the person has done so far, and until when it runs (Livia 654754003).
-        session.completion(System.currentTimeMillis()).takeIf { session.startedMs != null && it.asked > 0 }?.let { c ->
+        val completion = session.completion(System.currentTimeMillis())
+        // A shared trial's study team sees the same count, sent when it changes (Livia 654754003); a solo trial sends nothing.
+        if (!entry.localOnly && session.person != TrialProtocol.HOST && session.startedMs != null && sentCompletion[entry.id] != completion) {
+            sentCompletion[entry.id] = completion
+            scope.launch { completion.rows(System.currentTimeMillis()).forEach { runner.send(entry, it) } }
+        }
+        completion.takeIf { session.startedMs != null && it.asked > 0 }?.let { c ->
             val end = entry.endsAtMs?.takeIf { session.running }?.let { ", until ${stamp.format(Instant.ofEpochMilli(it))}" }.orEmpty()
             body.addView(caption("Completed so far: ${c.percent} %"))
             body.addView(note("Answered ${c.answered} of the ${c.asked} questions asked$end" +
                 (if (c.skipped > 0) ". Skipped ${c.skipped}" else "") + "." +
-                (if (!entry.localOnly) " The study team sees which questions you answered, not the ones you skipped or left." else "")).apply { tag = "completion" })
+                (if (!entry.localOnly) " The study team sees these numbers and your answers under your number, never your name." else "")).apply { tag = "completion" })
         }
         if (due.isNotEmpty()) {
             body.addView(caption(if (due.size == 1) "A question for you" else "${due.size} questions for you"))
@@ -1781,6 +1802,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val answered = trial.tasks.filter { it.answer != TrialTask.TEXT }
         val written = trial.tasks.filter { it.answer == TrialTask.TEXT }
         if (answered.isNotEmpty()) sent += "your answers, when you save them, to " + answered.joinToString(", ") { "\"${it.prompt}\"" } + ". You can skip any of them"
+        if (trial.tasks.isNotEmpty()) sent += "how many of the questions asked so far you answered and skipped"
         if (written.isNotEmpty()) kept += "your written answers"
         append("Join sends to the trial's server, $server. The host and the people with its dashboard see it under a made-up id, never your name.\n")
         append(if (sent.isEmpty()) "• Nothing yet: tick something above to take part.\n" else sent.joinToString("") { "• " + it.replaceFirstChar(Char::uppercase).trimEnd('.') + ".\n" })

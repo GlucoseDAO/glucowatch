@@ -504,10 +504,31 @@ def standings(db, tid, track):
     return sorted(rows, key=lambda r: (r['error'] is None, r['error'] or 0))
 
 
+COMPLETION = ('completion_asked', 'completion_answered', 'completion_skipped')
+
+
+def completions(db, tid):
+    """Per person, how much of the trial's questions they did, as their phone last reported it: asked, answered,
+    skipped, and when. Skips reach the server only as this count."""
+    root = trial_path(tid)
+    answer = db.query('select last value from ' + ', '.join(f'{root}.*.{device}' for device in COMPLETION))
+    found = {}
+    for when, series, value in zip(answer.get('timestamps') or [], *(answer.get('values') or [[], []])[:2]):
+        who, device = series[len(root) + 1:].split('.')[:2]
+        found.setdefault(who, {})[device] = (int(float(value)), when)
+    rows = []
+    for who, got in found.items():
+        if 'completion_asked' in got and 'completion_answered' in got:
+            asked, answered = got['completion_asked'][0], got['completion_answered'][0]
+            rows.append({'who': who, 'asked': asked, 'answered': answered, 'skipped': got.get('completion_skipped', (0, 0))[0],
+                         'percent': answered * 100 // asked if asked else None, 'at': max(v[1] for v in got.values())})
+    return sorted(rows, key=lambda r: -(r['percent'] if r['percent'] is not None else -1))
+
+
 def board(args):
     db = Iotdb(args.url, args.user, args.password)
     tid, spec = find_trial(db, args.trial)
-    shown = [track_rules(spec, args.track)] if args.track else (predicted(spec) or spec['x-tracks'])
+    shown = [track_rules(spec, args.track)] if args.track else (predicted(spec) or spec.get('x-tracks') or [])
     number = lambda value: '-' if value is None else f'{value:.1f}'
     while True:
         print(f'\n{spec["title"]}  ({trial_path(tid)})  {time.strftime("%H:%M:%S")}')
@@ -518,6 +539,13 @@ def board(args):
             print(f'  {"":>3} {"who":<10} {"off by":>8} {"no change":>10} {"scored":>7} {"now":>7}')
             for place, row in enumerate(rows, 1):
                 print(f'  {place:>3} {row["who"]:<10} {number(row["error"]):>8} {number(row["base_error"]):>10} {row["scored"]:>7} {number(row["latest"]):>7}')
+        if spec.get('x-tasks'):
+            done = result['completion'] = completions(db, tid)
+            print('  questions completed')
+            print(f'  {"who":<10} {"done":>6} {"answered":>9} {"of":>4} {"skipped":>8}  as of')
+            for row in done:
+                percent = '-' if row['percent'] is None else f'{row["percent"]} %'
+                print(f'  {row["who"]:<10} {percent:>6} {row["answered"]:>9} {row["asked"]:>4} {row["skipped"]:>8}  {time.strftime("%d %b %H:%M", time.localtime(row["at"] / 1000))}')
         if args.once:
             return result
         time.sleep(args.every)

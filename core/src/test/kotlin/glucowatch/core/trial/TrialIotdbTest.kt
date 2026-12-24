@@ -145,6 +145,25 @@ class TrialIotdbTest {
         assertEquals(emptySet(), IotdbClient(endpoint, Fake { HttpResponse(200, """{"column_names":[],"values":[]}""") }).participants(trial.id))
     }
 
+    @Test fun `each person's completion is read from the latest rows their phone sent, skipped optional`() {
+        val root = "root.trials.t619bf7c9bde5"
+        val fake = Fake { HttpResponse(200, """{"expressions":null,"column_names":["Timeseries","Value","DataType"],"timestamps":[5000,6000,6000,7000],""" +
+            """"values":[["$root.pa1.completion_asked.value","$root.pa1.completion_answered.value","$root.pa1.completion_skipped.value","$root.pb2.completion_asked.value"],["12.0","7.0","2.0","3.0"],["FLOAT","FLOAT","FLOAT","FLOAT"]]}""") }
+        val read = IotdbClient(endpoint, fake).completions(trial.id)
+        // b2 sent only part of a report: it is not shown as if it answered nothing.
+        assertEquals(mapOf("a1" to ReportedCompletion(Completion(12, 7, 2), 6000)), read)
+        assertEquals(58, read.getValue("a1").completion.percent)
+        assertTrue("select last value from $root.*.completion_asked, $root.*.completion_answered, $root.*.completion_skipped" in fake.seen.single().body!!)
+        assertEquals(emptyMap(), IotdbClient(endpoint, Fake { HttpResponse(200, """{"expressions":null,"column_names":["Timeseries","Value","DataType"],"timestamps":[],"values":[[],[],[]]}""") }).completions(trial.id))
+    }
+
+    @Test fun `a participant's completion goes as three small devices with its counts`() {
+        val rows = Completion(12, 7, 2).rows(9000)
+        assertEquals(listOf("completion_asked", "completion_answered", "completion_skipped"), rows.map { it.track })
+        assertEquals(listOf(12.0, 7.0, 2.0), rows.map { it.rows.single().values.getValue(TrialLayout.VALUE) })
+        assertTrue(rows.all { it.rows.single().timeMs == 9000L })
+    }
+
     @Test fun `reachable is true only when IoTDB answers its ping`() {
         assertTrue(IotdbClient(endpoint, Fake { ok }).reachable())
         assertFalse(IotdbClient(endpoint, Fake { HttpResponse(404, "") }).reachable())

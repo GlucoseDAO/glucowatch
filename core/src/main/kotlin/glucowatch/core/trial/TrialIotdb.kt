@@ -47,6 +47,15 @@ object TrialLayout {
     const val BASE_ERROR = "base_error"
     /** Beside an answer to an "at" or "after" task: the time of day it fell due, or the event it follows, epoch ms. */
     const val ASKED_FOR = "asked_for"
+    /**
+     * The devices, beside a person's tracks, where their phone writes how much of the trial's questions they did
+     * ([Completion]): one number under [VALUE] in each, the latest row being the current count.
+     */
+    const val COMPLETION_ASKED = "completion_asked"
+    const val COMPLETION_ANSWERED = "completion_answered"
+    const val COMPLETION_SKIPPED = "completion_skipped"
+    /** Names a trial may not give a track or a question, since the app writes devices of its own under them. */
+    val RESERVED = setOf(CONSENT, COMPLETION_ASKED, COMPLETION_ANSWERED, COMPLETION_SKIPPED)
     /** The series written as whole milliseconds; every other one is a decimal. */
     val WHOLE = setOf(GUESS_MADE, ASKED_FOR)
 
@@ -212,6 +221,31 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
             TrialStanding(person, number(1, row)?.toInt() ?: 0, number(2, row), number(3, row))
         }
         return rows.sortedWith(compareBy({ it.meanError == null }, { it.meanError ?: 0.0 }, { -it.scored }))
+    }
+
+    override fun completions(trialId: String): Map<String, ReportedCompletion> {
+        val root = TrialLayout.trialPath(trialId)
+        val names = listOf(TrialLayout.COMPLETION_ASKED, TrialLayout.COMPLETION_ANSWERED, TrialLayout.COMPLETION_SKIPPED)
+        val answer = try { query("select last ${TrialLayout.VALUE} from " + names.joinToString(", ") { "$root.*.$it" }) }
+            catch (e: IotdbFailure) { if (e.message.orEmpty().contains("not exist", ignoreCase = true)) return emptyMap() else throw e }
+        val times = (answer["timestamps"] as? JsonArray)?.map { it.jsonPrimitive.content.toLong() } ?: return emptyMap()
+        val columns = (answer["values"] as? JsonArray)?.map { it as? JsonArray } ?: return emptyMap()
+        val series = columns.getOrNull(0) ?: return emptyMap()
+        val values = columns.getOrNull(1) ?: return emptyMap()
+        // Each row is one series, root.trials.t<id>.p<person>.<device>.value, and its latest value.
+        val byPerson = mutableMapOf<String, MutableMap<String, Pair<Long, Int>>>()
+        series.indices.forEach { i ->
+            val path = (series[i] as? JsonPrimitive)?.content?.removePrefix("$root.") ?: return@forEach
+            val person = path.substringBefore('.').takeIf { it.startsWith("p") && it.length > 1 }?.drop(1) ?: return@forEach
+            val device = path.substringAfter('.').substringBefore('.')
+            val number = (values.getOrNull(i) as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: return@forEach
+            byPerson.getOrPut(person) { mutableMapOf() }[device] = (times.getOrNull(i) ?: 0L) to number.toInt()
+        }
+        return byPerson.mapNotNull { (person, got) ->
+            val asked = got[TrialLayout.COMPLETION_ASKED] ?: return@mapNotNull null
+            val answered = got[TrialLayout.COMPLETION_ANSWERED] ?: return@mapNotNull null
+            person to ReportedCompletion(Completion(asked.second, answered.second, got[TrialLayout.COMPLETION_SKIPPED]?.second ?: 0), maxOf(asked.first, answered.first))
+        }.toMap()
     }
 
     override fun participants(trialId: String): Set<String> {

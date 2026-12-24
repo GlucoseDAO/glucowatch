@@ -498,6 +498,8 @@ data class TrialProtocol(
             if (sorted.isEmpty() && tasks.isEmpty()) throw BadTrial("A trial needs a track or a question")
             if (sorted.isEmpty() && subject.isNotEmpty()) throw BadTrial("A trial that streams the host's readings needs a track")
             if (sorted.map { it.track }.toSet().size != sorted.size) throw BadTrial("A track is named once in a trial")
+            // These names are the app's own devices beside a person's tracks: their agreement and how much they answered.
+            (sorted.map { it.track } + tasks.map { it.id }).firstOrNull { it in TrialLayout.RESERVED }?.let { throw BadTrial("$it is a name the app keeps for itself; choose another") }
             if (!NONCE.matches(nonce)) throw BadTrial("x-nonce is at most 32 letters and digits")
             if (subject !in setOf("", HOST)) throw BadTrial("x-subject is \"$HOST\" or left out")
             if (!PREVIOUS.matches(previous)) throw BadTrial("x-previous is the id of an earlier version: 64 lowercase hex digits")

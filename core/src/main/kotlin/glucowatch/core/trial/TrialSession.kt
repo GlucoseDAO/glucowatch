@@ -58,7 +58,18 @@ data class DueTask(val task: TrialTask, val guessMs: Long?, val forMs: Long? = n
 data class Completion(val asked: Int, val answered: Int, val skipped: Int) {
     /** Answered, as a whole percentage of those asked; null before anything was asked. */
     val percent: Int? get() = if (asked == 0) null else answered * 100 / asked
+
+    /**
+     * The rows a participant's phone sends so the study team sees the same count ([TrialLayout.COMPLETION_ASKED] and
+     * the others), each its number under [TrialLayout.VALUE] at [nowMs]. A skip is sent only as this count.
+     */
+    fun rows(nowMs: Long): List<Outgoing> = listOf(
+        TrialLayout.COMPLETION_ASKED to asked, TrialLayout.COMPLETION_ANSWERED to answered, TrialLayout.COMPLETION_SKIPPED to skipped,
+    ).map { (device, n) -> Outgoing(device, listOf(TrialRow(nowMs, mapOf(TrialLayout.VALUE to n.toDouble())))) }
 }
+
+/** A person's [Completion] as the study team reads it from the server, and when their phone last reported it. */
+data class ReportedCompletion(val completion: Completion, val atMs: Long)
 
 /** Rows of one track that are ready to be written to the trial's server. */
 data class Outgoing(val track: String, val rows: List<TrialRow>)

@@ -68,6 +68,12 @@ interface TrialBackend {
      */
     fun standings(trialId: String, track: String): List<TrialStanding>
 
+    /**
+     * How much of the trial's questions each person did, as their phone last reported it ([Completion.rows]), by
+     * made-up id; a person whose phone reported nothing yet is not in it.
+     */
+    fun completions(trialId: String): Map<String, ReportedCompletion> = emptyMap()
+
     /** The made-up ids of the people who have sent something to the trial so far. */
     fun participants(trialId: String): Set<String>
 

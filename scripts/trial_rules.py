@@ -36,6 +36,7 @@ NONCE_RE = re.compile(r'^[A-Za-z0-9]{0,32}$')
 WHOLE_RE = re.compile(r'^-?[0-9]{1,9}$')
 # The extension fields these rules read; a trial with another one is refused, as its rules would be ignored.
 TIME_RE = re.compile(r'^([01][0-9]|2[0-3]):[0-5][0-9]$')
+RESERVED = {'consent', 'completion_asked', 'completion_answered', 'completion_skipped'}
 KNOWN_EXTENSIONS = {'x-consent', 'x-models', 'x-nonce', 'x-prediction', 'x-previous', 'x-subject', 'x-tasks', 'x-tracks'}
 PREVIOUS_RE = re.compile(r'^([0-9a-f]{64})?$')
 SHA256_RE = re.compile(r'^[0-9a-f]{64}$')
@@ -179,6 +180,10 @@ def normal_trial(body):
     for t in tasks:
         if t['id'] in names:
             raise BadTrial(f"Task {t['id']} has the name of a track")
+    # The app writes devices of its own beside a person's tracks: their agreement and how much they answered.
+    for name in names + [t['id'] for t in tasks]:
+        if name in RESERVED:
+            raise BadTrial(f'{name} is a name the app keeps for itself; choose another')
     if tasks:
         spec['x-tasks'] = tasks
     return spec

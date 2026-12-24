@@ -111,6 +111,13 @@ class TrialTasksTest {
         assertEquals(next, s.completion(at(21, day = 3), utc))
     }
 
+    @Test fun `a question or a track may not take a name the app writes beside it`() {
+        for (name in listOf("consent", "completion_asked", "completion_answered", "completion_skipped")) {
+            assertFailsWith<BadTrial>(name) { TrialProtocol.parse("""{"title":"Q","x-tasks":[{"id":"$name","kind":"question","prompt":"Ok?","answer":"scale","min":1,"max":5,"when":"join"}]}""") }
+            assertFailsWith<BadTrial>(name) { TrialProtocol.parse("""{"title":"Q","x-tracks":[{"track":"$name","unit":"x"}]}""") }
+        }
+    }
+
     @Test fun `a question after a meal waits its delay, follows the latest meal, and lapses after a day`() {
         val s = timedSession().apply { start(at(9)) }
         s.noteEvents(TrialTask.MEAL, listOf(at(7), at(12)), at(12, 1))
