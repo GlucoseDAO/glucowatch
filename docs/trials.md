@@ -92,6 +92,13 @@ ones you answered and leaves blank ones for later; **Skip this question** skips 
 guess never touches the guess. In a solo trial the answers stay on the phone. In a shared trial a number or a
 choice goes to the trial under your participant number; a written answer stays on the phone.
 
+### A questionnaire
+
+A trial file may ask only questions: no readings, no guesses and no scores (its `x-tracks` is empty or left
+out). Its page shows the questions and your latest answers, and **Start the questionnaire** begins the times
+and events they are asked after. Played on your own, the answers stay on the phone; in a shared one, number and
+choice answers go to the trial as above. The app does not notify you: due questions wait on the page until you open it.
+
 ## What the phone keeps
 
 From **0.1.22**, readings, locked guesses and results are archived without an age or count limit until

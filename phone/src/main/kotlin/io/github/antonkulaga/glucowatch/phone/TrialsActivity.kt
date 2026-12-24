@@ -299,7 +299,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             trial.previous.isNotEmpty() -> body.addView(note("This is a new version of a trial this phone has not seen."))
         }
         body.addView(caption("It asks for"))
-        body.addView(note(trial.tracks.joinToString("\n") { rules ->
+        if (trial.questionsOnly) body.addView(note("No readings and no guesses: only the questions below.")) else body.addView(note(trial.tracks.joinToString("\n") { rules ->
             val name = TrialRunner.available.toMap()[rules.track] ?: rules.track
             if (rules.predict) "• $name: you guess the next ${rules.horizonS / 60} min" else "• $name: shared only"
         }))
@@ -737,6 +737,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         }
         if (trial.streamed) into.addView(note("In this trial everyone guesses the host's readings, so you need no sensor. " +
             "Nothing of yours is sent but the guesses you draw and how close they were, under a made-up id, never your name. You can watch:"))
+        else if (trial.questionsOnly) into.addView(note("This trial asks only questions: no readings and no guesses. You can skip any question."))
         else into.addView(note("You choose what you give. While you are sharing, the readings you tick go to the trial's server. " +
             "The host and the people with the trial's dashboard see them under a made-up id, never your name. " +
             "Predict also sends the guesses you draw and how close they were. This trial asks for:"))
@@ -939,6 +940,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         lengthLine = null
         // Read each time it is said: the interval can change on this page, below.
         fun how() = when {
+            // A questionnaire collects nothing by itself: its questions wait here until the page is opened.
+            entry.trial.questionsOnly -> "Its questions show here whenever you open this page."
             entry.backgroundSeconds == 0 -> "It works only while this screen is open."
             else -> "With the screen closed it goes on ${TrialRounds.label(entry.backgroundSeconds).lowercase()}, which uses some battery."
         }
@@ -1139,7 +1142,12 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
 
     private fun showSession(entry: TrialEntry, session: TrialSession) {
         val trial = entry.trial
-        body.addView(note(if (entry.localOnly) {
+        val since = { clock.format(Instant.ofEpochMilli(session.sharingSince ?: session.startedMs!!)) }
+        body.addView(note(if (trial.questionsOnly) {
+            // A questionnaire: no readings and no guesses, only the questions below.
+            if (entry.localOnly) { if (session.running) "Questionnaire running since ${since()} · your answers stay on this phone" else "Questionnaire · saved only on this phone" }
+            else if (session.running) "Answering since ${since()} · others see you as p${session.person}" else "Not answering: nothing leaves this phone · others see you as p${session.person}"
+        } else if (entry.localOnly) {
             if (session.running) "Solo trial running · readings, guesses and scores stay on this phone" else "Solo trial · saved only on this phone"
         } else if (session.follows) {
             if (session.running) "Playing since ${clock.format(Instant.ofEpochMilli(session.sharingSince ?: session.startedMs!!))}: you guess the host's readings · others see you as p${session.person}"
@@ -1154,6 +1162,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(note(if (session.follows) "Only your guesses and scores go to this trial's server. Your own glucose and heart rate stay on this phone, " +
             "and your alarms and forecasts work as before." else "This changes nothing else in the app: your glucose, alarms and forecasts work as before."))
         val action = when {
+            trial.questionsOnly -> if (session.running) "Stop the questionnaire" else "Start the questionnaire"
             entry.localOnly -> if (session.running) "Stop trial" else "Start trial"
             session.follows -> if (session.running) "Stop playing" else "Start playing"
             trial.streamed -> if (session.running) "Stop streaming" else "Start streaming"
@@ -1163,7 +1172,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             val now = System.currentTimeMillis()
             val settings = PhoneSettingsStore(this).load()
             if (session.running) { session.stop(now); entry.endsAtMs = null } else {
-                if (!entry.localOnly && !session.follows) {
+                if (!entry.localOnly && !session.follows && !trial.questionsOnly) {
                     // Only the person's own, connected source is shared (D23), and the trial keeps to it from here on.
                     if (!settings.connected || settings.demo && !BuildConfig.DEBUG) {
                         statusView?.text = "⚠ Connect your own glucose source first: demo data is never shared."; return@button
@@ -1246,8 +1255,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                             .joinToString("") { ", ${it.model} ${e(it.error)}" }))
             }
         }
-        // The settings come after the game: most people choose nothing here.
-        showBackgroundChoice(entry)
+        // The settings come after the game: most people choose nothing here. A questionnaire has no rounds to time.
+        if (!trial.questionsOnly) showBackgroundChoice(entry)
         if (!entry.localOnly) body.addView(button("Send everything again", tag = "resend") {
             // Every batch this phone kept for the trial, after the server lost some: the server takes repeats as the same rows.
             status[entry.id] = "Sending everything this phone kept for the trial…"; show()
@@ -1710,7 +1719,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     }.trim()
 
     /** The same for a solo game: nothing leaves the phone. */
-    private fun soloKeeps(trial: TrialProtocol): String =
+    private fun soloKeeps(trial: TrialProtocol): String = if (trial.questionsOnly) "Nothing leaves this phone. Your answers stay here, and nobody else sees them." else
         "Nothing leaves this phone. Your readings, " + (if (trial.tasks.isNotEmpty()) "your answers, " else "") +
             "your guesses and your results stay here, and nobody else sees them."
 

@@ -1,0 +1,21 @@
+{
+ "file": {
+  "title": "After meals",
+  "x-tracks": [],
+  "x-tasks": [
+   {
+    "id": "after_meal",
+    "kind": "measure",
+    "prompt": "Fingerstick 2 h after the meal",
+    "unit": "mmol/L",
+    "min": 1,
+    "max": 33,
+    "when": "after",
+    "after": "meal",
+    "delay_s": 7200
+   }
+  ]
+ },
+ "canonical": "{\"dot\":\"0.1\",\"organizer\":\"\",\"summary\":\"\",\"title\":\"After meals\",\"type\":\"Protocol\",\"x-nonce\":\"\",\"x-tasks\":[{\"after\":\"meal\",\"answer\":\"number\",\"choices\":[],\"delay_s\":7200,\"every_s\":0,\"id\":\"after_meal\",\"kind\":\"measure\",\"max\":33,\"min\":1,\"prompt\":\"Fingerstick 2 h after the meal\",\"unit\":\"mmol/L\",\"when\":\"after\"}],\"x-tracks\":[]}",
+ "id": "a183ef3d14ed460352024a8934ed3de5c0422dd057e5f4119fd6268f82f48639"
+}

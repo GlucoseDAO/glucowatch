@@ -167,4 +167,34 @@ class TrialTasksTest {
         assertEquals(listOf("mood"), ids(back, t0 + min))
         assertNull(back.answers.last().value)
     }
+
+    private val questionnaire = """{"title":"Morning check","x-tasks":[
+        {"id":"sleep","kind":"question","prompt":"How did you sleep?","answer":"scale","min":1,"max":5,"when":"join"},
+        {"id":"fasting","kind":"measure","prompt":"Fasting fingerstick","unit":"mmol/L","min":1,"max":33,"when":"every","every_s":86400}]}"""
+
+    @Test fun `a questionnaire has questions and no tracks, and keeps one id whether x-tracks is empty or left out`() {
+        val trial = TrialProtocol.parse(questionnaire)
+        assertTrue(trial.questionsOnly)
+        assertTrue(trial.tracks.isEmpty() && trial.predicted.isEmpty())
+        assertEquals(trial.id, TrialProtocol.parse(questionnaire.replace("\"x-tasks\"", "\"x-tracks\":[],\"x-tasks\"")).id)
+        assertEquals(trial, TrialProtocol.parse(trial.canonical()))
+        assertTrue(!TrialProtocol.parse("""{"title":"x","x-tracks":[{"track":"glucose"}]}""").questionsOnly)
+    }
+
+    @Test fun `a trial with no track and no question, or a streamed one with no track, is refused`() {
+        assertTrue(assertFailsWith<BadTrial> { TrialProtocol.parse("""{"title":"x","x-tracks":[]}""") }.message!!.contains("x-tasks"))
+        assertTrue(assertFailsWith<BadTrial> { TrialProtocol.parse("""{"title":"x"}""") }.message!!.contains("x-tracks"))
+        assertTrue(assertFailsWith<BadTrial> { TrialProtocol.parse(questionnaire.replace("{\"title\"", "{\"x-subject\":\"host\",\"title\"")) }.message!!.contains("needs a track"))
+    }
+
+    @Test fun `a questionnaire session asks and sends answers with no readings at all`() {
+        val s = TrialSession(TrialProtocol.parse(questionnaire), "a1b2c3d4", emptyMap())
+        assertEquals(listOf("sleep"), ids(s, t0))
+        s.start(t0)
+        assertEquals(listOf("fasting", "sleep"), ids(s, t0))
+        assertEquals(mapOf(TrialLayout.VALUE to 6.1), s.answer("fasting", "6,1", t0 + min).rows.single().values)
+        assertEquals(listOf("sleep"), ids(s, t0 + 2 * min))
+        val back = TrialSession.fromJson(s.toJson())
+        assertEquals(listOf("sleep"), ids(back, t0 + 2 * min))
+    }
 }

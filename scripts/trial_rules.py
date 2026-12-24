@@ -119,8 +119,13 @@ def normal_trial(body):
     listed = body.get('x-tracks')
     if listed is None and isinstance(body.get('x-prediction'), dict):
         listed = [body['x-prediction']]
-    if not isinstance(listed, list) or not listed:
-        raise BadTrial('A trial needs "x-tracks", a list of at least one track')
+    if listed is None:
+        listed = []
+    if not isinstance(listed, list):
+        raise BadTrial('x-tracks is a list')
+    # A questionnaire has no track: "x-tracks" is then empty or left out, and "x-tasks" holds its questions.
+    if not listed and not listed_field(body, 'x-tasks', 20):
+        raise BadTrial('A trial needs "x-tracks", a list of at least one track, or "x-tasks", at least one question')
     if len(listed) > 16:
         raise BadTrial('A trial has at most 16 tracks')
     nonce = body.get('x-nonce', '')
@@ -130,6 +135,8 @@ def normal_trial(body):
     if subject not in ('', 'host'):
         raise BadTrial('x-subject is "host" or left out')
     tracks = sorted((normal_track(item) for item in listed), key=lambda t: t['track'])
+    if subject and not tracks:
+        raise BadTrial("A trial that streams the host's readings needs a track")
     names = [t['track'] for t in tracks]
     if len(set(names)) != len(names):
         raise BadTrial('A track is named once in a trial')

@@ -209,6 +209,9 @@ data class TrialProtocol(
     /** True when every participant guesses the [subject]'s readings rather than their own. */
     val streamed: Boolean get() = subject.isNotEmpty()
 
+    /** A questionnaire: questions and measurements only, no readings, no guesses and no scores. */
+    val questionsOnly: Boolean get() = tracks.isEmpty()
+
     /** The tracks people draw guesses for; the others are only shared. */
     val predicted: List<TrialRules> get() = tracks.filter { it.predict }
 
@@ -429,8 +432,11 @@ data class TrialProtocol(
             // One "x-prediction" object in place of the list is a trial of that one predicted track.
             val named = body["x-tracks"]?.takeIf { it !is JsonNull }
             val listed = if (named != null) (named as? JsonArray)?.toList() else (body["x-prediction"] as? JsonObject)?.let { listOf(it) }
-            if (listed.isNullOrEmpty()) throw BadTrial("A trial needs \"x-tracks\", a list of at least one track")
-            if (listed.size > 16) throw BadTrial("A trial has at most 16 tracks")
+            if (listed == null && named != null) throw BadTrial("x-tracks is a list")
+            // A questionnaire has no track: "x-tracks" is then empty or left out, and "x-tasks" holds its questions.
+            if (listed.isNullOrEmpty() && list(body["x-tasks"], "x-tasks", 20).isEmpty())
+                throw BadTrial("A trial needs \"x-tracks\", a list of at least one track, or \"x-tasks\", at least one question")
+            if ((listed?.size ?: 0) > 16) throw BadTrial("A trial has at most 16 tracks")
             val nonce = when (val raw = body["x-nonce"]) {
                 null -> ""
                 else -> (raw as? JsonPrimitive)?.takeIf { it.isString && NONCE.matches(it.content) }?.content ?: throw BadTrial("x-nonce is at most 32 letters and digits")
@@ -458,7 +464,7 @@ data class TrialProtocol(
                 TrialModel(text(raw["track"], 32), text(raw["name"], 60), text(raw["sha256"], 64))
             }
             val tasks = list(body["x-tasks"], "x-tasks", 20).map(::task)
-            return of(title, text(body["summary"], 400), text(body["organizer"], 80), listed.map(::track), nonce, subject, consent,
+            return of(title, text(body["summary"], 400), text(body["organizer"], 80), listed.orEmpty().map(::track), nonce, subject, consent,
                 previous, models, tasks)
         }
 
@@ -489,6 +495,8 @@ data class TrialProtocol(
             consent: TrialConsent? = null, previous: String = "", models: List<TrialModel> = emptyList(), tasks: List<TrialTask> = emptyList(),
         ): TrialProtocol {
             val sorted = tracks.sortedBy { it.track }
+            if (sorted.isEmpty() && tasks.isEmpty()) throw BadTrial("A trial needs a track or a question")
+            if (sorted.isEmpty() && subject.isNotEmpty()) throw BadTrial("A trial that streams the host's readings needs a track")
             if (sorted.map { it.track }.toSet().size != sorted.size) throw BadTrial("A track is named once in a trial")
             if (!NONCE.matches(nonce)) throw BadTrial("x-nonce is at most 32 letters and digits")
             if (subject !in setOf("", HOST)) throw BadTrial("x-subject is \"$HOST\" or left out")

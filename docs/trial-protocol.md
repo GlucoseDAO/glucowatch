@@ -45,7 +45,7 @@ only when it is set.
 | `summary` | no | up to 400 characters |
 | `organizer` | no | up to 80 characters |
 | `dot`, `type` | written by the app | always `"0.1"` and `"Protocol"` |
-| `x-tracks` | yes | 1 to 16 tracks; see below. One `x-prediction` object in place of the list is read as a list of that one track |
+| `x-tracks` | yes, unless `x-tasks` has a question | 0 to 16 tracks; see below. One `x-prediction` object in place of the list is read as a list of that one track. A trial with no track is a questionnaire (below) |
 | `x-nonce` | no | up to 32 letters and digits a host's app adds, so two trials with the same title and rules are still two |
 | `x-subject` | no | `"host"`: the host streams and everyone guesses the host's readings. Left out: each person guesses their own |
 | `x-consent` | no | the host's consent form; see below |
@@ -130,6 +130,14 @@ task that follows a guess) also stores
 `<id>.guess_made`, the guess's lock time. An answer to an `at` task, or to an `after` task that follows a meal, a dose or a workout, also
 stores `<id>.asked_for`, the asking it answers: the time of day it fell due, or the time of that event. A `text` answer stays on the
 person's phone and is never sent.
+
+### A questionnaire: questions and no tracks
+
+A trial whose `x-tracks` is empty or left out is a questionnaire: it asks the questions and measurements in
+`x-tasks` (at least one) and nothing else. There are no readings, no guesses and no scores; the app shows only
+the questions and the answers. Its canonical text carries `"x-tracks":[]`, so leaving the key out or writing it
+empty gives the same id. A streamed trial (`x-subject`) needs a track, since its people guess the host's
+readings. A file with no track and no question is refused.
 
 ## A trial as a link
 

@@ -43,6 +43,12 @@ VALID = {
          'when': 'after', 'after': 'meal', 'delay_s': 7200},
         {'id': 'felt', 'kind': 'question', 'prompt': 'Did the guess feel right?', 'answer': 'text', 'when': 'after', 'after': 'guess', 'delay_s': 0}]},
     'text-normalised': {'title': '  Пульс\t«после»\n приседаний "x" \\ y ', 'summary': 'line\u0001bell', 'x-prediction': {'track': 'glucose'}},
+    'questionnaire-only': {'title': 'Morning check', 'summary': 'Three questions a day, no readings', 'x-tasks': [
+        {'id': 'sleep', 'kind': 'question', 'prompt': 'How did you sleep?', 'answer': 'scale', 'min': 1, 'max': 5, 'when': 'at', 'at': ['08:00']},
+        {'id': 'fasting', 'kind': 'measure', 'prompt': 'Type your fasting fingerstick glucose', 'unit': 'mmol/L', 'min': 1, 'max': 33, 'when': 'at', 'at': ['07:30']}]},
+    'questionnaire-with-empty-tracks': {'title': 'After meals', 'x-tracks': [], 'x-tasks': [
+        {'id': 'after_meal', 'kind': 'measure', 'prompt': 'Fingerstick 2 h after the meal', 'unit': 'mmol/L', 'min': 1, 'max': 33,
+         'when': 'after', 'after': 'meal', 'delay_s': 7200}]},
     'empty-new-fields-change-nothing': {'title': 'Lunch', 'x-previous': '', 'x-models': [], 'x-tasks': [], 'x-prediction': {'track': 'glucose'}},
 }
 
@@ -50,6 +56,8 @@ INVALID = {
     'not-an-object': ([1, 2], 'JSON object'),
     'no-title': ({'x-prediction': {'track': 'glucose'}}, 'title'),
     'no-tracks': ({'title': 'x', 'x-tracks': []}, 'x-tracks'),
+    'no-tracks-and-no-questions': ({'title': 'x', 'x-tasks': []}, 'x-tasks'),
+    'streamed-questionnaire': ({'title': 'x', 'x-subject': 'host', 'x-tasks': [SCALE | {'when': 'join'}]}, 'needs a track'),
     'unknown-extension': ({'title': 'x', 'x-prediction': {'track': 'glucose'}, 'x-rounds': {}}, 'x-rounds'),
     'track-named-twice': ({'title': 'x', 'x-tracks': [{'track': 'glucose'}, {'track': 'glucose'}]}, 'named once'),
     'unknown-track-without-unit': ({'title': 'x', 'x-tracks': [{'track': 'steps'}]}, 'unit'),
