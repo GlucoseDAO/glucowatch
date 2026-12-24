@@ -1697,3 +1697,12 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   ([dff9b3f](https://github.com/GlucoseDAO/glucowatch/commit/dff9b3f)). **Release step from 0.1.46 on: write
   `fastlane/metadata/android/en-US/changelogs/<vc>.txt` and `watchface/fastlane/.../changelogs/<vc>.txt` (≤500 chars) in the version
   commit.** `jobs/release-build-guh.sbatch` now fails when either is missing. Worktree rel45 removed.
+- 2026-12-24 03:05: **trial questions screen** on `trial/protocol-v2` ([7befc06](https://github.com/GlucoseDAO/glucowatch/commit/7befc06),
+  [c6e157d](https://github.com/GlucoseDAO/glucowatch/commit/c6e157d), pushed). Core: `TrialSession.due/answer/skip`, `TaskAnswer`
+  (kept in the session JSON; numbers/choice index sent as `<task>.value`, guess tie in `guess_made`, text phone-only), `TrialTasksTest` (6).
+  Phone: questions under the start button, blank by default, partial save, unit beside the field, decimal comma, marked choice,
+  "Average error", a line for every named model with its compared count, Delete/Leave apart + titled confirm. Docs: trial-protocol.md, trials.md.
+  Builds 7009985/7010120/7010141 (GPUrequeue gpu8), emu runner 7009987, cmd-279..282 (shots `jobs/trial/shots/q*.png`, file
+  `jobs/trial/files/questions.json`); emulator only. Posted 654531692. Left: Join screen points and Share labels from gluco-astra
+  654422583; the person's average error on a glucose track says mg/dL while the chart shows mmol/L (existing); questionnaire-only
+  trials; experimental pre-release. Next emu file cmd-283.
