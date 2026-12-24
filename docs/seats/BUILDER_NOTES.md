@@ -1725,3 +1725,16 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   (needs a scored guess), after-meal on the shared trial. Emulator gotchas: sharing heart rate opens Health Connect's first-run screen;
   a trial left before needs Join twice; a joined trial blocks reopening its invitation. Next emu file cmd-295. Next: experimental
   pre-release full build of the branch.
+- 2026-12-24 10:45: **pre-release [trial-0.1.46-1](https://github.com/GlucoseDAO/glucowatch/releases/tag/trial-0.1.46-1) published**
+  (`gh release view`: prerelease, not draft, Latest stays v0.1.45; assets: glucowatch-phone-full-0.1.46-trial.1.apk + SHA256SUMS).
+  Full phone APK from `trial/protocol-v2` at [61b71e3](https://github.com/GlucoseDAO/glucowatch/commit/61b71e3), main (0.1.45) merged
+  in ([1940a6a](https://github.com/GlucoseDAO/glucowatch/commit/1940a6a)); versionName 0.1.46-trial.1, versionCode kept at 50 (never
+  blocks 0.1.46; the 0.1.46 version commit replaces the name). Fixed first: answers saved together shared a time
+  ([78bac7a](https://github.com/GlucoseDAO/glucowatch/commit/78bac7a), gluco-astra 654616932) and a crash saving any at/after answer
+  (no signal trial_asked_for, [61b71e3](https://github.com/GlucoseDAO/glucowatch/commit/61b71e3)). Emulator (iow cmd-317): two meals,
+  both answers on a local IoTDB with their meal times; signed APK installs and opens (cmd-318). Posted 654636809.
+  Not checked: dose/workout questions, the error unit after a scored guess, hardware. Jobs 7014203 (full, with a fresh
+  Gradle home `.gradle-trial-release` beside the shared one, which has broken transform entries), 7014202 (core check + debug).
+  Emulator lessons: close Health Connect's onboarding (`am force-stop com.android.healthconnect.controller`) before any
+  `am start` with debug extras, or the intent goes to it; trialAuto "start" joins only when no trial with a session exists.
+  The phone AVD now holds the signed trial build (code 50). Next emu file cmd-319. Trial worktree has an untracked `extra` symlink.
