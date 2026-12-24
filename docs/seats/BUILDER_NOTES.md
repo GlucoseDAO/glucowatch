@@ -1753,3 +1753,4 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - 2026-12-24 19:50 trial branch 1bec137: completion gaps gluco-astra reproduced (654769485) fixed; each new test failed on 8ac50bb first.
   Host reader keeps the last report whose three rows share one time; dropped answers are tallies per question (saved as "dropped");
   completion(t) counts only answers/skips recorded by t. A by-date report can call completion(cutoff).
+- 2026-12-24 23:55: Livia's 0.1.45 refresh logs (654821271): 140 of the watch's 158 "did not answer" were phone answers that came late (phone in doze began a median 48 s after the request). Fix on branch fix/watch-late-answer, 9bf6ccb: a partial wake lock while answering a watch (WAKE_LOCK). Handed to the lead (654823103) for 0.1.46. Not checkable on an emulator; next check is Livia's new log after 0.1.46.
