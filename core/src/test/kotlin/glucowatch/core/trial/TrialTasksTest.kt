@@ -111,6 +111,26 @@ class TrialTasksTest {
         assertEquals(next, s.completion(at(21, day = 3), utc))
     }
 
+    @Test fun `completion leaves written answers out, and survives a restart and the trimming of old answers`() {
+        val noted = TrialProtocol.parse("""{"title":"Days","x-tasks":[
+            {"id":"mood","kind":"question","prompt":"How do you feel?","answer":"scale","min":1,"max":5,"when":"at","at":["08:00","20:00"]},
+            {"id":"note","kind":"question","prompt":"Anything else?","answer":"text","when":"at","at":["20:00"]}]}""")
+        val s = TrialSession(noted, "a1b2c3d4", emptyMap()).apply { start(at(7)) }
+        s.answer("mood", "3", at(8, 5), utc); s.answer("note", "a private note", at(20, 5), utc)
+        // The note is not counted, written or not: two askings of the mood, one answered.
+        assertEquals(Completion(2, 1, 0), s.completion(at(21), utc))
+        assertEquals(s.completion(at(21), utc), TrialSession.fromJson(s.toJson()).completion(at(21), utc))
+        // More than the kept answers: the dropped ones are not counted as left.
+        val long = TrialSession(noted, "a1b2c3d4", emptyMap()).apply { start(at(7)) }
+        val days = TrialSession.KEPT_ANSWERS / 2 + 2
+        for (day in 0 until days) { long.answer("mood", "4", at(8, 5, day), utc); long.answer("mood", "4", at(20, 5, day), utc) }
+        val day = days
+        val c = long.completion(at(21, day = day - 1), utc)
+        assertEquals(c.asked, c.answered)
+        assertEquals(TrialSession.KEPT_ANSWERS, c.answered)
+        assertEquals(c, TrialSession.fromJson(long.toJson()).completion(at(21, day = day - 1), utc))
+    }
+
     @Test fun `a question or a track may not take a name the app writes beside it`() {
         for (name in listOf("consent", "completion_asked", "completion_answered", "completion_skipped")) {
             assertFailsWith<BadTrial>(name) { TrialProtocol.parse("""{"title":"Q","x-tasks":[{"id":"$name","kind":"question","prompt":"Ok?","answer":"scale","min":1,"max":5,"when":"join"}]}""") }

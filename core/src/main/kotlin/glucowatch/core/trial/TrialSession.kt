@@ -203,14 +203,19 @@ class TrialSession(
      * How much of what the trial asked the person they answered, from the start to [nowMs] (or to the stop): every
      * asking of a "join", "at" or "after" task that came due, each counted once whether it was answered, skipped or
      * left; an "every" or "guess" task by its answers and skips, plus one still due. Before the start only "join"
-     * tasks count. Times of day are read in [zone].
+     * tasks count. A written answer ([TrialTask.TEXT]) never leaves the phone, so a text question is not counted: a
+     * private note cannot make the phone's count differ from what the study team reads. Once [KEPT_ANSWERS] were
+     * reached and the oldest answers dropped, counting starts at the oldest asking still kept, so the dropped ones
+     * are not counted as left. Times of day are read in [zone].
      */
     fun completion(nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Completion {
-        val start = startedMs
+        val oldestKept = if (answered.size < KEPT_ANSWERS) null
+            else answered.filter { a -> trial.tasks.none { it.id == a.task && it.`when` == TrialTask.JOIN } }.minOfOrNull { it.forMs ?: it.timeMs }
+        val start = startedMs?.let { s -> oldestKept?.let { maxOf(s, it) } ?: s }
         val end = minOf(nowMs, stoppedMs ?: nowMs)
         val dueNow = due(nowMs, zone).map { it.task.id }
         var asked = 0; var done = 0; var skipped = 0
-        for (task in trial.tasks) {
+        for (task in trial.tasks.filter { it.answer != TrialTask.TEXT }) {
             val mine = answered.filter { it.task == task.id }
             fun count(askings: Collection<Long>) {
                 asked += askings.size

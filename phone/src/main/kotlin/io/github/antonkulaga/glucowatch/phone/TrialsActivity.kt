@@ -568,6 +568,11 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private fun create(name: String, tracks: List<TrialRules>, endpoint: TrialEndpoint, result: TextView, subject: String = "", consent: TrialConsent? = null) {
         // The random part keeps this trial apart from any other with the same title and rules on the server.
         val trial = try { TrialProtocol.parse(TrialProtocol.of(name.trim(), "", "", tracks, TrialProtocol.newNonce(), subject, consent).canonical()) } catch (e: BadTrial) { result.text = e.message; return }
+        host(trial, endpoint, result)
+    }
+
+    /** Stores [trial] on the host's server and opens it as a trial this phone hosts. */
+    private fun host(trial: TrialProtocol, endpoint: TrialEndpoint, result: TextView) {
         result.text = "Storing the trial on the server…"
         scope.launch {
             val problem = withContext(Dispatchers.IO) {
@@ -1306,6 +1311,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             body.addView(caption("Completed so far: ${c.percent} %"))
             body.addView(note("Answered ${c.answered} of the ${c.asked} questions asked$end" +
                 (if (c.skipped > 0) ". Skipped ${c.skipped}" else "") + "." +
+                (if (entry.trial.tasks.any { it.answer == TrialTask.TEXT }) " Written notes are not counted." else "") +
                 (if (!entry.localOnly) " The study team sees these numbers and your answers under your number, never your name." else "")).apply { tag = "completion" })
         }
         if (due.isNotEmpty()) {
@@ -1663,7 +1669,10 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 // "consent": a test form, so a check walks the consent screen and its record on the server.
                 val form = if ("consent" in auto) TrialConsent("Emulator check of GlucoWatch", "trials@example.org",
                     "Testing the app's consent screen; no real person's data", 1, "consent") else null
-                create(intent.getStringExtra("trialTitle") ?: "Lunch and pulse", tracks, endpoint, TextView(this@TrialsActivity),
+                // "trialFile": host a given trial file (a trial-file link) instead of the made-up one, such as a questionnaire.
+                val file = intent.getStringExtra("trialFile")?.let { TrialFileLink.parse(it) }
+                if (file != null) host(file, endpoint, TextView(this@TrialsActivity))
+                else create(intent.getStringExtra("trialTitle") ?: "Lunch and pulse", tracks, endpoint, TextView(this@TrialsActivity),
                     if ("stream" in auto) TrialProtocol.HOST else "", form)
                 repeat(40) { if (current == null) delay(500) }
                 val entry = current ?: return@launch
