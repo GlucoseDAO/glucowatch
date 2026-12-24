@@ -21,6 +21,7 @@ How a trial is laid out, so every tool finds the same thing. Each person has one
     root.trials.t<id>.p<person>.<track>.value        a reading (heart_rate in beats/min, glucose in mg/dL)
     root.trials.t<id>.p<person>.<track>.guess        one point of a drawn curve, stored at the moment it is ABOUT
     root.trials.t<id>.p<person>.<track>.guess_made   beside each such point: when the curve was locked, epoch ms
+    root.trials.t<id>.p<person>.<task>.asked_for     beside an answer: the time of day or the event it answers, epoch ms
     root.trials.t<id>.p<person>.<track>.truth        what really was at that moment, by the track's smoothing rule
     root.trials.t<id>.p<person>.<track>.error        |guess - truth| at that moment
     root.trials.t<id>.p<person>.<track>.base_error   the same for "no change", a flat line at the last value seen
@@ -91,20 +92,23 @@ def track_path(tid, who, track):
 
 
 TEMPLATE = 'trial_track'
-TEMPLATE_SQL = f'create device template {TEMPLATE} (value FLOAT, guess FLOAT, guess_made INT64, truth FLOAT, error FLOAT, base_error FLOAT)'
+TEMPLATE_SQL = f'create device template {TEMPLATE} (value FLOAT, guess FLOAT, guess_made INT64, truth FLOAT, error FLOAT, base_error FLOAT, asked_for INT64)'
+# A server set up before answers carried `asked_for` gets the series added to its template.
+TEMPLATE_ADD_SQL = f'alter device template {TEMPLATE} add (asked_for INT64)'
+WHOLE = ('guess_made', 'asked_for')
 
 
 def insert_body(device, rows):
-    """The REST `insertRecords` body for one device. [rows] are (epoch ms, {series: number}); `guess_made` is
-    a whole number of milliseconds and everything else a decimal, as the template says."""
+    """The REST `insertRecords` body for one device. [rows] are (epoch ms, {series: number}); `guess_made` and
+    `asked_for` are whole numbers of milliseconds and everything else a decimal, as the template says."""
     kept = [(int(t), {k: v for k, v in values.items() if v is not None}) for t, values in rows]
     kept = [(t, values) for t, values in kept if values]
     return {
         'devices': [device] * len(kept),
         'timestamps': [t for t, _ in kept],
         'measurements_list': [list(values) for _, values in kept],
-        'data_types_list': [['INT64' if name == 'guess_made' else 'FLOAT' for name in values] for _, values in kept],
-        'values_list': [[int(v) if name == 'guess_made' else float(v) for name, v in values.items()] for _, values in kept],
+        'data_types_list': [['INT64' if name in WHOLE else 'FLOAT' for name in values] for _, values in kept],
+        'values_list': [[int(v) if name in WHOLE else float(v) for name, v in values.items()] for _, values in kept],
         'is_aligned': False,
     }
 
@@ -250,6 +254,7 @@ def setup(args):
     db.run('create database root.trial_info', exists)
     db.run('create database root.trial_claims', exists)
     db.run(TEMPLATE_SQL, exists + ('Duplicated',))
+    db.run(TEMPLATE_ADD_SQL, exists + ('Duplicated', 'duplicated'))
     db.run(f'set device template {TEMPLATE} to root.trials', exists + ('Template',))
     host = args.host_password or 'Host-' + secrets.token_urlsafe(9)
     for name, password in (('host', host), ('phone', phone), ('student', student)):

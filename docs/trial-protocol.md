@@ -127,7 +127,9 @@ asked, and a skip skips that one asking (a skipped `guess` task leaves the guess
 series `<id>.value` at the moment it was given: the number for `scale`, `number` and `measure`, and for `choice`
 the position of the chosen option, counted from 0. An answer asked with a guess (a `guess` task, or an `after`
 task that follows a guess) also stores
-`<id>.guess_made`, the guess's lock time. A `text` answer stays on the person's phone and is never sent.
+`<id>.guess_made`, the guess's lock time. An answer to an `at` task, or to an `after` task that follows a meal, a dose or a workout, also
+stores `<id>.asked_for`, the asking it answers: the time of day it fell due, or the time of that event. A `text` answer stays on the
+person's phone and is never sent.
 
 ## A trial as a link
 

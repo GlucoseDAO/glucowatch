@@ -69,17 +69,23 @@ no consent form and no host's stream, and sends nothing; it is never the shared 
 part in the shared trial, open the invitation link or QR code from its host: a file carries no
 server.
 
-To pass a trial on, open it and use **Share**: **Show as QR code** (another phone's camera opens
-GlucoWatch at the trial file), **Send the trial file** (Android's share menu), **Save the trial file**, or
-**Edit as a new version**, which changes the title, the description or how far ahead you guess and
-names the version it replaces. The file and the code hold the rules only, never readings or results.
+To pass a trial on, open it and use **Pass on the rules**: **Show the rules as a QR code** (another phone's camera
+opens GlucoWatch at the trial file), **Send the rules to someone** (Android's share menu), **Save the rules as a
+file**, or **Edit the rules as a new version**, which changes the title, the description or how far ahead you guess
+and names the version it replaces. The file and the code hold the rules only, never readings, answers or results,
+and they let nobody into a shared trial: that takes an invitation from its host. Above **Play it on my own** the
+page says that nothing leaves the phone.
 
 ### Questions and measurements
 
 A trial may ask questions besides your readings: once when you take part, with each guess you lock, every so
 often while it runs (a fingerstick value every hour, for example), at set times of day (08:00 and 20:00), or a
 while after something happens: a meal you logged, an insulin dose, the end of a workout, or a guess you locked
-("2 h after each meal"). The question's card says which time or which meal it is for. Meals and doses are read
+("2 h after each meal"). The question's card says which time or which meal it is for. A question after an event
+is asked once for each event, and each one stays until you answer or skip it, or a day passes: two meals an hour
+apart give two cards. A question at a time of day shows only for the latest time that passed; when the next time
+comes, it takes the place of an unanswered earlier one. An answer always goes to the card you typed it on: if that
+asking has passed by the time you tap **Save answers**, the app says so and saves nothing for it. Meals and doses are read
 from your own data source on this phone, and workouts from the ones the app has. They show on the trial's page under the start
 button. Every answer starts blank, and a measurement shows its unit beside the field. **Save answers** keeps the
 ones you answered and leaves blank ones for later; **Skip this question** skips one asking, and a question about a
@@ -141,6 +147,7 @@ This table applies to host/join trials. Solo trials send none of these records.
 | Readings of a kind of data you ticked **Share** for | Only readings taken between **Start sharing** and **Stop sharing**; the last of them may be delivered a moment after you stop | Your own branch of that trial on its server |
 | The curve you drew, when you lock it | At the moment you lock it | The same branch |
 | How far off the guess was, and how far off "no change" was | When the guessed time has passed | The same branch |
+| Your answer to a number, scale or choice question, with the time of day or the meal, dose or workout it was asked for | When you tap **Save answers** | The same branch; a written answer never leaves the phone |
 | Anything else: your history from before Start, other kinds of data, your name, your source's login | Never | Nowhere |
 
 You appear in a trial under a made-up id such as `p3a096533`, new for every trial, so two trials cannot be
@@ -181,7 +188,8 @@ You need nothing but the invitation link the host sent you.
 1. Open the invitation link on your phone (tap it in a chat, or scan its QR code), or open **Trials**, tap **Join a
    trial** and paste it.
 2. The app shows what the trial asks for. Untick anything you do not want to share. **Predict** can only be
-   ticked for data you share.
+   ticked for data you share. Right above **Join**, **What Join sends** lists what goes to which server as the
+   boxes stand now, and what stays on the phone (written answers always do).
 3. Tap **Join**, and **Start** when you are ready.
 
 

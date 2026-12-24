@@ -14,7 +14,9 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import glucowatch.core.GlucoseUnit
 import glucowatch.core.trial.BadTrial
+import glucowatch.core.trial.DueTask
 import kotlin.math.roundToInt
 import glucowatch.core.trial.GuessRefused
 import glucowatch.core.trial.Outgoing
@@ -218,11 +220,22 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             .setPositiveButton("Done", null).show()
     }
 
-    /** Send and Save, for any trial file on screen. */
+    /**
+     * Send and Save, for any trial file on screen. Each button says what the person who gets it can do, with the
+     * explanation right under it: the file holds the rules only, never readings or results, and joining a shared trial
+     * still needs the host's invitation (gluco-astra's walk: people sent the rules meaning to invite).
+     */
     private fun shareButtons(into: LinearLayout, trial: TrialProtocol) {
-        into.addView(button("Show as QR code", tag = "file-qr") { showQr(trial) })
-        into.addView(button("Send the trial file", tag = "file-send") { sendFile(trial) })
-        into.addView(button("Save the trial file", tag = "file-save") { saveFile(trial) })
+        into.addView(caption("Pass on the rules"))
+        into.addView(note("The trial file holds the rules only: the title, what is guessed and asked, and for how long. " +
+            "Never readings, guesses, answers or results. Whoever gets it can play it on their own or make a new version; " +
+            "it does not let anyone into a shared trial."))
+        into.addView(button("Show the rules as a QR code", tag = "file-qr") { showQr(trial) })
+        into.addView(note("For a phone next to you: its camera opens the rules in GlucoWatch."))
+        into.addView(button("Send the rules to someone", tag = "file-send") { sendFile(trial) })
+        into.addView(note("As a file, through a chat or mail app you pick."))
+        into.addView(button("Save the rules as a file", tag = "file-save") { saveFile(trial) })
+        into.addView(note("Into a folder you pick, for yourself."))
     }
 
     /**
@@ -301,12 +314,12 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         if (trial.streamed) body.addView(note("In the shared trial everyone guesses the host's readings. On your own you guess your own."))
         shareButtons(body, trial)
         val said = note("")
+        body.addView(plain(soloKeeps(trial), "solo-keeps"))
         body.addView(button("Play it on my own", primary = true, tag = "file-solo") {
             val entry = try { TrialEntry.soloFrom(trial, PhoneSettingsStore(this).load().accountKey) }
                 catch (e: BadTrial) { said.text = "⚠ ${e.message}"; return@button }
             store.save(entry); entries += entry; open(entry)
         })
-        body.addView(note("A copy of its rules for you alone: your readings, guesses and results stay on this phone."))
         body.addView(said)
         body.addView(note("To join the shared trial, open the invitation link or QR code from its host."))
         body.addView(button("Back") { page = "list"; show() })
@@ -587,7 +600,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private fun showHost(entry: TrialEntry) {
         val host = entry.host ?: return
         body.addView(caption("You host this trial"))
-        body.addView(note("Each person you invite gets one invitation link. It lets them into this trial only, and they write only their own " +
+        body.addView(note("Each person you invite gets one invitation link, which lets that one person join this shared trial; send each link to one person only. They write only their own " +
             if (entry.trial.streamed) "guesses and scores." else "readings."))
         if (entry.trial.streamed) body.addView(note("Everyone you invite guesses your readings. Stream them below; they keep going with the screen closed, at the interval you choose."))
         val count = field("How many", "1").apply { inputType = InputType.TYPE_CLASS_NUMBER }
@@ -624,7 +637,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             val label = note(if (mine) "${invitation.label} (this phone)" else invitation.label)
             labels[invitation.person] = label
             body.addView(row(label, row(
-                button("Share", tag = "share:${invitation.person}") {
+                button("Send", tag = "share:${invitation.person}") {
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, invitation.link), "Invitation to ${entry.trial.title}"))
                 }, button("Copy", tag = "copy:${invitation.person}") {
                     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Trial invitation", invitation.link))
@@ -728,13 +741,17 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             "The host and the people with the trial's dashboard see them under a made-up id, never your name. " +
             "Predict also sends the guesses you draw and how close they were. This trial asks for:"))
         val known = TrialRunner.available.toMap()
+        val server = invite.endpoint.url.substringAfter("://").substringBefore('/').substringBefore(':')
+        val sends = plain("", "join-sends")
+        var boxesNow: () -> Map<String, TrackChoice> = { emptyMap() }
+        val sendsRefresh = { sends.text = joinSends(trial, server, boxesNow()) }
         val boxes = trial.tracks.map { rules ->
             // In a streamed trial the readings are the host's: this phone need not have the track at all.
             val has = trial.streamed || rules.track in known
             val shareBox = (if (trial.streamed) CheckBox(this).apply { text = "Watch the host's ${known[rules.track] ?: rules.track}"; isChecked = true; setTextColor(Brand.TEXT); textSize = 16f }
                 else share(known[rules.track] ?: rules.track, has)).apply { isEnabled = has }
             val predictBox = predict(has && rules.predict).apply { isEnabled = has && rules.predict; visibility = if (rules.predict) View.VISIBLE else View.INVISIBLE }
-            into.addView(row(shareBox, predictBox)); bind(shareBox, predictBox, canPredict = rules.predict)
+            into.addView(row(shareBox, predictBox)); bind(shareBox, predictBox, canPredict = rules.predict) { sendsRefresh() }
             if (!has) into.addView(note("This phone has no ${rules.track} to share."))
             Triple(rules.track, shareBox, predictBox)
         }
@@ -743,6 +760,10 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             into.addView(note(consentText(consent)))
             CheckBox(this).apply { text = "I have read this and agree to take part"; tag = "consent"; setTextColor(Brand.TEXT); textSize = 16f }.also(into::addView)
         }
+        boxesNow = { boxes.associate { (track, shareBox, predictBox) -> track to TrackChoice(shareBox.isChecked, predictBox.isChecked) } }
+        // What Join sends, and to whom, right above the button: the newly shared data where the decision is made.
+        into.addView(caption("What Join sends"))
+        into.addView(sends); sendsRefresh()
         // What Join answers stands beside the button: above a long data protection notice it would be off the screen.
         val said = note("").apply { tag = "joinSaid" }
         // A trial this phone left is joined again only by a second tap on this offer, after the first one said so.
@@ -851,7 +872,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                     addView(TextView(this@TrialsActivity).apply { text = "#$place of ${ranked.size}"; textSize = 34f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT) })
                     val top = kotlin.math.ceil(100.0 * place / ranked.size).toInt()
                     addView(TextView(this@TrialsActivity).apply {
-                        text = "Top $top %  ·  your error ${one(ranked[mine].meanError)} ${rules.unit}" +
+                        text = "Top $top %  ·  your error ${err(rules, ranked[mine].meanError)} ${errorUnit(rules)}" +
                             if (ranked[mine].beatNoChange) "  ·  you beat \"no change\"" else ""
                         textSize = 15f; setTextColor(Brand.TEXT)
                     })
@@ -868,13 +889,13 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 })
                 if (ranked.isEmpty()) { addView(note("No guess has been scored yet. The board fills as guesses are scored.")); return@apply }
                 addView(row(cell("#", 0.7f, color = Brand.MUTED), cell("Player", 2.6f, color = Brand.MUTED),
-                    cell("Scored", 1.2f, color = Brand.MUTED, end = true), cell("Error, ${rules.unit}", 2f, color = Brand.MUTED, end = true), head = true))
+                    cell("Scored", 1.2f, color = Brand.MUTED, end = true), cell("Error, ${errorUnit(rules)}", 2f, color = Brand.MUTED, end = true), head = true))
                 ranked.take(20).forEachIndexed { i, standing ->
                     val you = standing.person == me
                     val medal = when (i) { 0 -> "🥇"; 1 -> "🥈"; 2 -> "🥉"; else -> "${i + 1}" }
                     addView(row(cell(medal, 0.7f, bold = true), cell(if (you) "You" else "Player ${i + 1}", 2.6f, bold = you),
                         cell("${standing.scored}", 1.2f, color = Brand.MUTED, end = true),
-                        cell(one(standing.meanError) + if (standing.beatNoChange) " ✓" else "", 2f, bold = true, end = true), you = you).apply {
+                        cell(err(rules, standing.meanError) + if (standing.beatNoChange) " ✓" else "", 2f, bold = true, end = true), you = you).apply {
                         tag = "board:${rules.track}:$i"
                     })
                 }
@@ -1090,10 +1111,11 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 consentText(consent)))
             body.addView(button("Withdraw consent", tag = "withdraw") { withdraw(entry, consent) })
         }
-        body.addView(caption("Share"))
-        body.addView(note("The trial file holds its rules, never readings or results. Someone who gets it sees what it asks and can play it on their own."))
         shareButtons(body, entry.file ?: entry.trial)
-        body.addView(button("Edit as a new version", tag = "edit") { showEdit(entry.file ?: entry.trial) })
+        if (entry.host != null) body.addView(note("To let someone into this shared trial, send them an invitation from \"You host this trial\" above."))
+        else if (!entry.localOnly) body.addView(note("To let someone into this shared trial, ask its host for an invitation for them."))
+        body.addView(button("Edit the rules as a new version", tag = "edit") { showEdit(entry.file ?: entry.trial) })
+        body.addView(note("Makes a new file that names this one; this trial stays as it is."))
         body.addView(caption("This trial"))
         body.addView(note(if (entry.localOnly) "Stored only on this phone" else "Trial ${entry.id.take(12)}" + (entry.mine ?: entry.host)?.let { " · on ${it.url.substringAfter("://").substringBefore('/')}" }.orEmpty()))
         // Leaving stands apart from Share and Edit, with what it does beside it, so a hurried tap does not reach it.
@@ -1194,8 +1216,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             again.visibility = lock.visibility
             body.addView(hint); body.addView(row(lock, again))
             val (mine, flat, count) = session.standing(rules.track)
-            if (count > 0) body.addView(note("Average error of your guesses: ${one(mine)} ${rules.unit}, over $count. " +
-                "Average error of \"no change\" on the same guesses: ${one(flat)} ${rules.unit}."))
+            if (count > 0) body.addView(note("Average error of your guesses: ${err(rules, mine)} ${errorUnit(rules)}, over $count. " +
+                "Average error of \"no change\" on the same guesses: ${err(rules, flat)} ${errorUnit(rules)}."))
             // The models that played beside the person (x-models, or the forecaster chosen on the Model tab), run once at each lock.
             val playing = session.openModels(rules.track).keys
             if (playing.isNotEmpty()) body.addView(note("Locked beside your guess: ${playing.sorted().joinToString(", ")}'s forecast."))
@@ -1206,7 +1228,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 body.addView(note(when {
                     m == null -> "$name: not compared yet. It has run beside none of your scored guesses."
                     m.error == null -> "$name: not scored yet. Compared with you on 0 guesses."
-                    else -> "$name: average error ${one(m.error)} ${rules.unit}, over ${m.scored}. Compared with you on ${m.paired} guesses: you were closer in ${m.personCloser}."
+                    else -> "$name: average error ${err(rules, m.error)} ${errorUnit(rules)}, over ${m.scored}. Compared with you on ${m.paired} guesses: you were closer in ${m.personCloser}."
                 }))
             }
         }
@@ -1215,11 +1237,13 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             body.addView(caption("Latest results"))
             results.forEach { r ->
                 val name = known[r.track] ?: r.track
+                val rules = trial.track(r.track)
+                fun e(v: Double?) = if (rules == null) one(v) else err(rules, v)
                 body.addView(note(if (r.error == null) "${clock.format(Instant.ofEpochMilli(r.lockedMs))} $name: too few readings came (${r.known} of ${r.of}), not scored"
-                    else "${clock.format(Instant.ofEpochMilli(r.lockedMs))} $name: average error ${one(r.error)}, \"no change\" ${one(r.baseError)}" +
+                    else "${clock.format(Instant.ofEpochMilli(r.lockedMs))} $name: average error ${e(r.error)}${rules?.let { " " + errorUnit(it) }.orEmpty()}, \"no change\" ${e(r.baseError)}" +
                         (if (r.baseError != null && r.error!! < r.baseError!!) "  ✓" else "") +
                         session.modelResults.filter { it.track == r.track && it.lockedMs == r.lockedMs && it.error != null }
-                            .joinToString("") { ", ${it.model} ${one(it.error)}" }))
+                            .joinToString("") { ", ${it.model} ${e(it.error)}" }))
             }
         }
         // The settings come after the game: most people choose nothing here.
@@ -1247,11 +1271,13 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             body.addView(caption(if (due.size == 1) "A question for you" else "${due.size} questions for you"))
             body.addView(note(if (entry.localOnly) "Your answers stay on this phone. Answer what you like; one left blank stays here for later."
                 else "Your answers go to this trial under your number p${session.person}, never your name. Answer what you like; one left blank stays here for later."))
-            val readers = mutableListOf<Pair<TrialTask, () -> String>>()
+            val readers = mutableListOf<Pair<DueTask, () -> String>>()
             val said = note("")
             for (asked in due) {
                 val task = asked.task
-                val key = "${entry.id}/${task.id}"
+                // A draft belongs to the asking shown (this meal, this time of day), never to whichever asking of the
+                // same question is due when Save is tapped (gluco-astra 654587019).
+                val key = "${entry.id}/${asked.key}"
                 val card = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(10))
                     background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setStroke(dp(1), Brand.MUTED) }
@@ -1261,28 +1287,31 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 card.addView(note(when (task.`when`) {
                     TrialTask.JOIN -> "Asked once."
                     TrialTask.GUESS -> "About your guess locked at ${clock.format(Instant.ofEpochMilli(asked.guessMs!!))}."
-                    TrialTask.AT -> "Asked at ${TrialTask.spoken(task.at)}. This one is for ${clock.format(Instant.ofEpochMilli(asked.forMs!!))}."
+                    TrialTask.AT -> "Asked at ${TrialTask.spoken(task.at)}. This one is for ${clock.format(Instant.ofEpochMilli(asked.forMs!!))}, until the next time comes."
                     TrialTask.AFTER -> "Asked ${TrialTask.afterWords(task)}. This one is for your " + when (task.after) {
                         TrialTask.MEAL -> "meal at "; TrialTask.BOLUS -> "insulin dose at "; TrialTask.WORKOUT -> "workout that ended at "
                         else -> "guess locked at "
                     } + "${clock.format(Instant.ofEpochMilli(asked.forMs!!))}."
                     else -> "Asked ${every(task.everyS)} while the trial runs."
                 }))
-                readers += task to answerInput(card, task, key)
+                readers += asked to answerInput(card, task, key)
                 val skipWords = if (asked.guessMs != null) "Skip this question (your guess stays locked)" else "Skip this question"
-                card.addView(button(skipWords, tag = "skip:${task.id}") {
-                    session.skip(task.id, System.currentTimeMillis()); answerDrafts.remove(key)
+                card.addView(button(skipWords, tag = "skip:${asked.key}") {
+                    try { session.skip(task.id, System.currentTimeMillis(), asking = asked.key) }
+                    catch (e: GuessRefused) { answerDrafts.remove(key); status[entry.id] = "⚠ \"${task.prompt}\": ${e.message}"; show(); return@button }
+                    answerDrafts.remove(key)
                     scope.launch { runner.send(entry, Outgoing(task.id, emptyList())); if (current === entry) show() }
                 })
             }
             body.addView(button("Save answers", primary = true, tag = "save-answers") {
                 val now = System.currentTimeMillis()
-                val filled = readers.map { (task, read) -> task to read() }.filter { it.second.isNotBlank() }
+                val filled = readers.map { (asked, read) -> asked to read() }.filter { it.second.isNotBlank() }
                 if (filled.isEmpty()) { said.text = "Nothing to save yet: every answer is still blank. Type or pick one, or skip it."; return@button }
                 val outs = mutableListOf<Outgoing>()
                 val problems = mutableListOf<String>()
-                for ((task, typed) in filled) {
-                    try { outs += session.answer(task.id, typed, now); answerDrafts.remove("${entry.id}/${task.id}") }
+                for ((asked, typed) in filled) {
+                    val task = asked.task
+                    try { outs += session.answer(task.id, typed, now, asking = asked.key); answerDrafts.remove("${entry.id}/${asked.key}") }
                     catch (e: GuessRefused) { problems += "\"${task.prompt}\": ${e.message}" }
                 }
                 said.text = problems.joinToString("\n") { "⚠ $it" }
@@ -1592,6 +1621,11 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     // ---- small views ----
 
     private fun one(value: Double?) = if (value == null) "—" else "%.1f".format(java.util.Locale.ROOT, value)
+    /** The unit a track's errors are shown in: glucose in the person's own unit, as its chart is; the trial keeps mg/dL. */
+    private fun errorUnit(rules: TrialRules): String = if (rules.track == TrialRunner.GLUCOSE) PhoneSettingsStore(this).load().unit.label else rules.unit
+    /** An error of [rules]'s track, without its unit, in the unit [errorUnit] names. */
+    private fun err(rules: TrialRules, value: Double?): String =
+        if (value == null || rules.track != TrialRunner.GLUCOSE) one(value) else PhoneSettingsStore(this).load().unit.let { u -> if (u == GlucoseUnit.MMOL) "%.1f".format(java.util.Locale.ROOT, u.convert(value)) else one(value) }
     private fun title(text: String) = TextView(this).apply { this.text = text; textSize = 22f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT); setPadding(0, dp(10), 0, dp(4)) }
     private fun caption(text: String) = TextView(this).apply { this.text = text; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT); setPadding(0, dp(18), 0, dp(2)) }
     private fun note(text: String) = TextView(this).apply { this.text = text; textSize = 14f; setTextColor(Brand.MUTED); setPadding(0, dp(4), 0, dp(4)) }
@@ -1638,10 +1672,51 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         addView(first, LinearLayout.LayoutParams(0, -2, 1.4f)); addView(second, LinearLayout.LayoutParams(0, -2, 1f))
     }
     /** A track that is not shared cannot be guessed: unticking Share unticks and locks Predict. */
-    private fun bind(shareBox: CheckBox, predictBox: CheckBox, canPredict: Boolean = true) {
+    private fun bind(shareBox: CheckBox, predictBox: CheckBox, canPredict: Boolean = true, changed: () -> Unit = {}) {
         predictBox.isEnabled = shareBox.isChecked && canPredict
         if (!shareBox.isChecked) predictBox.isChecked = false
-        shareBox.setOnCheckedChangeListener { _, shared -> predictBox.isEnabled = shared && canPredict; if (!shared) predictBox.isChecked = false }
+        shareBox.setOnCheckedChangeListener { _, shared -> predictBox.isEnabled = shared && canPredict; if (!shared) predictBox.isChecked = false; changed() }
+        predictBox.setOnCheckedChangeListener { _, _ -> changed() }
+    }
+
+    /**
+     * What Join sends and who receives it, read from the boxes as they are ticked now. It stands right above Join, in
+     * the text's full colour and size, so a person in a hurry reads it at the moment they decide (gluco-astra's walk).
+     */
+    private fun joinSends(trial: TrialProtocol, server: String, ticked: Map<String, TrackChoice>): String = buildString {
+        val known = TrialRunner.available.toMap()
+        fun name(track: String) = (known[track] ?: track.replace('_', ' ')).lowercase()
+        val sent = mutableListOf<String>()
+        val kept = mutableListOf<String>()
+        if (trial.streamed) {
+            if (ticked.values.any { it.share }) sent += "the guesses you draw and how close they came"
+            kept += "your own glucose and heart rate"
+        } else trial.tracks.forEach { rules ->
+            val choice = ticked[rules.track]
+            when {
+                choice == null || !choice.share -> kept += "your ${name(rules.track)}"
+                choice.predict -> sent += "your ${name(rules.track)} readings, and the guesses you draw of them"
+                rules.predict -> sent += "your ${name(rules.track)} readings (you chose not to guess them)"
+                else -> sent += "your ${name(rules.track)} readings (nobody guesses these)"
+            }
+        }
+        val answered = trial.tasks.filter { it.answer != TrialTask.TEXT }
+        val written = trial.tasks.filter { it.answer == TrialTask.TEXT }
+        if (answered.isNotEmpty()) sent += "your answers, when you save them, to " + answered.joinToString(", ") { "\"${it.prompt}\"" } + ". You can skip any of them"
+        if (written.isNotEmpty()) kept += "your written answers"
+        append("Join sends to the trial's server, $server. The host and the people with its dashboard see it under a made-up id, never your name.\n")
+        append(if (sent.isEmpty()) "• Nothing yet: tick something above to take part.\n" else sent.joinToString("") { "• " + it.replaceFirstChar(Char::uppercase).trimEnd('.') + ".\n" })
+        if (kept.isNotEmpty()) append("\nStays on this phone: ${kept.joinToString(", ")}.")
+    }.trim()
+
+    /** The same for a solo game: nothing leaves the phone. */
+    private fun soloKeeps(trial: TrialProtocol): String =
+        "Nothing leaves this phone. Your readings, " + (if (trial.tasks.isNotEmpty()) "your answers, " else "") +
+            "your guesses and your results stay here, and nobody else sees them."
+
+    /** A box of plain text in full colour, for what a person must read before a button. */
+    private fun plain(text: String, tag: String) = TextView(this).apply {
+        this.text = text; this.tag = tag; textSize = 16f; setTextColor(Brand.TEXT); setPadding(0, dp(10), 0, dp(6))
     }
 
     private companion object {

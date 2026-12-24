@@ -145,13 +145,21 @@ class TrialSession(
      * The tasks the person is asked at [nowMs], in the trial's order: a "join" task until it is answered or skipped,
      * a "guess" task for the latest guess until it is answered or skipped, and an "every" task at the start and then
      * [TrialTask.everyS] after its last answer or skip. An "at" task is asked at its latest time of day passed while the
-     * session shares, until that asking is answered or skipped or the next time comes; an "after" task once its delay
-     * has passed after the latest event of its kind while the session shares, for at most [AFTER_WINDOW_MS]. Only
+     * session shares, until that asking is answered or skipped or the next time comes (the later time replaces it); an
+     * "after" task once its delay has passed after each event of its kind while the session shares, for at most
+     * [AFTER_WINDOW_MS], one asking per event, oldest first, so two meals an hour apart are both asked. Only
      * "join" tasks are asked while the session does not run. Times of day are read in [zone].
      */
-    fun due(nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<DueTask> = trial.tasks.mapNotNull { task ->
+    fun due(nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<DueTask> = trial.tasks.flatMap { task ->
         val mine = answered.filter { it.task == task.id }
-        when (task.`when`) {
+        if (task.`when` == TrialTask.AFTER) {
+            val since = sharingSince
+            val delayMs = task.delayS * 1000L
+            return@flatMap if (!running || since == null) emptyList()
+                else events(task.after).filter { it >= since && it + delayMs <= nowMs && nowMs - it - delayMs <= AFTER_WINDOW_MS && mine.none { a -> a.forMs == it } }
+                    .sorted().map { event -> DueTask(task, if (task.after == TrialTask.GUESS) event else null, event) }
+        }
+        listOfNotNull(when (task.`when`) {
             TrialTask.JOIN -> if (mine.isEmpty()) DueTask(task, null) else null
             TrialTask.GUESS -> {
                 val lock = latestLock()
@@ -170,16 +178,19 @@ class TrialSession(
                 val occasion = if (!running || since == null) null else lastOccasion(task, since, nowMs, zone)
                 if (occasion == null || mine.any { it.forMs == occasion }) null else DueTask(task, null, occasion)
             }
-            TrialTask.AFTER -> {
-                val since = sharingSince
-                val delayMs = task.delayS * 1000L
-                val event = if (!running || since == null) null
-                    else events(task.after).filter { it >= since && it + delayMs <= nowMs && nowMs - it - delayMs <= AFTER_WINDOW_MS }.maxOrNull()
-                if (event == null || mine.any { it.forMs == event }) null
-                else DueTask(task, if (task.after == TrialTask.GUESS) event else null, event)
-            }
             else -> null
-        }
+        })
+    }
+
+    /**
+     * The asking an answer or a skip is for: the one shown as [asking] (a [DueTask.key]), refused when it is no longer
+     * asked (its time passed or a later one replaced it while the person typed), or else the first asking of [taskId].
+     */
+    private fun asking(taskId: String, asking: String?, nowMs: Long, zone: java.time.ZoneId): DueTask {
+        val due = due(nowMs, zone)
+        return if (asking != null) due.firstOrNull { it.key == asking }
+            ?: throw GuessRefused("This one is no longer asked: its time passed or a newer one took its place. Nothing was saved for it; read the questions again")
+        else due.firstOrNull { it.task.id == taskId } ?: throw GuessRefused("This question is not asked now")
     }
 
     /** The latest of [task]'s times of day at or before [nowMs], if it is not before [since]. */
@@ -195,12 +206,14 @@ class TrialSession(
     }
 
     /**
-     * Takes the person's [input] for [taskId], asked as [due] said, and returns its row to send: the number under
-     * [TrialLayout.VALUE], with [TrialLayout.GUESS_MADE] for one asked with a guess. A text answer stays on the phone
+     * Takes the person's [input] for [taskId], for the asking [asking] (a [DueTask.key]; the first one due when null),
+     * asked as [due] said, and returns its row to send: the number under
+     * [TrialLayout.VALUE], with [TrialLayout.GUESS_MADE] for one asked with a guess and [TrialLayout.ASKED_FOR] for an
+     * "at" or "after" task, the asking it answers. A text answer stays on the phone
      * and sends nothing. Refused, with the reason, for a task not due, a blank input or a value out of range.
      */
-    fun answer(taskId: String, input: String, nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Outgoing {
-        val asked = due(nowMs, zone).firstOrNull { it.task.id == taskId } ?: throw GuessRefused("This question is not asked now")
+    fun answer(taskId: String, input: String, nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), asking: String? = null): Outgoing {
+        val asked = asking(taskId, asking, nowMs, zone)
         val task = asked.task
         val typed = input.trim()
         if (typed.isEmpty()) throw GuessRefused("Nothing was typed for \"${task.prompt}\"")
@@ -217,13 +230,16 @@ class TrialSession(
         answered += TaskAnswer(task.id, nowMs, value, text, asked.guessMs, forMs = asked.forMs)
         trimAnswers()
         if (value == null) return Outgoing(task.id, emptyList())
-        val columns = buildMap<String, Double?> { put(TrialLayout.VALUE, value); asked.guessMs?.let { put(TrialLayout.GUESS_MADE, it.toDouble()) } }
+        val columns = buildMap<String, Double?> { put(TrialLayout.VALUE, value); asked.guessMs?.let { put(TrialLayout.GUESS_MADE, it.toDouble()) }; asked.forMs?.takeIf { it != asked.guessMs }?.let { put(TrialLayout.ASKED_FOR, it.toDouble()) } }
         return Outgoing(task.id, listOf(TrialRow(nowMs, columns)))
     }
 
-    /** Skips [taskId] for this asking: it is not asked again until its next time. A skip never touches a guess. */
-    fun skip(taskId: String, nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()) {
-        val asked = due(nowMs, zone).firstOrNull { it.task.id == taskId } ?: return
+    /**
+     * Skips [taskId] for this asking ([asking], the [DueTask.key] shown, refused like [answer] when it is no longer
+     * asked): it is not asked again until its next time. A skip never touches a guess.
+     */
+    fun skip(taskId: String, nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), asking: String? = null) {
+        val asked = try { asking(taskId, asking, nowMs, zone) } catch (e: GuessRefused) { if (asking != null) throw e else return }
         answered += TaskAnswer(asked.task.id, nowMs, null, null, asked.guessMs, skipped = true, forMs = asked.forMs)
         trimAnswers()
     }

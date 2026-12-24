@@ -28,6 +28,7 @@ class IotdbFailure(message: String) : TrialFailure(message)
  *     root.trials.t<id>.p<person>.<track>.truth        what really was at that moment, by the track's smoothing rule
  *     root.trials.t<id>.p<person>.<track>.error        |guess - truth| at that moment
  *     root.trials.t<id>.p<person>.<track>.base_error   the same for "no change"
+ *     root.trials.t<id>.p<person>.<task>.asked_for     beside an answer: the asking it answers (a time of day it fell due, or the event it follows), epoch ms
  *     root.trials.t<id>.p<person>.consent.given        1 when the person agreed to the trial's consent form, 0 when they withdrew
  *     root.trial_info.t<id>.protocol                   the trial file itself, as text
  *     root.trial_claims.t<id>.p<person>.device         which phone took a per-person invitation
@@ -44,6 +45,10 @@ object TrialLayout {
     const val TRUTH = "truth"
     const val ERROR = "error"
     const val BASE_ERROR = "base_error"
+    /** Beside an answer to an "at" or "after" task: the time of day it fell due, or the event it follows, epoch ms. */
+    const val ASKED_FOR = "asked_for"
+    /** The series written as whole milliseconds; every other one is a decimal. */
+    val WHOLE = setOf(GUESS_MADE, ASKED_FOR)
 
     fun shortId(trialId: String): String = "t${trialId.take(12)}"
 
@@ -69,7 +74,7 @@ object TrialLayout {
     }
 
     /**
-     * The body of IoTDB's REST `insertRecords` for one device. `guess_made` is a whole number of
+     * The body of IoTDB's REST `insertRecords` for one device. `guess_made` and `asked_for` are whole numbers of
      * milliseconds and every other series a decimal, as the trial's template in IoTDB says; with the types
      * stated here, a series is created right even where no template was set up.
      */
@@ -80,11 +85,11 @@ object TrialLayout {
             put("timestamps", buildJsonArray { kept.forEach { add(JsonPrimitive(it.first)) } })
             put("measurements_list", buildJsonArray { kept.forEach { (_, values) -> add(buildJsonArray { values.keys.forEach { add(JsonPrimitive(it)) } }) } })
             put("data_types_list", buildJsonArray {
-                kept.forEach { (_, values) -> add(buildJsonArray { values.keys.forEach { add(JsonPrimitive(if (it == GUESS_MADE) "INT64" else "FLOAT")) } }) }
+                kept.forEach { (_, values) -> add(buildJsonArray { values.keys.forEach { add(JsonPrimitive(if (it in WHOLE) "INT64" else "FLOAT")) } }) }
             })
             put("values_list", buildJsonArray {
                 kept.forEach { (_, values) -> add(buildJsonArray {
-                    values.forEach { (name, value) -> add(if (name == GUESS_MADE) JsonPrimitive(value!!.toLong()) else JsonPrimitive(value!!)) }
+                    values.forEach { (name, value) -> add(if (name in WHOLE) JsonPrimitive(value!!.toLong()) else JsonPrimitive(value!!)) }
                 }) }
             })
             put("is_aligned", false)

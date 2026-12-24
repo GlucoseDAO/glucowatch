@@ -83,7 +83,8 @@ class TrialTasksTest {
         assertTrue(s.due(at(9, 30), utc).none { it.task.id == "mood" })
         val evening = s.due(at(20, 5), utc).single { it.task.id == "mood" }
         assertEquals(at(20), evening.forMs)
-        s.answer("mood", "4", at(20, 6), utc)
+        // The answer's row says which asking it answers, so a server reads the 20:00 answer as the 20:00 one.
+        assertEquals(mapOf(TrialLayout.VALUE to 4.0, TrialLayout.ASKED_FOR to at(20).toDouble()), s.answer("mood", "4", at(20, 6), utc).rows.single().values)
         assertEquals(at(20), s.answers.last().forMs)
         assertTrue(s.due(at(23), utc).none { it.task.id == "mood" })
         // Missed in the morning: still asked at noon, then the evening's asking takes its place.
@@ -100,11 +101,41 @@ class TrialTasksTest {
         assertTrue(s.due(at(13, 59), utc).none { it.task.id == "after_meal" })
         val due = s.due(at(14), utc).single { it.task.id == "after_meal" }
         assertEquals(at(12), due.forMs)
-        s.answer("after_meal", "7.2", at(14, 5))
+        assertEquals(at(12).toDouble(), s.answer("after_meal", "7.2", at(14, 5), utc).rows.single().values[TrialLayout.ASKED_FOR])
         assertTrue(s.due(at(15), utc).none { it.task.id == "after_meal" })
         s.noteEvents(TrialTask.MEAL, listOf(at(12), at(18)), at(18))
         assertEquals(at(18), s.due(at(20), utc).single { it.task.id == "after_meal" }.forMs)
         assertTrue(s.due(at(20, 1, day = 1), utc).none { it.task.id == "after_meal" })
+    }
+
+    @Test fun `two meals are both asked, and an answer or a skip typed for one never lands on the other`() {
+        // gluco-astra 654587019: meals at 12:00 and 13:00, asked 2 h after each.
+        val s = timedSession().apply { start(at(9)) }
+        s.noteEvents(TrialTask.MEAL, listOf(at(12), at(13)), at(13))
+        val shown = s.due(at(14, 59), utc).filter { it.task.id == "after_meal" }
+        assertEquals(listOf(at(12)), shown.map { it.forMs })
+        // Saved just after 15:00, when the 13:00 meal is asked too: the answer goes to the 12:00 one it was typed for.
+        val both = s.due((at(15) + 30_000), utc).filter { it.task.id == "after_meal" }
+        assertEquals(listOf(at(12), at(13)), both.map { it.forMs })
+        val row = s.answer("after_meal", "7.1", (at(15) + 30_000), utc, asking = shown.single().key).rows.single()
+        assertEquals(at(12).toDouble(), row.values[TrialLayout.ASKED_FOR])
+        assertEquals(listOf(at(13)), s.due(at(15, 1), utc).filter { it.task.id == "after_meal" }.map { it.forMs })
+        // A skip carries its asking the same way.
+        val second = s.due(at(15, 1), utc).single { it.task.id == "after_meal" }
+        s.skip("after_meal", at(15, 2), utc, asking = second.key)
+        assertTrue(s.due(at(15, 3), utc).none { it.task.id == "after_meal" })
+        assertEquals(listOf(at(12), at(13)), s.answers.filter { it.task == "after_meal" }.map { it.forMs })
+    }
+
+    @Test fun `an answer or a skip for an asking that is gone is refused, never moved to another`() {
+        val s = timedSession().apply { start(at(7)) }
+        // Shown at 19:59 for 08:00; saved at 20:01, when 20:00 has replaced it.
+        val morning = s.due(at(19, 59), utc).single { it.task.id == "mood" }
+        assertEquals(at(8), morning.forMs)
+        assertFailsWith<GuessRefused> { s.answer("mood", "3", at(20, 1), utc, asking = morning.key) }
+        assertFailsWith<GuessRefused> { s.skip("mood", at(20, 1), utc, asking = morning.key) }
+        assertEquals(at(20), s.due(at(20, 1), utc).single { it.task.id == "mood" }.forMs)
+        assertTrue(s.answers.none { it.task == "mood" })
     }
 
     @Test fun `a question after a guess is tied to that guess`() {

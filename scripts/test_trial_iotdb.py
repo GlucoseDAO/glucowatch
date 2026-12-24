@@ -28,7 +28,7 @@ class LayoutTest(unittest.TestCase):
 
     def test_one_template_types_every_series_of_every_track(self):
         self.assertEqual(TEMPLATE_SQL, 'create device template trial_track '
-                         '(value FLOAT, guess FLOAT, guess_made INT64, truth FLOAT, error FLOAT, base_error FLOAT)')
+                         '(value FLOAT, guess FLOAT, guess_made INT64, truth FLOAT, error FLOAT, base_error FLOAT, asked_for INT64)')
 
 
 class InsertBodyTest(unittest.TestCase):
