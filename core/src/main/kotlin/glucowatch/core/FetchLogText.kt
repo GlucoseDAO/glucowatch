@@ -61,6 +61,25 @@ object FetchLogText {
         return lines.size > 1
     }
 
+    /** How long a share's copies stay readable before a later share deletes them. */
+    const val SHARE_KEEP_MS = 24L * 60 * 60 * 1000
+
+    /**
+     * A new folder under [root] for one share's copies, so a second share never replaces the files a first recipient
+     * may still read (gluco-astra, 2026-12-24). Folders of earlier shares older than [SHARE_KEEP_MS] are deleted.
+     */
+    fun shareFolder(root: java.io.File, now: Long): java.io.File {
+        root.mkdirs()
+        root.listFiles()?.filter { it.isDirectory && (it.name.substringBefore('-').toLongOrNull() ?: 0L) < now - SHARE_KEEP_MS }
+            ?.forEach { it.deleteRecursively() }
+        var n = 0
+        while (true) {
+            val folder = java.io.File(root, "$now-$n")
+            if (folder.mkdir()) return folder
+            n++
+        }
+    }
+
     /** The lines to keep: the last week, and at most half the size cap, so a file never grows past [MAX_BYTES]. */
     fun trimmed(lines: List<String>, now: Long, zone: ZoneId = ZoneId.systemDefault(), maxBytes: Long = MAX_BYTES): List<String> {
         val since = format(now - KEEP_MS, zone)

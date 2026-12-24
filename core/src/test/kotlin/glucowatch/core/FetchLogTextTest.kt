@@ -128,6 +128,31 @@ class FetchLogTextTest {
     }
 
     @Test
+    fun `a second share never replaces the copy a first recipient reads`() {
+        val now = FetchLogText.millis("2026-12-24 12:00:00", zone)!!
+        val dir = kotlin.io.path.createTempDirectory("fetchlog").toFile()
+        try {
+            val live = java.io.File(dir, "phone-refresh-log.csv")
+            live.writeText(log(line("2026-12-24 11:55:00")).joinToString("\n", postfix = "\n"))
+            val root = java.io.File(dir, "share")
+            val first = java.io.File(FetchLogText.shareFolder(root, now), live.name)
+            assertTrue(FetchLogText.snapshot(live, first, now, zone))
+            live.appendText(line("2026-12-24 12:00:00") + "\n")
+            val second = java.io.File(FetchLogText.shareFolder(root, now), live.name)
+            assertTrue(FetchLogText.snapshot(live, second, now, zone))
+            assertTrue(first.path != second.path)
+            assertEquals(log(line("2026-12-24 11:55:00")), first.readLines())
+            assertEquals(log(line("2026-12-24 11:55:00"), line("2026-12-24 12:00:00")), second.readLines())
+            // A day later, a new share deletes both old folders.
+            val later = now + FetchLogText.SHARE_KEEP_MS + 1
+            FetchLogText.shareFolder(root, later)
+            assertTrue(!first.exists() && !second.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `a log is trimmed on a write once its first row is over a week old or it is past the cap`() {
         val now = FetchLogText.millis("2026-12-24 12:00:00", zone)!!
         assertTrue(FetchLogText.needsTrim(line("2026-12-16 12:00:00"), 100, now, zone))

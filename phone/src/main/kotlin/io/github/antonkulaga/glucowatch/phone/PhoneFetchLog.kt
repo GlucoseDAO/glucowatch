@@ -87,11 +87,11 @@ object PhoneFetchLog {
 
     /**
      * The share sheet for both logs, or null when neither has a row from the last week. It hands out copies taken now
-     * (cacheDir/share), never the live files, so a line written after the tap never reaches the recipient
+     * (cacheDir/share/<time>-<n>, a new folder each share, kept a day), never the live files, so a line written after the tap never reaches the recipient
      * (gluco-astra, 2026-12-24). Each copy is readable by the app the person picks alone, for this share.
      */
     fun shareIntent(context: Context, now: Long = System.currentTimeMillis()): Intent? {
-        val folder = File(context.cacheDir, "share").apply { deleteRecursively(); mkdirs() }
+        val folder = FetchLogText.shareFolder(File(context.cacheDir, "share"), now)
         val files = listOf(phoneFile(context), watchFile(context)).mapNotNull { live ->
             File(folder, live.name).takeIf { FetchLogText.snapshot(live, it, now) }
         }
