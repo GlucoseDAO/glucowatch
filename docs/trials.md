@@ -69,6 +69,11 @@ no consent form and no host's stream, and sends nothing; it is never the shared 
 part in the shared trial, open the invitation link or QR code from its host: a file carries no
 server.
 
+To pass a trial on, open it and use **Share**: **Show as QR code** (another phone's camera opens
+GlucoWatch at the trial file), **Send the trial file** (Android's share menu), **Save the trial file**, or
+**Edit as a new version**, which changes the title, the description or how far ahead you guess and
+names the version it replaces. The file and the code hold the rules only, never readings or results.
+
 ## What the phone keeps
 
 From **0.1.22**, readings, locked guesses and results are archived without an age or count limit until

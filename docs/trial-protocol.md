@@ -108,6 +108,21 @@ app's own predictors. A model runs only when a guess is locked, never in the bac
 Defaults written into the canonical form: `choices` `[]`, `min`, `max` and `every_s` 0, `unit` `""`. A reminder
 for an `every` task is a local notification on the person's phone.
 
+## A trial as a link
+
+A whole trial file fits in one link, for a QR code or a chat message:
+`glucowatch://trial-file?f=` followed by the file's canonical text, compressed with raw DEFLATE (no zlib header)
+and written in base64url without padding. Reading the link gives back the canonical text, so the trial keeps
+its id. The link holds no server and no login: it carries only the rules and is never an invitation. GlucoWatch
+offers no link longer than 2000 characters, because a longer one makes a QR code that phone cameras read
+badly; such a trial is sent as a file. In Python:
+
+```python
+import base64, zlib
+c = zlib.compressobj(9, zlib.DEFLATED, -15)
+link = "glucowatch://trial-file?f=" + base64.urlsafe_b64encode(c.compress(canonical) + c.flush()).decode().rstrip("=")
+```
+
 ## An example
 
 ```json

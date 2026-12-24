@@ -102,6 +102,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="glucowatch" android:host="trial" />
             </intent-filter>
+            <!-- A whole trial file as a link (a QR code a camera reads): glucowatch://trial-file?f=... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="glucowatch" android:host="trial-file" />
+            </intent-filter>
             <!-- A trial file (JSON) opened from a file manager or a chat, or shared to the app, opens as "A trial file". -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

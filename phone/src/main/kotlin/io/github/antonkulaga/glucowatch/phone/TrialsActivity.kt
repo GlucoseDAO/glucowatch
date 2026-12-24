@@ -25,6 +25,7 @@ import glucowatch.core.trial.TrialLayout
 import glucowatch.core.trial.TrialRow
 import glucowatch.core.trial.TrialEndpoint
 import glucowatch.core.trial.TrialFailure
+import glucowatch.core.trial.TrialFileLink
 import glucowatch.core.trial.TrialInvite
 import glucowatch.core.trial.TrialProtocol
 import glucowatch.core.trial.TrialRules
@@ -108,15 +109,14 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val link = linkFrom(intent)
         when {
             state == null && link != null -> showJoin(link)
-            state == null && fileFrom(intent) != null -> { show(); openFile(fileFrom(intent)!!) }
-            else -> show()
+            else -> { show(); if (state == null && !openTrialLink(intent)) fileFrom(intent)?.let(::openFile) }
         }
         if (auto.isNotEmpty()) automate(auto, intent)
     }
 
     override fun onNewIntent(next: Intent) {
         super.onNewIntent(next)
-        linkFrom(next)?.let(::showJoin) ?: fileFrom(next)?.let(::openFile)
+        linkFrom(next)?.let(::showJoin) ?: run { if (!openTrialLink(next)) fileFrom(next)?.let(::openFile) }
     }
 
     @Deprecated("A one-off file pick; this screen has no ComponentActivity")
@@ -181,8 +181,40 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             .setType("application/json").putExtra(Intent.EXTRA_TITLE, fileName(trial)), SAVE_TRIAL)
     }
 
+    /** A trial-file link (a QR code a camera read) handed to this screen: shown as a trial file. False when it is none. */
+    private fun openTrialLink(intent: Intent): Boolean {
+        val text = intent.dataString ?: return false
+        val read = runCatching { TrialFileLink.parse(text) }
+        if (read.isSuccess && read.getOrNull() == null) return false
+        showFile(read.getOrNull(), (read.exceptionOrNull() as? BadTrial)?.message)
+        return true
+    }
+
+    /**
+     * The trial as a QR code, black on white whatever the theme, since a camera needs the light border. It holds a
+     * trial-file link, so a phone's camera opens this app at the trial; a file too long for a readable code says so.
+     */
+    private fun showQr(trial: TrialProtocol) {
+        val link = TrialFileLink.link(trial) ?: run {
+            AlertDialog.Builder(this).setMessage("This trial is too long for a QR code. Send or save its file instead.").setPositiveButton("OK", null).show(); return
+        }
+        val matrix = com.google.zxing.qrcode.QRCodeWriter().encode(link, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0,
+            mapOf(com.google.zxing.EncodeHintType.ERROR_CORRECTION to com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M, com.google.zxing.EncodeHintType.MARGIN to 4))
+        val small = android.graphics.Bitmap.createBitmap(matrix.width, matrix.height, android.graphics.Bitmap.Config.ARGB_8888)
+        for (x in 0 until matrix.width) for (y in 0 until matrix.height) small.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+        val side = minOf(resources.displayMetrics.widthPixels - dp(64), dp(320))
+        val image = android.widget.ImageView(this).apply {
+            setImageBitmap(android.graphics.Bitmap.createScaledBitmap(small, side, side, false)); tag = "qr"
+            setPadding(dp(16), dp(16), dp(16), dp(8))
+        }
+        AlertDialog.Builder(this).setTitle(trial.title).setView(image)
+            .setMessage("Scan it with another phone's camera. It opens GlucoWatch at this trial's file: its rules only, never readings or results.")
+            .setPositiveButton("Done", null).show()
+    }
+
     /** Send and Save, for any trial file on screen. */
     private fun shareButtons(into: LinearLayout, trial: TrialProtocol) {
+        into.addView(button("Show as QR code", tag = "file-qr") { showQr(trial) })
         into.addView(button("Send the trial file", tag = "file-send") { sendFile(trial) })
         into.addView(button("Save the trial file", tag = "file-save") { saveFile(trial) })
     }
