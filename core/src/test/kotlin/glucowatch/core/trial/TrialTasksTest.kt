@@ -94,6 +94,23 @@ class TrialTasksTest {
         assertTrue(s.due(at(22, day = 1), utc).none { it.task.id == "mood" })
     }
 
+    @Test fun `completion counts each asking that came due once, answered, skipped or left`() {
+        val s = timedSession().apply { start(at(9)) }
+        assertEquals(Completion(0, 0, 0), s.completion(at(9, 30), utc))
+        assertEquals(null, s.completion(at(9, 30), utc).percent)
+        s.answer("mood", "4", at(20, 5), utc)
+        assertEquals(Completion(1, 1, 0), s.completion(at(21), utc))
+        // The next morning's asking was left, the evening's skipped: three asked, one answered.
+        s.skip("mood", at(20, 5, day = 1), utc)
+        s.noteEvents(TrialTask.MEAL, listOf(at(12, day = 1)), at(12, 1, day = 1))
+        val next = s.completion(at(21, day = 1), utc)
+        assertEquals(Completion(4, 1, 1), next)
+        assertEquals(25, next.percent)
+        // Stopped: askings after the stop are not counted.
+        s.stop(at(21, day = 1))
+        assertEquals(next, s.completion(at(21, day = 3), utc))
+    }
+
     @Test fun `a question after a meal waits its delay, follows the latest meal, and lapses after a day`() {
         val s = timedSession().apply { start(at(9)) }
         s.noteEvents(TrialTask.MEAL, listOf(at(7), at(12)), at(12, 1))

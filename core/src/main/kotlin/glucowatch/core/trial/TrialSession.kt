@@ -54,6 +54,12 @@ data class DueTask(val task: TrialTask, val guessMs: Long?, val forMs: Long? = n
     val key: String get() = task.id + "@" + (forMs ?: guessMs)
 }
 
+/** Of the [asked] askings so far, how many the person [answered] and [skipped]; the rest were left. */
+data class Completion(val asked: Int, val answered: Int, val skipped: Int) {
+    /** Answered, as a whole percentage of those asked; null before anything was asked. */
+    val percent: Int? get() = if (asked == 0) null else answered * 100 / asked
+}
+
 /** Rows of one track that are ready to be written to the trial's server. */
 data class Outgoing(val track: String, val rows: List<TrialRow>)
 
@@ -180,6 +186,43 @@ class TrialSession(
             }
             else -> null
         })
+    }
+
+    /**
+     * How much of what the trial asked the person they answered, from the start to [nowMs] (or to the stop): every
+     * asking of a "join", "at" or "after" task that came due, each counted once whether it was answered, skipped or
+     * left; an "every" or "guess" task by its answers and skips, plus one still due. Before the start only "join"
+     * tasks count. Times of day are read in [zone].
+     */
+    fun completion(nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Completion {
+        val start = startedMs
+        val end = minOf(nowMs, stoppedMs ?: nowMs)
+        val dueNow = due(nowMs, zone).map { it.task.id }
+        var asked = 0; var done = 0; var skipped = 0
+        for (task in trial.tasks) {
+            val mine = answered.filter { it.task == task.id }
+            fun count(askings: Collection<Long>) {
+                asked += askings.size
+                done += askings.count { at -> mine.any { it.forMs == at && !it.skipped } }
+                skipped += askings.count { at -> mine.none { it.forMs == at && !it.skipped } && mine.any { it.forMs == at && it.skipped } }
+            }
+            when (task.`when`) {
+                TrialTask.JOIN -> { asked += 1; if (mine.any { !it.skipped }) done += 1 else if (mine.isNotEmpty()) skipped += 1 }
+                TrialTask.AT -> if (start != null) {
+                    val first = java.time.Instant.ofEpochMilli(start).atZone(zone).toLocalDate()
+                    val last = java.time.Instant.ofEpochMilli(end).atZone(zone).toLocalDate()
+                    count(generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.flatMap { day ->
+                        task.times.asSequence().map { day.atTime(it).atZone(zone).toInstant().toEpochMilli() }
+                    }.filter { it in start..end }.toList())
+                }
+                TrialTask.AFTER -> if (start != null) count(events(task.after).filter { it >= start && it + task.delayS * 1000L <= end })
+                else -> if (start != null) {
+                    asked += mine.size + if (task.id in dueNow) 1 else 0
+                    done += mine.count { !it.skipped }; skipped += mine.count { it.skipped }
+                }
+            }
+        }
+        return Completion(asked, done, skipped)
     }
 
     /**

@@ -1279,6 +1279,14 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private fun showQuestions(entry: TrialEntry, session: TrialSession) {
         val due = session.due(System.currentTimeMillis())
         shownDue = due.map { it.key }
+        // How much of the questionnaire the person has done so far, and until when it runs (Livia 654754003).
+        session.completion(System.currentTimeMillis()).takeIf { session.startedMs != null && it.asked > 0 }?.let { c ->
+            val end = entry.endsAtMs?.takeIf { session.running }?.let { ", until ${stamp.format(Instant.ofEpochMilli(it))}" }.orEmpty()
+            body.addView(caption("Completed so far: ${c.percent} %"))
+            body.addView(note("Answered ${c.answered} of the ${c.asked} questions asked$end" +
+                (if (c.skipped > 0) ". Skipped ${c.skipped}" else "") + "." +
+                (if (!entry.localOnly) " The study team sees which questions you answered, not the ones you skipped or left." else "")).apply { tag = "completion" })
+        }
         if (due.isNotEmpty()) {
             body.addView(caption(if (due.size == 1) "A question for you" else "${due.size} questions for you"))
             body.addView(note(if (entry.localOnly) "Your answers stay on this phone. Answer what you like; one left blank stays here for later."
