@@ -96,7 +96,8 @@ internal class TrialRunner(
             val settings = PhoneSettingsStore(context).load()
             val publishes = !entry.localOnly && !session.follows
             // Made-up numbers never leave the phone in a release build (D23); nor does anything with no source connected.
-            if (publishes && (!settings.connected || settings.demo && !BuildConfig.DEBUG)) {
+            // A questionnaire shares no readings, so it needs no source: its answers go whatever the phone is connected to.
+            if (publishes && !entry.trial.questionsOnly && (!settings.connected || settings.demo && !BuildConfig.DEBUG)) {
                 result[entry.id] = Round(0, 0, "Paused: connect your own glucose source to share it. Demo data is never shared.")
                 continue
             }
