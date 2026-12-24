@@ -74,6 +74,15 @@ GlucoWatch at the trial file), **Send the trial file** (Android's share menu), *
 **Edit as a new version**, which changes the title, the description or how far ahead you guess and
 names the version it replaces. The file and the code hold the rules only, never readings or results.
 
+### Questions and measurements
+
+A trial may ask questions besides your readings: once when you take part, with each guess you lock, or every so
+often while it runs (a fingerstick value every hour, for example). They show on the trial's page under the start
+button. Every answer starts blank, and a measurement shows its unit beside the field. **Save answers** keeps the
+ones you answered and leaves blank ones for later; **Skip this question** skips one asking, and a question about a
+guess never touches the guess. In a solo trial the answers stay on the phone. In a shared trial a number or a
+choice goes to the trial under your participant number; a written answer stays on the phone.
+
 ## What the phone keeps
 
 From **0.1.22**, readings, locked guesses and results are archived without an age or count limit until

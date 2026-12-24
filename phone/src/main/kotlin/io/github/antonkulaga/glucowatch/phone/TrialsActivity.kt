@@ -17,6 +17,8 @@ import android.widget.TextView
 import glucowatch.core.trial.BadTrial
 import kotlin.math.roundToInt
 import glucowatch.core.trial.GuessRefused
+import glucowatch.core.trial.Outgoing
+import glucowatch.core.trial.TrialTask
 import glucowatch.core.trial.TrackChoice
 import glucowatch.core.trial.TrialBackends
 import glucowatch.core.trial.TrialConsent
@@ -70,6 +72,10 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private val status = mutableMapOf<String, String>()
     private var statusView: TextView? = null
     private val charts = mutableMapOf<String, TrialCurveView>()
+    /** What the person typed or picked for a question but did not save yet, by trial and task: kept when the page is drawn again. */
+    private val answerDrafts = mutableMapOf<String, String>()
+    /** The questions the open page shows, so a round that makes another one due draws the page again. */
+    private var shownDue: List<String> = emptyList()
     /**
      * Insulin doses and meals of the last day, from the phone's sources and its own log: what sugar-sugar showed
      * beside the line, so a guess can take them into account. Automatic micro-boluses and basal are left out.
@@ -1090,11 +1096,20 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(button("Edit as a new version", tag = "edit") { showEdit(entry.file ?: entry.trial) })
         body.addView(caption("This trial"))
         body.addView(note(if (entry.localOnly) "Stored only on this phone" else "Trial ${entry.id.take(12)}" + (entry.mine ?: entry.host)?.let { " · on ${it.url.substringAfter("://").substringBefore('/')}" }.orEmpty()))
+        // Leaving stands apart from Share and Edit, with what it does beside it, so a hurried tap does not reach it.
+        body.addView(View(this), LinearLayout.LayoutParams(-1, dp(28)))
+        body.addView(caption(when { entry.localOnly -> "Delete"; entry.hosted -> "Remove"; else -> "Leave" }))
+        body.addView(note(when {
+            entry.localOnly -> "Deletes this trial and its readings, guesses, answers and results from this phone. You are asked first."
+            entry.hosted -> "Removes this trial from this phone. You are asked first."
+            else -> "Stops sharing and forgets this trial on this phone. You are asked first."
+        }))
         body.addView(button(when { entry.localOnly -> "Delete solo trial"; entry.hosted -> "Remove this trial from my phone"; else -> "Leave this trial" }) {
             val message = if (entry.localOnly) "This trial stops, and its saved readings, guesses and results are deleted from this phone. Your source history is kept."
                 else "Sharing stops and this trial's results on this phone are forgotten. What was already sent stays on the server." +
                     if (entry.hosted) " The invitations you made keep working for the people who have them." else ""
             AlertDialog.Builder(this).setMessage(message)
+                .setTitle(when { entry.localOnly -> "Delete this solo trial?"; entry.hosted -> "Remove this trial?"; else -> "Leave this trial?" })
                 .setPositiveButton(when { entry.localOnly -> "Delete"; entry.hosted -> "Remove"; else -> "Leave" }) { _, _ -> entry.session?.stop(System.currentTimeMillis()); store.remove(entry.id); entries.remove(entry); TrialRounds.schedule(this); page = "list"; show(); startLoop() }
                 .setNegativeButton("Stay", null).show()
         })
@@ -1144,6 +1159,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             show(); startLoop()
         }.apply { isEnabled = session.running || sameSource })
         showLength(entry, session)
+        showQuestions(entry, session)
         val known = TrialRunner.available.toMap()
         for (rules in trial.tracks) {
             val choice = session.choices[rules.track] ?: continue
@@ -1178,14 +1194,20 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             again.visibility = lock.visibility
             body.addView(hint); body.addView(row(lock, again))
             val (mine, flat, count) = session.standing(rules.track)
-            if (count > 0) body.addView(note("Your guesses so far: off by ${one(mine)} ${rules.unit} on average over $count. " +
-                "\"No change\" was off by ${one(flat)}."))
+            if (count > 0) body.addView(note("Average error of your guesses: ${one(mine)} ${rules.unit}, over $count. " +
+                "Average error of \"no change\" on the same guesses: ${one(flat)} ${rules.unit}."))
             // The models that played beside the person (x-models, or the forecaster chosen on the Model tab), run once at each lock.
             val playing = session.openModels(rules.track).keys
             if (playing.isNotEmpty()) body.addView(note("Locked beside your guess: ${playing.sorted().joinToString(", ")}'s forecast."))
-            session.modelStanding(rules.track).forEach { m ->
-                body.addView(note(if (m.error == null) "${m.model}: not scored yet."
-                    else "${m.model}: off by ${one(m.error)} ${rules.unit} on average over ${m.scored}. You were closer in ${m.personCloser} of ${m.paired}."))
+            val standings = session.modelStanding(rules.track).associateBy { it.model }
+            // Every model the trial names gets a line, one that never ran too, so a missing model is not read as a loss.
+            (trial.models.filter { it.track == rules.track }.map { it.name } + standings.keys).distinct().forEach { name ->
+                val m = standings[name]
+                body.addView(note(when {
+                    m == null -> "$name: not compared yet. It has run beside none of your scored guesses."
+                    m.error == null -> "$name: not scored yet. Compared with you on 0 guesses."
+                    else -> "$name: average error ${one(m.error)} ${rules.unit}, over ${m.scored}. Compared with you on ${m.paired} guesses: you were closer in ${m.personCloser}."
+                }))
             }
         }
         val results = session.results.takeLast(5).reversed()
@@ -1194,10 +1216,10 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             results.forEach { r ->
                 val name = known[r.track] ?: r.track
                 body.addView(note(if (r.error == null) "${clock.format(Instant.ofEpochMilli(r.lockedMs))} $name: too few readings came (${r.known} of ${r.of}), not scored"
-                    else "${clock.format(Instant.ofEpochMilli(r.lockedMs))} $name: off by ${one(r.error)}, \"no change\" by ${one(r.baseError)}" +
+                    else "${clock.format(Instant.ofEpochMilli(r.lockedMs))} $name: average error ${one(r.error)}, \"no change\" ${one(r.baseError)}" +
                         (if (r.baseError != null && r.error!! < r.baseError!!) "  ✓" else "") +
                         session.modelResults.filter { it.track == r.track && it.lockedMs == r.lockedMs && it.error != null }
-                            .joinToString("") { ", ${it.model} by ${one(it.error)}" }))
+                            .joinToString("") { ", ${it.model} ${one(it.error)}" }))
             }
         }
         // The settings come after the game: most people choose nothing here.
@@ -1211,6 +1233,133 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             }
         })
         if (!entry.localOnly) body.addView(note("Only needed if the trial's host says data went missing on the server."))
+    }
+
+    /**
+     * The questions and measurements the trial asks now (x-tasks). Every answer starts blank: nothing is chosen or
+     * typed for the person. Save keeps the ones answered and leaves the blank ones asked; Skip skips one asking only,
+     * and a question asked with a guess never touches the guess.
+     */
+    private fun showQuestions(entry: TrialEntry, session: TrialSession) {
+        val due = session.due(System.currentTimeMillis())
+        shownDue = due.map { it.task.id + "@" + it.guessMs }
+        if (due.isNotEmpty()) {
+            body.addView(caption(if (due.size == 1) "A question for you" else "${due.size} questions for you"))
+            body.addView(note(if (entry.localOnly) "Your answers stay on this phone. Answer what you like; one left blank stays here for later."
+                else "Your answers go to this trial under your number p${session.person}, never your name. Answer what you like; one left blank stays here for later."))
+            val readers = mutableListOf<Pair<TrialTask, () -> String>>()
+            val said = note("")
+            for (asked in due) {
+                val task = asked.task
+                val key = "${entry.id}/${task.id}"
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(10))
+                    background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setStroke(dp(1), Brand.MUTED) }
+                }
+                body.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+                card.addView(TextView(this).apply { text = task.prompt; textSize = 17f; setTextColor(Brand.TEXT) })
+                card.addView(note(when (task.`when`) {
+                    TrialTask.JOIN -> "Asked once."
+                    TrialTask.GUESS -> "About your guess locked at ${clock.format(Instant.ofEpochMilli(asked.guessMs!!))}."
+                    else -> "Asked ${every(task.everyS)} while the trial runs."
+                }))
+                readers += task to answerInput(card, task, key)
+                val skipWords = if (task.`when` == TrialTask.GUESS) "Skip this question (your guess stays locked)" else "Skip this question"
+                card.addView(button(skipWords, tag = "skip:${task.id}") {
+                    session.skip(task.id, System.currentTimeMillis()); answerDrafts.remove(key)
+                    scope.launch { runner.send(entry, Outgoing(task.id, emptyList())); if (current === entry) show() }
+                })
+            }
+            body.addView(button("Save answers", primary = true, tag = "save-answers") {
+                val now = System.currentTimeMillis()
+                val filled = readers.map { (task, read) -> task to read() }.filter { it.second.isNotBlank() }
+                if (filled.isEmpty()) { said.text = "Nothing to save yet: every answer is still blank. Type or pick one, or skip it."; return@button }
+                val outs = mutableListOf<Outgoing>()
+                val problems = mutableListOf<String>()
+                for ((task, typed) in filled) {
+                    try { outs += session.answer(task.id, typed, now); answerDrafts.remove("${entry.id}/${task.id}") }
+                    catch (e: GuessRefused) { problems += "\"${task.prompt}\": ${e.message}" }
+                }
+                said.text = problems.joinToString("\n") { "⚠ $it" }
+                if (outs.isEmpty()) return@button
+                scope.launch {
+                    outs.forEach { runner.send(entry, it) }
+                    status[entry.id] = "Saved ${outs.size} answer${if (outs.size == 1) "" else "s"} at ${clock.format(Instant.now())}" +
+                        if (problems.isNotEmpty()) "; ${problems.size} not saved" else ""
+                    if (current === entry) { show(); if (problems.isNotEmpty()) statusView?.text = status[entry.id] + "\n" + problems.joinToString("\n") { "⚠ $it" } }
+                }
+            })
+            body.addView(said)
+        }
+        val kept = session.answers.filter { !it.skipped }.takeLast(4).reversed()
+        if (kept.isNotEmpty()) {
+            body.addView(caption("Your latest answers"))
+            body.addView(note(kept.joinToString("\n") { a ->
+                val task = entry.trial.tasks.firstOrNull { it.id == a.task }
+                val shown = a.text ?: a.value?.let { v -> (if (v == Math.floor(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.ROOT, v)) + task?.unit?.takeIf { it.isNotEmpty() }?.let { " $it" }.orEmpty() } ?: ""
+                "${clock.format(Instant.ofEpochMilli(a.timeMs))} ${task?.prompt ?: a.task}: $shown"
+            }))
+        }
+    }
+
+    private fun every(seconds: Int): String = when {
+        seconds % 86400 == 0 -> if (seconds == 86400) "every day" else "every ${seconds / 86400} days"
+        seconds % 3600 == 0 -> if (seconds == 3600) "every hour" else "every ${seconds / 3600} hours"
+        else -> "every ${seconds / 60} min"
+    }
+
+    /** The field for one task's answer, blank at first, and a reader of what the person gave ("" for nothing). */
+    private fun answerInput(card: LinearLayout, task: TrialTask, key: String): () -> String {
+        val draft = answerDrafts[key].orEmpty()
+        return when (task.answer) {
+            TrialTask.SCALE, TrialTask.CHOICE -> {
+                val options = if (task.answer == TrialTask.SCALE) (task.min..task.max).map { it.toString() } else task.choices
+                var picked = draft.takeIf { it in options }.orEmpty()
+                val buttons = mutableListOf<Button>()
+                fun mark() = buttons.forEach { b ->
+                    val on = b.tag == "answer:${task.id}:$picked"
+                    Brand.style(b, on); b.isSelected = on
+                    b.contentDescription = "${b.text}" + (if (task.answer == TrialTask.SCALE) " of ${task.min} to ${task.max}" else "") + if (on) ", selected" else ", not selected"
+                }
+                val many = options.size > 5 || task.answer == TrialTask.CHOICE
+                val holder = LinearLayout(this).apply { orientation = if (many) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL }
+                options.forEach { option ->
+                    val b = Button(this).apply { text = option; tag = "answer:${task.id}:$option"; setOnClickListener { picked = if (picked == option) "" else option; answerDrafts[key] = picked; mark() } }
+                    buttons += b
+                    holder.addView(b, if (many) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f))
+                }
+                mark()
+                if (task.answer == TrialTask.SCALE && options.size <= 11) {
+                    card.addView(holder)
+                    card.addView(LinearLayout(this).apply {
+                        addView(note("${task.min} is the least"), LinearLayout.LayoutParams(0, -2, 1f))
+                        addView(note("${task.max} is the most").apply { gravity = android.view.Gravity.END }, LinearLayout.LayoutParams(0, -2, 1f))
+                    })
+                } else card.addView(holder)
+                return { picked }
+            }
+            else -> {
+                val number = task.answer == TrialTask.NUMBER
+                val input = field(if (number) "${task.min} to ${task.max}" else "Your answer", draft,
+                    if (number) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_TEXT_FLAG_CAP_SENTENCES).apply {
+                    if (number) inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                    tag = "answer:${task.id}"
+                    contentDescription = task.prompt + if (task.unit.isNotEmpty()) ", in ${task.unit}" else ""
+                    addTextChangedListener(object : android.text.TextWatcher {
+                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                        override fun afterTextChanged(s: android.text.Editable?) { answerDrafts[key] = s?.toString().orEmpty() }
+                    })
+                }
+                // The unit sits beside the field, never only in a hint that disappears as the person types.
+                card.addView(LinearLayout(this).apply {
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+                    if (task.unit.isNotEmpty()) addView(TextView(this@TrialsActivity).apply { text = task.unit; textSize = 17f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT); setPadding(dp(10), 0, 0, 0) })
+                })
+                return { input.text.toString() }
+            }
+        }
     }
 
     /**
@@ -1333,7 +1482,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                     // day takes seconds) would otherwise keep its empty chart until the next round.
                     val open = current
                     if (page == "trial" && open != null) {
-                        if (open === shown && open.session?.results?.size != before) show() else refresh(open)
+                        val dueNow = open.session?.due(System.currentTimeMillis())?.map { it.task.id + "@" + it.guessMs }.orEmpty()
+                        if (open === shown && (open.session?.results?.size != before || dueNow != shownDue)) show() else refresh(open)
                     }
                 } catch (e: CancellationException) { throw e } catch (e: Exception) { statusView?.text = "⚠ ${e.message ?: e.javaClass.simpleName}" }
                 delay(ROUND_MS)

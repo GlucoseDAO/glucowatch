@@ -108,6 +108,14 @@ app's own predictors. A model runs only when a guess is locked, never in the bac
 Defaults written into the canonical form: `choices` `[]`, `min`, `max` and `every_s` 0, `unit` `""`. A reminder
 for an `every` task is a local notification on the person's phone.
 
+**When a task is asked, and what an answer stores.** A `join` task is asked until it is answered or skipped, before
+the start too. A `guess` task is asked for the person's latest locked guess, once. An `every` task is asked when
+the session starts and again `every_s` after its last answer or skip. Every answer starts blank; a blank one stays
+asked, and a skip skips that one asking (a skipped `guess` task leaves the guess locked). An answer is stored as
+series `<id>.value` at the moment it was given: the number for `scale`, `number` and `measure`, and for `choice`
+the position of the chosen option, counted from 0. An answer asked with a guess also stores
+`<id>.guess_made`, the guess's lock time. A `text` answer stays on the person's phone and is never sent.
+
 ## A trial as a link
 
 A whole trial file fits in one link, for a QR code or a chat message:

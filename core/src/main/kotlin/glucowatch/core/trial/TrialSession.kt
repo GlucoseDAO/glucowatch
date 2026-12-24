@@ -35,6 +35,16 @@ data class ModelResult(val track: String, val model: String, val lockedMs: Long,
 /** How a model did over a person's guesses on one track: its mean error, and how often the person was closer. */
 data class ModelStanding(val model: String, val error: Double?, val scored: Int, val personCloser: Int, val paired: Int)
 
+/**
+ * What the person did with one asking of a task (x-tasks): an answer, or a skip. [value] is the number a scale,
+ * number or measurement took, or a choice's position from 0; [text] a text answer or the choice's words. [guessMs]
+ * ties an answer asked with a guess to that guess's lock time.
+ */
+data class TaskAnswer(val task: String, val timeMs: Long, val value: Double?, val text: String?, val guessMs: Long?, val skipped: Boolean = false)
+
+/** A task the person is asked now; [guessMs] is the lock time of the guess it is asked with, for a "guess" task. */
+data class DueTask(val task: TrialTask, val guessMs: Long?)
+
 /** Rows of one track that are ready to be written to the trial's server. */
 data class Outgoing(val track: String, val rows: List<TrialRow>)
 
@@ -93,6 +103,73 @@ class TrialSession(
     /** The models' curves locked with the person's open curve, by track and model name. */
     private val modelOpen = mutableMapOf<String, MutableMap<String, List<Double>>>()
     private val modelFinished = mutableListOf<ModelResult>()
+    private val answered = mutableListOf<TaskAnswer>()
+
+    /** The person's answers and skips, oldest first. */
+    val answers: List<TaskAnswer> get() = answered.toList()
+
+    /** The lock time of the person's latest guess on any track, open or scored, made in this session. */
+    private fun latestLock(): Long? = (open.values.map { it.lockedMs } + finished.map { it.lockedMs }).maxOrNull()
+
+    /**
+     * The tasks the person is asked at [nowMs], in the trial's order: a "join" task until it is answered or skipped,
+     * a "guess" task for the latest guess until it is answered or skipped, and an "every" task at the start and then
+     * [TrialTask.everyS] after its last answer or skip. Only "join" tasks are asked while the session does not run.
+     */
+    fun due(nowMs: Long): List<DueTask> = trial.tasks.mapNotNull { task ->
+        val mine = answered.filter { it.task == task.id }
+        when (task.`when`) {
+            TrialTask.JOIN -> if (mine.isEmpty()) DueTask(task, null) else null
+            TrialTask.GUESS -> {
+                val lock = latestLock()
+                if (!running || lock == null || lock < (sharingSince ?: Long.MAX_VALUE) || mine.any { it.guessMs == lock }) null else DueTask(task, lock)
+            }
+            else -> {
+                val since = sharingSince
+                if (!running || since == null) null
+                else {
+                    val last = mine.maxOfOrNull { it.timeMs }?.takeIf { it >= since }
+                    if (last == null || nowMs - last >= task.everyS * 1000L) DueTask(task, null) else null
+                }
+            }
+        }
+    }
+
+    /**
+     * Takes the person's [input] for [taskId], asked as [due] said, and returns its row to send: the number under
+     * [TrialLayout.VALUE], with [TrialLayout.GUESS_MADE] for one asked with a guess. A text answer stays on the phone
+     * and sends nothing. Refused, with the reason, for a task not due, a blank input or a value out of range.
+     */
+    fun answer(taskId: String, input: String, nowMs: Long): Outgoing {
+        val asked = due(nowMs).firstOrNull { it.task.id == taskId } ?: throw GuessRefused("This question is not asked now")
+        val task = asked.task
+        val typed = input.trim()
+        if (typed.isEmpty()) throw GuessRefused("Nothing was typed for \"${task.prompt}\"")
+        var text: String? = null
+        val value: Double? = when (task.answer) {
+            TrialTask.SCALE -> typed.toIntOrNull()?.takeIf { it in task.min..task.max }?.toDouble()
+                ?: throw GuessRefused("Pick a whole number from ${task.min} to ${task.max}")
+            TrialTask.NUMBER -> typed.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= task.min && it <= task.max }
+                ?: throw GuessRefused("Type a number from ${task.min} to ${task.max}${if (task.unit.isEmpty()) "" else " " + task.unit}")
+            TrialTask.CHOICE -> task.choices.indexOf(typed).takeIf { it >= 0 }?.also { text = typed }?.toDouble()
+                ?: throw GuessRefused("Pick one of the choices")
+            else -> { if (typed.length > 200) throw GuessRefused("An answer here is at most 200 characters"); text = typed; null }
+        }
+        answered += TaskAnswer(task.id, nowMs, value, text, asked.guessMs)
+        trimAnswers()
+        if (value == null) return Outgoing(task.id, emptyList())
+        val columns = buildMap<String, Double?> { put(TrialLayout.VALUE, value); asked.guessMs?.let { put(TrialLayout.GUESS_MADE, it.toDouble()) } }
+        return Outgoing(task.id, listOf(TrialRow(nowMs, columns)))
+    }
+
+    /** Skips [taskId] for this asking: it is not asked again until its next time. A skip never touches a guess. */
+    fun skip(taskId: String, nowMs: Long) {
+        val asked = due(nowMs).firstOrNull { it.task.id == taskId } ?: return
+        answered += TaskAnswer(asked.task.id, nowMs, null, null, asked.guessMs, skipped = true)
+        trimAnswers()
+    }
+
+    private fun trimAnswers() { while (answered.size > KEPT_ANSWERS) answered.removeAt(answered.indexOfFirst { t -> trial.tasks.none { it.id == t.task && it.`when` == TrialTask.JOIN } }.coerceAtLeast(0)) }
 
     /** Finished model curves, oldest first. */
     val modelResults: List<ModelResult> get() = modelFinished.toList()
@@ -266,12 +343,19 @@ class TrialSession(
             result.error?.let { put("error", it) }; result.personError?.let { put("person_error", it) }
             put("known", result.known); put("of", result.of)
         }) } })
+        if (answered.isNotEmpty()) put("answers", buildJsonArray { answered.forEach { a -> add(buildJsonObject {
+            put("task", a.task); put("time", a.timeMs)
+            a.value?.let { put("value", it) }; a.text?.let { put("text", it) }; a.guessMs?.let { put("guess", it) }
+            if (a.skipped) put("skipped", true)
+        }) } })
     }.toString()
 
     companion object {
         /** Readings older than this are dropped from the session: more than any curve's truth or chart needs. */
         const val KEEP_MS = 26 * 3_600_000L
         const val KEPT_RESULTS = 200
+        /** Answers and skips kept on the phone; the oldest go first, a "join" answer last. */
+        const val KEPT_ANSWERS = 2000
         /** How long after the person's lock the models' curves may still be set beside it: the time a forecast takes, no more. */
         const val MODEL_LOCK_MS = 60_000L
 
@@ -319,6 +403,11 @@ class TrialSession(
                 val o = item.jsonObject
                 session.modelFinished += ModelResult(o["track"]!!.jsonPrimitive.content, o["model"]!!.jsonPrimitive.content, o["locked"]!!.jsonPrimitive.long,
                     o["error"]?.jsonPrimitive?.double, o["person_error"]?.jsonPrimitive?.double, o["known"]!!.jsonPrimitive.content.toInt(), o["of"]!!.jsonPrimitive.content.toInt())
+            }
+            (json["answers"] as? JsonArray).orEmpty().forEach { item ->
+                val o = item.jsonObject
+                session.answered += TaskAnswer(o["task"]!!.jsonPrimitive.content, o["time"]!!.jsonPrimitive.long, o["value"]?.jsonPrimitive?.double,
+                    o["text"]?.jsonPrimitive?.content, o["guess"]?.jsonPrimitive?.long, o["skipped"]?.jsonPrimitive?.boolean ?: false)
             }
             return session
         }
