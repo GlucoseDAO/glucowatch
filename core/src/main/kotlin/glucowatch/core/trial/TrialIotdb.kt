@@ -223,6 +223,11 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
         return rows.sortedWith(compareBy({ it.meanError == null }, { it.meanError ?: 0.0 }, { -it.scored }))
     }
 
+    /**
+     * Each person's latest complete report: the three counts their phone wrote at one time. A report cut short
+     * (the phone wrote the asked count, then lost the network before the others) is never mixed with an older one:
+     * the person's last report whose three rows share one time stands until a complete newer one arrives.
+     */
     override fun completions(trialId: String): Map<String, ReportedCompletion> {
         val root = TrialLayout.trialPath(trialId)
         val names = listOf(TrialLayout.COMPLETION_ASKED, TrialLayout.COMPLETION_ANSWERED, TrialLayout.COMPLETION_SKIPPED)
@@ -238,15 +243,35 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
             val path = (series[i] as? JsonPrimitive)?.content?.removePrefix("$root.") ?: return@forEach
             val person = path.substringBefore('.').takeIf { it.startsWith("p") && it.length > 1 }?.drop(1) ?: return@forEach
             val device = path.substringAfter('.').substringBefore('.')
-            val number = (values.getOrNull(i) as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 } ?: return@forEach
-            byPerson.getOrPut(person) { mutableMapOf() }[device] = (times.getOrNull(i) ?: 0L) to number.toInt()
+            val number = count(values.getOrNull(i)) ?: return@forEach
+            byPerson.getOrPut(person) { mutableMapOf() }[device] = (times.getOrNull(i) ?: 0L) to number
         }
         return byPerson.mapNotNull { (person, got) ->
-            val asked = got[TrialLayout.COMPLETION_ASKED] ?: return@mapNotNull null
-            val answered = got[TrialLayout.COMPLETION_ANSWERED] ?: return@mapNotNull null
-            person to ReportedCompletion(Completion(asked.second, answered.second, got[TrialLayout.COMPLETION_SKIPPED]?.second ?: 0), maxOf(asked.first, answered.first))
+            val latest = names.map { got[it] }
+            val report = if (latest.all { it != null } && latest.map { it!!.first }.toSet().size == 1)
+                ReportedCompletion(Completion(latest[0]!!.second, latest[1]!!.second, latest[2]!!.second), latest[0]!!.first)
+            else lastComplete(trialId, person)
+            report?.let { person to it }
         }.toMap()
     }
+
+    /** One person's latest report whose three counts share one time, read back through their recent rows; null when there is none. */
+    private fun lastComplete(trialId: String, person: String): ReportedCompletion? {
+        val branch = TrialLayout.personPath(trialId, person)
+        val names = listOf(TrialLayout.COMPLETION_ASKED, TrialLayout.COMPLETION_ANSWERED, TrialLayout.COMPLETION_SKIPPED)
+        val answer = runCatching { query("select ${TrialLayout.VALUE} from " + names.joinToString(", ") { "$branch.$it" } + " order by time desc limit 200") }.getOrNull() ?: return null
+        val times = (answer["timestamps"] as? JsonArray)?.map { it.jsonPrimitive.content.toLong() } ?: return null
+        val expressions = (answer["expressions"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: return null
+        val columns = (answer["values"] as? JsonArray)?.map { it as? JsonArray } ?: return null
+        val at = names.map { name -> expressions.indexOfFirst { it == "$branch.$name.${TrialLayout.VALUE}" }.takeIf { it >= 0 } ?: return null }
+        return times.indices.sortedByDescending { times[it] }.firstNotNullOfOrNull { row ->
+            val counts = at.map { count(columns.getOrNull(it)?.getOrNull(row)) ?: return@firstNotNullOfOrNull null }
+            ReportedCompletion(Completion(counts[0], counts[1], counts[2]), times[row])
+        }
+    }
+
+    private fun count(cell: kotlinx.serialization.json.JsonElement?): Int? =
+        (cell as? JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }?.toInt()
 
     override fun participants(trialId: String): Set<String> {
         val root = TrialLayout.trialPath(trialId)

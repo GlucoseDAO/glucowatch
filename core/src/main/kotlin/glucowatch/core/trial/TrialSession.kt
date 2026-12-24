@@ -130,6 +130,12 @@ class TrialSession(
     private val modelOpen = mutableMapOf<String, MutableMap<String, List<Double>>>()
     private val modelFinished = mutableListOf<ModelResult>()
     private val answered = mutableListOf<TaskAnswer>()
+    /**
+     * What [trimAnswers] dropped, per task: how many answers and skips, the latest asking they were for and the latest
+     * time one was recorded. [completion] adds these, so dropping old answers never changes the count.
+     */
+    private class Dropped(var answered: Int = 0, var skipped: Int = 0, var upToMs: Long = Long.MIN_VALUE, var recordedMs: Long = Long.MIN_VALUE)
+    private val dropped = mutableMapOf<String, Dropped>()
     /** Times of the events "after" tasks follow, by kind ([TrialTask.MEAL], [TrialTask.BOLUS], [TrialTask.WORKOUT]). */
     private val events = mutableMapOf<String, java.util.TreeSet<Long>>()
 
@@ -204,19 +210,22 @@ class TrialSession(
      * asking of a "join", "at" or "after" task that came due, each counted once whether it was answered, skipped or
      * left; an "every" or "guess" task by its answers and skips, plus one still due. Before the start only "join"
      * tasks count. A written answer ([TrialTask.TEXT]) never leaves the phone, so a text question is not counted: a
-     * private note cannot make the phone's count differ from what the study team reads. Once [KEPT_ANSWERS] were
-     * reached and the oldest answers dropped, counting starts at the oldest asking still kept, so the dropped ones
-     * are not counted as left. Times of day are read in [zone].
+     * private note cannot make the phone's count differ from what the study team reads. Answers dropped past
+     * [KEPT_ANSWERS] are kept as tallies ([dropped]), so the count does not depend on how many answers the phone keeps.
+     * [nowMs] is also the cutoff for what the person did: only answers and skips recorded by then count, so a count
+     * for a past date says what was done by that date. A cutoff earlier than the latest dropped answer of a task does
+     * not count that task's dropped answers. Times of day are read in [zone].
      */
     fun completion(nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Completion {
-        val oldestKept = if (answered.size < KEPT_ANSWERS) null
-            else answered.filter { a -> trial.tasks.none { it.id == a.task && it.`when` == TrialTask.JOIN } }.minOfOrNull { it.forMs ?: it.timeMs }
-        val start = startedMs?.let { s -> oldestKept?.let { maxOf(s, it) } ?: s }
+        val start = startedMs
         val end = minOf(nowMs, stoppedMs ?: nowMs)
-        val dueNow = due(nowMs, zone).map { it.task.id }
+        // "Still due" is only known at the present: a count for a past cutoff leaves it out.
+        val dueNow = if (answered.any { it.timeMs > nowMs }) emptyList() else due(nowMs, zone).map { it.task.id }
         var asked = 0; var done = 0; var skipped = 0
         for (task in trial.tasks.filter { it.answer != TrialTask.TEXT }) {
-            val mine = answered.filter { it.task == task.id }
+            val mine = answered.filter { it.task == task.id && it.timeMs <= nowMs }
+            val gone = dropped[task.id]?.takeIf { it.recordedMs <= nowMs }
+            done += gone?.answered ?: 0; skipped += gone?.skipped ?: 0
             fun count(askings: Collection<Long>) {
                 asked += askings.size
                 done += askings.count { at -> mine.any { it.forMs == at && !it.skipped } }
@@ -233,7 +242,7 @@ class TrialSession(
                 }
                 TrialTask.AFTER -> if (start != null) count(events(task.after).filter { it >= start && it + task.delayS * 1000L <= end })
                 else -> if (start != null) {
-                    asked += mine.size + if (task.id in dueNow) 1 else 0
+                    asked += mine.size + (gone?.let { it.answered + it.skipped } ?: 0) + if (task.id in dueNow) 1 else 0
                     done += mine.count { !it.skipped }; skipped += mine.count { it.skipped }
                 }
             }
@@ -315,7 +324,15 @@ class TrialSession(
         return t
     }
 
-    private fun trimAnswers() { while (answered.size > KEPT_ANSWERS) answered.removeAt(answered.indexOfFirst { t -> trial.tasks.none { it.id == t.task && it.`when` == TrialTask.JOIN } }.coerceAtLeast(0)) }
+    private fun trimAnswers() {
+        while (answered.size > KEPT_ANSWERS) {
+            val a = answered.removeAt(answered.indexOfFirst { t -> trial.tasks.none { it.id == t.task && it.`when` == TrialTask.JOIN } }.coerceAtLeast(0))
+            dropped.getOrPut(a.task) { Dropped() }.apply {
+                if (a.skipped) skipped++ else answered++
+                upToMs = maxOf(upToMs, a.forMs ?: a.timeMs); recordedMs = maxOf(recordedMs, a.timeMs)
+            }
+        }
+    }
 
     /** Finished model curves, oldest first. */
     val modelResults: List<ModelResult> get() = modelFinished.toList()
@@ -495,6 +512,9 @@ class TrialSession(
             if (a.skipped) put("skipped", true)
             a.forMs?.let { put("for", it) }
         }) } })
+        if (dropped.isNotEmpty()) put("dropped", buildJsonObject { dropped.forEach { (task, d) ->
+            put(task, buildJsonArray { add(JsonPrimitive(d.answered)); add(JsonPrimitive(d.skipped)); add(JsonPrimitive(d.upToMs)); add(JsonPrimitive(d.recordedMs)) })
+        } })
         if (events.isNotEmpty()) put("events", buildJsonObject { events.forEach { (kind, times) -> put(kind, buildJsonArray { times.forEach { add(JsonPrimitive(it)) } }) } })
     }.toString()
 
@@ -563,6 +583,9 @@ class TrialSession(
                     o["for"]?.jsonPrimitive?.long)
             }
             entries("events").forEach { (kind, v) -> session.events[kind] = java.util.TreeSet((v as? JsonArray).orEmpty().map { it.jsonPrimitive.long }) }
+            entries("dropped").forEach { (task, v) -> (v as? JsonArray)?.map { it.jsonPrimitive.long }?.takeIf { it.size == 4 }?.let { n ->
+                session.dropped[task] = Dropped(n[0].toInt(), n[1].toInt(), n[2], n[3])
+            } }
             return session
         }
     }

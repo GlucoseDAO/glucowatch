@@ -127,8 +127,43 @@ class TrialTasksTest {
         val day = days
         val c = long.completion(at(21, day = day - 1), utc)
         assertEquals(c.asked, c.answered)
-        assertEquals(TrialSession.KEPT_ANSWERS, c.answered)
+        // The dropped answers still count: every asking was answered.
+        assertEquals(days * 2, c.answered)
         assertEquals(c, TrialSession.fromJson(long.toJson()).completion(at(21, day = day - 1), utc))
+    }
+
+    private val noted = TrialProtocol.parse("""{"title":"Days","x-tasks":[
+        {"id":"mood","kind":"question","prompt":"How do you feel?","answer":"scale","min":1,"max":5,"when":"at","at":["08:00","20:00"]},
+        {"id":"note","kind":"question","prompt":"Anything else?","answer":"text","when":"at","at":["20:00"]}]}""")
+    /** The [i]-th asking of the mood from the first day's 08:00: 08:00 and 20:00 of each day. */
+    private fun moodAsking(i: Int) = at(if (i % 2 == 0) 8 else 20, 0, i / 2)
+
+    @Test fun `a private note never moves the count, before or after old answers are dropped (gluco-astra 654769485)`() {
+        val s = TrialSession(noted, "a1b2c3d4", emptyMap()).apply { start(at(7)) }
+        // The first asking left, the next 1,999 answered.
+        for (i in 1..1999) s.answer("mood", "4", moodAsking(i) + 5 * 60_000L, utc)
+        val after = moodAsking(1999) + 6 * 60_000L
+        assertEquals(Completion(2000, 1999, 0), s.completion(after, utc))
+        // A private note as the last kept entry: the count stays 99 %.
+        s.answer("note", "a private note", after, utc)
+        assertEquals(Completion(2000, 1999, 0), s.completion(after + 60_000L, utc))
+        assertEquals(99, s.completion(after + 60_000L, utc).percent)
+        // One more answer drops the oldest kept one; it is still counted, and survives a restart.
+        s.answer("mood", "4", moodAsking(2000) + 5 * 60_000L, utc)
+        val later = moodAsking(2000) + 6 * 60_000L
+        assertEquals(Completion(2001, 2000, 0), s.completion(later, utc))
+        assertEquals(Completion(2001, 2000, 0), TrialSession.fromJson(s.toJson()).completion(later, utc))
+    }
+
+    @Test fun `a count for a past time counts only what was answered or skipped by then (gluco-astra 654769485)`() {
+        val s = TrialSession(noted, "a1b2c3d4", emptyMap()).apply { start(at(7)) }
+        s.answer("mood", "4", at(10), utc)
+        // At 09:00 the 08:00 question was still unanswered.
+        assertEquals(Completion(1, 0, 0), s.completion(at(9), utc))
+        assertEquals(Completion(1, 1, 0), s.completion(at(10, 1), utc))
+        s.skip("mood", at(20, 30), utc)
+        assertEquals(Completion(2, 1, 0), s.completion(at(20, 10), utc))
+        assertEquals(Completion(2, 1, 1), s.completion(at(20, 31), utc))
     }
 
     @Test fun `a question or a track may not take a name the app writes beside it`() {
