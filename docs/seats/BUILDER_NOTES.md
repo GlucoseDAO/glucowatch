@@ -1668,3 +1668,14 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   `jobs/trial/files/`, shots `jobs/trial/shots/f*.png`). Then post the shots in #glucowatch>distributed citizen trials (D28).
 - 2026-12-24 01:00: 0.1.45 on hold per lead (654500252) until the phone log lands; lead names the commit. Next on the trial branch:
   Share (QR + save file + edit as new version, mockup 4), then questions screen, then questionnaire-only trials. Next emu file cmd-269.
+- 2026-12-24 01:45: **0.1.45 release under way, NOT published.** Lead (654510535, 654511659) + Livia: cut from f041c8f. Version
+  commit [0c51539](https://github.com/GlucoseDAO/glucowatch/commit/0c51539) on main (50 / "0.1.45"); local `fdroid` at eaf171f
+  (not pushed; parents 0e07a18 + 0c51539); `.worktrees/fdroid-0.1.32` reset to it, `.worktrees/install-watch` on 0c51539 (extra
+  33c2a28 = extra.lock). Jobs 7009425 free+core check, 7009426 full (afterok), then `jobs/sign-release-0.1.45.sh` (background).
+  Notes `release-0.1.45/NOTES.md` written. Left: sign (five compare ok), push fdroid, tags v0.1.45 on eaf171f + full-v0.1.45 on
+  0c51539, `gh release create` with every path, `gh release view`, tell Livia/lead (reply 654510535). Release worktree `.worktrees/rel45`
+  can go after. Next version commit 50 → 51, "0.1.46".
+- Trial branch: Share step uncommitted in .worktrees/trial-protocol: Send/Save/Edit-as-new-version. Edit works on the emulator
+  (cmd-270, u3: change list "120 min (was 60)"). **Send opens no chooser** (logcat shows the chooser process start, nothing on
+  top): look into it (FileProvider authority `.photos`, cache-path trials/ added; main's c3ef30d also edits file_paths.xml →
+  merge). Save not reached yet. Anton OK'd ZXing core for QR on the branch only (654511306). Next emu file cmd-272.
