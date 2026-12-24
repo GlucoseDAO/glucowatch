@@ -1714,3 +1714,14 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   7010462 core:check + phone debug pass; emulator 7010513 cmd-285/286 (Nocturne; meal by `debugMeals "'Lunch|0|45'"`, quote the
   pipes; after a restart TrialsActivity opens the list, tap the trial). Untried: bolus, workout, hardware. Answer rows carry no
   event time column yet. Next emu file cmd-287.
+- 2026-12-24 08:15: trial branch `trial/protocol-v2` at 9ef5ba6, pushed, posted 654604929 (5 pictures). [b47b2cf](https://github.com/GlucoseDAO/glucowatch/commit/b47b2cf):
+  "What Join sends" above Join, "Pass on the rules" share labels, `asked_for` on answer rows (template + `alter device template` in
+  trial_iotdb.py), every after-event asking listed and drafts/Save/Skip tied to the asking shown (gluco-astra 654587019, replied
+  654592745), errors in the person's glucose unit. [9ef5ba6](https://github.com/GlucoseDAO/glucowatch/commit/9ef5ba6): questionnaire-only
+  trials (no x-tracks, "x-tracks":[] canonical; spec, schema, vectors, Python reference). Jobs: builds 7012430, 7012733 (full tree),
+  7012860 (b47b2cf alone); emulator runner 7012431, cmd-287 to cmd-294, with a local IoTDB inside the cmd (invite app-url must be
+  `http://localhost:18080` + `adb reverse`; 127.0.0.1 is refused as cleartext). Checked: join summary, share section, solo/questionnaire
+  pages, questionnaire answers saved, a shared choice answer on the local IoTDB. Not checked: asked_for on a server, error unit on screen
+  (needs a scored guess), after-meal on the shared trial. Emulator gotchas: sharing heart rate opens Health Connect's first-run screen;
+  a trial left before needs Join twice; a joined trial blocks reopening its invitation. Next emu file cmd-295. Next: experimental
+  pre-release full build of the branch.
