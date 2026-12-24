@@ -1754,3 +1754,10 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   Host reader keeps the last report whose three rows share one time; dropped answers are tallies per question (saved as "dropped");
   completion(t) counts only answers/skips recorded by t. A by-date report can call completion(cutoff).
 - 2026-12-24 23:55: Livia's 0.1.45 refresh logs (654821271): 140 of the watch's 158 "did not answer" were phone answers that came late (phone in doze began a median 48 s after the request). Fix on branch fix/watch-late-answer, 9bf6ccb: a partial wake lock while answering a watch (WAKE_LOCK). Handed to the lead (654823103) for 0.1.46. Not checkable on an emulator; next check is Livia's new log after 0.1.46.
+- 2026-12-25 01:00: **insulin analysis (#51, Livia 654827829)** landed by the lead as [c71f28d](https://github.com/GlucoseDAO/glucowatch/commit/c71f28d) and [50944c7](https://github.com/GlucoseDAO/glucowatch/commit/50944c7).
+  A temporary basal stored without a length hid every later point; the meal log was checked against the whole store per entry; saved history waited for the fetch lock.
+  Emulator, invented data: a load went from about 13 s to 3.6 s, then 1.6 s. Not confirmed on Livia's data: #51 and #41 stay open. A temporary basal without a length is still not drawn on the chart (#41).
+  Livia was asked whether a temporary basal was set around 11 or 12 December (654832995). Her public Nocturne record holds no treatments, so insulin can't be tested on it.
+- 2026-12-25 01:00: **no pairing code on the watch** (lead 654827622): it was below the visible part of the round screen. Fix [f20fd69](https://github.com/GlucoseDAO/glucowatch/commit/f20fd69) on fix/watch-pair-code, with the lead; no second reader yet.
+  Tools in the jobs folder beside the emulator runner: insulin-test.sbatch (one Gradle call; set GUH to another Gradle home for each parallel build, they lock each other), pair-probe.sbatch (read-only emulators, both screens),
+  trial/files/InsulinLoadPreviewActivity.kt (debug seeder and timer, never committed). PHONE_ARGS=-read-only keeps the phone AVD unchanged. Next emu file cmd-365.
