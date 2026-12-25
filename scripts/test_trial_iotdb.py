@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """The parts of the IoTDB tool that need no server: the layout, the insert body, the settings, the made-up people."""
+import re
 import tempfile
 import unittest
 from pathlib import Path
 
-from trial_iotdb import TEMPLATE_SQL, Failed, Pretender, Replay, configure, insert_body, person_path, sample_every, track_path, trial_path
+from trial_iotdb import TEMPLATE_FIELDS, TEMPLATE_SQL, Failed, Pretender, Replay, configure, insert_body, person_path, sample_every, track_path, trial_path
 from trial_rules import ends, grid, normal_trial, track_rules, trial_id
 
 # The rules these tests were written for, spelled out, so a change of the defaults does not move them.
@@ -26,9 +27,15 @@ class LayoutTest(unittest.TestCase):
             with self.assertRaises(Failed):
                 track_path(TID, 'a1', bad)
 
-    def test_one_template_types_every_series_of_every_track(self):
-        self.assertEqual(TEMPLATE_SQL, 'create device template trial_track '
-                         '(value FLOAT, guess FLOAT, guess_made INT64, truth FLOAT, error FLOAT, base_error FLOAT, asked_for INT64)')
+    def test_the_template_holds_every_series_the_app_writes(self):
+        """An invited person may not extend the template: a series missing from it is refused, as `given` was until 2026-12-25."""
+        layout = (Path(__file__).resolve().parents[1] / 'core/src/main/kotlin/glucowatch/core/trial/TrialIotdb.kt').read_text(encoding='utf-8')
+        layout = layout[layout.index('object TrialLayout'):layout.index('fun shortId')]
+        names = dict(re.findall(r'const val (\w+) = "(\w+)"', layout))
+        devices = re.search(r'RESERVED = setOf\((.*?)\)', layout).group(1).split(', ')
+        whole = re.search(r'WHOLE = setOf\((.*?)\)', layout).group(1).split(', ')
+        self.assertEqual(TEMPLATE_FIELDS, {name: 'INT64' if key in whole else 'FLOAT' for key, name in names.items() if key not in devices})
+        self.assertIn('given FLOAT', TEMPLATE_SQL)
 
 
 class InsertBodyTest(unittest.TestCase):

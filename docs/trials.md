@@ -382,6 +382,11 @@ uv run scripts/trial_iotdb.py start        # download once, turn on REST and MQT
 uv run scripts/trial_iotdb.py setup        # the trial layout and three logins; prints their passwords
 ```
 
+**A server set up before 25 December 2026 needs `setup` once more.** Until then it refused to record a participant's
+agreement, so nobody could join a trial with a consent form. Give your current passwords again
+(`--host-password`, `--phone-password`, `--student-password`): without them `setup` makes new ones. Trials,
+invitations and results stay as they are.
+
 `setup` makes three logins:
 
 | Login | For | May do |

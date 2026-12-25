@@ -92,9 +92,13 @@ def track_path(tid, who, track):
 
 
 TEMPLATE = 'trial_track'
-TEMPLATE_SQL = f'create device template {TEMPLATE} (value FLOAT, guess FLOAT, guess_made INT64, truth FLOAT, error FLOAT, base_error FLOAT, asked_for INT64)'
-# A server set up before answers carried `asked_for` gets the series added to its template.
-TEMPLATE_ADD_SQL = f'alter device template {TEMPLATE} add (asked_for INT64)'
+# Every series the app writes under root.trials. An invited person may write to their own branch but may not extend the
+# template, so IoTDB refuses a series that is missing here: without `given` nobody could join a trial with a consent form.
+TEMPLATE_FIELDS = {'value': 'FLOAT', 'guess': 'FLOAT', 'guess_made': 'INT64', 'truth': 'FLOAT', 'error': 'FLOAT', 'base_error': 'FLOAT',
+                   'asked_for': 'INT64', 'given': 'FLOAT'}
+TEMPLATE_SQL = f'create device template {TEMPLATE} (' + ', '.join(f'{name} {kind}' for name, kind in TEMPLATE_FIELDS.items()) + ')'
+# A server set up by an earlier version gets the later series, one statement each: one that is there already refuses only itself.
+TEMPLATE_ADD_SQL = [f'alter device template {TEMPLATE} add ({name} {TEMPLATE_FIELDS[name]})' for name in ('asked_for', 'given')]
 WHOLE = ('guess_made', 'asked_for')
 
 
@@ -254,7 +258,8 @@ def setup(args):
     db.run('create database root.trial_info', exists)
     db.run('create database root.trial_claims', exists)
     db.run(TEMPLATE_SQL, exists + ('Duplicated',))
-    db.run(TEMPLATE_ADD_SQL, exists + ('Duplicated', 'duplicated'))
+    for sql in TEMPLATE_ADD_SQL:
+        db.run(sql, exists + ('Duplicated', 'duplicated'))
     db.run(f'set device template {TEMPLATE} to root.trials', exists + ('Template',))
     host = args.host_password or 'Host-' + secrets.token_urlsafe(9)
     for name, password in (('host', host), ('phone', phone), ('student', student)):
