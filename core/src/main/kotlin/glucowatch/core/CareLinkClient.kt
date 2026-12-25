@@ -375,18 +375,19 @@ class CareLinkClient(
                     .takeIf { it > 0 } ?: values.double("insulinUnits")
                 // The 780G's automatic correction boluses; everything else the user started.
                 val automatic = values.string("activationType").equals("AUTOCORRECTION", ignoreCase = true)
-                if (units == null || !units.isFinite() || units <= 0) MarkerRead(null, "not used: no insulin was delivered")
+                val slow = values.double("deliveredExtendedAmount")
+                val planned = values.double("programmedExtendedAmount")
+                val parts = if (slow == null && (planned ?: 0.0) <= 0) emptyList() else ExtendedBolus.parts(
+                    time, values.double("deliveredFastAmount"), slow, planned, values.double("programmedDuration"), values.double("effectiveDuration"),
+                    values.string("completed")?.toBooleanStrictOrNull(), upload, automatic)
+                val doses = parts.ifEmpty { listOfNotNull(units?.takeIf { it.isFinite() && it > 0 }?.let { Treatment(time, insulin = it, automatic = automatic) }) }
+                if (doses.isEmpty()) MarkerRead(null, "not used: no insulin was delivered")
                 else {
-                    val slow = values.double("deliveredExtendedAmount")
-                    val parts = if (slow == null) listOf(Treatment(time, insulin = units, automatic = automatic)) else ExtendedBolus.parts(
-                        time, values.double("deliveredFastAmount"), slow, values.double("programmedExtendedAmount"),
-                        values.double("programmedDuration"), values.double("effectiveDuration"),
-                        values.string("completed")?.toBooleanStrictOrNull(), upload, automatic).ifEmpty { listOf(Treatment(time, insulin = units, automatic = automatic)) }
-                    MarkerRead(parts.first(), "used: " + parts.joinToString(" and ") { p ->
+                    MarkerRead(doses.first(), "used: " + doses.joinToString(" and ") { p ->
                         "${if (p.isExtended) "extended bolus" else if (automatic) "automatic bolus" else "bolus"} ${formatAmount(p.insulin, 3)} U" +
                             (if (p.isExtended) " over ${formatAmount(p.durationMinutes!!, 0)} min" else "") +
                             (p.plan?.let { " so far, of ${formatAmount(it.units, 3)} U in ${formatAmount(it.minutes, 0)} min" }.orEmpty())
-                    } + (if ((slow ?: 0.0) > 0 && parts.none { it.isExtended }) ", all at once: the extended part has no duration" else ""), parts.getOrNull(1))
+                    } + (if ((slow ?: 0.0) > 0 && doses.none { it.isExtended }) ", all at once: the extended part has no duration" else ""), doses.getOrNull(1))
                 }
             }
             "MEAL" -> values.double("amount")?.takeIf { it.isFinite() && it > 0 }.let { MarkerRead(it?.let { g -> Treatment(time, carbs = g) }, if (it == null) "not used: no carbs in it" else "used: ${formatAmount(it)} g") }
