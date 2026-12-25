@@ -481,3 +481,7 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
 - 25 Dec 22:25 CET: Livia asked for a summary (655107535, answered 655108004). Copied the two drafts into her folder
   15t2sTL9or61VKuRKSdxdN75ojGZ88GL3: Fellmann one-pager 1Gc4BOIjUdyrzj4Lx6t7Q4C9VYEVjFykLAzmsNRtLIUo, board report
   1zyyRFYKDf2GaafJn3IDPMnUg7cndo5oylDYKFtJSS3A; the copies are the ones to edit now. Told her "release" sends 0.1.47 without her log.
+- 25 Dec 23:30 CET: Anton asked about merging trials (655118959, answered 655119369). Test merge of trial/protocol-v2 into
+  main in `.worktrees/trial-merge` (branch build/trial-merge, 2de1d1a): job 7034631 core check + 3 debug builds pass
+  (job file android/jobs/merge-check.sbatch WORKTREE). Landing held for gluco-astra's review (builder's advice); then merge
+  the branch's newest commit, rerun, land, into 0.1.47. F-Droid: my "green" to Livia was stale, corrected 655119484.
