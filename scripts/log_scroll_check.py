@@ -63,12 +63,31 @@ def main():
         _, meals = drawn_meals(p.adb(s, 'shell', 'run-as', PKG, 'cat', 'files/debug-chart-meals.tsv', check=False))
         return {m[3].split(' ')[0] for m in meals}
 
-    def now_shown():
-        return any(label.startswith('Now ›') for label, _, _ in labels())
+    def live():
+        """Whether the chart follows now, read from the line under the list's title: "in the last 6 h" when it
+        does, the hours it shows ("08:14–14:14") when it was moved back. The "Now" button stands above the chart,
+        often off the screen here."""
+        line = next((label for label, _, _ in labels() if 'logged on this phone' in label), '')
+        return 'in the last' in line, line
 
     def swipe(x1, y1, x2, y2, ms=900):
         p.adb(s, 'shell', 'input', 'swipe', str(x1), str(y1), str(x2), str(y2), str(ms))
         time.sleep(2.5)
+
+    def to_list():
+        """Moves the page so the list's title stands at about y 1300. A drag on the list scrolls the list, so the page
+        is moved by drags on the title, which belongs to the page, or, while the title is off the screen, by small drags
+        near the top (it is below) or the bottom (above)."""
+        for _ in range(10):
+            title = next(((t, x, y) for t, x, y in labels() if t == 'Meals and insulin'), None)
+            if title and abs(title[2] - 1300) < 150:
+                return title
+            if title:
+                swipe(title[1], title[2], title[1], 1300, 1200)
+            else:
+                swipe(540, 1850, 540, 1450, 700)
+        print('FAIL: the list "Meals and insulin" never came on the screen', flush=True)
+        sys.exit(1)
 
     p.adb(s, 'shell', 'settings', 'put', 'system', 'font_scale', '1.0')
     p.adb(s, 'shell', 'svc', 'power', 'stayon', 'true')
@@ -80,24 +99,11 @@ def main():
     time.sleep(10)
 
     # Bring the list on the screen under the chart: the page scrolls on a drag outside the chart and the list.
-    # A drag on the list scrolls the list, so the page is moved by small drags until the title shows, then by a drag
-    # on the title itself, which belongs to the page, until the list stands under the chart's lower half.
-    title = None
-    for _ in range(8):
-        title = next(((t, x, y) for t, x, y in labels() if t == 'Meals and insulin'), None)
-        if title:
-            break
-        swipe(540, 1850, 540, 1450, 700)
-    if title is None:
-        print('FAIL: the list "Meals and insulin" never came on the screen', flush=True)
-        sys.exit(1)
-    if title[2] > 1300:
-        swipe(title[1], title[2], title[1], 1300, 1200)
-        title = p.wait_for(s, 'Meals and insulin', timeout=10)
+    title = to_list()
     first = rows()
     shot(s, args.out, '1-live')
-    check('1 live', bool(first) and first[0][0].startswith('Apple') and not now_shown(),
-          f'the newest meal is on top and the chart follows now: {[r[0] for r in first]}, Now shown: {now_shown()}')
+    check('1 live', bool(first) and first[0][0].startswith('Apple') and live()[0],
+          f'the newest meal is on top and the chart follows now: {[r[0] for r in first]}, {live()[1]!r}')
     if len(first) < 2:
         print('FAIL:\n' + '\n'.join(failures + ['the list showed fewer than two meals']), flush=True)
         sys.exit(1)
@@ -111,26 +117,26 @@ def main():
     moved = rows()
     after = drawn()
     shot(s, args.out, '2-list-scrolled')
-    check('2 list moves the chart', now_shown() and bool(after - before),
-          f'Now shown: {now_shown()}; the chart drew {sorted(before)} before and {sorted(after)} after; list: {[r[0] for r in moved]}')
+    check('2 list moves the chart', not live()[0] and bool(after - before),
+          f'{live()[1]!r}; the chart drew {sorted(before)} before and {sorted(after)} after; list: {[r[0] for r in moved]}')
 
     # Back to the list's top: the chart follows now again.
     for _ in range(3):
         swipe(x, top_y, x, bottom_y + (bottom_y - top_y), 600)
+    title = to_list()
     shot(s, args.out, '3-list-top')
-    check('3 list top is now', not now_shown(), f'Now shown: {now_shown()}; list: {[r[0] for r in rows()]}')
+    check('3 list top is now', live()[0] and 'Apple' in drawn(), f'{live()[1]!r}; the chart drew {sorted(drawn())}; list: {[r[0] for r in rows()]}')
 
     # The chart dragged back by hand (sideways) moves the list, as it did before this change.
-    # Where the chart stands, from the debug file it writes; a little below its top edge, and not off the screen.
-    at, _ = drawn_meals(p.adb(s, 'shell', 'run-as', PKG, 'cat', 'files/debug-chart-meals.tsv', check=False))
-    chart_y = max(250, (at[1] if at else title[2] - 700) + 200)
+    # With the title at y 1300 the chart's plot spans about 300 to 800 (on the 1080 x 2340 phone the AVD has).
+    chart_y = max(320, title[2] - 800)
     top_before = (rows() or [('', 0, 0)])[0][0]
     swipe(200, chart_y, 950, chart_y, 700)
     swipe(200, chart_y, 950, chart_y, 700)
     top_after = (rows() or [('', 0, 0)])[0][0]
     shot(s, args.out, '4-chart-dragged')
-    check('4 chart moves the list', now_shown() and top_after != top_before,
-          f'Now shown: {now_shown()}; the list top was {top_before!r}, now {top_after!r}')
+    check('4 chart moves the list', not live()[0] and top_after != top_before,
+          f'{live()[1]!r}; the list top was {top_before!r}, now {top_after!r}')
 
     if failures:
         print('FAIL:\n' + '\n'.join(failures), flush=True)
