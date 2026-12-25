@@ -478,3 +478,6 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
 - 25 Dec ~22:15 CET, retaken after /clear: read mark to 09c0aac. Endpoint models item: consent mockup posted (655105928,
   branch `mockup/endpoint-consent`, worktree `.worktrees/endpoint-consent`); gluco-astra asked for the four-user walk.
   Default: on 28 Dec it goes to the builder as the spec. Waiting as before: Livia's 0.1.46 logs, desk #260, Anton's reviews.
+- 25 Dec 22:25 CET: Livia asked for a summary (655107535, answered 655108004). Copied the two drafts into her folder
+  15t2sTL9or61VKuRKSdxdN75ojGZ88GL3: Fellmann one-pager 1Gc4BOIjUdyrzj4Lx6t7Q4C9VYEVjFykLAzmsNRtLIUo, board report
+  1zyyRFYKDf2GaafJn3IDPMnUg7cndo5oylDYKFtJSS3A; the copies are the ones to edit now. Told her "release" sends 0.1.47 without her log.
