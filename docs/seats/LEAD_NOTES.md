@@ -443,3 +443,24 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   swiftshader, runs `log-link_check.py` (pair, sync, log transfer, wake-lock grep). gpu7 is often full: gpu10 works.
 - **Queued**: run face-age-mivolo (opset 18) on the phone emulator for glucosuite-ml/builder, no hurry.
 - Advice feature (once or twice a day) waits on Anton's go on the builder's mockup.
+
+## 2026-12-25 evening: state before a reset
+
+- **0.1.46 published** 20:45 CET by the builder on my ask (checked with gh: Latest, not draft, 7 files; tags
+  `full-v0.1.46` on 29a2da7, `v0.1.46` for F-Droid). In it: Medtronic log with its own switch, logs first in
+  Troubleshooting (#52), temporary basal read from CareLink's `basal` object (#41), dual bolus split and drawn
+  (#54, D47), Home's meal and insulin list that follows the chart (#47, D46), insulin analysis (#51), phone wake lock
+  for the watch (a914a0e), pairing code in view, loop value age (#46). All emulator only. Livia told (655087071):
+  share the Medtronic log after a temporary basal and a dual bolus, and the refresh logs after a day.
+- **Next on Livia's logs**: RM30 (CareLink read right from her 780G) and RM3 (watch link on hardware), ETA 12-28.
+  Close #46, #47 once she has used it; #51 and #41 on her log.
+- **Landed after the release**: #55 Nightscout offline gap, 4d637ba (not tried on a live site).
+- **Roadmap check** (duty acting for the missing pm, from 12-25; also ownership-calls): roadmap brought in line
+  in 75f58aa, builder ETAs in b85a4f7. Open: RM25 Models tab waits on Anton's verdict (asked in human decisions
+  655081730); RM7 ask Livia for a phone run of workout downloads (ETA of the ask 12-27); RM13 needs my consent
+  screen design (no date yet). A full pass runs at the first idle turn of each day.
+- **Livia decisions today**: D46 (Home list), release only after her OK (given, then done).
+- Release recipe: the builder runs it (jobs `release-build-guh.sbatch`, sign script, apksigcopier compare);
+  I verify with `gh release view` before telling anyone. Local Gradle needs the cluster's JDK 21 (as in the
+  emulator job scripts) and the university proxy passed as Java proxy properties, or dependency downloads fail.
+- Still waiting from 24-25 Dec: Anton's review of the Fellmann one-pager and of the board report.
