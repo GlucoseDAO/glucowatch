@@ -44,7 +44,8 @@ A running temporary basal is also read from the `basal` object: `tempBasalPercen
 [xDrip+](https://github.com/NightscoutFoundation/xDrip/blob/master/app/src/main/java/com/eveningoutpost/dexdrip/cgm/carelinkfollow/message/PumpBannerState.java));
 no real answer with one has been checked here yet. What is left is counted from the pump's upload time. Such a temporary
 basal starts, for the app, when it was first seen running, since these fields carry no start. It ends early when a
-later upload gives a remaining time of 0 beside a basal rate; an absent field ends nothing. The phone's CareLink log
+later upload gives a remaining time of 0 beside a basal rate, with no setting, banner or marker of one that runs; an
+absent field ends nothing. The phone's CareLink log
 (`CareLinkLog`, sent by **Share logs**) records what each answer said about basal and why anything was left out.
 
 A temporary basal is an interval (`TempBasal` in `core`): its start, its planned end, and the end it
@@ -67,7 +68,7 @@ carried over too, and one set again after a stop is a second temporary basal. Wh
 `programmedDuration` and `effectiveDuration`, both are kept as they came and the planned length is
 the programmed one: what the effective one means has not been checked against a pump. Also not
 checked on a pump: whether the `tempBasal` object disappears at once when a temporary basal is
-cancelled early. The app takes only a cancel, a newer temporary basal or a suspend as an early end.
+cancelled early. The app takes only a cancel, a newer temporary basal, a suspend, or the 0 described above as an early end.
 
 `basal.basalRate` is shown as **Reported basal** in U/h at the pump upload's
 timestamp. This is a rate setting, not measured delivered insulin or a reconstructed historical

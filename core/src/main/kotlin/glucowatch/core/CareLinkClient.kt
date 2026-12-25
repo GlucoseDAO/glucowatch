@@ -325,7 +325,13 @@ class CareLinkClient(
             // The place other CareLink readers know it from: the `basal` object, beside the pattern's rate (issue #41).
             val basalTime = pumpUpload ?: serverUpload
             fun JsonObject.runningTemp() = runningTemp(this, patient, basalTime)
-            (patient["basal"] as? JsonObject)?.runningTemp()?.treatment?.let { treatments += it }
+            val inBasal = (patient["basal"] as? JsonObject)?.runningTemp()
+            // The marker that started it knows its start. The pump's clock times the marker and the server's the
+            // upload, so their ends may be some minutes apart and it is still one temporary basal.
+            val started = inBasal?.treatment?.let { t -> treatments.any { it.startsTemp && it.basalPercent == t.basalPercent && it.basalRate == t.basalRate &&
+                it.timeMillis <= t.timeMillis && kotlin.math.abs(it.endMillis - t.endMillis) <= CLOCK_SLACK_MS } } == true
+            val markerRuns = basalTime != null && treatments.tempBasals().any { it.runningAt(basalTime) }
+            if (!started) inBasal?.treatment?.let { treatments += it }
 
             // A reported rate setting is not a delivered basal pulse or a reconstructed schedule.
             // Keep its actual upload time; never fabricate a day of basal delivery from this value.
@@ -357,8 +363,8 @@ class CareLinkClient(
                     val eventTime = m.at("timestamp", "displayTime", "dateTime")
                     read(markerType(m), values, m, eventTime ?: 0)?.let { if (eventTime == null) "not used: it has no time" else it.said }
                 },
-                running = { key, obj -> if (key == "basal") obj.runningTemp()?.said else obj.tempObject().said }) }.getOrDefault(emptyList())
-            return CareLinkData(withTrend, sorted, loop, uploaded, exportRows, notes, basalTime?.takeIf { noTemp(patient) })
+                running = { key, obj -> if (key == "basal") inBasal?.said?.let { if (started) "used: the one its marker started" else it } else obj.tempObject().said }) }.getOrDefault(emptyList())
+            return CareLinkData(withTrend, sorted, loop, uploaded, exportRows, notes, basalTime?.takeIf { !markerRuns && noTemp(patient) })
         }
 
         /** What a marker about insulin or carbs becomes; null for every other type. */
@@ -381,6 +387,8 @@ class CareLinkClient(
         }
 
         private val TEMP_MARKERS = setOf("TEMP_BASAL", "MANUAL_TEMP_BASAL", "USER_TEMP_BASAL")
+        private const val CLOCK_SLACK_MS = 10 * 60_000L
+        private val Treatment.endMillis get() = timeMillis + ((durationMinutes ?: 0.0) * 60_000).toLong()
         private const val NO_DURATION = "not used: it has no duration"
 
         private fun markerType(marker: JsonObject) = marker.string("type")?.uppercase()?.replace(' ', '_')?.replace('-', '_')
@@ -415,11 +423,12 @@ class CareLinkClient(
 
         /**
          * Whether the answer says that no temporary basal runs: a remaining time of 0, given, beside a pattern's rate,
-         * with no `TEMP_BASAL` banner. An absent field says nothing, and an answer of a pump out of reach has only zeros.
+         * no setting of one, and no `TEMP_BASAL` banner; the caller also looks for a marker that still runs. An absent field says nothing, and an answer of a pump out of reach has only zeros.
          */
         private fun noTemp(patient: JsonObject): Boolean {
             val basal = patient["basal"] as? JsonObject ?: return false
             return basal.double("tempBasalDurationRemaining") == 0.0 && (basal.double("basalRate") ?: 0.0) > 0 &&
+                (basal.double("tempBasalPercentage") ?: 0.0) == 0.0 && (basal.double("tempBasalRate") ?: 0.0) == 0.0 &&
                 (patient["tempBasal"] as? JsonObject) == null && CareLinkLog.banners(patient).none { markerType(it) == "TEMP_BASAL" }
         }
 

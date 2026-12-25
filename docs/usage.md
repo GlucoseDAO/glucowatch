@@ -201,7 +201,8 @@ drive. The files stay on the phone until you do. They hold times, battery levels
 no glucose values.
 
 **With CareLink connected on the phone (from 0.1.46)** a third file goes with them, `carelink-log.csv`: every basal,
-insulin and suspend entry as CareLink sent it, and what GlucoWatch did with it, with the reason when it left one out.
+insulin and suspend entry CareLink sent, and what GlucoWatch did with it, with the reason when it left one out. A value
+of a field GlucoWatch does not know is written only as `(number)` or `(text of 5)`. Event times are in UTC.
 It holds your doses and basal settings with their times, for a week. It holds no name, login, serial number or sensor
 glucose. **Record what CareLink sends**, in the same place, switches it off and on; switched off, it adds nothing more and what
 it has goes after a week. If a temporary basal is missing in
