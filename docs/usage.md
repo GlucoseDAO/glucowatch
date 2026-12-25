@@ -191,7 +191,7 @@ extra wakeups, so it costs no battery of its own. It keeps the last 7 days.
 **On the phone (from 0.1.45):** the phone keeps the same kind of log for its own fetches, one line each time it
 fetches from your source. Demo data never fetches, so it writes nothing. A paired watch sends the phone its log
 about once an hour, after a sync it makes anyway. To read both, open GlucoPhone, then **About**, then
-**Troubleshooting**, and scroll down to **Refresh log**. It shows the trouble of each device, its battery drain and
+**Troubleshooting**. **Logs** is the first thing there. It shows the trouble of each device, its battery drain and
 its last refreshes. **Android in Doze** on the phone's lines means that Android had put the phone into its deepest
 battery saving.
 
@@ -199,6 +199,13 @@ battery saving.
 `phone-refresh-log.csv` and `watch-refresh-log.csv`. Pick the app to send them with: mail, a chat app or a cloud
 drive. The files stay on the phone until you do. They hold times, battery levels and the age of each reading, but
 no glucose values.
+
+**With CareLink connected on the phone (from 0.1.46)** a third file goes with them, `carelink-log.csv`: every basal,
+insulin and suspend entry as CareLink sent it, and what GlucoWatch did with it, with the reason when it left one out.
+It holds your doses and basal settings with their times, for a week. It holds no name, login, serial number or sensor
+glucose. **Record what CareLink sends**, in the same place, switches it off and on. If a temporary basal is missing in
+the app, let the phone refresh while one runs and once after it ended, then share the logs. Changing the account or
+clearing the cache deletes this file.
 
 **Without the phone app, or with a watch before 0.1.45:** connect the watch to a computer over Wi-Fi debugging
 ([install-watch.md](install-watch.md)) and run `uv run scripts/watch_diagnose.py` from a clone of this repository.

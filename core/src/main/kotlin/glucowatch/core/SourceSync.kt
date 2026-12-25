@@ -144,6 +144,8 @@ class SourceSync(
             // The watch keeps a day and does not export. The phone keeps the richer rows, because
             // each CareLink answer replaces only its last day and older days would otherwise be lost.
             if (retainMs > DAY_MS) {
+                // This answer's notes only: the phone adds them to its CareLink log after the fetch.
+                values[CARELINK_NOTES] = CareLinkLog.encode(data.notes)
                 val rolled = ExportLog.roll(ExportRow.decodeJson(cache.get(CARELINK_EXPORT).orEmpty()), data.exportRows, now, retainMs)
                 values[CARELINK_EXPORT] = ExportRow.encodeJson(rolled)
                 data.exportRows.lastOrNull { it.kind == ExportRow.KIND_DEVICE }?.let {
@@ -215,6 +217,7 @@ class SourceSync(
         const val BASAL_PROFILES = "therapy:profiles"
         const val CARELINK_EXPORT = "carelink:export"
         const val CARELINK_DEVICE = "carelink:device"
+        const val CARELINK_NOTES = "carelink:notes"
         const val CARELINK_SUSPENDS = "carelink:suspends"
         private const val CARELINK_CONFIG = "carelink:config"
         private const val CARELINK_SESSION = "carelink:session"

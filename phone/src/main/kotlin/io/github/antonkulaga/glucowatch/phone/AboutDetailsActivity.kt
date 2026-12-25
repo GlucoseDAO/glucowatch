@@ -78,6 +78,7 @@ open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
         button("Refresh stored counts"){render()}
     }
     private fun troubleshooting(){
+        logs()
         val explanation=WorkoutDisclosure(this,"How your data is managed","History stays on this phone. Storage and exports reuse the same tracks; gaps are unknown, not zero.").also(body::addView)
         text("History is kept on this phone as separate tracks: one signal from one source. Glucose and pump tracks belong to the selected account profile. Heart rate and workouts belong to this phone, so changing glucose source does not hide them. Dates are stored in UTC and displayed in your selected time zone.",parent=explanation.body)
         text("New sparse tracks use compressed Avro segments. High-rate sensor recordings use TsFile when a collector supplies them. A completed commit makes a set of files visible together; interrupted writes are not shown as history. Readings are ordered by their recorded time, with arrival time retained for late data and corrections. Re-importing the same input does not add the same data twice.",15f,explanation.body)
@@ -104,23 +105,38 @@ open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
         title("Missing curves or calendar values",21f)
         text("Strava activity files normally contain exercise measurements, not your complete CGM and pump history. Load the matching originals from GlucoPhone/Raw and confirm the same profile and time zone. Switching source/account keeps that profile's archive separate.\n\nA forecast comparison needs actual readings from its own dates; future readings cannot appear yet. Old unassigned forecast checks require profile confirmation before joining history. Missing measurements remain blank.\n\nSuccessful live collections now enter the shared archive. This cannot recover readings that expired before archiving was added; use saved provider CSVs or import the missing dates.",15f)
         button("View file locations and data coverage"){startActivity(Intent(this,AboutDetailsActivity::class.java).putExtra("section","storage"))}
-        refreshLog()
         button("Refresh diagnostics"){render()}
     }
-    /** The phone's and the watch's refresh logs (Livia, 2026-12-24): their trouble in words, and a way to send both on. */
-    private fun refreshLog(){
-        title("Refresh log",21f)
-        text("The phone and a paired watch each write one line every time they fetch readings, and keep the last 7 days. Below are the stretches where no refresh ran or no fresh reading came. Share logs sends both files with the app you choose; they stay on this phone until you do.",14f)
+    /** Every log and the button that sends them, first on the page (Livia, 2026-12-25): the CareLink log, then the phone's and the watch's refreshes. */
+    private fun logs(){
+        title("Logs",21f)
+        button("Share logs"){
+            val share=try{PhoneFetchLog.shareIntent(this)}catch(e:java.io.IOException){message("Could not copy the logs to share: ${e.message}");return@button}
+            if(share==null)message("There is no log to share yet.")else startActivity(share)
+        }
+        text("Sends every log below with the app you choose. They cover the last 7 days and stay on this phone until you share them.",14f)
+        val settings=PhoneSettingsStore(this).load();val lines=PhoneFetchLog.carelinkLines(this)
+        if(LinkSource.CARELINK in settings.extras+settings.source||lines.isNotEmpty()){
+            title("Medtronic (CareLink)",18f)
+            body.addView(Switch(this).apply {
+                text="Record what CareLink sends";textSize=16f;setTextColor(Brand.TEXT);setPadding(0,dp(8),0,dp(8));minHeight=dp(48)
+                isChecked=PhoneFetchLog.carelinkOn(this@AboutDetailsActivity)
+                setOnCheckedChangeListener {_,on->PhoneFetchLog.setCarelinkOn(this@AboutDetailsActivity,on)}
+            })
+            text("Every basal, insulin and suspend entry as CareLink sent it, and what GlucoWatch did with it. It holds your doses and basal rates, but no name or login.",14f)
+            // The five-minute pulses would fill the preview; what sets or explains the basal comes first.
+            val shown=lines.map {it.split(',')}.filter {it.size==5&&it[1]!="marker AUTO_BASAL_DELIVERY"&&it[1]!="marker INSULIN"&&it[1]!="marker types"}.takeLast(4).reversed()
+            text(if(lines.isEmpty())"Nothing recorded yet. A line is written when the phone next fetches from CareLink."else "${lines.size} lines. The latest about basal:\n\n"+
+                shown.joinToString("\n\n"){f->"${f[0].drop(5).dropLast(3)} · ${f[1]}\n${f[3]}${if(f[4].isEmpty())""else "\n→ ${f[4]}"}"},14f)
+        }
+        title("Refreshes",18f)
+        text("The phone and a paired watch each write one line every time they fetch readings. Below are the stretches where no refresh ran or no fresh reading came.",14f)
         val phone=PhoneFetchLog.lines(PhoneFetchLog.phoneFile(this))
         text("This phone",16f)
         logSummary(phone,"Android","No line yet. The phone writes one each time it fetches from your source; demo data never fetches.")
         val prefs=getSharedPreferences("fetch_log",MODE_PRIVATE);val at=prefs.getLong("watch_at",0L)
         text(if(at>0)"Watch (${prefs.getString("watch_name","paired watch")}, last sent ${android.text.format.DateUtils.formatDateTime(this,at,android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_ABBREV_MONTH)})"else"Watch",16f)
         logSummary(PhoneFetchLog.lines(PhoneFetchLog.watchFile(this)),"Wear OS","Nothing from a watch yet. A paired watch with GlucoWatch 0.1.45 or later sends its log about once an hour, after it syncs with this phone. The watch also shows its own log: GlucoWatch → Settings → Connection check.")
-        button("Share logs"){
-            val share=try{PhoneFetchLog.shareIntent(this)}catch(e:java.io.IOException){message("Could not copy the logs to share: ${e.message}");return@button}
-            if(share==null)message("There is no log to share yet.")else startActivity(share)
-        }
     }
     private fun logSummary(lines:List<String>,system:String,empty:String){
         if(FetchLogText.body(lines).isEmpty()){text(empty,14f);return}

@@ -10,6 +10,7 @@ import android.os.BatteryManager
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.content.FileProvider
+import glucowatch.core.CareLinkLog
 import glucowatch.core.FetchLogText
 import java.io.File
 
@@ -25,10 +26,39 @@ import java.io.File
 object PhoneFetchLog {
     const val PHONE_FILE = "phone-refresh-log.csv"
     const val WATCH_FILE = "watch-refresh-log.csv"
+    const val CARELINK_FILE = "carelink-log.csv"
 
     fun folder(context: Context) = File(context.filesDir, "logs").apply { mkdirs() }
     fun phoneFile(context: Context) = File(folder(context), PHONE_FILE)
     fun watchFile(context: Context) = File(folder(context), WATCH_FILE)
+    fun carelinkFile(context: Context) = File(folder(context), CARELINK_FILE)
+
+    /** Whether the CareLink log is written: on until the person switches it off in Troubleshooting. */
+    fun carelinkOn(context: Context) = context.getSharedPreferences("fetch_log", Context.MODE_PRIVATE).getBoolean("carelink_on", true)
+    fun setCarelinkOn(context: Context, on: Boolean) = context.getSharedPreferences("fetch_log", Context.MODE_PRIVATE).edit().putBoolean("carelink_on", on).apply()
+
+    /** The CareLink log's lines, header dropped: what CareLink reported about basal and insulin ([CareLinkLog]). */
+    fun carelinkLines(context: Context): List<String> =
+        runCatching { carelinkFile(context).let { if (it.isFile) CareLinkLog.body(it.readLines()) else emptyList() } }.getOrDefault(emptyList())
+
+    /** Adds what is new in the last CareLink answer's [notes], as [CareLinkLog.encode] wrote them. */
+    @Synchronized
+    fun recordCareLink(context: Context, notes: String?, now: Long = System.currentTimeMillis()) {
+        if (notes.isNullOrEmpty() || !carelinkOn(context)) return
+        runCatching {
+            CareLinkLog.appended(carelinkLines(context), CareLinkLog.decode(notes), now)?.let { replace(carelinkFile(context), it) }
+        }.onFailure { Log.w("GlucoFetchLog", "could not write the CareLink log", it) }
+    }
+
+    /** The CareLink log holds one account's settings: it goes when the account changes or its cache is cleared. */
+    @Synchronized
+    fun forgetCareLink(context: Context) { carelinkFile(context).delete() }
+
+    private fun replace(f: File, lines: List<String>) {
+        val tmp = File(f.parentFile, f.name + ".tmp")
+        tmp.writeText(lines.joinToString("\n", postfix = "\n"))
+        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+    }
 
     /** The last week's lines of [file], header first; empty when it has none. */
     fun lines(file: File, now: Long = System.currentTimeMillis()): List<String> =
@@ -51,9 +81,7 @@ object PhoneFetchLog {
     fun keepWatchLines(context: Context, added: List<String>, now: Long = System.currentTimeMillis()) {
         val f = watchFile(context)
         val merged = FetchLogText.trimmed(FetchLogText.merged(lines(f), added.map { it.replace("\n", " ").replace("\r", " ") }), now)
-        val tmp = File(f.parentFile, f.name + ".tmp")
-        tmp.writeText(merged.joinToString("\n", postfix = "\n"))
-        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        replace(f, merged)
     }
 
     private fun line(context: Context, trigger: String, state: PhoneState, started: Long, now: Long): String {
@@ -86,7 +114,7 @@ object PhoneFetchLog {
     }
 
     /**
-     * The share sheet for both logs, or null when neither has a row from the last week. It hands out copies taken now
+     * The share sheet for the refresh logs and the CareLink log, or null when none has a row. It hands out copies taken now
      * (cacheDir/share/<time>-<n>, a new folder each share, kept a day), never the live files, so a line written after the tap never reaches the recipient
      * (gluco-astra, 2026-12-24). Each copy is readable by the app the person picks alone, for this share.
      */
@@ -94,14 +122,16 @@ object PhoneFetchLog {
         val folder = FetchLogText.shareFolder(File(context.cacheDir, "share"), now)
         val files = listOf(phoneFile(context), watchFile(context)).mapNotNull { live ->
             File(folder, live.name).takeIf { FetchLogText.snapshot(live, it, now) }
-        }
+        } + listOfNotNull(carelinkLines(context).takeIf { it.isNotEmpty() }?.let { lines ->
+            File(folder, CARELINK_FILE).apply { writeText((listOf(CareLinkLog.HEADER) + lines).joinToString("\n", postfix = "\n")) }
+        })
         if (files.isEmpty()) return null
         val uris = ArrayList(files.map { FileProvider.getUriForFile(context, "${context.packageName}.photos", it) })
         val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType("text/csv")
             .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-            .putExtra(Intent.EXTRA_SUBJECT, "GlucoWatch refresh logs")
-            .putExtra(Intent.EXTRA_TEXT, "GlucoWatch refresh logs: " + files.joinToString(" and ") { it.name } +
-                ". One line per refresh, the last 7 days. GlucoPhone ${BuildConfig.VERSION_NAME}.")
+            .putExtra(Intent.EXTRA_SUBJECT, "GlucoWatch logs")
+            .putExtra(Intent.EXTRA_TEXT, "GlucoWatch logs: " + files.joinToString(", ") { it.name } +
+                ". The last 7 days. GlucoPhone ${BuildConfig.VERSION_NAME}.")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri(files.first().name, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
         return Intent.createChooser(send, "Share logs").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
