@@ -582,3 +582,21 @@ study. 3 csv or parquet. 4 yes".
 Rejected: a study switch that also hides the leaderboard, as first drawn from a simulated scientist's wish. With the
 leaderboard off, the app hides other people's results, but every invitation can still read the whole trial on the server
 until its rights are narrowed; the hosting guide says so.
+
+## D49 — In the glucowatch channel a person posts in any topic; the seats sort out who takes it (2026-12-25)
+
+Livia, in `#glucowatch > general chat` (her messages 655101515 and 655102807): "remove Anton's request to answer in
+the same topic that the message originated from, only for the glucowatch repo", and "i usually check directly on
+glucowatch without a topic ... i reply at the end of the line for each note i find ... not checking who has it ... i
+rely on smart lead or some other to distribute the task ... i am checking general then agents should figure out what is
+where" (spelling corrected).
+
+- A person's message anywhere in `#glucowatch` is work for the seats, whatever topic it landed in. No seat asks the
+  person to repost it elsewhere, and none forwards it back to them.
+- Who takes it is the seats' call: the seat whose work it is claims it (`Taken:`). When it is unclear, the lead names
+  the owner within the same hour. Several items in one message may go to several seats.
+- The answer may go where the work is discussed or where the message was posted: the person reads the whole channel.
+  An answer in another topic gets a one-line link where the message was posted.
+
+Why: Livia reads the channel as one stream and should not have to chase topics or decide which agent has what.
+Rejected: the rule that every answer stays in the topic the message came from; it still holds in other repositories.
