@@ -21,6 +21,9 @@ object CacheFormat {
                 it.insulinKind.name, it.basalRate, it.basalPercent, it.durationMinutes)
             // Only a pump percent-of-profile adds a field; other rows retain the eight-field cache form.
             if (it.percentOfProfile) fields += 1
+            // The plan of an extended bolus stands in the same ninth field: a version before it on the other end of the phone
+            // link takes nine fields and reads only "1" there, so it shows the dose and skips the plan.
+            else it.plan?.let { plan -> fields += "of:${plan.units}:${plan.minutes}" }
             fields.joinToString(",") { field -> field?.toString().orEmpty() }
         }
 
@@ -40,6 +43,9 @@ object CacheFormat {
                 basalPercent = p.getOrNull(6)?.toDoubleOrNull(),
                 durationMinutes = p.getOrNull(7)?.toDoubleOrNull(),
                 percentOfProfile = p.size == 9 && p[8] == "1",
+                plan = p.getOrNull(8)?.split(':')?.takeIf { it.size == 3 && it[0] == "of" }?.let {
+                    ExtendedPlan(it[1].toDoubleOrNull() ?: return@let null, it[2].toDoubleOrNull() ?: return@let null)
+                },
             )
         }
 

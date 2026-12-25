@@ -16,6 +16,7 @@ import glucowatch.core.InsulinKind
 import glucowatch.core.LogFollow
 import glucowatch.core.Treatment
 import glucowatch.core.formatAmount
+import glucowatch.core.isExtended
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -37,7 +38,7 @@ fun logRows(log: List<FoodEntry>, reported: List<Treatment>, source: String): Li
         val name = entry.note.ifEmpty { entry.label }.ifEmpty { if (entry.isMeal) "Meal" else "" }
         LogRow(entry.timeMillis, entry.carbs, entry.insulin, listOfNotNull(insulin, name.ifEmpty { null }).joinToString(" · "), entry)
     } + LogFollow.reported(reported, log.map { Treatment(it.timeMillis, it.insulin, it.carbs, insulinKind = it.insulinKind) }).map {
-        val what = listOfNotNull(if (it.carbs > 0) "Meal" else null, if (it.insulin > 0) "Bolus" else null).joinToString(", ")
+        val what = listOfNotNull(if (it.carbs > 0) "Meal" else null, if (it.isExtended) "Extended bolus, ${formatAmount(it.durationMinutes!!, 0)} min" else if (it.insulin > 0) "Bolus" else null).joinToString(", ")
         LogRow(it.timeMillis, it.carbs, it.insulin, "$what · $source")
     }).sortedByDescending { it.timeMillis }
 

@@ -299,10 +299,11 @@ class CareLinkClient(
                 readings.dropLast(1) + last.copy(trend = trend)
             } ?: readings
 
-            val treatments = (patient["markers"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { marker ->
+            val markersUpload = pumpUpload ?: serverUpload
+            val treatments = (patient["markers"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().flatMap { marker ->
                 val values = ((marker["data"] as? JsonObject)?.get("dataValues") as? JsonObject) ?: marker
-                val time = marker.at("timestamp", "displayTime", "dateTime") ?: return@mapNotNull null
-                read(markerType(marker), values, marker, time)?.treatment
+                val time = marker.at("timestamp", "displayTime", "dateTime") ?: return@flatMap emptyList()
+                read(markerType(marker), values, marker, time, markersUpload)?.let { listOfNotNull(it.treatment, it.extended) }.orEmpty()
             }.toMutableList()
 
             // A running temp, when the upload carries one, as well as the marker that started it.
@@ -361,21 +362,32 @@ class CareLinkClient(
                 marker = { m ->
                     val values = ((m["data"] as? JsonObject)?.get("dataValues") as? JsonObject) ?: m
                     val eventTime = m.at("timestamp", "displayTime", "dateTime")
-                    read(markerType(m), values, m, eventTime ?: 0)?.let { if (eventTime == null) "not used: it has no time" else it.said }
+                    read(markerType(m), values, m, eventTime ?: 0, markersUpload)?.let { if (eventTime == null) "not used: it has no time" else it.said }
                 },
                 running = { key, obj -> if (key == "basal") inBasal?.said?.let { if (started) "used: the one its marker started" else it } else obj.tempObject().said }) }.getOrDefault(emptyList())
             return CareLinkData(withTrend, sorted, loop, uploaded, exportRows, notes, basalTime?.takeIf { !markerRuns && noTemp(patient) })
         }
 
         /** What a marker about insulin or carbs becomes; null for every other type. */
-        private fun read(type: String?, values: JsonObject, marker: JsonObject, time: Long): MarkerRead? = when (type) {
+        private fun read(type: String?, values: JsonObject, marker: JsonObject, time: Long, upload: Long?): MarkerRead? = when (type) {
             "INSULIN" -> {
                 val units = listOfNotNull(values.double("deliveredFastAmount"), values.double("deliveredExtendedAmount")).sum()
                     .takeIf { it > 0 } ?: values.double("insulinUnits")
                 // The 780G's automatic correction boluses; everything else the user started.
                 val automatic = values.string("activationType").equals("AUTOCORRECTION", ignoreCase = true)
                 if (units == null || !units.isFinite() || units <= 0) MarkerRead(null, "not used: no insulin was delivered")
-                else MarkerRead(Treatment(time, insulin = units, automatic = automatic), "used: ${if (automatic) "automatic bolus" else "bolus"} ${formatAmount(units, 3)} U")
+                else {
+                    val slow = values.double("deliveredExtendedAmount")
+                    val parts = if (slow == null) listOf(Treatment(time, insulin = units, automatic = automatic)) else ExtendedBolus.parts(
+                        time, values.double("deliveredFastAmount"), slow, values.double("programmedExtendedAmount"),
+                        values.double("programmedDuration"), values.double("effectiveDuration"),
+                        values.string("completed")?.toBooleanStrictOrNull(), upload, automatic).ifEmpty { listOf(Treatment(time, insulin = units, automatic = automatic)) }
+                    MarkerRead(parts.first(), "used: " + parts.joinToString(" and ") { p ->
+                        "${if (p.isExtended) "extended bolus" else if (automatic) "automatic bolus" else "bolus"} ${formatAmount(p.insulin, 3)} U" +
+                            (if (p.isExtended) " over ${formatAmount(p.durationMinutes!!, 0)} min" else "") +
+                            (p.plan?.let { " so far, of ${formatAmount(it.units, 3)} U in ${formatAmount(it.minutes, 0)} min" }.orEmpty())
+                    } + (if ((slow ?: 0.0) > 0 && parts.none { it.isExtended }) ", all at once: the extended part has no duration" else ""), parts.getOrNull(1))
+                }
             }
             "MEAL" -> values.double("amount")?.takeIf { it.isFinite() && it > 0 }.let { MarkerRead(it?.let { g -> Treatment(time, carbs = g) }, if (it == null) "not used: no carbs in it" else "used: ${formatAmount(it)} g") }
             "AUTO_BASAL_DELIVERY" -> values.double("bolusAmount")?.takeIf { it.isFinite() && it >= 0 }.let {
@@ -394,7 +406,7 @@ class CareLinkClient(
         private fun markerType(marker: JsonObject) = marker.string("type")?.uppercase()?.replace(' ', '_')?.replace('-', '_')
 
         /** What one entry became, or null with the reason in [said]. */
-        private class MarkerRead(val treatment: Treatment?, val said: String)
+        private class MarkerRead(val treatment: Treatment?, val said: String, val extended: Treatment? = null)
 
         /**
          * The temporary basal in the `basal` object: `tempBasalPercentage` or `tempBasalRate`, with

@@ -6,7 +6,8 @@ import kotlin.math.abs
  * Insulin or carbs logged in Nightscout (Careportal, AAPS, Trio, iAPS, Loop, xDrip+).
  * Basal delivery is distinct from boluses, even when a pump calls a basal pulse a bolus.
  * [insulin] is a delivered/logged dose in U, never a rate. Temp basal settings retain their
- * rate and duration; they are not converted into an assumed delivered dose.
+ * rate and duration; they are not converted into an assumed delivered dose. A bolus with a duration is the
+ * extended part of a dual or square wave bolus ([isExtended]).
  */
 data class Treatment(
     val timeMillis: Long,
@@ -23,6 +24,8 @@ data class Treatment(
     val basalPercent: Double? = null,
     val durationMinutes: Double? = null,
     val percentOfProfile: Boolean = false,
+    /** What an extended bolus that still runs was set to; null for everything else. */
+    val plan: ExtendedPlan? = null,
 ) {
     val isBasal get() = insulinKind == InsulinKind.BASAL
     val isBolus get() = !isBasal && insulin > 0
@@ -95,8 +98,13 @@ fun mergeTreatments(sources: List<List<Treatment>>): List<Treatment> {
     return kept.sortedBy { it.timeMillis }
 }
 
-fun List<Treatment>.lastManualBolus(now: Long = System.currentTimeMillis()): Treatment? =
-    lastOrNull { it.isBolus && !it.automatic && it.timeMillis <= now }
+/** The last bolus the person gave. The direct and the extended part of one bolus count as the one they set. */
+fun List<Treatment>.lastManualBolus(now: Long = System.currentTimeMillis()): Treatment? {
+    val last = lastOrNull { it.isBolus && !it.automatic && it.timeMillis <= now } ?: return null
+    val parts = filter { it.isBolus && !it.automatic && it.timeMillis == last.timeMillis }
+    return if (parts.none { it.isExtended }) last
+        else last.copy(insulin = parts.sumOf { it.insulin }, durationMinutes = null, plan = null)
+}
 
 fun List<Treatment>.lastBasal(now: Long = System.currentTimeMillis()): Treatment? =
     lastOrNull { it.isBasal && it.timeMillis <= now }
