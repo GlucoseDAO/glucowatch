@@ -1814,3 +1814,6 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   ([d0628de](https://github.com/GlucoseDAO/glucowatch/commit/d0628de); main has the fault until the landing; an existing server needs `setup` again), and completion forgot misses after 200 events (655103893).
   Not tried: hardware, sending an export through a real app, the host's form through Create with a study. After the landing: with the leaderboard off, narrow what an invitation can read on the server (`IotdbClient.invite`).
   Emulators: `glucowatch_phone_b` no longer boots (left as it is), `glucowatch_phone_d` replaces it (`--guest-avds`). A build job on the emulators' node stops their IoTDB: `--exclude` it. Next emu file cmd-402.
+- 2026-12-26 00:50: review of the study screens still open; newest commits [ea4db84](https://github.com/GlucoseDAO/glucowatch/commit/ea4db84) (`trial/protocol-v2`: the host's table follows by itself, a streaming host is asked nothing) and
+  [eb31b1a](https://github.com/GlucoseDAO/glucowatch/commit/eb31b1a) (`trial/private-results`, worktree of that name, lands after it: with the leaderboard off an invitation reads its own branch and a streaming host's only; real IoTDB and emulators).
+  The lead built the meal link (D50) for 0.1.47 themselves. Next: the review's findings, Livia's Medtronic log, then the roadmap. Next emu file cmd-406.
