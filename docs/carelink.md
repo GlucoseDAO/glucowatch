@@ -30,6 +30,11 @@ for an old configuration is discarded. A failed source is named in the dashboard
 preventing the other source from fetching. Treatment merging keeps basal separate from bolus
 and removes matching duplicated boluses/carbs from overlapping uploads.
 
+A dual or square wave bolus is read as its direct part and its extended part, the second spread over the time it ran.
+The fields are the ones other CareLink apps read (`deliveredExtendedAmount`, `programmedExtendedAmount`,
+`programmedDuration`); no answer of a pump that gave one has been seen here yet. An answer without a duration gives one
+dose, and the CareLink log says so.
+
 CareLink data varies by pump and upload. The reader keeps `INSULIN` boluses, `MEAL` carbs and
 `AUTO_BASAL_DELIVERY` pulses where supplied. A temporary basal (`TEMP_BASAL`,
 `MANUAL_TEMP_BASAL`, `USER_TEMP_BASAL`, or a `tempBasal` object) is kept as a setting: percent

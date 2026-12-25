@@ -33,11 +33,16 @@ object LogFollow {
      * Of what the source [reported], the meals and the person's own boluses that are not in the phone's log ([logged])
      * already: one of about the same amount within [LoggedTreatments.SAME_MS] is the same entry, written in both places.
      * Each logged amount stands for one reported amount, the nearest in time: a second equal dose is a dose of its own.
+     * A dual bolus is logged as the one amount the person set, so its parts are looked for together.
      */
     fun reported(reported: List<Treatment>, logged: List<Treatment>): List<Treatment> {
         val own = reported.map { if (it.isBolus && !it.automatic) it.insulin else 0.0 }
+        val parts = ExtendedBolus.wholes(reported).filter { !reported[it.parts.first()].automatic }
+        val whole = own.toMutableList()
+        parts.forEach { bolus -> bolus.parts.forEach { whole[it] = 0.0 }; whole[bolus.parts.first()] = bolus.planned }
         val meals = twins(reported, reported.map { it.carbs }, logged, logged.map { it.carbs }, 1.0)
-        val doses = twins(reported, own, logged, logged.map { if (it.isBolus) it.insulin else 0.0 }, 0.05)
+        val found = twins(reported, whole, logged, logged.map { if (it.isBolus) it.insulin else 0.0 }, 0.05)
+        val doses = found + parts.filter { it.parts.first() in found }.flatMap { it.parts }
         return reported.mapIndexedNotNull { i, r ->
             val carbs = if (i in meals) 0.0 else r.carbs
             val bolus = if (i in doses) 0.0 else own[i]

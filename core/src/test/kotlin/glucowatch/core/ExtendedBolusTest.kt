@@ -79,4 +79,64 @@ class ExtendedBolusTest {
         val rows = ExportRow.fromCareLinkCache(emptyList(), data.treatments, null)
         assertEquals(listOf(null, 2.0), rows.map { it.deliveredExtendedU }); assertEquals(listOf(1.0, 2.0), rows.map { it.insulinU })
     }
+
+    private val now = start + 60 * min
+    private val parts get() = parse(60, dual(2.0)).treatments
+
+    @Test fun `the same bolus as one dose on another source is not counted again, in either order`() {
+        val site = listOf(Treatment(start + min, insulin = 3.0, carbs = 40.0), Treatment(start + 50 * min, insulin = 3.0))
+        for (sources in listOf(listOf(parts, site), listOf(site, parts))) {
+            val all = mergeTreatments(sources)
+            assertEquals(6.0, all.sumOf { it.insulin }, "the dual bolus once, and the later dose of its own")
+            assertEquals(40.0, all.sumOf { it.carbs }); assertEquals(1, all.count { it.isExtended })
+        }
+        val running = parse(18, dual(1.2)).treatments
+        assertEquals(2.2, mergeTreatments(listOf(running, listOf(Treatment(start, insulin = 1.8)))).sumOf { it.insulin }, 1e-9)
+        assertEquals(6.0, mergeTreatments(listOf(parts + Treatment(start + min, insulin = 3.0), emptyList())).sumOf { it.insulin }, "one source's own doses are all doses")
+        assertEquals(6.0, mergeTreatments(listOf(parts, listOf(Treatment(start, insulin = 3.0), Treatment(start + min, insulin = 3.0)))).sumOf { it.insulin })
+    }
+
+    @Test fun `logged by hand as one amount, it hides both parts of the reported one`() {
+        val logged = listOf(Treatment(start + 2 * min, insulin = 3.0))
+        assertEquals(emptyList(), LogFollow.reported(parts, logged))
+        assertEquals(emptyList(), LogFollow.reported(parse(18, dual(1.2)).treatments, logged), "while it runs, too")
+        assertEquals(parts, LogFollow.reported(parts, listOf(Treatment(start, insulin = 1.0))), "another amount is another dose")
+    }
+
+    @Test fun `the export counts each bolus once, from the pump's row and the cache`() {
+        for ((values, units) in listOf(dual(2.0) to 3.0, """"deliveredFastAmount":4.5,"programmedFastAmount":4.5,"bolusType":"FAST"""" to 4.5,
+            """"deliveredExtendedAmount":2.0,"programmedExtendedAmount":2.0,"programmedDuration":60,"bolusType":"SQUARE"""" to 2.0)) {
+            val data = parse(60, values)
+            val cached = ExportRow.fromCareLinkCache(emptyList(), data.treatments, null)
+            for (rows in listOf(ExportLog.prefer(data.exportRows, cached), ExportLog.prefer(cached, data.exportRows)))
+                assertEquals(units, rows.filter { it.kind == ExportRow.KIND_BOLUS }.sumOf { it.insulinU ?: 0.0 }, values)
+            assertEquals(units, BolusLedger.unitsBetween(BolusLedger.records(data.exportRows + cached), start, now), 1e-9, "rows already stored twice")
+            assertEquals(units, ExportLog.prefer(emptyList(), cached).sumOf { it.insulinU ?: 0.0 }, "the cache alone")
+            assertEquals(cached.size, cached.map { glucowatch.core.store.HealthTracks.recordId(it) }.toSet().size)
+        }
+    }
+
+    @Test fun `a time that only repeats the plan does not end a running bolus, and milliseconds are minutes`() {
+        val running = parse(18, dual(1.2, ""","effectiveDuration":30,"completed":false""")).treatments.single { it.isExtended }
+        assertEquals(18.0, running.durationMinutes!!, 1e-9); assertEquals(ExtendedPlan(2.0, 30.0), running.plan)
+        assertNotNull(parse(18, dual(1.2, ""","effectiveDuration":30""")).treatments.single { it.isExtended }.plan)
+        assertNull(parse(18, dual(1.0, ""","effectiveDuration":15""")).treatments.single { it.isExtended }.plan, "stopped after 15 minutes")
+        val millis = parse(60, dual(2.0).replace("\"programmedDuration\":30", "\"programmedDuration\":1800000"))
+        assertEquals(30.0, millis.treatments.single { it.isExtended }.durationMinutes)
+    }
+
+    @Test fun `between two reports the amount so far is an estimate and says so`() {
+        val running = parse(18, dual(1.2)).treatments.single { it.isExtended }
+        fun said(minute: Int) = running.extendedAt(start + minute * min).label(running.plan)
+        assertEquals("1.2 of 2 U so far", said(18)); assertEquals("about 1.5 of 2 U so far", said(23))
+        assertEquals("1.2 of 2 U at the last report", said(45), "past its end, with no report since")
+        assertEquals("Extended bolus 2 U in 30 min, about 1.5 of 2 U so far", running.extendedDescription(start + 23 * min))
+        val over = parts.single { it.isExtended }
+        assertEquals("2 U extended", over.extendedAt(now).label(null)); assertEquals("Extended bolus 2 U in 30 min", over.extendedDescription(now))
+    }
+
+    @Test fun `begun after the last reading, what went in by now reaches the forecast`() {
+        val routed = LoggedTreatments.forForecast(parts, emptyList(), start - 2 * min, start + 6 * min, false).treatments
+        assertTrue(routed.all { it.timeMillis == start - 2 * min }); assertEquals(1.4, routed.sumOf { it.insulin }, 1e-9)
+    }
 }

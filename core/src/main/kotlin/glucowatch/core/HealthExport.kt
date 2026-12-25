@@ -241,10 +241,22 @@ object ExportLog {
         return cap(kept + TempBasals.replaceDay(shown, incoming))
     }
 
+    /**
+     * [rows] without the boluses rebuilt from the chart cache where the pump's own row of the same moment is there. The
+     * cache keeps fewer fields, so the two rows differ and both stayed: every such bolus counted twice in the export's
+     * and the reports' totals.
+     */
+    fun withoutCachedTwins(rows: List<ExportRow>): List<ExportRow> {
+        fun pump(row: ExportRow) = row.kind == ExportRow.KIND_BOLUS && row.source == ExportRow.SOURCE_CARELINK && row.insulinU != null
+        fun raw(row: ExportRow) = row.bolusType != null || row.programmedFastU != null || row.deliveredFastU != null || row.bolusId != null
+        val told = rows.filter { pump(it) && raw(it) }.mapTo(HashSet()) { it.timeMillis }
+        return if (told.isEmpty()) rows else rows.filterNot { pump(it) && !raw(it) && it.timeMillis in told }
+    }
+
     /** [primary] wins when a row was stored both from the raw payload and from the chart cache. */
     fun prefer(primary: List<ExportRow>, extra: List<ExportRow>): List<ExportRow> {
         val seen = primary.map { it.identity() }.toMutableSet()
-        return (primary + extra.filter { seen.add(it.identity()) }).sortedWith(ROW_ORDER)
+        return withoutCachedTwins(primary + extra.filter { seen.add(it.identity()) }).sortedWith(ROW_ORDER)
     }
 
     fun cap(rows: List<ExportRow>, maxChars: Int = MAX_CHARS): List<ExportRow> {

@@ -18,6 +18,10 @@ object GlucosePalette {
     const val ORANGE = 0xFFF0923A.toInt()
     const val RED = 0xFFF0525A.toInt()
 
+    /** The extended part of a dual bolus: the one coloured time frame on the chart, asked for in issue #54. */
+    const val EXTENDED = 0xFF6FA8FF.toInt()
+    const val LIGHT_EXTENDED = 0xFF2F6BC9.toInt()
+
     /** Darker versions that keep their contrast on the light tile's off-white background. */
     const val LIGHT_BACKGROUND = 0xFFF7FAF9.toInt()
     const val LIGHT_TEXT = 0xFF1A1A1A.toInt()

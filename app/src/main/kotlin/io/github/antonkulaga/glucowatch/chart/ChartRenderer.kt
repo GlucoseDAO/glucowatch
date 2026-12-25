@@ -13,11 +13,14 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import glucowatch.core.GlucoseHistory
+import glucowatch.core.GlucosePalette
 import glucowatch.core.GlucoseReading
 import glucowatch.core.PredictionCheck
 import glucowatch.core.Treatment
 import glucowatch.core.Trend
+import glucowatch.core.extendedAt
 import glucowatch.core.formatAmount
+import glucowatch.core.isExtended
 import io.github.antonkulaga.glucowatch.data.GlucoseState
 import io.github.antonkulaga.glucowatch.ui.Brand
 import java.time.Instant
@@ -47,6 +50,8 @@ object ChartRenderer {
     class Palette(
         val low: Int, val high: Int, val inRange: Int, val insulin: Int, val carbs: Int, val forecast: Int,
         val band: Int, val guide: Int, val grid: Int, val label: Int, val background: Int,
+        /** The extended part of a dual bolus. */
+        val extended: Int = GlucosePalette.EXTENDED,
     ) {
         companion object {
             val DARK = Palette(
@@ -64,7 +69,7 @@ object ChartRenderer {
                 band = Brand.LIGHT_CARBS and 0x00FFFFFF or 0x1A000000,
                 guide = Brand.LIGHT_TEXT and 0x00FFFFFF or 0x66000000,
                 grid = Brand.LIGHT_TEXT and 0x00FFFFFF or 0x1A000000, label = Brand.LIGHT_TEXT and 0x00FFFFFF or 0xB3000000.toInt(),
-                background = Brand.LIGHT_BACKGROUND,
+                background = Brand.LIGHT_BACKGROUND, extended = GlucosePalette.LIGHT_EXTENDED,
             )
 
             /** Black and gray framing with glucose-state colors for the glucose-all tile. */
@@ -80,7 +85,7 @@ object ChartRenderer {
                 low = Brand.LIGHT_LOW, high = Brand.LIGHT_LOW, inRange = Brand.LIGHT_CARBS,
                 insulin = 0xFF777E7B.toInt(), carbs = 0xFF777E7B.toInt(), forecast = 0xFF777E7B.toInt(),
                 band = 0xFFE8EBE8.toInt(), guide = 0xFFAEB6B0.toInt(), grid = 0xFFE0E4E0.toInt(),
-                label = 0xFF68716C.toInt(), background = Brand.LIGHT_BACKGROUND,
+                label = 0xFF68716C.toInt(), background = Brand.LIGHT_BACKGROUND, extended = GlucosePalette.LIGHT_EXTENDED,
             )
         }
     }
@@ -152,7 +157,10 @@ object ChartRenderer {
             else axisEnd
         val visible = state.readings.filter { it.timeMillis in start..end }
         // The glucose-first tiles reserve this short chart for the trajectory and target band.
-        val marks = if (glanceStyle || overlay) emptyList() else state.treatments.filter { it.timeMillis in start..end }
+        val marks = if (glanceStyle || overlay) emptyList() else state.treatments.map { it.atEnd(now) }.filter { it.timeMillis in start..end }
+        // The time an extended bolus ran is a tint behind the curve; its point stands at the end of it (issue #54).
+        val extendedTimes = if (glanceStyle || overlay) emptyList() else state.treatments.filter { it.isExtended }
+            .map { it.timeMillis to it.extendedAt(now).until }.filter { (from, to) -> from <= end && to >= start }
         val boluses = marks.filter { it.isBolus }
         val basals = marks.filter { it.isBasal }
         val carbs = marks.filter { it.carbs > 0 }
@@ -200,6 +208,9 @@ object ChartRenderer {
             c.drawRect(0f, yHigh, width.toFloat(), yLow, paint)
             return bmp
         }
+
+        paint.color = palette.extended and 0x00FFFFFF or 0x38000000
+        extendedTimes.forEach { (from, to) -> c.drawRect(x(max(from, start)), plot.top, x(min(to, end)), plot.bottom, paint) }
 
         // Hour grid and labels. The face overlay is only the line.
         if (!overlay) {
@@ -433,11 +444,13 @@ object ChartRenderer {
             val cy = reading?.let { y(it.mgdl.toDouble()) } ?: (plot.bottom + stroke + bolusRow / 2)
             val radius = (dot * (0.75f + 0.35f * sqrt(bolus.insulin.coerceAtLeast(0.0)).toFloat()))
                 .coerceIn(dot * 0.8f, dot * 2.1f)
-            paint.color = if (bolus.automatic) palette.insulin and 0x00FFFFFF or 0x99000000.toInt() else palette.insulin
-            c.drawCircle(cx, cy, radius, paint)
+            val ink = if (bolus.isExtended) palette.extended else palette.insulin
+            paint.color = if (bolus.automatic) ink and 0x00FFFFFF or 0x99000000.toInt() else ink
+            // One that still runs is at now, on the newest reading: the words say it, and the reading keeps its dot.
+            if (!bolus.runsTo(now)) c.drawCircle(cx, cy, radius, paint)
             if (!labels || !amounts || bolus.automatic) return@forEach
 
-            val text = "${formatAmount(bolus.insulin, 1)}U"
+            val text = bolus.dose()
             val textWidth = markLabel.measureText(text)
             val tx = (cx + radius + stroke).takeIf { it + textWidth <= width - inset }
                 ?: (cx - radius - stroke - textWidth)
@@ -445,7 +458,7 @@ object ChartRenderer {
                 else (cy - radius - stroke).coerceAtLeast(plot.top + markLabel.textSize)
             val bounds = RectF(tx, baseline - markLabel.textSize, tx + textWidth, baseline + stroke)
             if (tx >= inset && bounds.right <= width - inset && bolusLabelBounds.none { RectF.intersects(it, bounds) }) {
-                outlined(c, text, tx, baseline, markLabel, palette.insulin, palette.background)
+                outlined(c, text, tx, baseline, markLabel, ink, palette.background)
                 bolusLabelBounds += bounds
             }
         }
@@ -456,7 +469,7 @@ object ChartRenderer {
             c.drawText("No readings", plot.centerX(), plot.centerY() + textSize * 0.35f, label)
         }
         if (overlay) {
-            drawFaceBoluses(c, state.treatments.filter { it.isBolus && it.timeMillis in start..now }, ::x, ::y, ::readingAt, palette, width)
+            drawFaceBoluses(c, state.treatments.map { it.atEnd(now) }.filter { it.isBolus && it.timeMillis in start..now }, ::x, ::y, ::readingAt, palette, width, now)
             val point = forecast.lastOrNull()
             if (point != null && caption) {
                 val caption = "${s.unit.format(point.mgdl)} in ${s.horizonMinutes} min"
@@ -502,6 +515,14 @@ object ChartRenderer {
         return LinearGradient(x0, 0f, x0 + span, 0f, colors.toIntArray(), stops.toFloatArray(), Shader.TileMode.CLAMP)
     }
 
+    /** An extended bolus as the point at its end, or at now while it runs, with what it gave by then. */
+    private fun Treatment.atEnd(now: Long) = if (!isExtended) this else extendedAt(now).let { copy(timeMillis = it.until, insulin = it.units) }
+
+    private fun Treatment.runsTo(now: Long) = plan != null && timeMillis == now
+
+    /** "4.5U", or "1.2/2U" for an extended bolus that has not given all of its plan. */
+    private fun Treatment.dose() = formatAmount(insulin, 1) + (plan?.let { "/${formatAmount(it.units, 1)}" }.orEmpty()) + "U"
+
     /** Small insulin dots on the face line, with the dose beside a bolus the user gave. */
     private fun drawFaceBoluses(
         c: Canvas,
@@ -511,6 +532,7 @@ object ChartRenderer {
         readingAt: (Long) -> GlucoseReading?,
         palette: Palette,
         width: Int,
+        now: Long,
     ) {
         val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = palette.insulin }
         val markLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -524,12 +546,14 @@ object ChartRenderer {
             val reading = readingAt(bolus.timeMillis) ?: return@forEach
             val cx = xOf(bolus.timeMillis)
             val cy = yOf(reading.mgdl.toDouble())
-            c.drawCircle(cx, cy, if (bolus.automatic) 4.5f else 7f, dot)
+            val ink = if (bolus.isExtended) palette.extended else palette.insulin
+            dot.color = ink
+            if (!bolus.runsTo(now)) c.drawCircle(cx, cy, if (bolus.automatic) 4.5f else 7f, dot)
             if (bolus.automatic) return@forEach
-            val text = "${formatAmount(bolus.insulin, 1)}U"
+            val text = bolus.dose()
             val bounds = RectF(cx + 10f, cy - 16f, cx + 10f + markLabel.measureText(text), cy + 4f)
             if (bounds.right <= width - 8f && taken.none { RectF.intersects(it, bounds) } && FACE_TEXT_ROWS.none { RectF.intersects(it, bounds) }) {
-                outlined(c, text, bounds.left, cy + 6f, markLabel, palette.insulin, 0xFF000000.toInt())
+                outlined(c, text, bounds.left, cy + 6f, markLabel, ink, 0xFF000000.toInt())
                 taken += bounds
             }
         }

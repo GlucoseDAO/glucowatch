@@ -21,7 +21,10 @@ import glucowatch.core.HeartSample
 import glucowatch.core.PredictedPoint
 import glucowatch.core.Prediction
 import glucowatch.core.Treatment
+import glucowatch.core.extendedAt
+import glucowatch.core.extendedDescription
 import glucowatch.core.formatAmount
+import glucowatch.core.isExtended
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -308,6 +311,7 @@ class GlucoseChartView(context: Context) : View(context) {
         canvas.save()
         canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
         drawBand(canvas, left, right, ::y)
+        drawExtendedTimes(canvas, left, right, top, bottom, start, end, now, ::x)
         if (points.isNotEmpty() && samples.isNotEmpty()) {
             val origin = samples.last().timeMillis
             val from = x(origin).coerceIn(left, right)
@@ -346,6 +350,7 @@ class GlucoseChartView(context: Context) : View(context) {
         else drawEmpty(canvas, left, top, bottom)
         drawCarbs(canvas, start, end, ::x, ::y)
         drawInsulin(canvas, left, right, top, start, end, ::x, ::y)
+        drawExtended(canvas, left, right, bottom, start, end, now, ::x)
         drawForecast(canvas, samples.lastOrNull(), points, ::x, ::y)
         if (live) drawLatest(canvas, samples.lastOrNull(), ::x, ::y)
         drawNowInside(canvas)
@@ -638,7 +643,9 @@ class GlucoseChartView(context: Context) : View(context) {
     ) {
         val row = top - dp(5f)
         val labelBounds = mutableListOf<RectF>()
-        treatments.filter { it.isBolus && it.timeMillis in start..end }.forEach { dose ->
+        // The direct part of a dual bolus stands on its bar instead (drawExtended).
+        val extended = treatments.filter { it.isExtended }.mapTo(HashSet()) { it.timeMillis }
+        treatments.filter { it.isBolus && it.timeMillis in start..end && it.timeMillis !in extended }.forEach { dose ->
             val at = x(dose.timeMillis)
             if (at < left || at > right) return@forEach
             val reading = nearest(dose.timeMillis, TREATMENT_READING_WINDOW_MS)
@@ -666,6 +673,87 @@ class GlucoseChartView(context: Context) : View(context) {
             }
         }
     }
+
+    private fun extendedIn(start: Long, end: Long, now: Long) = treatments.filter { it.isExtended }
+        .map { it to it.extendedAt(now) }.filter { (dose, at) -> dose.timeMillis <= end && at.until >= start }
+
+    /** The time an extended bolus ran, as a tint behind the curve; one that still runs reaches to now (issue #54). */
+    private fun drawExtendedTimes(canvas: Canvas, left: Float, right: Float, top: Float, bottom: Float, start: Long, end: Long, now: Long, x: (Long) -> Float) {
+        paint.pathEffect = null
+        paint.style = Paint.Style.FILL
+        paint.color = Brand.EXTENDED and 0x38FFFFFF
+        extendedIn(start, end, now).forEach { (dose, at) ->
+            canvas.drawRect(x(dose.timeMillis).coerceIn(left, right), top, x(at.until).coerceIn(left, right), bottom, paint)
+        }
+    }
+
+    /**
+     * A dual bolus near the plot's foot: the direct part as a large dot with its units, a bar for as long as the extended
+     * part ran, and a point at the bar's end with the units. While it runs the point is at now and says what went in so
+     * far, with the rest of the plan dashed.
+     */
+    private fun drawExtended(canvas: Canvas, left: Float, right: Float, bottom: Float, start: Long, end: Long, now: Long, x: (Long) -> Float) {
+        val row = bottom - dp(15f)
+        val taken = mutableListOf<RectF>()
+        val shown = extendedIn(start, end, now)
+        shown.forEach { (dose, at) ->
+            val from = x(dose.timeMillis)
+            val to = x(at.until)
+            paint.style = Paint.Style.STROKE
+            paint.strokeCap = Paint.Cap.BUTT
+            paint.color = Brand.EXTENDED
+            dose.plan?.takeIf { at.running }?.let {
+                paint.strokeWidth = dp(1.4f)
+                paint.pathEffect = DashPathEffect(floatArrayOf(dp(4f), dp(3f)), 0f)
+                canvas.drawLine(to.coerceIn(left, right), row, x(dose.timeMillis + (it.minutes * 60_000).toLong()).coerceIn(left, right), row, paint)
+            }
+            paint.pathEffect = null
+            paint.strokeWidth = dp(3f)
+            canvas.drawLine(from.coerceIn(left, right), row, to.coerceIn(left, right), row, paint)
+            paint.style = Paint.Style.FILL
+            if (to in left..right) canvas.drawCircle(to, row, dp(5f), paint)
+            if (directOf(dose) > 0 && from in left..right) atom(canvas, from, row, Brand.INSULIN, dp(7.5f))
+            taken += RectF(from - dp(7.5f), row - dp(7.5f), from + dp(7.5f), row + dp(7.5f))
+            taken += RectF(to - dp(5f), row - dp(5f), to + dp(5f), row + dp(5f))
+        }
+        // Then the words, each where it covers no dot and no other words: beside its dot on the bar's row, or above it.
+        fun write(text: String, color: Int, vararg places: Pair<Float, Float>) {
+            val wide = paint.measureText(text)
+            places.map { (at, baseline) -> at.coerceAtMost(right - wide).coerceAtLeast(left) to baseline }.firstOrNull { (at, baseline) ->
+                val box = RectF(at - dp(1f), baseline - paint.textSize, at + wide + dp(1f), baseline + dp(3f))
+                taken.none { RectF.intersects(it, box) }.also { if (it) taken += box }
+            }?.let { (at, baseline) ->
+                paint.color = Brand.BACKGROUND and 0xB0FFFFFF.toInt()
+                canvas.drawRoundRect(at - dp(1f), baseline - paint.textSize, at + wide + dp(1f), baseline + dp(3f), dp(3f), dp(3f), paint)
+                paint.color = color
+                canvas.drawText(text, at, baseline, paint)
+            }
+        }
+        paint.style = Paint.Style.FILL
+        paint.textSize = dp(10f)
+        val on = row + dp(3.5f)
+        val above = row - dp(11f)
+        shown.forEach { (dose, _) ->
+            val direct = directOf(dose)
+            val from = x(dose.timeMillis)
+            if (direct <= 0 || from !in left..right) return@forEach
+            val text = "${formatAmount(direct, 1)} U"
+            val wide = paint.measureText(text)
+            write(text, Brand.INSULIN, from - dp(10f) - wide to on, from - wide / 2 to above)
+        }
+        shown.asReversed().forEach { (dose, at) ->
+            val to = x(at.until)
+            val text = at.label(dose.plan)
+            val wide = paint.measureText(text)
+            val over = to - wide / 2 to above
+            val higher = to - wide / 2 to above - dp(14f)
+            // A running one ends at now, where the forecast begins: its words stay on this side of it.
+            val before = to - wide - dp(3f)
+            if (at.running) write(text, Brand.EXTENDED, before to above, before to above - dp(14f)) else write(text, Brand.EXTENDED, to + dp(8f) to on, over, higher)
+        }
+    }
+
+    private fun directOf(dose: Treatment) = treatments.filter { it.isBolus && !it.isExtended && it.timeMillis == dose.timeMillis }.sumOf { it.insulin }
 
     /** Basal settings/doses occupy their own row, with square markers and explicit rate units. */
     private fun drawBasal(canvas: Canvas, left: Float, right: Float, start: Long, end: Long, x: (Long) -> Float) {
@@ -951,8 +1039,14 @@ class GlucoseChartView(context: Context) : View(context) {
             reading?.let { add("${unit.format(it.mgdl.toDouble())} ${unit.label}") }
             if (showHeart) heart.minByOrNull { abs(it.timeMillis - time) }
                 ?.takeIf { abs(it.timeMillis - time) <= 5 * 60_000L }?.let { add("♥ ${it.bpm}") }
-            treatments.filter { abs(it.timeMillis - time) <= 10 * 60_000L }.forEach { t ->
-                if (t.isBasal) add(t.basalDescription())
+            val now = System.currentTimeMillis()
+            treatments.filter { abs(it.timeMillis - time) <= 10 * 60_000L || (it.isExtended && at in it.timeMillis..it.extendedAt(now).until + 5 * 60_000L) }.forEach { t ->
+                if (t.isExtended) {
+                    add(t.extendedDescription(now).substringBefore(", "))
+                    val span = t.extendedAt(now)
+                    add(if (span.running || t.plan != null) span.label(t.plan) else "${clock.format(Date(t.timeMillis))}–${clock.format(Date(span.until))}")
+                }
+                else if (t.isBasal) add(t.basalDescription())
                 else if (t.isBolus) add("${if (t.automatic) "Auto bolus" else "Bolus"} ${formatAmount(t.insulin, 1)} U")
                 if (t.carbs > 0) add("${formatAmount(t.carbs, 0)} g")
             }

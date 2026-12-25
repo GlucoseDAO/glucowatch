@@ -552,3 +552,17 @@ no info then it is no info- just one scrolls vertical another horizontal- keep t
 Why: the line under the chart showed lunch while the chart showed breakfast (#47). Rejected: the builder's two
 options, a single meal line that follows the chart with the hours written above it (A) or without them (B); her list
 replaces the single line.
+
+## D47 — A dual bolus is drawn as its two parts: a dot for the direct one, a coloured time frame for the extended one (2026-12-25)
+
+Livia, on [#54](https://github.com/GlucoseDAO/glucowatch/issues/54): "if I have for example 3 units set in dual bolus then
+I want the graphic to show a large dot where the direct value went (let's say 1 unit) and then for the following time to
+have like a coloured time frame where we mention on click extended bolus 2 unit in 30 min and at the end of it it will
+have a coloured point saying 2 U extended bolus. When the dual bolus is in action we will see at the current line the
+amount given so far from the extended bolus". Then, of the picture: "integrate in 1.46 the dual bolus thing".
+
+- The extended part is an entry of its own, in the chart, in Home's list and in what the forecast gets.
+- Blue (`GlucosePalette.EXTENDED`) is the one colour besides glucose's on the chart, for this time frame only.
+- Between two reports of the pump the amount so far is counted on at the planned rate and says "about".
+
+Why: one dot with the sum said that all of it went in at once. Rejected: one entry with the sum and a note of its length.
