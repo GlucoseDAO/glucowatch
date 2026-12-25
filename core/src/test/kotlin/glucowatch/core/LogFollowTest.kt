@@ -48,6 +48,11 @@ class LogFollowTest {
         assertEquals(emptyList(), LogFollow.reported(listOf(lunch), logged + Treatment(13 * h, insulin = 4.5)))
         assertEquals(listOf(lunch), LogFollow.reported(listOf(lunch), listOf(Treatment(13 * h, carbs = 12.0))), "another amount is another meal")
         assertEquals(listOf(lunch), LogFollow.reported(listOf(lunch), listOf(Treatment(12 * h, carbs = 45.0))))
+        val twice = listOf(Treatment(12 * h, insulin = 2.0), Treatment(12 * h + 12 * 60_000, insulin = 2.0))
+        assertEquals(twice.drop(1), LogFollow.reported(twice, listOf(Treatment(12 * h + 60_000, insulin = 2.0))), "one logged dose hides one, not both")
+        assertEquals(twice.take(1), LogFollow.reported(twice, listOf(Treatment(12 * h + 11 * 60_000, insulin = 2.0))), "and it is the nearest")
+        val small = listOf(Treatment(h, insulin = 0.2))
+        assertEquals(small, LogFollow.reported(small, listOf(Treatment(h, insulin = 0.1))))
         assertEquals(emptyList(), LogFollow.reported(listOf(Treatment(h, insulin = 0.3, automatic = true),
             Treatment(h, insulin = 0.05, insulinKind = InsulinKind.BASAL)), emptyList()))
     }

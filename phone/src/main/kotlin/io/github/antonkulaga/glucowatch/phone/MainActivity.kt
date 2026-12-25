@@ -2663,7 +2663,7 @@ open class MainActivity : Activity() {
     private fun openLogged(row: LogRow) {
         val entry = row.logged ?: return android.widget.Toast.makeText(this, "This came from ${row.what.substringAfterLast(" · ")}. Change it there.", android.widget.Toast.LENGTH_SHORT).show()
         if (entry.isMeal) return showMeal(entry)
-        val dose = "${if (entry.insulinKind == InsulinKind.BASAL) "Basal" else "Bolus"} ${formatAmount(entry.insulin, 1)} U"
+        val dose = "${if (entry.insulinKind == InsulinKind.BASAL) "Basal" else "Bolus"} ${formatAmount(entry.insulin, 2)} U"
         AlertDialog.Builder(this)
             .setTitle("Remove ${SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(entry.timeMillis))}  ·  $dose?")
             .setPositiveButton("Remove") { _, _ ->
@@ -3823,7 +3823,7 @@ open class MainActivity : Activity() {
         valueUnit.text = u.label
 
         logEntries = logged
-        logRows = logRows(logged, state.treatments, sourceName(state.settings))
+        logRows = logRows(logged.filter { it.timeMillis > now - PhoneRepository.HISTORY_HOURS * 3_600_000L }, state.treatments, sourceName(state.settings))
         updateLogList(moved = false)
 
         if (latest == null) {
