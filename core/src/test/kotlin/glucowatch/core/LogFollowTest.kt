@@ -28,4 +28,27 @@ class LogFollowTest {
         assertNull(LogFollow.top(times, 6 * h..12 * h, live = false))
         assertNull(LogFollow.top(times, -20 * h..-14 * h, live = false))
     }
+
+    @Test
+    fun `a refresh keeps the entry the person scrolled to`() {
+        assertEquals(3, LogFollow.kept(times, listOf(14 * h) + times, 2), "a new entry above moves the rest one down")
+        assertEquals(0, LogFollow.kept(times, listOf(14 * h) + times, 0), "at the top the new entry shows")
+        assertEquals(2, LogFollow.kept(times, times.filter { it != 5 * h }, 2), "a removed one gives its place to the next older")
+        assertEquals(1, LogFollow.kept(times, times.take(2), 3), "and the last stands in when nothing older is left")
+        val pair = listOf(6 * h, 5 * h, 5 * h, h)
+        assertEquals(3, LogFollow.kept(pair, listOf(7 * h) + pair, 2), "the second of two at one time stays the second")
+        assertEquals(0, LogFollow.kept(emptyList(), times, 0))
+    }
+
+    @Test
+    fun `an entry logged here and reported by the source is one, and automatic boluses are left out`() {
+        val lunch = Treatment(13 * h, insulin = 4.5, carbs = 45.0)
+        val logged = listOf(Treatment(13 * h + 5 * 60_000, carbs = 45.0))
+        assertEquals(listOf(lunch.copy(carbs = 0.0)), LogFollow.reported(listOf(lunch), logged), "its bolus is only in the pump")
+        assertEquals(emptyList(), LogFollow.reported(listOf(lunch), logged + Treatment(13 * h, insulin = 4.5)))
+        assertEquals(listOf(lunch), LogFollow.reported(listOf(lunch), listOf(Treatment(13 * h, carbs = 12.0))), "another amount is another meal")
+        assertEquals(listOf(lunch), LogFollow.reported(listOf(lunch), listOf(Treatment(12 * h, carbs = 45.0))))
+        assertEquals(emptyList(), LogFollow.reported(listOf(Treatment(h, insulin = 0.3, automatic = true),
+            Treatment(h, insulin = 0.05, insulinKind = InsulinKind.BASAL)), emptyList()))
+    }
 }
