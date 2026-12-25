@@ -485,3 +485,6 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   main in `.worktrees/trial-merge` (branch build/trial-merge, 2de1d1a): job 7034631 core check + 3 debug builds pass
   (job file android/jobs/merge-check.sbatch WORKTREE). Landing held for gluco-astra's review (builder's advice); then merge
   the branch's newest commit, rerun, land, into 0.1.47. F-Droid: my "green" to Livia was stale, corrected 655119484.
+- 26 Dec 00:15 CET: Livia's double-counted meals (photo meal, then pump bolus with carbs later): proposed linking a pump
+  carb entry within 2 h after a photo meal as that meal's insulin (655129397); her answer on window and meaning decides,
+  then a mockup (D28) before building. Code today: mergeTreatments (core Therapy.kt) merges only same amount within 2 min.
