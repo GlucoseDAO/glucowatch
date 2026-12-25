@@ -1789,3 +1789,7 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - Next: #55 (`fix/nightscout-gap`, [b0dd23d](https://github.com/GlucoseDAO/glucowatch/commit/b0dd23d)) is the lead's to land; then Livia's first CareLink log
   on 0.1.46; then #53, #56 (one bolus from a CareLink CSV and live counted twice in reports) and the roadmap ETAs given in 655082976: RM19 12-30, RM16 01-05,
   RM21 01-09, RM23 01-14, RM27 build 01-19, RM13 01-23.
+- 2026-12-25 21:35: #55 landed by the lead ([4d637ba](https://github.com/GlucoseDAO/glucowatch/commit/4d637ba)), F-Droid tag check of 0.1.46 passed (correspondence
+  655094408). **#53 handed to the lead** (655096685): `fix/bottom-bar-labels` [1915863](https://github.com/GlucoseDAO/glucowatch/commit/1915863), labels whole at large text,
+  checked on the phone emulator at 100 to 200 %. Worktree `.worktrees/bar` goes once landed; `dual` and `ns-gap` are gone. The phone AVD holds that debug build.
+  Next emu file cmd-384. Next: Livia's CareLink log if it came, else RM19 (trials on main). #56 waits for a real CareLink CSV and live pair.
