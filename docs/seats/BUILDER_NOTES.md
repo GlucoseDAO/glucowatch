@@ -1797,3 +1797,5 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   core check, all debug builds and 59 Python tests pass. Asked Anton whether ZXing may go to main (655099195, copied to human decisions; default: land without the QR code).
   Left for RM19 against its text in the roadmap: rankings that can be switched off, one CSV export for the host, a research consent preset (the form with retention exists),
   "everyone predicts their own readings" made obvious when hosting; then three participants on the real server. The new controls go as a mockup first (D28).
+- 2026-12-25 22:10: mockup of the research study screens posted for Anton and Livia (655099490, copied to human decisions; `mockups/study-host.html`, `.png`). Default A from the evening
+  of 26 December: build as drawn; hiding is only in the app, since `TrialIotdb.kt:297` lets every invitation read the whole trial; B closes that on the server afterwards. Until then: the CSV export in core.
