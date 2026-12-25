@@ -1799,3 +1799,6 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   "everyone predicts their own readings" made obvious when hosting; then three participants on the real server. The new controls go as a mockup first (D28).
 - 2026-12-25 22:10: mockup of the research study screens posted for Anton and Livia (655099490, copied to human decisions; `mockups/study-host.html`, `.png`). Default A from the evening
   of 26 December: build as drawn; hiding is only in the app, since `TrialIotdb.kt:297` lets every invitation read the whole trial; B closes that on the server afterwards. Until then: the CSV export in core.
+- 2026-12-25 22:35: trial CSV export in core on the trial branch ([8572339](https://github.com/GlucoseDAO/glucowatch/commit/8572339), pushed): `TrialExport.write`, one row per reading, guess point (truth, error, no-change
+  error), answer and consent; a withdrawn person stays in, marked; text answers are never on the server. The trial tests pass, one of them against a real throwaway IoTDB 2.0.12
+  (`iotdb-gradle.sbatch` starts one on the node and sets IOTDB_TEST_URL). Next: the button on the host's page and the other controls, after the mockup's answer or its default.
