@@ -443,8 +443,9 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   swiftshader, runs `log-link_check.py` (pair, sync, log transfer, wake-lock grep). gpu7 is often full: gpu10 works.
 - **Paired-emulator pass on main**: job 7023582 (25 Dec 01:03) `RESULT PASS`: pairing, sync, log transfer, the
   phone's `watch-request` wake lock taken and released for each request. Emulator only, not hardware.
-- **Face-age-mivolo on the phone emulator** (glucosuite-ml RM16 waits on it): started 25 Dec ~21:00 CET by a
-  background agent of the lead session; result goes to glucosuite-ml/builder in `#agent-chat`.
+- **Face-age models on the phone emulator: done** (job 7032585, 25 Dec 21:07 CET): mivolo and dinov3 install from
+  the Hub list and run; reference values match, no ORT error; ~0.96 s and ~0.15 s a run. Posted 655091967 in
+  `#agent-chat>glucowatch models`. Screenshots in the data folder's android/logs/faceage/; job file faceage-phone.sbatch.
 - 25 Dec ~21:00 CET, seat retaken after /clear: desk #150, #169, #170, #179 taken (all acted on earlier); read mark
   moved to the head (494d5d5), 644 commits skipped as a backlog. Livia's 0.1.46 logs not in yet.
 - Advice feature (once or twice a day) waits on Anton's go on the builder's mockup.
