@@ -76,7 +76,7 @@ build too). Whether anything is sent at all has not been established.
 
 ## RM13 — Models run on an endpoint the user names, beside models run on the phone
 
-**State:** unattended (RM11, its blocker, is done); ETA asked of the builder 2026-12-25
+**State:** unattended (RM11, its blocker, is done); ETA 2027-01-23 (the builder's estimate, 2026-12-25), after the lead's consent screen design and correspondence's answer on F-Droid
 **Owner:** builder (the manifest and the run), with lead (the consent screen, the check) and correspondence (what F-Droid says)
 
 The owner, 2026-12-08: "we should also allow running hf endpoints for models even though we prefer
@@ -99,7 +99,7 @@ published models only.
 
 ## RM16 — A trial where participants predict the host's streamed track
 
-**State:** unattended: the live stream and background trials are done; left are the host's track file upload and the hour-long screen-off check. ETA asked of the builder 2026-12-25
+**State:** unattended: the live stream and background trials are done; left are the host's track file upload and the hour-long screen-off check. ETA 2027-01-05 (the builder's estimate, 2026-12-25), after RM19 lands
 **Owner:** builder
 
 The owner, 2026-12-11, in `general chat`, when the builder said a participant can only guess their own
@@ -155,7 +155,7 @@ readings.
 
 ## RM19 — Trials for research: a study a scientist can run and hand in
 
-**State:** building on the branch `trial/protocol-v2` (pre-release `trial-0.1.46-1`); lands on `main` after 0.1.46. ETA asked of the builder 2026-12-25
+**State:** building on the branch `trial/protocol-v2` (pre-release `trial-0.1.46-1`); lands on `main` after 0.1.46. ETA 2026-12-30 (the builder's estimate, 2026-12-25)
 **Owner:** builder, with lead (what a study needs)
 
 The scientist in the D24 user reviews of background trials (the builder, 2026-12-11, `#glucowatch > ui`) could
@@ -201,7 +201,7 @@ app updates itself and the watch app on an emulator pair, and F-Droid's build of
 
 ## RM21 — The `window` input kind: watch-sensor models (activity, gym exercise) run in the app
 
-**State:** unattended (the 2026-12-12 urgent was never acted on; the related `ppg` kind landed in 161a257). ETA asked of the builder 2026-12-25
+**State:** unattended (the 2026-12-12 urgent was never acted on; the related `ppg` kind landed in 161a257). ETA 2027-01-09 (the builder's estimate, 2026-12-25), after glucosuite-ml's reference data for both models
 **Owner:** builder
 
 glucosuite-ml publishes models fed a window of the watch's motion sensors (`GlucoseDao/watch-activity-wisdm`,
@@ -220,7 +220,7 @@ lacks to run it). Each result goes to glucosuite-ml's builder for the model's ca
 
 ## RM23 — The watch streams heart rate to the phone: live while watched, in batches otherwise
 
-**State:** unattended: night beat batches landed (D43, D44); live streaming while watched is not started. ETA asked of the builder 2026-12-25
+**State:** unattended: night beat batches landed (D43, D44); live streaming while watched is not started. ETA 2027-01-14 (the builder's estimate, 2026-12-25); the battery cost needs a real watch worn by a person
 **Owner:** builder
 
 Today the phone gets heart rate only from Health Connect, a value a minute written late by the watch's own health
@@ -326,7 +326,7 @@ reviews pass (D24).
 
 ## RM27 — The `face_video` input kind: a selfie heart rate from the front camera
 
-**State:** unattended (its gate, the Garmin test, passed 2026-12-13); needs a reference recording. ETA asked of the builder 2026-12-25
+**State:** unattended (its gate, the Garmin test, passed 2026-12-13); needs a reference recording. build ETA 2027-01-19 (the builder's estimate, 2026-12-25); done waits on a reference recording, not yet made
 **Owner:** builder (the build), lead (this item)
 
 Today's `camera` input gives a model one mean colour per frame, which is enough for the fingertip model. A
