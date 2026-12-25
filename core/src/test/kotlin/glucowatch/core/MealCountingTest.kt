@@ -291,6 +291,12 @@ class MealCountingTest {
     }
 
     @Test
+    fun `a pump bolus after a meal typed in as a number joins it the same way`() {
+        val typed = MealEntry("p3", MealSource.PHONE_MANUAL, 0, 45.0)
+        assertEquals(listOf(45.0), carbs(listOf(typed, lateBolus(50)), now = 3 * 60 * min))
+    }
+
+    @Test
     fun `a late bolus with more carbs than the photo counts at the pump's amount, at the photo's time`() {
         val meal = MealCounting.count(listOf(photo, lateBolus(40, 50.0)), both, 3 * 60 * min).single()
         assertEquals(50.0, meal.carbs)
