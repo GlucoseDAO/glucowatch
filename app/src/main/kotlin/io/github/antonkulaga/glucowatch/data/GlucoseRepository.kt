@@ -72,8 +72,8 @@ data class GlucoseState(
 
     fun isStale(now: Long = System.currentTimeMillis()) = latest?.let { now - it.timeMillis > STALE_AFTER_MS } ?: true
 
-    /** The loop's IOB and COB, or null once it has not reported for [LoopStatus.STALE_MINUTES]. */
-    fun freshLoop(now: Long = System.currentTimeMillis()) = loop?.takeUnless { it.isStale(now) }
+    /** The loop's IOB and COB, each while it is current by its own time; null once the loop has not reported for [LoopStatus.STALE_MINUTES]. */
+    fun freshLoop(now: Long = System.currentTimeMillis()) = loop?.fresh(now)
 
     companion object {
         const val STALE_MINUTES = 10

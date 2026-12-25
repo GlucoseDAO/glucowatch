@@ -35,6 +35,8 @@ object Brand {
 
     /** Insulin is drawn in white and hangs from the top of the chart, away from the carbs below. */
     const val INSULIN = GlucosePalette.WHITE
+    /** The extended part of a dual bolus (#54). */
+    const val EXTENDED = GlucosePalette.EXTENDED
     const val HEART = GlucosePalette.RED
 
     /** The watch's default target range, which the chart shades and the status pill reads. */

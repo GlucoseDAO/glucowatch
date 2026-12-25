@@ -255,6 +255,19 @@ class TempBasalTest {
         assertEquals(1, exported(cache).count { it.kind == ExportRow.KIND_TEMP_BASAL })
     }
 
+    @Test fun `a cancel CareLink shows only as no time left ends the temporary basal in the cache and in the export`() {
+        val cache = MapCache()
+        fun basal(more: String) = """"markers":[],"basal":{"basalRate":0.8,$more}"""
+        sync(cache, t0 + 10 * minute, basal(""""tempBasalPercentage":130,"tempBasalDurationRemaining":60"""))
+        sync(cache, t0 + 15 * minute, basal(""""tempBasalPercentage":130,"tempBasalDurationRemaining":55"""))
+        assertEquals(TempBasal(t0 + 10 * minute, t0 + 70 * minute, factor = 1.3), treatments(cache).tempBasals().single())
+        for (at in listOf(30, 35)) sync(cache, t0 + at * minute, basal(""""tempBasalPercentage":0,"tempBasalDurationRemaining":0"""))
+        assertEquals(t0 + 30 * minute, treatments(cache).tempBasals().single().actualEnd, "the first answer that says none runs ends it, once")
+        val rows = exported(cache).filter { it.kind == ExportRow.KIND_TEMP_BASAL }
+        assertEquals(listOf(t0 + 10 * minute to 60.0, t0 + 30 * minute to 0.0), rows.map { it.timeMillis to it.durationMin })
+        assertTrue(CareLinkLog.decode(cache.map.getValue(SourceSync.CARELINK_NOTES)).any { it.entry == "basal" })
+    }
+
     @Test fun `a suspend in a later answer ends the temporary basal the earlier answer showed`() {
         val cache = MapCache()
         sync(cache, t0 + 10 * minute, """"markers":[],"tempBasal":{"percentage":120,"remainingDuration":20}""")

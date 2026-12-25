@@ -42,11 +42,14 @@ object LoggedTreatments {
         val plan = mutableListOf<ForecastAnnouncement>()
         var moved = false
         val routed = all.mapNotNull { entry ->
-            val since = entry.timeMillis in (origin + 1)..now && entry.durationMinutes == null && (entry.carbs > 0 || entry.isBolus)
+            val since = entry.timeMillis in (origin + 1)..now && (entry.durationMinutes == null || entry.isExtended) && (entry.carbs > 0 || entry.isBolus)
             if (!since) return@mapNotNull entry
             moved = true
             val announced = announceCarbs && entry.carbs > 0
             if (announced) plan += ForecastAnnouncement(entry.timeMillis, entry.timeMillis, carbs = entry.carbs.toFloat())
+            // Of an extended bolus that began after the reading, what went in by now moves; the rest is still to come.
+            if (entry.isExtended) return@mapNotNull entry.copy(timeMillis = origin, durationMinutes = null, plan = null,
+                insulin = entry.insulin * ((now - entry.timeMillis) / (entry.durationMinutes!! * 60_000)).coerceIn(0.0, 1.0)).takeIf { it.isBolus }
             entry.copy(timeMillis = origin, carbs = if (announced) 0.0 else entry.carbs).takeIf { it.carbs > 0 || it.isBolus }
         }
         return ForecastLog(if (moved) routed.sortedBy { it.timeMillis } else all, plan)

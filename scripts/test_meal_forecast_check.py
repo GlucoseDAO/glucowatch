@@ -33,10 +33,10 @@ def test_ages():
 
 
 def test_logged_grams():
-    assert logged_grams('93 g logged in the last 6 h · tap to edit') == 93
-    assert logged_grams('93 g · bolus 1.5 U logged in the last 6 h · tap to edit') == 93
+    assert logged_grams('93 g logged on this phone in the last 6 h') == 93
+    assert logged_grams('93 g · bolus 1.5 U logged on this phone in the last 6 h') == 93
     assert logged_grams('Nothing logged on this phone in the last 6 h.') == 0
-    assert logged_grams('bolus 1.5 U logged in the last 6 h') is None
+    assert logged_grams('bolus 1.5 U logged on this phone in the last 6 h') is None
     assert logged_grams(None) is None
 
 

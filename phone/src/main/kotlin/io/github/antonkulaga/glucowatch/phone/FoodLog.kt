@@ -53,8 +53,6 @@ class FoodLog(context: Context) {
 
     fun all(): List<FoodEntry> = decode(prefs.getString(ENTRIES, "").orEmpty()).sortedBy { it.timeMillis }
 
-    fun since(fromMillis: Long): List<FoodEntry> = all().filter { it.timeMillis >= fromMillis }
-
     /** The file the camera writes into; [add] keeps it only if the user finishes the entry. */
     fun newPhotoFile(): File = photos.resolve("${System.currentTimeMillis()}.jpg")
 

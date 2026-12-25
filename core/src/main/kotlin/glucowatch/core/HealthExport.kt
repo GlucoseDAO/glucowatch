@@ -143,6 +143,9 @@ data class ExportRow(
                         treatment.timeMillis, SOURCE_CARELINK, KIND_BOLUS,
                         insulinU = treatment.insulin, insulinKind = InsulinKind.BOLUS.name,
                         automatic = treatment.automatic, markerType = "INSULIN",
+                        deliveredExtendedU = treatment.insulin.takeIf { treatment.isExtended },
+                        programmedExtendedU = treatment.plan?.units,
+                        durationMin = treatment.plan?.minutes ?: treatment.durationMinutes,
                     )
                     treatment.durationMinutes != null -> ExportRow(
                         treatment.timeMillis, SOURCE_CARELINK, KIND_TEMP_BASAL,
@@ -168,7 +171,7 @@ data class ExportRow(
                 }
             }
             val iob = loop?.iob?.let {
-                ExportRow(loop.timeMillis, SOURCE_CARELINK, KIND_IOB, iobU = it, markerType = "ACTIVE_INSULIN")
+                ExportRow(loop.iobMillis, SOURCE_CARELINK, KIND_IOB, iobU = it, markerType = "ACTIVE_INSULIN")
             }
             val meals = treatments.filter { it.carbs > 0 }.map { treatment ->
                 ExportRow(treatment.timeMillis, SOURCE_CARELINK, KIND_MEAL, carbsG = treatment.carbs, markerType = "MEAL")
@@ -238,10 +241,24 @@ object ExportLog {
         return cap(kept + TempBasals.replaceDay(shown, incoming))
     }
 
+    /**
+     * [rows] without the boluses rebuilt from the chart cache where the pump's own row of the same moment is there. The
+     * cache keeps fewer fields, so the two rows differ and both stayed: every such bolus counted twice in the export's
+     * and the reports' totals.
+     */
+    fun withoutCachedTwins(rows: List<ExportRow>): List<ExportRow> {
+        fun pump(row: ExportRow) = row.kind == ExportRow.KIND_BOLUS && row.source == ExportRow.SOURCE_CARELINK && row.insulinU != null
+        fun raw(row: ExportRow) = row.bolusType != null || row.programmedFastU != null || row.deliveredFastU != null || row.bolusId != null
+        val told = rows.filter { pump(it) && raw(it) }.mapTo(HashSet()) { it.timeMillis }
+        // A pump's row without any of those fields looks like the cache's: the same amount at the same moment is one dose.
+        val seen = HashSet<Triple<Long, Double?, Double?>>()
+        return rows.filter { !pump(it) || raw(it) || (it.timeMillis !in told && seen.add(Triple(it.timeMillis, it.insulinU, it.deliveredExtendedU))) }
+    }
+
     /** [primary] wins when a row was stored both from the raw payload and from the chart cache. */
     fun prefer(primary: List<ExportRow>, extra: List<ExportRow>): List<ExportRow> {
         val seen = primary.map { it.identity() }.toMutableSet()
-        return (primary + extra.filter { seen.add(it.identity()) }).sortedWith(ROW_ORDER)
+        return withoutCachedTwins(primary + extra.filter { seen.add(it.identity()) }).sortedWith(ROW_ORDER)
     }
 
     fun cap(rows: List<ExportRow>, maxChars: Int = MAX_CHARS): List<ExportRow> {
@@ -359,7 +376,7 @@ internal object CareLinkRows {
             .map { it.timeMillis to (it.basalPercent ?: it.basalRateUPerH) }.toSet()
         treatments.forEach { treatment ->
             when {
-                treatment.durationMinutes != null -> {
+                treatment.isBasal && treatment.durationMinutes != null -> {
                     val key = treatment.timeMillis to (treatment.basalPercent ?: treatment.basalRate)
                     if (key !in tempKeys) rows += treatment.toTempRow()
                 }
@@ -374,7 +391,7 @@ internal object CareLinkRows {
         }
         loop?.iob?.let { iob ->
             rows += ExportRow(
-                loop.timeMillis, ExportRow.SOURCE_CARELINK, ExportRow.KIND_IOB,
+                loop.iobMillis, ExportRow.SOURCE_CARELINK, ExportRow.KIND_IOB,
                 iobU = iob, markerType = "ACTIVE_INSULIN",
             )
         }
@@ -510,7 +527,7 @@ internal object CareLinkRows {
         )
     }
 
-    private fun Treatment.toTempRow() = ExportRow(
+    internal fun Treatment.toTempRow() = ExportRow(
         timeMillis, ExportRow.SOURCE_CARELINK, ExportRow.KIND_TEMP_BASAL,
         insulinKind = InsulinKind.BASAL.name,
         basalRateUPerH = basalRate,

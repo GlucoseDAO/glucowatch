@@ -80,7 +80,7 @@ within 2.5 minutes of the latest reading.
 
 | Shown | Hidden when |
 |---|---|
-| IOB and COB | the loop has not reported for 30 minutes (the same threshold as Nightscout's own IOB plugin) |
+| IOB and COB | the loop has not reported for 30 minutes, or that value itself is older than 30 minutes, whatever partial reports came after it (the same threshold as Nightscout's own IOB plugin) |
 | Loop forecast | it started more than 15 minutes ago |
 | "Loop quiet for …" | the loop reported within the last 6 hours, but not within 30 minutes |
 

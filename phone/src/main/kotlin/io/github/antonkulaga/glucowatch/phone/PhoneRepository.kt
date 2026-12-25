@@ -186,6 +186,10 @@ class PhoneRepository(context: Context) {
                 }
             }
             val after = if (fetching || switched) state().also(::archiveAvailable) else before
+            if (fetching) (LinkSource.CARELINK in settings.extras + settings.source).let { used ->
+                PhoneFetchLog.recordCareLink(appContext, if (used) hash(settings.keyOf(LinkSource.CARELINK)) else null,
+                    if (used) syncCache(settings, LinkSource.CARELINK).get(SourceSync.CARELINK_NOTES) else null, now)
+            }
             // One line per fetch that went to the source, written inside it: the log wakes nothing by itself.
             if (fetching) PhoneFetchLog.record(appContext, trigger, after, now)
             after.also { PhoneAlerts.evaluate(appContext, it) }
@@ -195,6 +199,7 @@ class PhoneRepository(context: Context) {
     fun clearCache() {
         cleared.incrementAndGet()
         cache.edit().clear().apply()
+        PhoneFetchLog.forgetCareLink(appContext)
     }
 
     /**
@@ -502,7 +507,9 @@ class PhoneRepository(context: Context) {
 
     private fun prefix(settings: PhoneSettings, of: LinkSource): String =
         if (of == settings.source) "" else EXTRA + of.name + ":" +
-            LinkCrypto.sha256(settings.keyOf(of).toByteArray()).joinToString("") { "%02x".format(it) } + ":"
+            hash(settings.keyOf(of)) + ":"
+
+    private fun hash(text: String) = LinkCrypto.sha256(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
     private fun syncCache(settings: PhoneSettings, of: LinkSource = settings.source) = object : SyncCache {
         private val prefix = prefix(settings, of)
@@ -598,14 +605,17 @@ class PhoneRepository(context: Context) {
         return cache.all.filter {(key,_)->key==ACCOUNT||parts.any {key==it||key.endsWith(":"+it)}}.mapValues {it.value as? String}+
             ("\u0000settings" to ExerciseHistoryStore(appContext).accountKey(settings)+"|"+settings.source+"|"+settings.extras+"|"+settings.dexcomNotifications)
     }
-    suspend fun historyRows(from:Long,until:Long):List<ExportRow> = lock.withLock {
-        withContext(Dispatchers.IO) {
-            val s=state();val history=ExerciseHistoryStore(appContext);val key=history.accountKey(s.settings)
-            val rows=ExportLog.prefer(history.load(s.settings,from,until),
-                if(s.settings.source==LinkSource.DEMO)emptyList()else availableRows(s).filter {it.timeMillis in from until until})
-            check(history.accountKey(settingsStore.load())==key){"Source changed while reading history."}
-            rows
-        }
+    /**
+     * What the phone already keeps, without the fetch lock: a fetch holds that for as long as its sources take to
+     * answer, and saved history must not wait for them (issue #51). The live cache is read before the archive, since a
+     * fetch archives a row before it trims it from the cache: read the other way round, a row could be in neither.
+     */
+    suspend fun historyRows(from:Long,until:Long):List<ExportRow> = withContext(Dispatchers.IO) {
+        val s=state();val history=ExerciseHistoryStore(appContext);val key=history.accountKey(s.settings)
+        val live=if(s.settings.source==LinkSource.DEMO)emptyList()else availableRows(s).filter {it.timeMillis in from until until}
+        val rows=ExportLog.prefer(history.load(s.settings,from,until),live)
+        check(history.accountKey(settingsStore.load())==key){"Source changed while reading history."}
+        rows
     }
 
     /** A move, under the same lock as refresh: only one device may refresh a CareLink session. */
@@ -692,13 +702,15 @@ data class PhoneExport(
     }
 
     fun withHistory(dexcom: List<ExportRow>?, carelink: List<ExportRow>?): PhoneExport {
-        val care = carelink ?: carelinkRows
+        val care = glucowatch.core.ExportLog.withoutCachedTwins(carelink ?: carelinkRows)
         val dex = dexcom ?: dexcomRows
         val dexReadings = dex.sortedBy {when(it.source){ExportRow.SOURCE_DEXCOM_CLARITY->0;ExportRow.SOURCE_DEXCOM_SHARE->1;else->2}}
             .mapNotNull(ExportRow::toReading).distinctBy {it.timeMillis}.sortedBy {it.timeMillis}
         val readings = dexReadings.ifEmpty { care.mapNotNull(ExportRow::toReading) }
-        val treatments = if (carelink == null && dexcom == null) pump else (care+dex).mapNotNull { row ->
-            when (row.kind) {
+        val treatments = if (carelink == null && dexcom == null) pump else (care+dex).flatMap { row ->
+            if (row.kind == ExportRow.KIND_BOLUS && (row.deliveredExtendedU ?: 0.0) > 0) return@flatMap glucowatch.core.ExtendedBolus.parts(row.timeMillis,
+                row.deliveredFastU, row.deliveredExtendedU, row.programmedExtendedU, row.durationMin, null, null, null, row.automatic == true)
+            listOfNotNull(when (row.kind) {
                 ExportRow.KIND_BOLUS -> Treatment(row.timeMillis, insulin = row.insulinU ?: 0.0, automatic = row.automatic == true)
                 ExportRow.KIND_BASAL_DELIVERY -> Treatment(row.timeMillis, insulin = row.insulinU ?: 0.0, insulinKind = glucowatch.core.InsulinKind.BASAL)
                 ExportRow.KIND_MEAL -> Treatment(row.timeMillis, carbs = row.carbsG ?: 0.0)
@@ -706,7 +718,7 @@ data class PhoneExport(
                     insulinKind = glucowatch.core.InsulinKind.BASAL, basalRate = row.basalRateUPerH,
                     basalPercent = row.basalPercent, durationMinutes = row.durationMin, percentOfProfile = row.percentOfProfile == true)
                 else -> null
-            }
+            })
         }.let { list ->
             // A suspend in the history ends a temporary basal that was running then (issue #41).
             with(glucowatch.core.TempBasals) { list.sortedBy { it.timeMillis }.ended((care + dex).filter { it.kind == ExportRow.KIND_SUSPEND }.map { it.timeMillis }) }

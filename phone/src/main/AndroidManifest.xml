@@ -37,6 +37,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Held only while a paired watch's request is answered, at most a minute (docs/phone-link.md). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Optional foreground-only Health Connect heart-rate display on Android 14+. -->
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
     <!-- Optional foreground-only Health Connect steps for Home's steps lane on Android 14+; read for display, not kept. -->

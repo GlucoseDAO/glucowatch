@@ -113,6 +113,7 @@ class SettingsActivity : Activity() {
     private lateinit var withoutPhoneHint: TextView
     private lateinit var codeBlock: View
     private lateinit var codeView: TextView
+    private lateinit var codesMatch: Button
 
     /** Pairing and copy messages, beside their buttons rather than at the end of the screen. */
     private lateinit var phoneResult: TextView
@@ -254,7 +255,8 @@ class SettingsActivity : Activity() {
         codeBlock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(codeView)
-            addView(Button(this@SettingsActivity).apply { text = "Codes match"; Brand.style(this, primary = true); setOnClickListener { confirmPairing() } })
+            codesMatch = Button(this@SettingsActivity).apply { text = "Codes match"; Brand.style(this, primary = true); setOnClickListener { confirmPairing() } }
+            addView(codesMatch)
             addView(Button(this@SettingsActivity).apply { text = "Cancel"; Brand.style(this, primary = false); setOnClickListener { pendingPairing = null; phoneResult.text = ""; updatePhone() } })
         }
         phoneResult = TextView(this).apply { textSize = 12f; gravity = Gravity.CENTER; setTextColor(Brand.TEXT) }
@@ -479,6 +481,19 @@ class SettingsActivity : Activity() {
         if (::carelinkButton.isInitialized) updateCareLink()
     }
 
+    /** The code and its button in the middle of the round screen: below the status text they start off screen. */
+    private fun showCode() {
+        fun centre() = scroll.scrollTo(0, codeBlock.top + (codeView.top + codesMatch.bottom) / 2 - scroll.height / 2)
+        if (!scroll.isLayoutRequested) return centre()
+        // The block has no place before its first layout, which waits for the screen to come on if it went off meanwhile.
+        scroll.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                scroll.removeOnLayoutChangeListener(this)
+                scroll.post { centre() }
+            }
+        })
+    }
+
     /** Agrees on a key with the phone and shows the code the user compares on both screens. */
     private fun pair() = withBluetooth {
         if (pairingSearch != null) return@withBluetooth
@@ -510,6 +525,7 @@ class SettingsActivity : Activity() {
                 phoneResult.text = "Check that ${pairing.phoneName} shows the same code, then confirm on both."
             }.onFailure { phoneResult.text = "⚠ ${it.message}\nTap Pair with phone to wait again. In GlucoPhone: ${PhoneLink.PHONE_PAIR_PATH}." }
             updatePhone()
+            if (pendingPairing != null) showCode()
         }
     }
 
