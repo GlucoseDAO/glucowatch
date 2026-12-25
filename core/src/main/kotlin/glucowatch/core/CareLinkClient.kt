@@ -97,6 +97,8 @@ data class CareLinkData(
     val exportRows: List<ExportRow> = emptyList(),
     /** What the answer said about basal and insulin and what became of it, for the phone's CareLink log ([CareLinkLog]). */
     val notes: List<CareLinkNote> = emptyList(),
+    /** The pump's upload time when this answer says in so many words that no temporary basal runs; else null. */
+    val noTempAt: Long? = null,
 )
 
 /**
@@ -322,7 +324,7 @@ class CareLinkClient(
             (patient["tempBasal"] as? JsonObject)?.tempObject()?.treatment?.let { treatments += it }
             // The place other CareLink readers know it from: the `basal` object, beside the pattern's rate (issue #41).
             val basalTime = pumpUpload ?: serverUpload
-            fun JsonObject.runningTemp() = runningTemp(this, patient, basalTime ?: now)
+            fun JsonObject.runningTemp() = runningTemp(this, patient, basalTime)
             (patient["basal"] as? JsonObject)?.runningTemp()?.treatment?.let { treatments += it }
 
             // A reported rate setting is not a delivered basal pulse or a reconstructed schedule.
@@ -347,15 +349,16 @@ class CareLinkClient(
             val asGiven = treatments.sortedBy { it.timeMillis }
             val sorted = asGiven.endedBy(suspends)
             val exportRows = CareLinkRows.build(patient, shift, now, asGiven, loop, uploaded)
-            val notes = CareLinkLog.notes(patient, basalTime,
+            // A log must never cost a reading: whatever goes wrong in it, the answer is still used.
+            val notes = runCatching { CareLinkLog.notes(patient, basalTime,
                 time = { it.at("timestamp", "displayTime", "dateTime") },
                 marker = { m ->
                     val values = ((m["data"] as? JsonObject)?.get("dataValues") as? JsonObject) ?: m
                     val eventTime = m.at("timestamp", "displayTime", "dateTime")
                     read(markerType(m), values, m, eventTime ?: 0)?.let { if (eventTime == null) "not used: it has no time" else it.said }
                 },
-                running = { key, obj -> if (key == "basal") obj.runningTemp()?.said else obj.tempObject().said })
-            return CareLinkData(withTrend, sorted, loop, uploaded, exportRows, notes)
+                running = { key, obj -> if (key == "basal") obj.runningTemp()?.said else obj.tempObject().said }) }.getOrDefault(emptyList())
+            return CareLinkData(withTrend, sorted, loop, uploaded, exportRows, notes, basalTime?.takeIf { noTemp(patient) })
         }
 
         /** What a marker about insulin or carbs becomes; null for every other type. */
@@ -365,10 +368,10 @@ class CareLinkClient(
                     .takeIf { it > 0 } ?: values.double("insulinUnits")
                 // The 780G's automatic correction boluses; everything else the user started.
                 val automatic = values.string("activationType").equals("AUTOCORRECTION", ignoreCase = true)
-                if (units == null || !(units > 0)) MarkerRead(null, "not used: no insulin was delivered")
+                if (units == null || !units.isFinite() || units <= 0) MarkerRead(null, "not used: no insulin was delivered")
                 else MarkerRead(Treatment(time, insulin = units, automatic = automatic), "used: ${if (automatic) "automatic bolus" else "bolus"} ${formatAmount(units, 3)} U")
             }
-            "MEAL" -> values.double("amount")?.takeIf { it > 0 }.let { MarkerRead(it?.let { g -> Treatment(time, carbs = g) }, if (it == null) "not used: no carbs in it" else "used: ${formatAmount(it)} g") }
+            "MEAL" -> values.double("amount")?.takeIf { it.isFinite() && it > 0 }.let { MarkerRead(it?.let { g -> Treatment(time, carbs = g) }, if (it == null) "not used: no carbs in it" else "used: ${formatAmount(it)} g") }
             "AUTO_BASAL_DELIVERY" -> values.double("bolusAmount")?.takeIf { it.isFinite() && it >= 0 }.let {
                 MarkerRead(it?.let { u -> Treatment(time, insulin = u, automatic = true, insulinKind = InsulinKind.BASAL) },
                     if (it == null) "not used: no amount in it" else "used: basal ${formatAmount(it, 3)} U")
@@ -392,21 +395,32 @@ class CareLinkClient(
          * is what [CareLinkLog] is for. What is left is counted from [at], the pump's upload, not from the fetch:
          * an answer read twice then stays one temporary basal. Null when none runs.
          */
-        private fun runningTemp(basal: JsonObject, patient: JsonObject, at: Long): MarkerRead? {
-            val banner = when (val b = patient["pumpBannerState"]) {
-                is JsonArray -> b.filterIsInstance<JsonObject>()
-                is JsonObject -> listOf(b)
-                else -> emptyList()
-            }.firstOrNull { markerType(it) == "TEMP_BASAL" }
+        private fun runningTemp(basal: JsonObject, patient: JsonObject, at: Long?): MarkerRead? {
+            val banner = CareLinkLog.banners(patient).firstOrNull { markerType(it) == "TEMP_BASAL" }
             val left = tempDurationMinutes(basal, basal, "tempBasalDurationRemaining")?.takeIf { it > 0 }
                 ?: banner?.let { tempDurationMinutes(it, it, "timeRemaining") }?.takeIf { it > 0 }
                 ?: return if (banner != null) MarkerRead(null, NO_DURATION) else null
+            if (at == null) return MarkerRead(null, "not used: the answer has no upload time")
+            if (stopped(patient)) return MarkerRead(null, "not used: insulin delivery is suspended")
             val rate = basal.double("tempBasalRate")?.takeIf { it.isFinite() && it >= 0 }
             val percent = basal.double("tempBasalPercentage")?.takeIf { it.isFinite() && it in 0.0..500.0 }
             // With no type named, a 0 may only mean "not this kind": a percentage counts when it is above 0, else the rate.
             val percentMode = tempMode(basal.string("tempBasalType")) ?: (percent != null && (percent > 0 || rate == null))
             // `basal.basalRate` is the pattern's own rate, never the temporary one's.
             return temp(at, left, percentMode, percent, rate)
+        }
+
+        private fun stopped(patient: JsonObject) = patient.string("pumpSuspended").equals("true", ignoreCase = true) ||
+            CareLinkLog.banners(patient).any { markerType(it) in setOf("DELIVERY_SUSPEND", "SUSPENDED_ON_LOW", "SUSPENDED_BEFORE_LOW", "NO_DELIVERY") }
+
+        /**
+         * Whether the answer says that no temporary basal runs: a remaining time of 0, given, beside a pattern's rate,
+         * with no `TEMP_BASAL` banner. An absent field says nothing, and an answer of a pump out of reach has only zeros.
+         */
+        private fun noTemp(patient: JsonObject): Boolean {
+            val basal = patient["basal"] as? JsonObject ?: return false
+            return basal.double("tempBasalDurationRemaining") == 0.0 && (basal.double("basalRate") ?: 0.0) > 0 &&
+                (patient["tempBasal"] as? JsonObject) == null && CareLinkLog.banners(patient).none { markerType(it) == "TEMP_BASAL" }
         }
 
         /** True for a percentage, false for U/h, null when [mode] says neither. */

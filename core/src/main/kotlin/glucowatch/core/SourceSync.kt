@@ -136,7 +136,9 @@ class SourceSync(
                 data.exportRows.filter { it.kind == ExportRow.KIND_SUSPEND }.map { it.timeMillis }).filter { it >= covered }.distinct().sorted()
             values[CARELINK_SUSPENDS] = suspends.joinToString(",").ifEmpty { null }
             val replaced = TempBasals.replaceDay(oldTreatments.filter { it.timeMillis >= covered }, data.treatments.filter { it.timeMillis >= covered }, suspends)
-            val treatments = oldTreatments.filter { it.timeMillis in (now - retainMs) until covered } + replaced
+            // An answer that says none runs ends the one that was running, even when it shows no cancel.
+            val ended = data.noTempAt?.let { TempBasals.endedEarly(replaced, it) }
+            val treatments = oldTreatments.filter { it.timeMillis in (now - retainMs) until covered } + replaced + listOfNotNull(ended)
             values[TREATMENTS] = CacheFormat.encodeTreatments(treatments.sortedBy { it.timeMillis })
             data.lastUploadMillis?.let { end -> values[THERAPY_COVERAGE] = coverage(end - DAY_MS, minOf(end, now)) }
             val loop = data.loop?.mergedOnto(CacheFormat.decodeLoop(cache.get(LOOP).orEmpty())) ?: CacheFormat.decodeLoop(cache.get(LOOP).orEmpty())
@@ -146,7 +148,7 @@ class SourceSync(
             if (retainMs > DAY_MS) {
                 // This answer's notes only: the phone adds them to its CareLink log after the fetch.
                 values[CARELINK_NOTES] = CareLinkLog.encode(data.notes)
-                val rolled = ExportLog.roll(ExportRow.decodeJson(cache.get(CARELINK_EXPORT).orEmpty()), data.exportRows, now, retainMs)
+                val rolled = ExportLog.roll(ExportRow.decodeJson(cache.get(CARELINK_EXPORT).orEmpty()), data.exportRows + listOfNotNull(ended?.let { with(CareLinkRows) { it.toTempRow() } }), now, retainMs)
                 values[CARELINK_EXPORT] = ExportRow.encodeJson(rolled)
                 data.exportRows.lastOrNull { it.kind == ExportRow.KIND_DEVICE }?.let {
                     values[CARELINK_DEVICE] = ExportRow.encodeJson(listOf(it))

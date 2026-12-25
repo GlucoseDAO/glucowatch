@@ -88,7 +88,8 @@ object TempBasals {
     }
 
     const val START_SLACK_MS = 60_000L
-    const val END_SLACK_MS = 120_000L
+    /** A marker is timed by the pump's clock and a running reading by the server's: they may be some minutes apart. */
+    const val END_SLACK_MS = 300_000L
 
     /**
      * [fresh] with the temporary basals of [old] it lacks, each kept once. Of two records of one temporary basal the
@@ -117,6 +118,17 @@ object TempBasals {
         val stopped = stops(old).filter { it.timeMillis !in known }
         val ends = (stops(old) + stops(fresh)).map { it.timeMillis } + suspends
         return (carry(old, fresh, ::key, ends) + stopped).sortedBy { it.timeMillis }.endedBy(suspends)
+    }
+
+    /**
+     * The end of a temporary basal that [treatments] have running at [none], when the source said by then that none
+     * runs: a cancel CareLink shows no event for. Null when nothing was running, it had just begun, or its planned
+     * end is as near as the reading is exact.
+     */
+    fun endedEarly(treatments: List<Treatment>, none: Long): Treatment? {
+        val running = treatments.filter { it.timeMillis <= none }.tempBasals().lastOrNull()?.takeIf { it.runningAt(none) } ?: return null
+        if (none - running.start <= START_SLACK_MS || running.end - none <= END_SLACK_MS) return null
+        return Treatment(none, insulinKind = InsulinKind.BASAL, durationMinutes = 0.0)
     }
 
     /** The same for export rows: a temporary basal, its cancel and a suspend stay once the source stops showing them. */

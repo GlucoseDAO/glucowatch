@@ -203,9 +203,10 @@ no glucose values.
 **With CareLink connected on the phone (from 0.1.46)** a third file goes with them, `carelink-log.csv`: every basal,
 insulin and suspend entry as CareLink sent it, and what GlucoWatch did with it, with the reason when it left one out.
 It holds your doses and basal settings with their times, for a week. It holds no name, login, serial number or sensor
-glucose. **Record what CareLink sends**, in the same place, switches it off and on. If a temporary basal is missing in
-the app, let the phone refresh while one runs and once after it ended, then share the logs. Changing the account or
-clearing the cache deletes this file.
+glucose. **Record what CareLink sends**, in the same place, switches it off and on; switched off, it adds nothing more and what
+it has goes after a week. If a temporary basal is missing in
+the app, let the phone refresh while one runs and once after it ended, then share the logs. Signing in to another CareLink
+account or clearing the cache deletes this file.
 
 **Without the phone app, or with a watch before 0.1.45:** connect the watch to a computer over Wi-Fi debugging
 ([install-watch.md](install-watch.md)) and run `uv run scripts/watch_diagnose.py` from a clone of this repository.

@@ -93,7 +93,9 @@ object ForecastFeatures {
                 if (pulseSlots.add(slot)) basal[slot] = 0f
                 add(basal, slot, t.insulin * 12)
             }
-            if (t.basalRate != null && t.durationMinutes == null && slot in basal.indices && slot !in pulseSlots) basal[slot] = t.basalRate.toFloat()
+            if (t.basalRate != null && t.durationMinutes == null && slot in basal.indices && slot !in pulseSlots &&
+                // The rate a pump reports is its pattern's; while a temporary basal runs, that one counts (issue #41).
+                temps.none { it.runningAt(t.timeMillis) }) basal[slot] = t.basalRate.toFloat()
         }
         return listOf(basal, bolus, carbs)
     }
