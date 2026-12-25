@@ -1,0 +1,23 @@
+{
+ "file": {
+  "title": "Lunch",
+  "x-leaderboard": "off",
+  "x-tracks": [
+   {
+    "track": "glucose"
+   },
+   {
+    "track": "heart_rate",
+    "predict": false
+   }
+  ],
+  "x-models": [
+   {
+    "track": "glucose",
+    "name": "linear"
+   }
+  ]
+ },
+ "canonical": "{\"dot\":\"0.1\",\"organizer\":\"\",\"summary\":\"\",\"title\":\"Lunch\",\"type\":\"Protocol\",\"x-leaderboard\":\"off\",\"x-models\":[{\"name\":\"linear\",\"sha256\":\"\",\"track\":\"glucose\"}],\"x-nonce\":\"\",\"x-tracks\":[{\"high\":450,\"horizon_s\":3600,\"low\":30,\"predict\":true,\"smooth_s\":0,\"start_in_s\":0,\"step_s\":300,\"track\":\"glucose\",\"unit\":\"mg/dL\"},{\"high\":230,\"horizon_s\":3600,\"low\":30,\"predict\":false,\"smooth_s\":300,\"start_in_s\":0,\"step_s\":300,\"track\":\"heart_rate\",\"unit\":\"beats/min\"}]}",
+ "id": "39a51d1c54822339d5c9b0efba09421e38b0d622bb2df2d3f4bbdd337257a144"
+}

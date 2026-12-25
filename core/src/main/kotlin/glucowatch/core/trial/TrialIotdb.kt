@@ -270,6 +270,56 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
         }
     }
 
+    override fun progress(trial: TrialProtocol): List<TrialProgress> {
+        val root = TrialLayout.trialPath(trial.id)
+        val devices = devices(trial.id)
+        val people = devices.map { it.first }.toSortedSet().apply { remove(TrialProtocol.HOST) }
+        if (people.isEmpty()) return emptyList()
+        // One guess is many points: the points share the moment it was locked, which tells the guesses apart.
+        val locked = mutableMapOf<String, MutableSet<Pair<String, Long>>>()
+        val scored = mutableMapOf<String, MutableSet<Pair<String, Long>>>()
+        val last = mutableMapOf<String, Long>()
+        fun seen(person: String, at: Long) { last[person] = maxOf(last[person] ?: 0L, at) }
+        trial.predicted.map { it.track }.filter { track -> devices.any { it.second == track } }.forEach { track ->
+            var offset = 0
+            while (true) {
+                val answer = query("select ${TrialLayout.GUESS_MADE}, ${TrialLayout.ERROR} from $root.*.$track where ${TrialLayout.GUESS_MADE} > 0 " +
+                    "limit ${TrialExport.PAGE} offset $offset align by device")
+                val names = (answer["expressions"] as? JsonArray ?: answer["column_names"] as? JsonArray)?.map { it.jsonPrimitive.content.substringAfterLast('.') }.orEmpty()
+                val columns = (answer["values"] as? JsonArray)?.map { it as? JsonArray }.orEmpty()
+                fun column(name: String) = columns.getOrNull(names.indexOf(name))
+                val where = column("Device") ?: break
+                where.indices.forEach { i ->
+                    val person = person(root, where[i]) ?: return@forEach
+                    val made = (column(TrialLayout.GUESS_MADE)?.getOrNull(i) as? JsonPrimitive)?.content?.toDoubleOrNull()?.toLong() ?: return@forEach
+                    locked.getOrPut(person) { mutableSetOf() } += track to made
+                    seen(person, made)
+                    if ((column(TrialLayout.ERROR)?.getOrNull(i) as? JsonPrimitive)?.content?.toDoubleOrNull() != null) scored.getOrPut(person) { mutableSetOf() } += track to made
+                }
+                if (where.size < TrialExport.PAGE) break
+                offset += TrialExport.PAGE
+            }
+        }
+        // The newest reading, answer or count of each device, and the latest word on consent. The points of a guess lie
+        // ahead of now, so their own times say nothing about when a person was last there.
+        val withdrawn = mutableSetOf<String>()
+        val answer = query("select last ${TrialLayout.VALUE}, ${TrialLayout.GIVEN} from $root.*.*")
+        val times = (answer["timestamps"] as? JsonArray)?.map { it.jsonPrimitive.content.toLong() }.orEmpty()
+        val columns = (answer["values"] as? JsonArray)?.map { it as? JsonArray }.orEmpty()
+        times.forEachIndexed { i, at ->
+            val person = person(root, columns.getOrNull(0)?.getOrNull(i)) ?: return@forEachIndexed
+            seen(person, at)
+            val series = (columns[0]!![i] as JsonPrimitive).content
+            if (series.endsWith(".${TrialLayout.CONSENT}.${TrialLayout.GIVEN}") && (columns.getOrNull(1)?.getOrNull(i) as? JsonPrimitive)?.content?.toDoubleOrNull() == 0.0) withdrawn += person
+        }
+        val done = if (trial.tasks.isEmpty()) emptyMap() else completions(trial.id)
+        return people.map { TrialProgress(it, locked[it]?.size ?: 0, scored[it]?.size ?: 0, done[it]?.completion, last[it], it in withdrawn) }
+    }
+
+    /** The person of a device or series root.trials.t<id>.p<person>.…, or null when the path is not one. */
+    private fun person(root: String, path: kotlinx.serialization.json.JsonElement?): String? =
+        (path as? JsonPrimitive)?.content?.removePrefix("$root.")?.substringBefore('.')?.takeIf { it.startsWith("p") && it.length > 1 }?.drop(1)
+
     private fun count(cell: kotlinx.serialization.json.JsonElement?): Int? =
         (cell as? JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }?.toInt()
 

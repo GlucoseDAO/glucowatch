@@ -16,19 +16,32 @@ command line. Nothing secret is on the screenshots: the host's own pages and the
 Screenshots go to the gitignored data/output/screenshots/phone-galaxy-s22/ as stream-*.png and stream-overview.png.
 """
 import argparse
+import base64
+import json
 import os
 import urllib.parse
 import sys
 import time
+import zlib
 from pathlib import Path
 
 import phone_screenshots as phone
 from trial_iotdb import DEFAULT_URL, Failed, Iotdb, find_trial, invitation, trial_path
+from trial_rules import canonical, normal_trial
 from trial_screenshots import open_trials
 
 HOST = ('glucowatch_phone', 5554)
 # Android 10 and a second Android 16 phone; the console ports stay even and inside 5554-5584 (AGENTS.md).
 GUESTS = [('glucowatch_phone10', 5556), ('glucowatch_phone_b', 5558), ('glucowatch_phone_c', 5560)]
+
+
+def file_link(path, title):
+    """The trial file at [path] as the link the app opens (docs/trial-protocol.md), under [title] and a nonce of this run,
+    so every run is a trial of its own."""
+    trial = normal_trial(json.loads(path.read_text()) | {'title': title, 'x-nonce': f'run{int(time.time())}'})
+    pack = zlib.compressobj(9, zlib.DEFLATED, -15)
+    packed = pack.compress(canonical(trial)) + pack.flush()
+    return trial, 'glucowatch://trial-file?f=' + base64.urlsafe_b64encode(packed).decode().rstrip('=')
 
 
 def use(device):
@@ -133,6 +146,7 @@ def main():
     parser.add_argument('--guests', type=int, default=2, choices=(1, 2, 3), help='how many participant phones')
     parser.add_argument('--minutes', type=int, default=30, help='how long to wait for the guesses to be scored')
     parser.add_argument('--consent', action='store_true', help='the host adds a test consent form; participants agree, and the server must hold each agreement')
+    parser.add_argument('--trial-file', type=Path, help='host this streamed trial file, with its questions, consent form and leaderboard choice, instead of the made-up one')
     parser.add_argument('--background', action='store_true',
                         help='every phone goes to its home screen once set up: streaming, reading and scoring must go on with the Trials screen closed')
     parser.add_argument('--no-build', action='store_true')
@@ -151,6 +165,11 @@ def main():
     host_db = Iotdb(args.url, 'host', password)
     title = f'Emulator check {time.strftime("%Y-%m-%d %H:%M")}'
     as_host = {'trialServer': args.app_url, 'trialUser': 'host', 'trialPassword': password, 'trialTitle': title}
+    if args.trial_file:
+        trial, as_host['trialFile'] = file_link(args.trial_file, title)
+        if trial.get('x-subject') != 'host':
+            sys.exit('This check needs a trial whose host streams: "x-subject": "host"')
+        args.consent = 'x-consent' in trial
     guests = GUESTS[:args.guests]
     captured = []
     phone.OUT.mkdir(parents=True, exist_ok=True)

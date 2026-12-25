@@ -58,6 +58,20 @@ class TrialExportTest {
             "$id,b2,,answer,sleep,,1970-01-01T00:00:00.700Z,-2.5,,,,,,,1970-01-01T00:00:00Z"), out.toString().trim().lines())
     }
 
+    /** Read back by other programs in scripts/parquet_export_check.py's way; here its size, ends and the count. */
+    @Test fun `Parquet holds the same rows as CSV`() {
+        val store = Store(mapOf(("a1" to "glucose") to (1..45_000).map { TrialRow(it * 1_000L, mapOf("value" to it / 7.0)) } +
+            TrialRow(50_000_000, mapOf("guess" to 120.5, "guess_made" to 1_000.0)), ("a1" to "mood") to listOf(TrialRow(500, mapOf("value" to 1.0)))))
+        val csv = StringBuilder(); val out = java.io.ByteArrayOutputStream()
+        assertEquals(TrialExport.write(store, trial, csv), TrialExport.writeParquet(store, trial, out))
+        val bytes = out.toByteArray()
+        assertEquals("PAR1", String(bytes, 0, 4)); assertEquals("PAR1", String(bytes, bytes.size - 4, 4))
+        System.getenv("TRIAL_EXPORT_OUT")?.let { java.io.File(it, "trial.parquet").writeBytes(bytes); java.io.File(it, "trial.csv").writeText(csv.toString()) }
+        val empty = java.io.ByteArrayOutputStream()
+        assertEquals(0, TrialExport.writeParquet(Store(emptyMap()), trial, empty))
+        System.getenv("TRIAL_EXPORT_OUT")?.let { java.io.File(it, "empty.parquet").writeBytes(empty.toByteArray()) }
+    }
+
     @Test fun `a long track is read to its end, each row once`() {
         val many = (1..TrialExport.PAGE * 2).map { TrialRow(it * 1_000L, mapOf("value" to it.toDouble())) }
         val store = Store(mapOf(("a1" to "glucose") to many)); val out = StringBuilder()
@@ -90,9 +104,27 @@ class TrialExportTest {
             TrialRow(9_000_000, mapOf("guess" to 120.5, "guess_made" to 1798226707000.0, "truth" to 110.0, "error" to 10.5, "base_error" to 9.0)))
         client.insert(trial.id, person, "mood", listOf(TrialRow(500, mapOf("value" to 1.0))))
         client.insert(trial.id, person, "consent", listOf(TrialRow(100, mapOf("given" to 1.0))))
+        // Another who only shared, one who withdrew, and the host's own stream.
+        val shares = "s$person"; val left = "w$person"
+        client.insert(trial.id, shares, "glucose", listOf(TrialRow(2_000, mapOf("value" to 99.0))))
+        client.insert(trial.id, left, "consent", listOf(TrialRow(3_000, mapOf("given" to 1.0)), TrialRow(4_000, mapOf("given" to 0.0))))
+        client.insert(trial.id, TrialProtocol.HOST, "glucose", listOf(TrialRow(2_000, mapOf("value" to 99.0))))
+        client.insert(trial.id, person, "glucose", (1..3).map { TrialRow(9_000_000L + it * 300_000, mapOf("guess" to 100.0, "guess_made" to 1798226707000.0)) } +
+            (1..3).map { TrialRow(20_000_000L + it * 300_000, mapOf("guess" to 100.0, "guess_made" to 1798236707000.0)) })
+        Completion(4, 3, 1).rows(5_000_000).forEach { client.insert(trial.id, person, it.track, it.rows) }
+        val progress = client.progress(trial).associateBy { it.person }
+        assertEquals(TrialProgress(person, 2, 1, Completion(4, 3, 1), 1798236707000), progress[person])
+        assertEquals(TrialProgress(shares, 0, 0, null, 2_000), progress[shares])
+        assertEquals(TrialProgress(left, 0, 0, null, 4_000, withdrawn = true), progress[left])
+        assertTrue(TrialProtocol.HOST !in progress)
+        assertEquals(emptyList(), client.progress(TrialProtocol.parse("""{"title":"Nobody $person","x-tracks":[{"track":"glucose"}]}""")))
+        // A trial that has people, but no guess yet.
+        val quiet = TrialProtocol.parse("""{"title":"Quiet $person","x-tracks":[{"track":"glucose"}]}""")
+        client.insert(quiet.id, person, "glucose", listOf(TrialRow(2_000, mapOf("value" to 99.0))))
+        assertEquals(listOf(TrialProgress(person, 0, 0, null, 2_000)), client.progress(quiet))
         val out = StringBuilder(); TrialExport.write(client, trial, out)
         val mine = out.lines().filter { ",$person,agreed," in it }
-        assertEquals(TrialExport.PAGE + 7 + 3, mine.size)
+        assertEquals(TrialExport.PAGE + 7 + 3 + 6, mine.size)
         assertTrue(mine.any { it.endsWith(",guess,glucose,mg/dL,1970-01-01T02:30:00Z,,,2026-12-25T19:25:07Z,120.5,110,10.5,9,") }, mine.last { ",guess," in it })
         assertTrue(mine.any { ",answer,mood,,1970-01-01T00:00:00.500Z,1,'=Tired," in it })
     }

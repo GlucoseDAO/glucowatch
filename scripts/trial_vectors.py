@@ -29,6 +29,7 @@ VALID = {
     'consent-form': {'title': 'Workshop', 'x-prediction': {'track': 'glucose'},
                      'x-consent': {'controller': 'Example University', 'contact': 'trials@example.org', 'purpose': 'Teaching',
                                    'retention_days': 90, 'legal_basis': 'consent', 'link': 'https://example.org/sheet'}},
+    'leaderboard-off': {'title': 'Lunch', 'x-leaderboard': 'off', 'x-tracks': TWO, 'x-models': [{'track': 'glucose', 'name': 'linear'}]},
     'new-version': {'title': 'Lunch', 'x-previous': LUNCH_ID, 'x-prediction': {'track': 'glucose'}},
     'models-to-compare': {'title': 'Lunch', 'x-tracks': TWO,
                           'x-models': [{'track': 'glucose', 'name': 'GluFormer small', 'sha256': HASH}, {'track': 'glucose', 'name': 'linear'}]},
@@ -49,7 +50,7 @@ VALID = {
     'questionnaire-with-empty-tracks': {'title': 'After meals', 'x-tracks': [], 'x-tasks': [
         {'id': 'after_meal', 'kind': 'measure', 'prompt': 'Fingerstick 2 h after the meal', 'unit': 'mmol/L', 'min': 1, 'max': 33,
          'when': 'after', 'after': 'meal', 'delay_s': 7200}]},
-    'empty-new-fields-change-nothing': {'title': 'Lunch', 'x-previous': '', 'x-models': [], 'x-tasks': [], 'x-prediction': {'track': 'glucose'}},
+    'empty-new-fields-change-nothing': {'title': 'Lunch', 'x-previous': '', 'x-leaderboard': '', 'x-models': [], 'x-tasks': [], 'x-prediction': {'track': 'glucose'}},
 }
 
 INVALID = {
@@ -64,6 +65,7 @@ INVALID = {
     'horizon-not-whole-steps': ({'title': 'x', 'x-tracks': [{'track': 'glucose', 'horizon_s': 1000}]}, 'whole number of steps'),
     'high-below-low': ({'title': 'x', 'x-tracks': [{'track': 'glucose', 'low': 100, 'high': 50}]}, 'above'),
     'subject-not-host': ({'title': 'x', 'x-subject': 'p1', 'x-prediction': {'track': 'glucose'}}, 'x-subject'),
+    'leaderboard-not-off': ({'title': 'x', 'x-leaderboard': False, 'x-prediction': {'track': 'glucose'}}, 'x-leaderboard'),
     'consent-without-contact': ({'title': 'x', 'x-prediction': {'track': 'glucose'},
                                  'x-consent': {'controller': 'U', 'contact': '', 'purpose': 'p', 'retention_days': 9}}, 'contact'),
     'previous-not-an-id': ({'title': 'x', 'x-previous': 'ABC', 'x-prediction': {'track': 'glucose'}}, 'x-previous'),

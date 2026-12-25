@@ -321,7 +321,7 @@ What keeps the later ones open:
 
 ### Consent, as built
 
-A host whose institution asks for it fills **Data protection** when making the trial. It becomes `x-consent` in the
+A host whose institution asks for it turns on **This is a research study** when making the trial and fills in the form. It becomes `x-consent` in the
 trial file:
 
 - `controller`: who is responsible for the data (a person or an institution);

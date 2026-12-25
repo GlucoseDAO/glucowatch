@@ -19,6 +19,28 @@ class TrialTasksTest {
     private fun ids(s: TrialSession, now: Long) = s.due(now).map { it.task.id }
     private fun fresh(s: TrialSession, now: Long) = s.onReadings("glucose", (0..6).map { TrialReading(now - 30 * min + it * 5 * min, 100.0) }, now)
 
+    /** gluco-astra, 655103893: past 200 meals the first ones were forgotten, and a missed answer with them. */
+    @Test fun `a question missed on day one still counts after hundreds of meals or guesses and a restart`() {
+        val hour = 60 * min
+        for (event in listOf(TrialTask.MEAL, TrialTask.GUESS)) {
+            val t = TrialProtocol.parse("""{"title":"x","x-tracks":[{"track":"glucose","horizon_s":1800}],"x-tasks":[
+                {"id":"felt","kind":"question","prompt":"p","answer":"scale","min":1,"max":5,"when":"after","after":"$event","delay_s":0}]}""")
+            var s = TrialSession(t, "a1", mapOf("glucose" to TrackChoice(share = true, predict = true))).apply { start(t0) }
+            repeat(250) { i ->
+                val now = t0 + hour + i * 8 * hour
+                fresh(s, now)
+                if (event == TrialTask.MEAL) s.noteEvents(event, listOf(now), now) else s.lock("glucose", List(t.tracks.single().points) { 100.0 }, now)
+                if (i > 0) { val due = s.due(now + min).last(); s.answer("felt", "3", now + min, asking = due.key) }
+            }
+            val end = t0 + hour + 249 * 8 * hour + 2 * min
+            repeat(2) {
+                assertEquals(Completion(250, 249, 0), s.completion(end), event)
+                assertEquals(Completion(3, 2, 0), s.completion(t0 + 23 * hour), event)
+                s = TrialSession.fromJson(s.toJson())
+            }
+        }
+    }
+
     @Test fun `join questions are asked before the start, the others only while it runs`() {
         val s = session()
         assertEquals(listOf("meal", "mood"), ids(s, t0))

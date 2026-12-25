@@ -204,6 +204,12 @@ data class TrialProtocol(
     val models: List<TrialModel> = emptyList(),
     /** The questions and measurement requests, sorted by id; written only when there are some. */
     val tasks: List<TrialTask> = emptyList(),
+    /**
+     * False when the host turned the leaderboard off: the app then shows a participant only their own results, and the
+     * host everyone's. Written only when off, so trials made before it keep their ids. It hides the ranking in the
+     * app and nothing more: what an invitation may read on the server is not changed by it.
+     */
+    val leaderboard: Boolean = true,
 ) {
 
     /** True when every participant guesses the [subject]'s readings rather than their own. */
@@ -232,6 +238,7 @@ data class TrialProtocol(
             append(",\"purpose\":").append(quote(it.purpose))
             append(",\"retention_days\":").append(it.retentionDays).append('}')
         }
+        if (!leaderboard) append(",\"x-leaderboard\":").append(quote(OFF))
         if (models.isNotEmpty()) {
             append(",\"x-models\":[")
             models.forEachIndexed { index, model ->
@@ -308,10 +315,10 @@ data class TrialProtocol(
     /**
      * This trial's rules for a person to play on their own: the same tracks, models and questions, under a new
      * [nonce] so it is a trial of its own, never the shared one. No consent form and no subject, since nothing leaves
-     * the phone and there is no host's stream; not an edit of anything.
+     * the phone and there is no host's stream; not an edit of anything, and no leaderboard to turn off.
      */
     fun soloCopy(nonce: String = newNonce()): TrialProtocol =
-        parse(copy(nonce = nonce, previous = "", consent = null, subject = "").canonical())
+        parse(copy(nonce = nonce, previous = "", consent = null, subject = "", leaderboard = true).canonical())
 
     /**
      * What changed from [earlier] to this version, one plain line each, in a fixed order, for a join page or a
@@ -327,6 +334,7 @@ data class TrialProtocol(
             consent == null -> "The consent form was removed"
             else -> "The consent form changed: read it again before you join"
         })
+        if (leaderboard != earlier.leaderboard) add(if (leaderboard) "The leaderboard is now on: everyone sees how everyone did, by number" else "The leaderboard is now off: you see only your own results")
         val before = earlier.tracks.associateBy { it.track }
         val after = tracks.associateBy { it.track }
         for (name in (before.keys + after.keys).sorted()) {
@@ -403,13 +411,15 @@ data class TrialProtocol(
     companion object {
         /** The [subject] of a trial whose host streams the readings everyone guesses; also the host's branch on the server. */
         const val HOST = "host"
+        /** The one value of "x-leaderboard" that says something; a trial with a leaderboard leaves the field out. */
+        const val OFF = "off"
         private val TRACK = Regex("^[A-Za-z0-9_]{1,32}$")
         private val BLANKS = Regex("[ \t\n\r]+")
         private val WHOLE = Regex("^-?[0-9]{1,9}$")
         private val NONCE = Regex("^[A-Za-z0-9]{0,32}$")
         private val PREVIOUS = Regex("^([0-9a-f]{64})?$")
         /** The extension fields this app reads. A trial with another one is refused: its rules would be ignored. */
-        val KNOWN_EXTENSIONS = setOf("x-consent", "x-models", "x-nonce", "x-prediction", "x-previous", "x-subject", "x-tasks", "x-tracks")
+        val KNOWN_EXTENSIONS = setOf("x-consent", "x-leaderboard", "x-models", "x-nonce", "x-prediction", "x-previous", "x-subject", "x-tasks", "x-tracks")
 
         private class Defaults(val unit: String, val startInS: Int, val horizonS: Int, val stepS: Int, val smoothS: Int, val low: Int, val high: Int)
 
@@ -455,6 +465,10 @@ data class TrialProtocol(
                 }
                 else -> throw BadTrial("x-consent is an object")
             }
+            val leaderboard = when (val raw = body["x-leaderboard"]) {
+                null -> true
+                else -> (raw as? JsonPrimitive)?.takeIf { it.isString && it.content in setOf("", OFF) }?.content?.isEmpty() ?: throw BadTrial("x-leaderboard is \"$OFF\" or left out")
+            }
             val previous = when (val raw = body["x-previous"]) {
                 null -> ""
                 else -> (raw as? JsonPrimitive)?.takeIf { it.isString && PREVIOUS.matches(it.content) }?.content ?: throw BadTrial("x-previous is the id of an earlier version: 64 lowercase hex digits")
@@ -465,7 +479,7 @@ data class TrialProtocol(
             }
             val tasks = list(body["x-tasks"], "x-tasks", 20).map(::task)
             return of(title, text(body["summary"], 400), text(body["organizer"], 80), listed.orEmpty().map(::track), nonce, subject, consent,
-                previous, models, tasks)
+                previous, models, tasks, leaderboard)
         }
 
         private fun list(value: JsonElement?, key: String, most: Int): List<JsonElement> = when (value) {
@@ -493,6 +507,7 @@ data class TrialProtocol(
         fun of(
             title: String, summary: String, organizer: String, tracks: List<TrialRules>, nonce: String = "", subject: String = "",
             consent: TrialConsent? = null, previous: String = "", models: List<TrialModel> = emptyList(), tasks: List<TrialTask> = emptyList(),
+            leaderboard: Boolean = true,
         ): TrialProtocol {
             val sorted = tracks.sortedBy { it.track }
             if (sorted.isEmpty() && tasks.isEmpty()) throw BadTrial("A trial needs a track or a question")
@@ -512,7 +527,7 @@ data class TrialProtocol(
             val sortedTasks = tasks.sortedBy { it.id }
             if (sortedTasks.map { it.id }.toSet().size != sortedTasks.size) throw BadTrial("A task's id is used once in a trial")
             sortedTasks.firstOrNull { it.id in sorted.map { t -> t.track } }?.let { throw BadTrial("Task ${it.id} has the name of a track") }
-            return TrialProtocol(title, summary, organizer, sorted, nonce, subject, consent, previous, sortedModels, sortedTasks)
+            return TrialProtocol(title, summary, organizer, sorted, nonce, subject, consent, previous, sortedModels, sortedTasks, leaderboard)
         }
 
         /**

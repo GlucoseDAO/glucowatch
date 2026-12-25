@@ -168,22 +168,32 @@ You need a trial server and its host login (see [Run a trial server](#run-a-tria
 2. Give the trial a title.
 3. For each kind of data, tick **Share** if the trial asks people for it, and **Predict** if people also draw
    guesses for it.
-4. Enter the server's address and the host login, and tap **Create**. The app stores the trial's rules on the
-   server.
-
-
-   If your institution asks for consent (GDPR or an ethics board), fill **Data protection** first: who is
+4. Choose whose readings people guess: **Everyone guesses their own**, which is chosen already, or
+   **Everyone guesses mine** ([a trial for people without a sensor](#a-trial-for-people-without-a-sensor)).
+5. For a study, turn on **This is a research study**. It adds a consent form with suggested text: who is
    responsible for the data, a contact for questions, withdrawal and deletion, the purpose, how many days the
-   data is kept, and optionally the legal basis and a link to your information sheet. See
-   [Consent and data protection](#consent-and-data-protection).
-5. On the trial's page, choose how many people to invite and tap **Make invitations**. Each invitation is one
+   data is kept, and optionally the legal basis and a link to your information sheet. Check the suggestions
+   against what your institution asks for. See [Consent and data protection](#consent-and-data-protection).
+6. Leave **Show people a leaderboard** on, or turn it off so that each person sees only their own results
+   ([Without a leaderboard](#without-a-leaderboard)). The research switch does not change it.
+7. Enter the server's address and the host login, and tap **Create**. The app stores the trial's rules on the
+   server.
+8. On the trial's page, choose how many people to invite and tap **Make invitations**. Each invitation is one
    link. Send each person their own, with **Share** or **Copy**.
-6. To take part in your shared trial, tap **Take part myself**. You join through an invitation
+9. To take part in your shared trial, tap **Take part myself**. You join through an invitation
    of your own, like everyone else. For a game with no server or other players, use
    [Play on my own](#play-on-my-own) instead.
 
 
-The page also says how many people have sent data so far, and marks each invitation once its person has.
+**Who has done how much**, on the same page, has a row for each person you invited: how many guesses they locked, how
+many of those have a score, how many questions they answered, and when they last sent something. **Refresh** reads it
+again. A person who withdrew their consent is marked "withdrew".
+
+**Export the results** makes one file of everyone's readings, guesses, scores, answers and consent, as **CSV** for a
+spreadsheet or **Parquet** for Python, R and other analysis tools. Both hold the same rows and columns; people are
+numbers, never names. The phone then asks where to save the file or whom to send it to. Written notes are not in it:
+they never leave the participants' phones. A person who withdrew stays in the file, marked "withdrawn" in the
+`consent` column, until their data is deleted on the server.
 
 An invitation lets its holder into this one trial, and they can write only their own readings there. The
 people you invite never see the server's address or any login.
@@ -235,7 +245,7 @@ participants need nothing but the app and their invitation. This suits a worksho
 
 1. Open **Trials**, tap **Host a trial**, give it a title and tick what everyone guesses (glucose, heart rate or
    both).
-2. Tick **Everyone guesses my readings**.
+2. Under **Whose readings do people guess?**, choose **Everyone guesses mine**.
 3. Enter the server's address, the host login and its password, and tap **Create**.
 4. On the trial's page, make the invitations (one per participant) and send each person their own.
 5. Tap **Stream my readings**. Your phone sends the last three hours of the ticked data at once, so the
@@ -259,8 +269,8 @@ What a streamed trial sends:
 | The host | Readings of the ticked data: the three hours before **Stream my readings**, then while streaming | The host's branch of the trial (`phost`) |
 | A participant | The curves they draw and their scores. None of the participant's own readings, whatever their phone holds | Their own branch, under a made-up id |
 
-Everyone with an invitation can read the host's readings in the app: that is what the host agrees to by ticking
-**Everyone guesses my readings**. The host's doses and meals are not shown to participants.
+Everyone with an invitation can read the host's readings in the app: that is what the host agrees to by choosing
+**Everyone guesses mine**. The host's doses and meals are not shown to participants.
 
 A participant's phone reads the host's readings from the trial server every 20 seconds. A guess can be locked
 only when the host's newest reading is fresh (at most 10 minutes old for glucose), so a guess is always about the
@@ -307,7 +317,7 @@ promises (the purpose, the retention, deletion), stays with the host. A trial wi
 
 <img src="images/trials/leaderboard.png" width="300" alt="The leaderboard of a streamed trial on the GlucoseDAO server: three made-up participants ranked for glucose and for heart rate, each with their average distance, no change's, a check when they beat it, and the points scored">
 
-Every shared trial's page has a **Leaderboard**, for the host and every participant, laid out as on sugar-sugar:
+Every shared trial's page has a **Leaderboard**, unless its host turned it off, for the host and every participant, laid out as on sugar-sugar:
 
 - **Your place:** your rank of everyone ranked ("#2 of 14"), the top percentage, your average error, and whether you
   beat "no change". Before your first guess is scored it says how to get ranked.
@@ -318,6 +328,16 @@ Every shared trial's page has a **Leaderboard**, for the host and every particip
 The host's stream in a streamed trial is not a player. The board reads itself again while the page is open, at most once
 a minute, and **Refresh leaderboard** reads it at once. It reads only what every invitation may already read;
 organisers have the same table in the terminal (`scripts/trial_iotdb.py board`) and on the dashboard.
+
+### Without a leaderboard
+
+A host can turn the leaderboard off when making the trial. A participant's page then shows **Your results**, their own
+average for each kind of data, and no other person's. The host still sees everyone's. The choice is part of the trial
+file, so it is the same for everyone and cannot change while the trial runs, and the join page says it.
+
+This hides the other results in the app only. On the server, every invitation can still read the whole trial, so a
+person who knows how to query it could read the others' results and readings, under their made-up ids. If that matters for
+your study, say so in your information sheet.
 
 ## How a guess is judged
 

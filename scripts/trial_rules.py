@@ -12,6 +12,8 @@ The file, as JSON:
                                  title and rules are still two trials; empty when a file is written by hand
      "x-subject": "host",        only in a streamed trial: the host streams the tracks from their phone and
                                  every participant guesses the host's readings, not their own
+     "x-leaderboard": "off",     only when the host turned the leaderboard off: a participant's app then shows
+                                 them their own results and nobody else's
      "x-tracks": [
        {"track": "glucose" | "heart_rate" | another name,   "unit": "mg/dL",
         "predict": true,      people draw guesses for this track; false means it is only shared
@@ -37,7 +39,7 @@ WHOLE_RE = re.compile(r'^-?[0-9]{1,9}$')
 # The extension fields these rules read; a trial with another one is refused, as its rules would be ignored.
 TIME_RE = re.compile(r'^([01][0-9]|2[0-3]):[0-5][0-9]$')
 RESERVED = {'consent', 'completion_asked', 'completion_answered', 'completion_skipped'}
-KNOWN_EXTENSIONS = {'x-consent', 'x-models', 'x-nonce', 'x-prediction', 'x-previous', 'x-subject', 'x-tasks', 'x-tracks'}
+KNOWN_EXTENSIONS = {'x-consent', 'x-leaderboard', 'x-models', 'x-nonce', 'x-prediction', 'x-previous', 'x-subject', 'x-tasks', 'x-tracks'}
 PREVIOUS_RE = re.compile(r'^([0-9a-f]{64})?$')
 SHA256_RE = re.compile(r'^[0-9a-f]{64}$')
 
@@ -156,6 +158,11 @@ def normal_trial(body):
     consent = body.get('x-consent')
     if consent is not None:
         spec['x-consent'] = normal_consent(consent)
+    leaderboard = body.get('x-leaderboard', '')
+    if leaderboard not in ('', 'off'):
+        raise BadTrial('x-leaderboard is "off" or left out')
+    if leaderboard:
+        spec['x-leaderboard'] = leaderboard
     # The version this one replaces, the models to compare against and the questions: written only when set,
     # so trials made before them keep their ids (docs/trial-protocol.md).
     previous = body.get('x-previous', '')

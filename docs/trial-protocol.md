@@ -49,6 +49,7 @@ only when it is set.
 | `x-nonce` | no | up to 32 letters and digits a host's app adds, so two trials with the same title and rules are still two |
 | `x-subject` | no | `"host"`: the host streams and everyone guesses the host's readings. Left out: each person guesses their own |
 | `x-consent` | no | the host's consent form; see below |
+| `x-leaderboard` | no | `"off"`: the app shows a participant only their own results, and the host everyone's. Left out: everyone sees the leaderboard. It changes what the app shows, not what an invitation may read on the server |
 | `x-previous` | no | the id of the version this one replaces |
 | `x-models` | no | up to 8 models every guess is compared against; see below |
 | `x-tasks` | no | up to 20 questions and measurement requests; see below |

@@ -191,6 +191,19 @@ class TrialProtocolTest {
         assertEquals(TrialProtocol.Lineage(same = false, replaces = null, replacedBy = null), second.lineage(listOf(other)))
     }
 
+    @Test fun `the leaderboard is in the file only when it is off`() {
+        val on = TrialProtocol.parse(lunch)
+        assertTrue(on.leaderboard)
+        assertEquals(on.id, TrialProtocol.parse(on.canonical().replace("\"x-nonce\"", "\"x-leaderboard\":\"\",\"x-nonce\"")).id)
+        val off = on.copy(leaderboard = false)
+        assertTrue("\"x-leaderboard\":\"off\"" in off.canonical())
+        assertEquals(off, TrialProtocol.parse(off.canonical()))
+        assertNotEquals(on.id, off.id)
+        assertEquals(listOf("The leaderboard is now off: you see only your own results"), off.changesFrom(on))
+        assertTrue(off.soloCopy().leaderboard)
+        assertFailsWith<BadTrial> { TrialProtocol.parse("""{"title":"x","x-leaderboard":"on","x-prediction":{"track":"glucose"}}""") }
+    }
+
     @Test fun `a solo copy keeps the rules, drops consent and subject, and is a trial of its own`() {
         val shared = TrialProtocol.parse(lunchV2).copy(subject = TrialProtocol.HOST,
             consent = TrialConsent("Uni", "a@example.org", "Study", 30, "consent", "https://example.org"))

@@ -16,6 +16,7 @@
     "x-prediction": {"$ref": "#/$defs/track"},
     "x-nonce": {"type": "string", "pattern": "^[A-Za-z0-9]{0,32}$"},
     "x-subject": {"enum": ["", "host"]},
+    "x-leaderboard": {"enum": ["", "off"]},
     "x-previous": {"type": "string", "pattern": "^([0-9a-f]{64})?$"},
     "x-consent": {
       "type": "object",

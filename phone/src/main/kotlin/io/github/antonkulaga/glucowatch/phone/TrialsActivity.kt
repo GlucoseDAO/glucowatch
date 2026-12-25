@@ -29,9 +29,11 @@ import glucowatch.core.trial.TrialJoin
 import glucowatch.core.trial.TrialLayout
 import glucowatch.core.trial.TrialRow
 import glucowatch.core.trial.TrialEndpoint
+import glucowatch.core.trial.TrialExport
 import glucowatch.core.trial.TrialFailure
 import glucowatch.core.trial.TrialFileLink
 import glucowatch.core.trial.TrialInvite
+import glucowatch.core.trial.TrialProgress
 import glucowatch.core.trial.TrialProtocol
 import glucowatch.core.trial.TrialRules
 import glucowatch.core.trial.TrialSession
@@ -116,6 +118,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         setContentView(ScrollView(this).apply { setBackgroundColor(Brand.BACKGROUND); addView(body) })
         val auto = if (state == null && BuildConfig.DEBUG) intent.getStringExtra("trialAuto").orEmpty() else ""
         if ("leave" in auto) store.all().forEach { store.remove(it.id) }
+        resultsToSave = state?.getString("results")?.let { java.io.File(it) }
+        // A results file that was sent stays readable for the app that took it; an old one is not kept.
+        resultsFolder().listFiles()?.filter { it != resultsToSave && System.currentTimeMillis() - it.lastModified() > 3_600_000L }?.forEach { it.delete() }
         entries = store.all().toMutableList()
         page = state?.getString("page") ?: "list"
         current = state?.getString("trial")?.let { id -> entries.firstOrNull { it.id == id } }
@@ -142,8 +147,21 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 .onSuccess { android.widget.Toast.makeText(this, "Trial file saved", android.widget.Toast.LENGTH_SHORT).show() }
                 .onFailure { android.widget.Toast.makeText(this, "The file could not be saved", android.widget.Toast.LENGTH_LONG).show() }
         }
+        if (requestCode == SAVE_RESULTS) {
+            val file = resultsToSave; val uri = data?.data
+            if (resultCode == RESULT_OK && file != null && uri != null) scope.launch {
+                val saved = withContext(Dispatchers.IO) { runCatching {
+                    (contentResolver.openOutputStream(uri) ?: error("no file")).use { out -> file.inputStream().use { it.copyTo(out) } }; file.delete()
+                } }
+                android.widget.Toast.makeText(this@TrialsActivity, if (saved.isSuccess) "Results saved" else "The results could not be saved", android.widget.Toast.LENGTH_LONG).show()
+            } else file?.delete()
+            resultsToSave = null
+        }
         toSave = null
     }
+
+    /** The results file a "Save" pick waits to copy; kept across a rebuilt screen, since the picker may push this one out. */
+    private var resultsToSave: java.io.File? = null
 
     /** A trial file handed to this screen: opened from a file manager or a chat (VIEW), or shared to it (SEND). */
     private fun fileFrom(intent: Intent): android.net.Uri? = when (intent.action) {
@@ -320,6 +338,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             }))
         }
         if (trial.streamed) body.addView(note("In the shared trial everyone guesses the host's readings. On your own you guess your own."))
+        if (!trial.leaderboard) body.addView(note("The shared trial has no leaderboard: people see only their own results."))
         shareButtons(body, trial)
         val said = note("")
         body.addView(plain(soloKeeps(trial), "solo-keeps"))
@@ -333,7 +352,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(button("Back") { page = "list"; show() })
     }
 
-    override fun onSaveInstanceState(out: Bundle) { out.putString("page", page); out.putString("trial", current?.id); super.onSaveInstanceState(out) }
+    override fun onSaveInstanceState(out: Bundle) { out.putString("page", page); out.putString("results", resultsToSave?.path); out.putString("trial", current?.id); super.onSaveInstanceState(out) }
     override fun onResume() {
         super.onResume()
         // While this screen shows, its own loop plays every trial and the background rounds stand aside.
@@ -487,28 +506,58 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(caption("Title")); body.addView(name)
         body.addView(caption("What the trial asks people for"))
         body.addView(note("Share: the readings are sent while a person's trial runs. Predict: people also draw guesses for it."))
-        boxes.forEach { (_, shareBox, predictBox) -> body.addView(row(shareBox, predictBox)); bind(shareBox, predictBox) }
+        boxes.forEach { (_, shareBox, predictBox) -> body.addView(row(shareBox, predictBox)) }
         body.addView(caption("How far ahead people guess"))
         val (lengthView, length) = lengthChooser(result)
         body.addView(lengthView)
-        val streamed = CheckBox(this).apply {
-            text = "Everyone guesses my readings"; tag = "streamed"; setTextColor(Brand.TEXT); textSize = 16f
-            isChecked = BuildConfig.DEBUG && intent.getBooleanExtra("trialStreamed", false)
+        body.addView(caption("Whose readings do people guess?"))
+        val whose = android.widget.RadioGroup(this)
+        fun choice(text: String, tag: String, about: String) = android.widget.RadioButton(this).apply {
+            this.text = text; id = View.generateViewId(); this.tag = tag; setTextColor(Brand.TEXT); textSize = 16f
+        }.also { whose.addView(it); whose.addView(note(about).apply { setPadding(dp(32), 0, 0, dp(6)) }) }
+        val theirs = choice("Everyone guesses their own", "own-readings", "Each person needs a source of their own on their phone.")
+        val streamed = choice("Everyone guesses mine", "streamed",
+            "For people without a sensor. Your phone streams the ticked data, and everyone you invite sees it.")
+        whose.check(if (BuildConfig.DEBUG && intent.getBooleanExtra("trialStreamed", false)) streamed.id else theirs.id)
+        body.addView(whose)
+        // What a host's institution may require before anyone joins (GDPR and the like): folded away until asked for (D48).
+        val study = switch("This is a research study", "study", false)
+        body.addView(study)
+        body.addView(note("Adds a consent form. Everyone reads it and agrees before they can join, and their agreement is recorded on the server."))
+        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        fun line(label: String, hint: String, value: String = "", type: Int = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES): EditText {
+            form.addView(note(label))
+            return field(hint, value, type).apply { contentDescription = label }.also(form::addView)
         }
-        body.addView(streamed)
-        body.addView(note("For people without a sensor: your phone streams the ticked data while your trial screen is open, " +
-            "and every participant guesses your readings instead of their own. Everyone with an invitation sees your readings."))
-        // Optional: what a host's institution may require before anyone joins (GDPR and the like).
-        body.addView(caption("Data protection (optional)"))
-        body.addView(note("Fill this when your institution asks for consent. Participants then read it and agree before they can join, " +
-            "and their agreement is recorded on the server. Leave it empty for an informal trial."))
-        val controller = field("Who is responsible for the data", "")
-        val contact = field("Contact for questions, withdrawal and deletion", "", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
-        val purpose = field("What the data is for", "")
-        val days = field("Kept for how many days", "").apply { inputType = InputType.TYPE_CLASS_NUMBER }
-        val basis = field("Legal basis (optional)", "")
-        val link = field("Link to the information sheet (optional)", "", InputType.TYPE_TEXT_VARIATION_URI)
-        listOf(controller, contact, purpose, days, basis, link).forEach(body::addView)
+        val controller = line("Who is responsible for the data", "Needed")
+        val contact = line("Contact for questions, withdrawal and deletion", "Needed", type = InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        val purpose = line("What the data is for", "Needed")
+        val days = line("Kept for how many days", "Needed", "365").apply { inputType = InputType.TYPE_CLASS_NUMBER }
+        val basis = line("Legal basis (optional)", "Optional", "Consent of the participant")
+        val link = line("Link to the information sheet (optional)", "https://…", type = InputType.TYPE_TEXT_VARIATION_URI)
+        form.addView(note("The filled-in lines are suggestions. Check them against what your institution asks for."))
+        body.addView(form)
+        // The suggested purpose follows the choices above until the host writes their own.
+        var suggested = ""
+        fun suggest() {
+            if (purpose.text.toString() != suggested) return
+            val guessed = boxes.filter { it.second.isChecked && it.third.isChecked }.map { trackLabel(it.first) }
+            suggested = if (guessed.isEmpty()) "Research" else "Research: how well people predict ${if (streamed.isChecked) "another person's" else "their own"} ${guessed.joinToString(" and ")}"
+            purpose.setText(suggested)
+        }
+        suggest()
+        whose.setOnCheckedChangeListener { _, _ -> suggest() }
+        boxes.forEach { (_, shareBox, predictBox) -> bind(shareBox, predictBox) { suggest() } }
+        study.setOnCheckedChangeListener { _, on -> form.visibility = if (on) View.VISIBLE else View.GONE }
+        val board = switch("Show people a leaderboard", "leaderboard", true)
+        val boardNote = note("")
+        fun sayBoard() {
+            boardNote.text = if (board.isChecked) "Everyone in the trial sees how close everyone's guesses came, by number, never by name."
+                else "Each person sees only their own results; you still see everyone's. This hides the results in the app: " +
+                    "someone who knows how could still read them on the server with their invitation."
+        }
+        sayBoard(); board.setOnCheckedChangeListener { _, _ -> sayBoard() }
+        body.addView(board); body.addView(boardNote)
         body.addView(caption("Where the trial runs"))
         body.addView(url); body.addView(user); body.addView(password)
         body.addView(note("An Apache IoTDB you run, with a login that may make invitations. Readings go only there. " +
@@ -552,24 +601,24 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             val endpoint = TrialEndpoint(url.text.toString().trim(), user.text.toString().trim(), password.text.toString())
             val horizon = length() ?: return@button
             val tracks = boxes.filter { it.second.isChecked }.mapNotNull { (track, _, predictBox) -> TrialRunner.rulesFor(track, predictBox.isChecked, horizon) }
-            val form = listOf(controller, contact, purpose, days, basis, link).map { it.text.toString().trim() }
-            val consent = if (form.all { it.isEmpty() }) null else try {
-                TrialConsent(form[0], form[1], form[2], form[3].toIntOrNull() ?: 0, form[4], form[5])
+            val filled = listOf(controller, contact, purpose, days, basis, link).map { it.text.toString().trim() }
+            val consent = if (!study.isChecked) null else try {
+                TrialConsent(filled[0], filled[1], filled[2], filled[3].toIntOrNull() ?: 0, filled[4], filled[5])
             } catch (e: BadTrial) { result.text = e.message; return@button }
             when {
                 name.text.isBlank() -> result.text = "Give the trial a title."
                 tracks.isEmpty() -> result.text = "Tick at least one kind of data to share."
                 !endpoint.url.startsWith("http") -> result.text = "The server address starts with https:// (or http:// on your own network)."
-                else -> create(name.text.toString(), tracks, endpoint, result, if (streamed.isChecked) TrialProtocol.HOST else "", consent)
+                else -> create(name.text.toString(), tracks, endpoint, result, if (streamed.isChecked) TrialProtocol.HOST else "", consent, board.isChecked)
             }
         })
         body.addView(result)
         body.addView(button("Back") { page = "list"; show() })
     }
 
-    private fun create(name: String, tracks: List<TrialRules>, endpoint: TrialEndpoint, result: TextView, subject: String = "", consent: TrialConsent? = null) {
+    private fun create(name: String, tracks: List<TrialRules>, endpoint: TrialEndpoint, result: TextView, subject: String = "", consent: TrialConsent? = null, leaderboard: Boolean = true) {
         // The random part keeps this trial apart from any other with the same title and rules on the server.
-        val trial = try { TrialProtocol.parse(TrialProtocol.of(name.trim(), "", "", tracks, TrialProtocol.newNonce(), subject, consent).canonical()) } catch (e: BadTrial) { result.text = e.message; return }
+        val trial = try { TrialProtocol.parse(TrialProtocol.of(name.trim(), "", "", tracks, TrialProtocol.newNonce(), subject, consent, leaderboard = leaderboard).canonical()) } catch (e: BadTrial) { result.text = e.message; return }
         host(trial, endpoint, result)
     }
 
@@ -630,33 +679,39 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(row(count, make)); body.addView(result)
         // Who has really sent something, as the server sees it: an invitation handed out is not yet a participant.
         val labels = mutableMapOf<String, TextView>()
-        val joined = note("")
-        body.addView(joined)
-        val completionView = note("")
-        if (entry.trial.tasks.isNotEmpty()) { body.addView(caption("Questions completed")); body.addView(completionView.apply { tag = "host-completion"; text = "Reading…" }) }
-        scope.launch {
-            // The host's own stream is not a participant.
-            val people = withContext(Dispatchers.IO) { runCatching { TrialBackends.open(host).participants(entry.id) - TrialProtocol.HOST }.getOrNull() }
-            if (people != null) {
-                joined.text = when (people.size) {
-                    0 -> "Nobody has sent data yet."
-                    1 -> "1 person has sent data."
-                    else -> "${people.size} people have sent data."
-                }
-                // Beside each invitation: whether its person has started sharing.
-                labels.forEach { (person, label) -> if (person in people) label.text = "${label.text} · has sent data" }
-            }
-            // How much of the questions each person did, as their phone last said (Livia 654754003).
-            if (entry.trial.tasks.isNotEmpty()) {
-                val done = withContext(Dispatchers.IO) { runCatching { TrialBackends.open(host).completions(entry.id) - TrialProtocol.HOST }.getOrNull() }
-                if (done != null && current === entry) completionView.text = if (done.isEmpty()) "Nobody's phone has reported answering questions yet."
-                    else done.entries.sortedByDescending { it.value.completion.percent ?: -1 }.joinToString("\n") { (person, r) ->
-                        val c = r.completion
-                        "p$person: ${c.percent?.let { "$it %" } ?: "nothing asked yet"} · ${c.answered} of ${c.asked} answered" +
-                            (if (c.skipped > 0) ", ${c.skipped} skipped" else "") + " · as of ${stamp.format(Instant.ofEpochMilli(r.atMs))}"
-                    } + "\nEach phone updates its count when its trial page is opened."
+        body.addView(caption("Who has done how much"))
+        val table = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "host-progress" }
+        body.addView(table)
+        fun load() {
+            if (table.childCount == 0) table.addView(note("Reading…"))
+            scope.launch {
+                val read = withContext(Dispatchers.IO) { runCatching { TrialBackends.open(host).progress(entry.trial) } }
+                if (current !== entry) return@launch
+                table.removeAllViews()
+                read.onSuccess { people ->
+                    progressTable(table, entry, people)
+                    // Beside each invitation: whether its person has started.
+                    val here = people.map { it.person }.toSet()
+                    labels.forEach { (person, label) -> if (person in here && !label.text.endsWith(HAS_SENT)) label.text = "${label.text}$HAS_SENT" }
+                }.onFailure { table.addView(note("⚠ ${it.message ?: "The server could not be read"}")) }
             }
         }
+        body.addView(button("Refresh", tag = "progress-refresh") { load() })
+        load()
+        body.addView(caption("Export the results"))
+        body.addView(note("One file with everyone's readings, guesses, scores and answers. People are numbers, never names. You then choose where to save or send it."))
+        val exported = note("").apply { tag = "export-said" }
+        val csv = button("CSV", tag = "export-csv") {}
+        val parquet = button("Parquet", tag = "export-parquet") {}
+        csv.setOnClickListener { export(entry, host, false, exported, csv, parquet) }
+        parquet.setOnClickListener { export(entry, host, true, exported, csv, parquet) }
+        body.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            listOf(csv, parquet).forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
+        })
+        body.addView(note("CSV opens in a spreadsheet. Parquet is for Python, R and other analysis tools."))
+        body.addView(exported)
+        if (entry.invitations.isNotEmpty()) body.addView(caption("Invitations"))
         entry.invitations.forEach { invitation ->
             val mine = invitation.person == entry.session?.person
             val label = note(if (mine) "${invitation.label} (this phone)" else invitation.label)
@@ -702,6 +757,89 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             })
             body.addView(own)
         }
+    }
+
+    /** One row per invited or seen person: guesses, scores, questions and when they last sent anything. */
+    private fun progressTable(into: LinearLayout, entry: TrialEntry, people: List<TrialProgress>) {
+        val invited = entry.invitations.associate { it.person to if (it.person == entry.session?.person) "You" else it.label }
+        val seen = people.associateBy { it.person }
+        val rows = invited.keys.toList() + people.map { it.person }.filter { it !in invited }
+        if (rows.isEmpty()) { into.addView(note("Nobody is invited yet.")); return }
+        val guesses = entry.trial.predicted.isNotEmpty(); val asks = entry.trial.tasks.isNotEmpty()
+        fun line(cells: List<String>, head: Boolean = false) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0, dp(if (head) 2 else 8), 0, dp(if (head) 2 else 8))
+            cells.forEachIndexed { i, text -> addView(TextView(context).apply {
+                this.text = text; textSize = if (head) 13f else 15f; setTextColor(if (head) Brand.MUTED else Brand.TEXT)
+                gravity = if (i == 0) android.view.Gravity.START else android.view.Gravity.END
+            }, LinearLayout.LayoutParams(0, -2, if (i == 0) 1.7f else if (i == cells.lastIndex) 1.5f else 1.2f)) }
+        }
+        into.addView(line(listOfNotNull("Person", "Guesses".takeIf { guesses }, "Scored".takeIf { guesses }, "Questions".takeIf { asks }, "Last sent"), head = true))
+        rows.forEach { person ->
+            val p = seen[person]
+            val done = p?.completion
+            into.addView(line(listOfNotNull((invited[person] ?: "p$person") + (if (person in invited) "\np$person" else ""),
+                "${p?.guesses ?: 0}".takeIf { guesses }, "${p?.scored ?: 0}".takeIf { guesses },
+                (if (done == null) "none yet" else "${done.answered} of ${done.asked}" + done.percent?.let { "\n$it %" }.orEmpty()).takeIf { asks },
+                if (p?.withdrawn == true) "withdrew" else p?.lastMs?.let(::lastSent) ?: "not yet")).apply { tag = "progress:$person" })
+        }
+        val skipped = people.filter { (it.completion?.skipped ?: 0) > 0 }
+        into.addView(note("${people.size} of ${rows.size} ${if (rows.size == 1) "person has" else "people have"} sent something." +
+            (if (skipped.isNotEmpty()) " Questions skipped: " + skipped.joinToString(", ") { "${invited[it.person] ?: "p${it.person}"} ${it.completion!!.skipped}" } + "." else "") +
+            (if (asks) " Each phone updates its questions when its trial page is opened." else "")))
+    }
+
+    /** "today 09:40", or the day and time of an earlier one. */
+    private fun lastSent(ms: Long): String {
+        val at = Instant.ofEpochMilli(ms)
+        return if (at.atZone(ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now()) "today ${clock.format(at)}" else stamp.format(at)
+    }
+
+    /** Reads the whole trial from its server into one file, then asks where it goes. A file cut short is never offered. */
+    private fun export(entry: TrialEntry, host: TrialEndpoint, parquet: Boolean, said: TextView, vararg buttons: Button) {
+        buttons.forEach { it.isEnabled = false }
+        said.text = "Reading everyone's results from the server…"
+        scope.launch {
+            val made = withContext(Dispatchers.IO) {
+                runCatching {
+                    val folder = resultsFolder(); folder.listFiles()?.forEach { it.delete() }
+                    val day = java.time.LocalDate.now()
+                    val file = java.io.File(folder, "${fileName(entry.trial).removeSuffix(".json")}-results-$day.${if (parquet) "parquet" else "csv"}")
+                    val backend = TrialBackends.open(host)
+                    try {
+                        file to if (parquet) file.outputStream().buffered().use { TrialExport.writeParquet(backend, entry.trial, it) }
+                            else file.bufferedWriter().use { TrialExport.write(backend, entry.trial, it) }
+                    } catch (e: Throwable) { file.delete(); throw e }
+                }
+            }
+            buttons.forEach { it.isEnabled = true }
+            made.onFailure { if (it is CancellationException) throw it; said.text = "⚠ No file was made: ${it.message}" }
+            made.onSuccess { (file, rows) ->
+                if (rows == 0) { file.delete(); said.text = "Nobody has sent anything yet, so there is nothing to export."; return@launch }
+                said.text = "${file.name}: $rows rows, read at ${clock.format(Instant.now())}."
+                if (isFinishing || isDestroyed) return@launch
+                AlertDialog.Builder(this@TrialsActivity).setTitle("The results are ready").setMessage("${file.name}, $rows rows.\n\nIt holds other people's health data: keep it as you told them you would.")
+                    .setPositiveButton("Save") { _, _ -> saveResults(file) }
+                    .setNeutralButton("Send") { _, _ -> sendResults(entry, file) }
+                    .setNegativeButton("Cancel") { _, _ -> file.delete(); said.text = "" }.show()
+            }
+        }
+    }
+
+    private fun resultsFolder() = java.io.File(cacheDir, "trials/results").apply { mkdirs() }
+
+    private fun mime(file: java.io.File) = if (file.extension == "csv") "text/csv" else "application/vnd.apache.parquet"
+
+    private fun saveResults(file: java.io.File) {
+        resultsToSave = file
+        @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(mime(file)).putExtra(Intent.EXTRA_TITLE, file.name), SAVE_RESULTS)
+    }
+
+    private fun sendResults(entry: TrialEntry, file: java.io.File) {
+        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.photos", file)
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mime(file)).putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_SUBJECT, "${entry.trial.title}: results").apply { clipData = ClipData.newRawUri(file.name, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) },
+            "Send the results"))
     }
 
     // ---- the participant's view ----
@@ -766,6 +904,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         else into.addView(note("You choose what you give. While you are sharing, the readings you tick go to the trial's server. " +
             "The host and the people with the trial's dashboard see them under a made-up id, never your name. " +
             "Predict also sends the guesses you draw and how close they were. This trial asks for:"))
+        if (trial.predicted.isNotEmpty()) into.addView(note(if (trial.leaderboard) "The leaderboard shows everyone in the trial how close your guesses came, by a number, never your name."
+            else "The leaderboard is off: in the app, only you and the host see your results.").apply { tag = "join-board" })
         val known = TrialRunner.available.toMap()
         val server = invite.endpoint.url.substringAfter("://").substringBefore('/').substringBefore(':')
         val sends = plain("", "join-sends")
@@ -851,7 +991,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private fun showLeaderboard(entry: TrialEntry) {
         val endpoint = entry.mine ?: entry.host ?: return
         val tracks = entry.trial.predicted.ifEmpty { return }
-        body.addView(caption("Leaderboard"))
+        body.addView(caption(if (entry.trial.leaderboard) "Leaderboard" else "Leaderboard, only you see it"))
+        if (!entry.trial.leaderboard) body.addView(note("You turned the leaderboard off: in the app, each person sees only their own results."))
         val known = TrialRunner.available.toMap()
         val me = entry.session?.person
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -947,6 +1088,27 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         body.addView(button("Refresh leaderboard", tag = "board-refresh") { load() })
         boardReload = ::load
         load()
+    }
+
+    /** In a trial without a leaderboard: this person's own average for each guessed track, from this phone alone. */
+    private fun showOwnResults(entry: TrialEntry, session: TrialSession) {
+        val tracks = entry.trial.predicted.ifEmpty { return }
+        body.addView(caption("Your results"))
+        tracks.filter { session.choices[it.track]?.predict == true }.forEach { rules ->
+            val (mine, flat, count) = session.standing(rules.track)
+            body.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)); tag = "own:${rules.track}"
+                background = android.graphics.drawable.GradientDrawable().apply { setColor(Brand.SURFACE); cornerRadius = dp(16).toFloat() }
+                addView(TextView(context).apply { text = trackLabel(rules.track).replaceFirstChar(Char::uppercase); textSize = 15f; setTextColor(Brand.MUTED) })
+                addView(TextView(context).apply {
+                    text = if (count > 0) "${err(rules, mine)} ${errorUnit(rules)}" else "No score yet"
+                    textSize = if (count > 0) 30f else 18f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT)
+                })
+                addView(note(if (count > 0) "Average distance from what happened, over $count ${if (count == 1) "guess" else "guesses"}. \"No change\" was ${err(rules, flat)} ${errorUnit(rules)} away."
+                    else "Lock a guess, and it is scored once its time has passed."))
+            }, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(6), 0, dp(6)) })
+        }
+        body.addView(note("The host turned the leaderboard off, so the app shows you only your own results."))
     }
 
     /** The track the leaderboard shows, kept while the page is rebuilt. */
@@ -1131,7 +1293,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         // A host looks for the invitations first; their own chart comes after.
         if (entry.hosted) showHost(entry)
         if (session != null) showSession(entry, session)
-        if (!entry.localOnly) showLeaderboard(entry)
+        if (!entry.localOnly) { if (entry.trial.leaderboard || entry.hosted) showLeaderboard(entry) else session?.let { showOwnResults(entry, it) } }
         val consent = entry.trial.consent
         if (consent != null && session != null && session.person != TrialProtocol.HOST) {
             body.addView(caption("Data protection"))
@@ -1661,7 +1823,12 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
 
     private fun automate(auto: String, intent: Intent) {
         scope.launch {
-            if ("make" in auto) { page = "make"; show(); return@launch }
+            if ("make" in auto) {
+                page = "make"; show()
+                if ("study" in auto) body.findViewWithTag<android.widget.Switch>("study")?.isChecked = true
+                if ("noboard" in auto) body.findViewWithTag<android.widget.Switch>("leaderboard")?.isChecked = false
+                return@launch
+            }
             if ("host" in auto) {
                 // A host's whole path: make a trial on the given server, invite two people, take part oneself.
                 val endpoint = TrialEndpoint(intent.getStringExtra("trialServer").orEmpty(), intent.getStringExtra("trialUser").orEmpty(), intent.getStringExtra("trialPassword").orEmpty())
@@ -1675,7 +1842,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 val file = intent.getStringExtra("trialFile")?.let { TrialFileLink.parse(it) }
                 if (file != null) host(file, endpoint, TextView(this@TrialsActivity))
                 else create(intent.getStringExtra("trialTitle") ?: "Lunch and pulse", tracks, endpoint, TextView(this@TrialsActivity),
-                    if ("stream" in auto) TrialProtocol.HOST else "", form)
+                    if ("stream" in auto) TrialProtocol.HOST else "", form, "noboard" !in auto)
                 repeat(40) { if (current == null) delay(500) }
                 val entry = current ?: return@launch
                 // A streamed check makes its invitations on the server's side; none are left unused here.
@@ -1775,6 +1942,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         }
     }
 
+    private fun switch(label: String, tag: String, on: Boolean) = android.widget.Switch(this).apply {
+        text = label; this.tag = tag; isChecked = on; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Brand.TEXT); setPadding(0, dp(18), 0, dp(2))
+    }
     private fun share(label: String, checked: Boolean) = CheckBox(this).apply { text = "Share $label"; isChecked = checked; setTextColor(Brand.TEXT); textSize = 16f }
     private fun predict(checked: Boolean) = CheckBox(this).apply { text = "Predict"; isChecked = checked; setTextColor(Brand.TEXT); textSize = 16f }
     private fun row(first: View, second: View) = LinearLayout(this).apply {
@@ -1835,6 +2005,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         const val PICK_TRIAL = 41
         /** The request code of the "Save the trial file" picker. */
         const val SAVE_TRIAL = 42
+        const val SAVE_RESULTS = 43
+        /** Beside an invitation whose person has sent something. */
+        const val HAS_SENT = " · has sent data"
         /** A trial file is a few kilobytes; anything over this is refused unread. */
         const val MAX_FILE = 256 * 1024
         const val ROUND_MS = 20_000L

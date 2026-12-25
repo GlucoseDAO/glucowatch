@@ -136,7 +136,10 @@ class TrialSession(
      */
     private class Dropped(var answered: Int = 0, var skipped: Int = 0, var upToMs: Long = Long.MIN_VALUE, var recordedMs: Long = Long.MIN_VALUE)
     private val dropped = mutableMapOf<String, Dropped>()
-    /** Times of the events "after" tasks follow, by kind ([TrialTask.MEAL], [TrialTask.BOLUS], [TrialTask.WORKOUT]). */
+    /**
+     * Times of the events "after" tasks follow, by kind ([TrialTask.EVENTS]). All of them are kept, one number each:
+     * [completion] counts what was asked from this list, so a shortened one would forget a question left unanswered.
+     */
     private val events = mutableMapOf<String, java.util.TreeSet<Long>>()
 
     /**
@@ -150,12 +153,11 @@ class TrialSession(
         if (!running) return
         val known = events.getOrPut(kind) { java.util.TreeSet() }
         timesMs.filter { it in since..nowMs }.forEach { known += it }
-        while (known.size > KEPT_EVENTS) known.pollFirst()
     }
 
     /** The event times of [kind] the session knows; for [TrialTask.GUESS], the lock times of this session's guesses. */
     fun events(kind: String): List<Long> =
-        if (kind == TrialTask.GUESS) (open.values.map { it.lockedMs } + finished.map { it.lockedMs }).distinct().sorted()
+        if (kind == TrialTask.GUESS) (events[kind].orEmpty() + open.values.map { it.lockedMs } + finished.map { it.lockedMs }).distinct().sorted()
         else events[kind].orEmpty().toList()
 
     /** The person's answers and skips, oldest first. */
@@ -440,6 +442,8 @@ class TrialSession(
         val newest = readings[track]?.lastOrNull { it.timeMs <= nowMs }
         if (newest == null || nowMs - newest.timeMs > freshMs(rules)) throw GuessRefused("No fresh reading yet: a guess needs live data, at most ${freshMs(rules) / 60_000} min old")
         open[track] = OpenCurve(nowMs, guesses.toList(), TrialScoring.lastValue(rules, readings[track].orEmpty(), nowMs))
+        // Kept beside the results, of which only the latest [KEPT_RESULTS] stay.
+        if (trial.tasks.any { it.`when` == TrialTask.AFTER && it.after == TrialTask.GUESS }) events.getOrPut(TrialTask.GUESS) { java.util.TreeSet() } += nowMs
         val moments = rules.grid(nowMs)
         return Outgoing(track, moments.indices.map { TrialRow(moments[it], mapOf(TrialLayout.GUESS to guesses[it], TrialLayout.GUESS_MADE to nowMs.toDouble())) })
     }
@@ -524,8 +528,6 @@ class TrialSession(
         const val KEPT_RESULTS = 200
         /** Answers and skips kept on the phone; the oldest go first, a "join" answer last. */
         const val KEPT_ANSWERS = 2000
-        /** Event times kept per kind for "after" tasks: the oldest go first. */
-        const val KEPT_EVENTS = 200
         /** How long an "after" task stays asked once due: a day, then the asking lapses unanswered. */
         const val AFTER_WINDOW_MS = 24 * 3_600_000L
         /** How long after the person's lock the models' curves may still be set beside it: the time a forecast takes, no more. */
