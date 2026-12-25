@@ -240,6 +240,9 @@ class GlucoseChartView(context: Context) : View(context) {
 
     private fun windowEnd(now: Long) = endMs ?: now
 
+    /** The hours the chart shows, the forecast's left out: what the list of meals and insulin follows. */
+    val shownHours: LongRange get() = drawnEnd(System.currentTimeMillis()).let { it - windowMs..it }
+
     /** Live view ends at the last reading when nothing in the current window has arrived yet. */
     private fun drawnEnd(now: Long): Long {
         val end = windowEnd(now)

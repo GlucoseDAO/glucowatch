@@ -130,18 +130,23 @@ def tap(serial, text, timeout=20):
     time.sleep(1.5)
 
 
+def log_rows(serial):
+    """The meals in Home's list, newest first, as (grams, x, y): the numbers under its title."""
+    screen = p.screen(serial)
+    title = next((y for label, _, y in screen if label == 'Meals and insulin'), None)
+    return [] if title is None else [(label, x, y) for label, x, y in screen if y > title and re.fullmatch(r'[\d.,]+ g( · [\d.,]+ U)?', label)]
+
+
 def reopen(serial):
-    """The newest logged meal, opened for correction: the Home line, the list, the meal, Correct."""
-    # The line of logged meals stands under the Log buttons, and may be below the screen's edge after a Save.
+    """The newest logged meal, opened for correction: its row in Home's list, the meal, Correct."""
+    # The list of logged meals stands under the Log buttons, and may be below the screen's edge after a Save.
     width, height = map(int, re.findall(r'\d+', p.adb(serial, 'shell', 'wm', 'size').splitlines()[-1])[-2:])
     for _ in range(6):
-        if any('tap to edit' in label for label, _, _ in p.screen(serial)):
+        if log_rows(serial):
             break
         p.adb(serial, 'shell', 'input', 'swipe', str(width // 2), str(height * 70 // 100), str(width // 2), str(height * 50 // 100), '400')
         time.sleep(1.5)
-    tap(serial, 'tap to edit')
-    p.wait_for(serial, 'Logged meals and insulin', timeout=20)
-    entries = [(label, x, y) for label, x, y in p.screen(serial) if '·' in label and ' g' in label and 'tap to edit' not in label]
+    entries = log_rows(serial)
     if not entries:
         raise RuntimeError(f'No meal in the list: {[label for label, _, _ in p.screen(serial)]}')
     p.adb(serial, 'shell', 'input', 'tap', str(entries[0][1]), str(entries[0][2]))
