@@ -488,3 +488,6 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
 - 26 Dec 00:15 CET: Livia's double-counted meals (photo meal, then pump bolus with carbs later): proposed linking a pump
   carb entry within 2 h after a photo meal as that meal's insulin (655129397); her answer on window and meaning decides,
   then a mockup (D28) before building. Code today: mergeTreatments (core Therapy.kt) merges only same amount within 2 min.
+- 26 Dec 00:25 CET: meal link landed (D50; 33908df..4727e36, checks job 7035141): a pump carb entry up to 2 h after a
+  phone meal (photo or typed) joins it. Told Livia 655132436. 0.1.47 = main now; trials (and builder's
+  trial/private-results 917cb5e, to land after them) wait on gluco-astra's review. Release on Livia's "release".
