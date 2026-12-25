@@ -58,12 +58,14 @@ internal class PhoneNavigationBar(context: Context, selected: PhoneDestination, 
             PhoneDestination.entries.forEach { destination ->
                 val item = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; minimumHeight = dp(62)
+                    // At large text an entry grows wider than the others instead of breaking its label inside a word (#53); the bar scrolls.
+                    minimumWidth = dp(78)
                     addView(ImageView(context).apply { setImageResource(destination.icon) }, LinearLayout.LayoutParams(dp(23), dp(23)))
-                    addView(TextView(context).apply { text = destination.label; textSize = 12f; gravity = Gravity.CENTER; setPadding(0, dp(5), 0, 0) })
+                    addView(TextView(context).apply { text = destination.label; textSize = 12f; gravity = Gravity.CENTER; setPadding(dp(4), dp(5), dp(4), 0); maxLines = 1 }, LinearLayout.LayoutParams(-2, -2))
                     contentDescription = destination.label; isFocusable = true; isClickable = true
                     setOnClickListener { navigate(destination) }
                 }
-                items[destination] = item; addView(item, LinearLayout.LayoutParams(dp(78), -2))
+                items[destination] = item; addView(item, LinearLayout.LayoutParams(-2, -2))
             }
         })
         select(selected)
