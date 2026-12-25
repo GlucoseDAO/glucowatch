@@ -1429,7 +1429,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 body.addView(note(when {
                     m == null -> "$name: not compared yet. It has run beside none of your scored guesses."
                     m.error == null -> "$name: not scored yet. Compared with you on 0 guesses."
-                    else -> "$name: average error ${err(rules, m.error)} ${errorUnit(rules)}, over ${m.scored}. Compared with you on ${m.paired} guesses: you were closer in ${m.personCloser}."
+                    else -> "$name: average error ${err(rules, m.error)} ${errorUnit(rules)}, over ${m.scored}. Compared with you on ${if (m.paired == 1) "1 guess" else "${m.paired} guesses"}: you were closer in ${m.personCloser}."
                 }))
             }
         }
