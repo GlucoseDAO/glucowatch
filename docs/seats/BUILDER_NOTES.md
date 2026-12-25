@@ -1804,3 +1804,6 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   (`iotdb-gradle.sbatch` starts one on the node and sets IOTDB_TEST_URL). Next: the button on the host's page and the other controls, after the mockup's answer or its default.
 - 2026-12-25 22:50: Anton approved the study screens with changes (D48): start building. ZXing may go to main. Parquet export wanted beside CSV. **Livia's real dual bolus on 0.1.46 showed no slow part**
   (655100053): likely `ExtendedBolus.parts` drops the plan while `deliveredExtendedAmount` is 0; offered the lead to take it (the lead does the two-way scrolling and asked Livia for the log). This goes first.
+- 2026-12-25 23:05: **dual bolus fix handed to the lead**: `fix/dual-bolus-start` [3bd787e](https://github.com/GlucoseDAO/glucowatch/commit/3bd787e) (a planned slow part with nothing reported yet runs from its plan), builds, tests
+  and emulator pictures done, no reviewer yet. Unconfirmed as Livia's cause until their Medtronic log comes; asked whether 0.1.47 waits for it. 0.1.46's notes corrected (Anton 655100666). Next emu file cmd-385.
+  Then: the study screens (D48) on `trial/protocol-v2`: whose readings, study switch, leaderboard switch, CSV or Parquet button, participant's own results. Livia (655101515): in this repository answer in the topic asked.
