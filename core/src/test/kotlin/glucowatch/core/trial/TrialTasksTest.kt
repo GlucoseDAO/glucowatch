@@ -41,6 +41,16 @@ class TrialTasksTest {
         }
     }
 
+    @Test fun `a host who streams is not asked the participants' questions`() {
+        val t = TrialProtocol.parse("""{"title":"x","x-subject":"host","x-tracks":[{"track":"glucose","horizon_s":1800}],"x-tasks":[
+            {"id":"felt","kind":"question","prompt":"p","answer":"scale","min":1,"max":5,"when":"join"}]}""")
+        val choice = mapOf("glucose" to TrackChoice(share = true, predict = false))
+        val host = TrialSession(t, TrialProtocol.HOST, choice).apply { start(t0) }
+        assertEquals(emptyList(), ids(host, t0 + min))
+        assertEquals(Completion(0, 0, 0), host.completion(t0 + min))
+        assertEquals(listOf("felt"), ids(TrialSession(t, "a1", choice).apply { start(t0) }, t0 + min))
+    }
+
     @Test fun `join questions are asked before the start, the others only while it runs`() {
         val s = session()
         assertEquals(listOf("meal", "mood"), ids(s, t0))
