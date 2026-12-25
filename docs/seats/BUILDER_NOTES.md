@@ -1780,3 +1780,12 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - 2026-12-25 20:30: **#54 handed to the lead for 0.1.46** (655082532): feat/extended-bolus at [e220d18](https://github.com/GlucoseDAO/glucowatch/commit/e220d18), D47, tests and builds pass, two reviews, the last commit not re-read. Livia asked for it in 0.1.46 and for the release after it (655053871, 655053930); the lead releases.
   Not proven on a pump: ask Livia for a CareLink log after a real dual bolus. Check then whether the delivered extended amount grows while it runs, and what `effectiveDuration` and `completed` say. #55 lands after 0.1.46.
   Pictures of a dual bolus: a test-only patch of `DemoData.kt` in a throwaway worktree, never on a branch. Next free emulator file: cmd-382; a freshly booted phone emulator needs unlocking first.
+- 2026-12-25 20:50: **0.1.46 published** at 20:45 CET (`gh release view`: not a draft, Latest, 7 files, checksums as built). Asked by the lead
+  (655083466) on Livia's word (655053930). Version commit [29a2da7](https://github.com/GlucoseDAO/glucowatch/commit/29a2da7) on main (51, with both
+  store changelogs), `v0.1.46` on F-Droid commit [56934ad](https://github.com/GlucoseDAO/glucowatch/commit/56934ad) (`fdroid` pushed), `full-v0.1.46` on
+  29a2da7. Jobs 7032295 (free, core check), 7032296 (full, `full-both-nocheck.sbatch`), 7032371 (free watch app again, `module-release.sbatch`): the
+  shared Gradle home `.gradle-builder-check` has a broken transform entry (c8f6c88d), so set `GUH` to the `-fb` home for release builds.
+  check_builds passed, five "compare ok" (`sign-release-0.1.46.sh`). Not tried on hardware. Next version commit 51 → 52, "0.1.47".
+- Next: #55 (`fix/nightscout-gap`, [b0dd23d](https://github.com/GlucoseDAO/glucowatch/commit/b0dd23d)) is the lead's to land; then Livia's first CareLink log
+  on 0.1.46; then #53, #56 (one bolus from a CareLink CSV and live counted twice in reports) and the roadmap ETAs given in 655082976: RM19 12-30, RM16 01-05,
+  RM21 01-09, RM23 01-14, RM27 build 01-19, RM13 01-23.
