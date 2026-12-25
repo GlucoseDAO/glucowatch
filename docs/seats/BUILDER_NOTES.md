@@ -1793,3 +1793,7 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   655094408). **#53 handed to the lead** (655096685): `fix/bottom-bar-labels` [1915863](https://github.com/GlucoseDAO/glucowatch/commit/1915863), labels whole at large text,
   checked on the phone emulator at 100 to 200 %. Worktree `.worktrees/bar` goes once landed; `dual` and `ns-gap` are gone. The phone AVD holds that debug build.
   Next emu file cmd-384. Next: Livia's CareLink log if it came, else RM19 (trials on main). #56 waits for a real CareLink CSV and live pair.
+- 2026-12-25 21:50: #53 landed (b728fd3), worktree gone. **RM19 started:** main (0.1.46) merged into `trial/protocol-v2` ([c8ad76b](https://github.com/GlucoseDAO/glucowatch/commit/c8ad76b), pushed; versions as main);
+  core check, all debug builds and 59 Python tests pass. Asked Anton whether ZXing may go to main (655099195, copied to human decisions; default: land without the QR code).
+  Left for RM19 against its text in the roadmap: rankings that can be switched off, one CSV export for the host, a research consent preset (the form with retention exists),
+  "everyone predicts their own readings" made obvious when hosting; then three participants on the real server. The new controls go as a mockup first (D28).
