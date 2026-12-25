@@ -37,6 +37,15 @@ of the scheduled rate, or U/h, plus how long it was set for. While that duration
 running the watch says it is on, the percent or the U/h, and the time left. A duration of 0
 cancels it.
 
+A running temporary basal is also read from the `basal` object: `tempBasalPercentage` or `tempBasalRate`, by
+`tempBasalType`, with `tempBasalDurationRemaining` in minutes, or the `timeRemaining` of a `TEMP_BASAL` entry in
+`pumpBannerState`. Other CareLink readers name these fields
+([paul1956/CareLink](https://github.com/paul1956/CareLink/blob/master/src/CareLink/Records/PatientData/Basal.vb),
+[xDrip+](https://github.com/NightscoutFoundation/xDrip/blob/master/app/src/main/java/com/eveningoutpost/dexdrip/cgm/carelinkfollow/message/PumpBannerState.java));
+no real answer with one has been checked here yet. What is left is counted from the pump's upload time. Such a temporary
+basal starts, for the app, when it was first seen running, since these fields carry no start. The phone's CareLink log
+(`CareLinkLog`, sent by **Share logs**) records what each answer said about basal and why anything was left out.
+
 A temporary basal is an interval (`TempBasal` in `core`): its start, its planned end, and the end it
 really had when a cancel, a newer temporary basal or a suspend marker came first. A later pulse or
 reported rate does not hide one that still runs. A percentage becomes U/h only with the rate
