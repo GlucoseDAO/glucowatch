@@ -566,3 +566,19 @@ amount given so far from the extended bolus". Then, of the picture: "integrate i
 - Between two reports of the pump the amount so far is counted on at the planned rate and says "about".
 
 Why: one dot with the sum said that all of it went in at once. Rejected: one entry with the sum and a note of its length.
+
+## D48 — Research trials: the study switch adds only a consent form, the leaderboard is a choice of its own (2026-12-25)
+
+Anton, on the drawing of the study screens (Zulip 655099512, answered in 655100092): "1 I think by default their own but
+there should be a way to stream yours. 2 why does it turn leaderboard off? Leaderboard has no connection with research
+study. 3 csv or parquet. 4 yes".
+
+- **Whose readings people guess** is a visible choice when hosting: everyone their own (the default), or everyone the host's.
+- **"This is a research study"** opens the consent form with suggested text, and changes nothing else.
+- **The leaderboard** is on unless the host turns it off, with a switch of its own. A participant's own results always show.
+- **The host's export** is CSV or Parquet, as the host picks.
+- **ZXing**, which draws a trial's QR code, goes to main with the trials (his 654511306, confirmed for main in 655099777).
+
+Rejected: a study switch that also hides the leaderboard, as first drawn from a simulated scientist's wish. With the
+leaderboard off, the app hides other people's results, but every invitation can still read the whole trial on the server
+until its rights are narrowed; the hosting guide says so.

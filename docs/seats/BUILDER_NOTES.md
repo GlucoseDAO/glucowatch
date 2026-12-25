@@ -1802,3 +1802,5 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - 2026-12-25 22:35: trial CSV export in core on the trial branch ([8572339](https://github.com/GlucoseDAO/glucowatch/commit/8572339), pushed): `TrialExport.write`, one row per reading, guess point (truth, error, no-change
   error), answer and consent; a withdrawn person stays in, marked; text answers are never on the server. The trial tests pass, one of them against a real throwaway IoTDB 2.0.12
   (`iotdb-gradle.sbatch` starts one on the node and sets IOTDB_TEST_URL). Next: the button on the host's page and the other controls, after the mockup's answer or its default.
+- 2026-12-25 22:50: Anton approved the study screens with changes (D48): start building. ZXing may go to main. Parquet export wanted beside CSV. **Livia's real dual bolus on 0.1.46 showed no slow part**
+  (655100053): likely `ExtendedBolus.parts` drops the plan while `deliveredExtendedAmount` is 0; offered the lead to take it (the lead does the two-way scrolling and asked Livia for the log). This goes first.
