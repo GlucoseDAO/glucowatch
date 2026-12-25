@@ -81,8 +81,8 @@ class MealCountingTest {
     }
 
     @Test
-    fun `entries more than a quarter of an hour apart are two meals`() =
-        assertEquals(2, carbs(listOf(photo, pump.copy(timeMillis = 16 * min))).size)
+    fun `entries more than a quarter of an hour apart are two meals, save a pump bolus after a phone meal (D50)`() =
+        assertEquals(2, carbs(listOf(pump.copy(timeMillis = 0), photo.copy(timeMillis = 16 * min))).size)
 
     @Test
     fun `a source the profile leaves out is not read`() =
