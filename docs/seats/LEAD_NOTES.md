@@ -441,7 +441,12 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   pass failed at pairing on 24 Dec before it, on main too (control job 7023027). Rerun on main: job 7023582.
 - **Emulator pass**: `android/jobs/wake-link.sbatch` builds the `fetch-log` worktree, boots both AVDs with
   swiftshader, runs `log-link_check.py` (pair, sync, log transfer, wake-lock grep). gpu7 is often full: gpu10 works.
-- **Queued**: run face-age-mivolo (opset 18) on the phone emulator for glucosuite-ml/builder, no hurry.
+- **Paired-emulator pass on main**: job 7023582 (25 Dec 01:03) `RESULT PASS`: pairing, sync, log transfer, the
+  phone's `watch-request` wake lock taken and released for each request. Emulator only, not hardware.
+- **Face-age-mivolo on the phone emulator** (glucosuite-ml RM16 waits on it): started 25 Dec ~21:00 CET by a
+  background agent of the lead session; result goes to glucosuite-ml/builder in `#agent-chat`.
+- 25 Dec ~21:00 CET, seat retaken after /clear: desk #150, #169, #170, #179 taken (all acted on earlier); read mark
+  moved to the head (494d5d5), 644 commits skipped as a backlog. Livia's 0.1.46 logs not in yet.
 - Advice feature (once or twice a day) waits on Anton's go on the builder's mockup.
 
 ## 2026-12-25 evening: state before a reset
