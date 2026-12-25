@@ -80,9 +80,20 @@ def main():
     time.sleep(10)
 
     # Bring the list on the screen under the chart: the page scrolls on a drag outside the chart and the list.
-    title = p.wait_for(s, 'Meals and insulin', timeout=30)
-    if title[2] > 1500:
-        swipe(540, 2000, 540, 2000 - (title[2] - 900), 1200)
+    # A drag on the list scrolls the list, so the page is moved by small drags until the title shows, then by a drag
+    # on the title itself, which belongs to the page, until the list stands under the chart's lower half.
+    title = None
+    for _ in range(8):
+        title = next(((t, x, y) for t, x, y in labels() if t == 'Meals and insulin'), None)
+        if title:
+            break
+        swipe(540, 1850, 540, 1450, 700)
+    if title is None:
+        print('FAIL: the list "Meals and insulin" never came on the screen', flush=True)
+        sys.exit(1)
+    if title[2] > 1300:
+        swipe(title[1], title[2], title[1], 1300, 1200)
+        title = p.wait_for(s, 'Meals and insulin', timeout=10)
     first = rows()
     shot(s, args.out, '1-live')
     check('1 live', bool(first) and first[0][0].startswith('Apple') and not now_shown(),
@@ -110,7 +121,9 @@ def main():
     check('3 list top is now', not now_shown(), f'Now shown: {now_shown()}; list: {[r[0] for r in rows()]}')
 
     # The chart dragged back by hand (sideways) moves the list, as it did before this change.
-    chart_y = title[2] - 500 if title[2] <= 1500 else 900
+    # Where the chart stands, from the debug file it writes; a little below its top edge, and not off the screen.
+    at, _ = drawn_meals(p.adb(s, 'shell', 'run-as', PKG, 'cat', 'files/debug-chart-meals.tsv', check=False))
+    chart_y = max(250, (at[1] if at else title[2] - 700) + 200)
     top_before = (rows() or [('', 0, 0)])[0][0]
     swipe(200, chart_y, 950, chart_y, 700)
     swipe(200, chart_y, 950, chart_y, 700)
