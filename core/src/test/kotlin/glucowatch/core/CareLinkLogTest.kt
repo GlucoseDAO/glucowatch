@@ -79,12 +79,12 @@ class CareLinkLogTest {
     fun `the log holds no name, serial, glucose or free text`() {
         val data = parse(""""basal":{"basalRate":0.8,"tempBasalName":"Maria sport","presetTempName":"MARIA","activeBasalPattern":"MARIA","deviceId":"NG9","patientId":"P-77"},"sgs":[{"sg":123,"timestamp":"2026-12-11T11:00:00Z"}],
             "tempBasalNote":"call Maria","markers":[{"type":"NEW_THING","timestamp":"2026-12-11T11:00:00Z","data":{"dataValues":{"glucose":187,"who":"Maria"}}},
-            {"type":"DELIVERY_SUSPEND","timestamp":"2026-12-11T10:00:00Z","data":{"dataValues":{"sg":62,"glucoseAmount":62,"deliverySuspended":true}}}]""")
+            {"type":"DELIVERY_SUSPEND","timestamp":"2026-12-11T10:00:00Z","data":{"dataValues":{"sgAtSuspend":62,"fastingBg":62,"insulinPumpId":"1234567","deliverySuspended":true}}}]""")
         val log = CareLinkLog.added(emptyList(), data.notes, upload + min, ZoneOffset.UTC).joinToString("\n")
         for (secret in listOf("Maria", "MARIA", "Sample", "NG123", "NG9", "P-77", "123", "187", "62")) assertFalse(secret in log, "$secret in $log")
         assertTrue("tempBasalName=(text of 11)" in log)
         assertEquals("fields: type timestamp glucose who", data.note("marker NEW_THING").reported)
-        assertTrue(data.note("marker DELIVERY_SUSPEND").reported.endsWith("sg=(number) glucoseAmount=(number) deliverySuspended=true"))
+        assertTrue(data.note("marker DELIVERY_SUSPEND").reported.endsWith("sgAtSuspend=(number) fastingBg=(number) insulinPumpId=(number) deliverySuspended=true"))
         assertTrue(log.lines().all { it.split(',').size == 5 })
     }
 
@@ -121,7 +121,8 @@ class CareLinkLogTest {
         assertEquals(at, ended.tempBasals().single().actualEnd); assertNull(ended.basalNow(at + min, null))
         assertEquals(at, day(ended, parse(""""basal":{$zero}""", at + 5 * min)).tempBasals().single().end, "and stays ended there")
         // Not said, or said by a pump out of reach, is no end; neither is a banner that still shows it.
-        for (other in listOf(off(""""basalRate":0.8"""), off(""""basalRate":0,"tempBasalDurationRemaining":0"""), off(zero, ""","pumpBannerState":[{"type":"TEMP_BASAL","timeRemaining":35}]""")))
+        val marker = ""","markers":[{"type":"TEMP_BASAL","timestamp":"2026-12-11T11:55:00Z","data":{"dataValues":{"percentage":130,"duration":90}}}]"""
+        for (other in listOf(off(""""basalRate":0.8"""), off(zero, marker), off(""""basalRate":0.8,"tempBasalPercentage":130,"tempBasalDurationRemaining":0"""), off(""""basalRate":0,"tempBasalDurationRemaining":0"""), off(zero, ""","pumpBannerState":[{"type":"TEMP_BASAL","timeRemaining":35}]""")))
             assertNull(other.noTempAt)
         // A minute before its planned end it simply ends as planned.
         assertNull(TempBasals.endedEarly(on.treatments, upload + 59 * min))
@@ -132,6 +133,19 @@ class CareLinkLogTest {
         val both = parse(""""basal":{"tempBasalPercentage":130,"tempBasalDurationRemaining":60},"markers":[{"type":"TEMP_BASAL","timestamp":"2026-12-11T11:26:00Z",
             "data":{"dataValues":{"percentage":130,"duration":90,"basalType":"PERCENT"}}}]""")
         assertEquals(1, TempBasals.replaceDay(emptyList(), both.treatments, emptyList()).tempBasals().size)
+        assertEquals("used: the one its marker started", both.note("basal").used)
+        // Two set four minutes apart are two: only a marker and its running reading are matched so loosely.
+        val again = parse(""""markers":[{"type":"TEMP_BASAL","timestamp":"2026-12-11T11:40:00Z","data":{"dataValues":{"percentage":130,"duration":30}}},
+            {"type":"TEMP_BASAL","timestamp":"2026-12-11T11:44:00Z","data":{"dataValues":{"percentage":130,"duration":30}}}]""")
+        assertEquals(upload + 14 * min, TempBasals.replaceDay(emptyList(), again.treatments, emptyList()).tempBasals().last().end)
+    }
+
+    @Test
+    fun `a journey to another time zone does not write the day again`() {
+        val data = parse(""""markers":[{"type":"INSULIN","timestamp":"2026-12-11T10:00:00Z","insulinUnits":1}]""")
+        val berlin = CareLinkLog.added(emptyList(), data.notes, upload, ZoneOffset.ofHours(1))
+        assertEquals(emptyList(), CareLinkLog.added(berlin, data.notes, upload + min, ZoneOffset.UTC))
+        assertTrue(berlin.any { ",2026-12-11T10:00:00Z," in it })
     }
 
     @Test

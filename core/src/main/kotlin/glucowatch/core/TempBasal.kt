@@ -88,8 +88,7 @@ object TempBasals {
     }
 
     const val START_SLACK_MS = 60_000L
-    /** A marker is timed by the pump's clock and a running reading by the server's: they may be some minutes apart. */
-    const val END_SLACK_MS = 300_000L
+    const val END_SLACK_MS = 120_000L
 
     /**
      * [fresh] with the temporary basals of [old] it lacks, each kept once. Of two records of one temporary basal the

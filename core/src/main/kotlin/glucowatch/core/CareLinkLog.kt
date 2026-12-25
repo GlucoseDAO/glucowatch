@@ -1,6 +1,8 @@
 package glucowatch.core
 
+import java.time.Instant
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -32,12 +34,16 @@ object CareLinkLog {
         "AUTO_MODE_STATUS", "AUTO_MODE", "TIME_CHANGE", "EXERCISE", "NOTE")
     /** The banners about delivery. The others (a calibration due, a blood glucose wanted) are left out. */
     private val DELIVERY_BANNERS = setOf("TEMP_BASAL", "DELIVERY_SUSPEND", "SUSPENDED_ON_LOW", "SUSPENDED_BEFORE_LOW", "NO_DELIVERY", "LOAD_RESERVOIR", "TEMP_TARGET")
-    /** Fields whose number, truth value or time is written: words about insulin, delivery and time. */
-    private val VALUES = listOf("basal", "bolus", "insulin", "fast", "extended", "percent", "rate", "duration", "remaining", "amount", "units",
-        "suspend", "resume", "delivered", "programmed", "timestamp", "datetime", "displaytime", "starttime", "endtime")
+    /** Fields whose number, truth value or time is written, by their whole names. Another number shows as "(number)", which says what to add here. */
+    private val VALUES = setOf("timestamp", "displayTime", "dateTime", "datetime", "startDateTime", "startTime", "endTime", "endDateTime",
+        "basalRate", "tempBasalRate", "tempBasalPercentage", "tempBasalDurationRemaining", "tempBasalDuration", "percentage", "percent", "basalPercent", "rate",
+        "duration", "programmedDuration", "effectiveDuration", "durationMinutes", "remainingDuration", "durationRemaining", "timeRemaining",
+        "amount", "bolusAmount", "maxAutoBasalRate", "insulinUnits", "units", "insulinType", "completed",
+        "programmedFastAmount", "deliveredFastAmount", "programmedExtendedAmount", "deliveredExtendedAmount", "programmedDurationMinutes",
+        "deliverySuspended", "pumpSuspended", "suspended", "maxBasalRate", "basalUnits", "basalAmount")
     /** Fields whose code in capitals is written. A preset's or pattern's own name is not among them: a person may have typed it. */
     private val CODES = setOf("type", "activationType", "bolusType", "basalType", "tempBasalType", "programmedType", "completionType",
-        "autoModeShieldState", "modelNumber", "deliverySuspended")
+        "autoModeShieldState", "modelNumber", "deliverySuspended", "insulinType")
     private val PATTERNS = setOf("BASAL1", "BASAL2", "BASAL3", "BASAL4", "BASAL5", "WORKDAY", "DAYOFF", "SICKDAY", "TEMP", "TEMP_BASAL", "NA")
     /** Fields that say where a marker stands in the answer or how to draw it. They may change with every answer. */
     private val PLACE = setOf("index", "relativeOffset", "views", "version", "kind", "resourceValues")
@@ -104,10 +110,9 @@ object CareLinkLog {
         if (v is JsonNull) return "null"
         if (v is JsonArray) return "(${v.size} items)"
         val text = (v as? JsonPrimitive)?.content ?: return "(object)"
-        val low = key.lowercase()
         val plain = text.toDoubleOrNull()?.isFinite() == true || text == "true" || text == "false"
         return when {
-            (plain || TIME.matches(text)) && "glucose" !in low && VALUES.any { it in low } -> text
+            (plain || TIME.matches(text)) && key in VALUES -> text
             CODE.matches(text) && (key in CODES || key == "activeBasalPattern" && text in PATTERNS) -> text
             plain -> "(number)"
             else -> "(text of ${text.length})"
@@ -126,7 +131,7 @@ object CareLinkLog {
 
     /**
      * The lines to add to the log file for an answer seen at [now]; empty when it said nothing new. An event is written
-     * once, and again only when what became of it changed; a state is written when it differs from its last line.
+     * once, by its time in UTC so that a journey does not repeat the day, and again only when what became of it changed; a state is written when it differs from its last line.
      */
     fun added(old: List<String>, notes: List<CareLinkNote>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<String> {
         val had = body(old)
@@ -134,7 +139,7 @@ object CareLinkLog {
         val states = HashMap<String, List<String>>()
         had.forEach { line -> line.split(',').let { if (it.size == 5) states[it[1]] = listOf(it[3], it[4]) } }
         return notes.mapNotNull { n ->
-            val rest = listOf(n.entry, n.eventMillis?.let { FetchLogText.format(it, zone) }.orEmpty(), FetchLogText.field(n.reported, 600), FetchLogText.field(n.used, 200))
+            val rest = listOf(n.entry, n.eventMillis?.let { Instant.ofEpochMilli(it).truncatedTo(ChronoUnit.SECONDS).toString() }.orEmpty(), FetchLogText.field(n.reported, 600), FetchLogText.field(n.used, 200))
             val new = if (n.state) states[n.entry] != rest.drop(2) else events.add(rest.joinToString(","))
             if (n.state && new) states[n.entry] = rest.drop(2)
             if (new) (listOf(FetchLogText.format(now, zone)) + rest).joinToString(",") else null
