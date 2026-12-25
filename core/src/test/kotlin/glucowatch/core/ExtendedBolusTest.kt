@@ -91,7 +91,10 @@ class ExtendedBolusTest {
             assertEquals(40.0, all.sumOf { it.carbs }); assertEquals(1, all.count { it.isExtended })
         }
         val running = parse(18, dual(1.2)).treatments
-        assertEquals(2.2, mergeTreatments(listOf(running, listOf(Treatment(start, insulin = 1.8)))).sumOf { it.insulin }, 1e-9)
+        for (same in listOf(2.2, 3.0)) assertEquals(2.2, mergeTreatments(listOf(running, listOf(Treatment(start, insulin = same)))).sumOf { it.insulin }, 1e-9)
+        assertEquals(3.2, mergeTreatments(listOf(running, listOf(Treatment(start + min, insulin = 1.0, carbs = 5.0)))).sumOf { it.insulin }, 1e-9, "another amount is a dose of its own")
+        val square = Treatment(start + min, insulin = 0.4, durationMinutes = 6.0, plan = ExtendedPlan(2.0, 30.0))
+        assertEquals(1.9, mergeTreatments(listOf(listOf(Treatment(start, insulin = 1.5), square), listOf(Treatment(start, insulin = 1.5), Treatment(start + min, insulin = 2.0)))).sumOf { it.insulin }, 1e-9)
         assertEquals(6.0, mergeTreatments(listOf(parts + Treatment(start + min, insulin = 3.0), emptyList())).sumOf { it.insulin }, "one source's own doses are all doses")
         assertEquals(6.0, mergeTreatments(listOf(parts, listOf(Treatment(start, insulin = 3.0), Treatment(start + min, insulin = 3.0)))).sumOf { it.insulin })
     }
@@ -105,7 +108,8 @@ class ExtendedBolusTest {
 
     @Test fun `the export counts each bolus once, from the pump's row and the cache`() {
         for ((values, units) in listOf(dual(2.0) to 3.0, """"deliveredFastAmount":4.5,"programmedFastAmount":4.5,"bolusType":"FAST"""" to 4.5,
-            """"deliveredExtendedAmount":2.0,"programmedExtendedAmount":2.0,"programmedDuration":60,"bolusType":"SQUARE"""" to 2.0)) {
+            """"deliveredExtendedAmount":2.0,"programmedExtendedAmount":2.0,"programmedDuration":60,"bolusType":"SQUARE"""" to 2.0,
+            """"deliveredExtendedAmount":2.0,"programmedExtendedAmount":2.0,"programmedDuration":60""" to 2.0)) {
             val data = parse(60, values)
             val cached = ExportRow.fromCareLinkCache(emptyList(), data.treatments, null)
             for (rows in listOf(ExportLog.prefer(data.exportRows, cached), ExportLog.prefer(cached, data.exportRows)))

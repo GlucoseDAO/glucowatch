@@ -99,7 +99,7 @@ fun mergeTreatments(sources: List<List<Treatment>>): List<Treatment> {
     return kept.sortedBy { it.timeMillis }
 }
 
-/** The last bolus the person gave. The direct and the extended part of one bolus count as the one they set. */
+/** The last bolus the person gave. The direct and the extended part of one bolus count as one, with what they gave so far. */
 fun List<Treatment>.lastManualBolus(now: Long = System.currentTimeMillis()): Treatment? {
     val last = lastOrNull { it.isBolus && !it.automatic && it.timeMillis <= now } ?: return null
     val parts = filter { it.isBolus && !it.automatic && it.timeMillis == last.timeMillis }

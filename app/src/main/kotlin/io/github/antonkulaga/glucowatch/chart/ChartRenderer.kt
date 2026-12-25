@@ -520,8 +520,11 @@ object ChartRenderer {
 
     private fun Treatment.runsTo(now: Long) = plan != null && timeMillis == now
 
-    /** "4.5U", or "1.2/2U" for an extended bolus that has not given all of its plan. */
-    private fun Treatment.dose() = formatAmount(insulin, 1) + (plan?.let { "/${formatAmount(it.units, 1)}" }.orEmpty()) + "U"
+    /**
+     * "4.5U", or "1.2/2U" for an extended bolus that has not given all of its plan, "~1.5/2U" where that is an estimate:
+     * more than the pump reported for [Treatment.durationMinutes].
+     */
+    private fun Treatment.dose() = (if (plan?.let { insulin - it.units * (durationMinutes ?: 0.0) / it.minutes >= 0.05 } == true) "~" else "") + formatAmount(insulin, 1) + (plan?.let { "/${formatAmount(it.units, 1)}" }.orEmpty()) + "U"
 
     /** Small insulin dots on the face line, with the dose beside a bolus the user gave. */
     private fun drawFaceBoluses(
@@ -551,7 +554,12 @@ object ChartRenderer {
             if (!bolus.runsTo(now)) c.drawCircle(cx, cy, if (bolus.automatic) 4.5f else 7f, dot)
             if (bolus.automatic) return@forEach
             val text = bolus.dose()
-            val bounds = RectF(cx + 10f, cy - 16f, cx + 10f + markLabel.measureText(text), cy + 4f)
+            val wide = markLabel.measureText(text)
+            // The amount so far stands at now, near the round edge: left of its point where the right would be cut off.
+            val rim = c.width / 2f - 8f
+            val cut = bolus.isExtended && kotlin.math.hypot(cx + 10f + wide - c.width / 2f, cy - c.height / 2f) > rim
+            val from = if (cut) cx - 14f - wide else cx + 10f
+            val bounds = RectF(from, cy - 16f, from + wide, cy + 4f)
             if (bounds.right <= width - 8f && taken.none { RectF.intersects(it, bounds) } && FACE_TEXT_ROWS.none { RectF.intersects(it, bounds) }) {
                 outlined(c, text, bounds.left, cy + 6f, markLabel, ink, 0xFF000000.toInt())
                 taken += bounds

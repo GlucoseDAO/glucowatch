@@ -77,18 +77,19 @@ object ExtendedBolus {
     }
 
     /** One bolus as the person set it: the places in a list of its parts, what they gave, and what they will give. */
-    class Whole(val parts: List<Int>, val given: Double, val planned: Double, val direct: Double)
+    class Whole(val parts: List<Int>, val given: Double, val planned: Double)
 
     /** The boluses in [doses] that have an extended part, each with the direct part of the same moment. */
     fun wholes(doses: List<Treatment>): List<Whole> = doses.indices.filter { doses[it].isBolus }
         .groupBy { doses[it].timeMillis to doses[it].automatic }.values.filter { at -> at.any { doses[it].isExtended } }.map { at ->
-            Whole(at, at.sumOf { doses[it].insulin }, at.sumOf { doses[it].plan?.units ?: doses[it].insulin }, at.sumOf { if (doses[it].isExtended) 0.0 else doses[it].insulin })
+            Whole(at, at.sumOf { doses[it].insulin }, at.sumOf { doses[it].plan?.units ?: doses[it].insulin })
         }
 
     /**
      * [sources] without the boluses that another source has split into its parts: one site keeps a dual bolus as a single
-     * dose where the pump tells both. The split one says more, so it stays. While it still runs, the other may hold any
-     * amount between the direct part and the whole plan.
+     * dose where the pump tells both. The split one says more, so it stays. While it still runs, the other may hold
+     * what was given or the whole plan. Any other amount is a dose of its own: one shown twice for a while is better than
+     * a real one hidden.
      */
     fun withoutWholeTwins(sources: List<List<Treatment>>): List<List<Treatment>> {
         val split = sources.map { list -> wholes(list).map { list[it.parts.first()] to it } }
@@ -98,11 +99,10 @@ object ExtendedBolus {
             val own = split[i].flatMap { it.second.parts }.toSet()
             list.mapIndexedNotNull { place, dose ->
                 if (!dose.isBolus || place in own) return@mapIndexedNotNull dose
-                val twin = open.firstOrNull { (first, whole) ->
+                val twin = open.filter { (first, whole) ->
                     first.automatic == dose.automatic && kotlin.math.abs(first.timeMillis - dose.timeMillis) <= 2 * 60_000L &&
-                        (kotlin.math.abs(whole.given - dose.insulin) < 0.005 ||
-                            whole.planned > whole.given && dose.insulin > whole.direct - 0.005 && dose.insulin < whole.planned + 0.005)
-                } ?: return@mapIndexedNotNull dose
+                        (kotlin.math.abs(whole.given - dose.insulin) < 0.005 || kotlin.math.abs(whole.planned - dose.insulin) < 0.005)
+                }.minByOrNull { (first, _) -> kotlin.math.abs(first.timeMillis - dose.timeMillis) } ?: return@mapIndexedNotNull dose
                 open -= twin
                 dose.copy(insulin = 0.0).takeIf { it.carbs > 0 }
             }

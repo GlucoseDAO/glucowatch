@@ -250,7 +250,9 @@ object ExportLog {
         fun pump(row: ExportRow) = row.kind == ExportRow.KIND_BOLUS && row.source == ExportRow.SOURCE_CARELINK && row.insulinU != null
         fun raw(row: ExportRow) = row.bolusType != null || row.programmedFastU != null || row.deliveredFastU != null || row.bolusId != null
         val told = rows.filter { pump(it) && raw(it) }.mapTo(HashSet()) { it.timeMillis }
-        return if (told.isEmpty()) rows else rows.filterNot { pump(it) && !raw(it) && it.timeMillis in told }
+        // A pump's row without any of those fields looks like the cache's: the same amount at the same moment is one dose.
+        val seen = HashSet<Triple<Long, Double?, Double?>>()
+        return rows.filter { !pump(it) || raw(it) || (it.timeMillis !in told && seen.add(Triple(it.timeMillis, it.insulinU, it.deliveredExtendedU))) }
     }
 
     /** [primary] wins when a row was stored both from the raw payload and from the chart cache. */
