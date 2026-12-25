@@ -4,7 +4,7 @@ package glucowatch.core
  * The part of a dual or square wave bolus that a pump gives over time (issue #54): [Treatment.insulin] is what it gave,
  * evenly over [Treatment.durationMinutes] from its start. The direct part of a dual bolus is a bolus of its own.
  */
-val Treatment.isExtended: Boolean get() = isBolus && (durationMinutes ?: 0.0) > 0
+val Treatment.isExtended: Boolean get() = isBolus && ((durationMinutes ?: 0.0) > 0 || plan != null)
 
 /** What an extended part that still runs was set to: [units] in [minutes]. */
 data class ExtendedPlan(val units: Double, val minutes: Double)
@@ -49,7 +49,9 @@ object ExtendedBolus {
      * [effective] is the time it ran, when the pump says it; [upload] is when the pump last reported. Until the
      * [programmed] time is over, an amount below [planned] is what was given so far, and an [effective] time as long as
      * the programmed one only repeats it. After it, such an amount means a bolus cut short. Either way it ran for its
-     * share of the time: insulin goes in evenly, so this needs no clock.
+     * share of the time: insulin goes in evenly, so this needs no clock. A pump that reports the plan and nothing given
+     * of it yet gives a running part of 0 U, whose
+     * amount so far is counted from the plan ([extendedAt]).
      */
     fun parts(start: Long, direct: Double?, extended: Double?, planned: Double?, programmed: Double?, effective: Double?,
         completed: Boolean?, upload: Long?, automatic: Boolean = false): List<Treatment> {
@@ -60,11 +62,11 @@ object ExtendedBolus {
         fun Double?.minutes() = amount().let { if (it > 24 * 60) it / 60_000.0 else it }
         val ran = effective.minutes()
         val whole = programmed.minutes().takeIf { it > 0 } ?: ran
-        if (slow == 0.0 || whole == 0.0) return listOfNotNull(Treatment(start, insulin = fast + slow, automatic = automatic).takeIf { it.insulin > 0 })
         val goal = planned.amount()
         val elapsed = upload?.let { (it - start) / 60_000.0 }?.takeIf { it > 0 }
         val short = goal > 0 && slow < goal - 0.001
         val running = short && !(completed == true || (completed == null && ran > 0 && ran < whole)) && elapsed != null && elapsed < whole
+        if (whole == 0.0 || (slow == 0.0 && !running)) return listOfNotNull(Treatment(start, insulin = fast + slow, automatic = automatic).takeIf { it.insulin > 0 })
         val minutes = when {
             running -> whole * slow / goal
             ran > 0 -> minOf(ran, whole)

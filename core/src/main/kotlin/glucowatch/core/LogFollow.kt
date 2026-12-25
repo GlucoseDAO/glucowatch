@@ -46,7 +46,9 @@ object LogFollow {
         return reported.mapIndexedNotNull { i, r ->
             val carbs = if (i in meals) 0.0 else r.carbs
             val bolus = if (i in doses) 0.0 else own[i]
-            if (carbs <= 0.0 && bolus <= 0.0) null else r.copy(carbs = carbs, insulin = bolus)
+            // An extended part that has begun and of which nothing was reported yet has its row too.
+            val begun = r.plan != null && !r.automatic && i !in doses
+            if (carbs <= 0.0 && bolus <= 0.0 && !begun) null else r.copy(carbs = carbs, insulin = bolus)
         }
     }
 

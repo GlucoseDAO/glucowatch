@@ -28,7 +28,8 @@ data class Treatment(
     val plan: ExtendedPlan? = null,
 ) {
     val isBasal get() = insulinKind == InsulinKind.BASAL
-    val isBolus get() = !isBasal && insulin > 0
+    /** A dose, or an extended one ([plan]) of which nothing was reported as given yet. */
+    val isBolus get() = !isBasal && (insulin > 0 || plan != null)
 
     fun basalValue(): String = when {
         durationMinutes == 0.0 -> "ended"
