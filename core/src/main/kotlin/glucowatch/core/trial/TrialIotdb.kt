@@ -273,11 +273,31 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
     private fun count(cell: kotlinx.serialization.json.JsonElement?): Int? =
         (cell as? JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.content?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }?.toInt()
 
-    override fun participants(trialId: String): Set<String> {
+    override fun participants(trialId: String): Set<String> = devices(trialId).map { it.first }.toSet()
+
+    override fun devices(trialId: String): List<Pair<String, String>> {
         val root = TrialLayout.trialPath(trialId)
-        val devices = (query("show devices $root.**")["values"] as? JsonArray)?.firstOrNull() as? JsonArray ?: return emptySet()
+        val devices = (query("show devices $root.**")["values"] as? JsonArray)?.firstOrNull() as? JsonArray ?: return emptyList()
         // A device is root.trials.t<id>.p<person>.<track>: the person is the part after the trial's.
-        return devices.mapNotNull { it.jsonPrimitive.content.removePrefix("$root.").substringBefore('.').takeIf { part -> part.startsWith("p") && part.length > 1 }?.drop(1) }.toSet()
+        return devices.mapNotNull {
+            val path = it.jsonPrimitive.content.removePrefix("$root.")
+            val person = path.substringBefore('.').takeIf { part -> part.startsWith("p") && part.length > 1 }?.drop(1) ?: return@mapNotNull null
+            person to path.substringAfter('.', "")
+        }
+    }
+
+    override fun rows(trialId: String, person: String, device: String, afterMs: Long?, limit: Int): List<TrialRow> {
+        val path = TrialLayout.trackPath(trialId, person, device)
+        // IoTDB leaves a series the device does not have out of its answer, so the columns are read by their names.
+        val answer = query("select ${TrialExport.SERIES.joinToString(", ")} from $path" + (afterMs?.let { " where time > $it" } ?: "") + " order by time asc limit $limit")
+        val times = (answer["timestamps"] as? JsonArray)?.map { it.jsonPrimitive.content.toLong() } ?: return emptyList()
+        val names = (answer["expressions"] as? JsonArray)?.map { it.jsonPrimitive.content.substringAfterLast('.') } ?: return emptyList()
+        val columns = (answer["values"] as? JsonArray)?.map { it as? JsonArray } ?: return emptyList()
+        return times.indices.map { row ->
+            TrialRow(times[row], names.indices.associate { c ->
+                names[c] to (columns.getOrNull(c)?.getOrNull(row) as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()?.takeIf { it.isFinite() }
+            }.filterValues { it != null })
+        }
     }
 
     private fun run(sql: String, what: String) = accepted(call("/rest/v2/nonQuery", buildJsonObject { put("sql", sql) }.toString()), what)

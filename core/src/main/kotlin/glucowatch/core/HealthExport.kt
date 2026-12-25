@@ -626,7 +626,7 @@ internal fun num(value: Double?): String {
     return BigDecimal.valueOf(value).setScale(4, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 }
 
-private fun csvField(value: String): String {
+internal fun csvField(value: String): String {
     val first = value.firstOrNull()
     val safe = if (first != null && first in "=+-@\t") "'$value" else value
     val escaped = safe.replace("\"", "\"\"")

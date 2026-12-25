@@ -74,6 +74,15 @@ interface TrialBackend {
      */
     fun completions(trialId: String): Map<String, ReportedCompletion> = emptyMap()
 
+    /** What each person of the trial has sent anything under, as (made-up id, track, question or [TrialLayout.CONSENT]). */
+    fun devices(trialId: String): List<Pair<String, String>> = throw TrialFailure("This trial's server cannot export its results")
+
+    /**
+     * Up to [limit] rows of one [device] of a person ([devices]) later than [afterMs] (null: from the first), oldest
+     * first, each with the series it holds ([TrialExport.SERIES]). Fewer rows than [limit] means there are no more.
+     */
+    fun rows(trialId: String, person: String, device: String, afterMs: Long?, limit: Int): List<TrialRow> = throw TrialFailure("This trial's server cannot export its results")
+
     /** The made-up ids of the people who have sent something to the trial so far. */
     fun participants(trialId: String): Set<String>
 
