@@ -37,20 +37,35 @@ object PhoneFetchLog {
     fun carelinkOn(context: Context) = context.getSharedPreferences("fetch_log", Context.MODE_PRIVATE).getBoolean("carelink_on", true)
     fun setCarelinkOn(context: Context, on: Boolean) = context.getSharedPreferences("fetch_log", Context.MODE_PRIVATE).edit().putBoolean("carelink_on", on).apply()
 
-    /** The CareLink log's lines, header dropped: what CareLink reported about basal and insulin ([CareLinkLog]). */
-    fun carelinkLines(context: Context): List<String> =
-        runCatching { carelinkFile(context).let { if (it.isFile) CareLinkLog.body(it.readLines()) else emptyList() } }.getOrDefault(emptyList())
+    /** The CareLink log's last week, header dropped: what CareLink reported about basal and insulin ([CareLinkLog]). */
+    fun carelinkLines(context: Context, now: Long = System.currentTimeMillis()): List<String> =
+        runCatching { carelinkFile(context).let { if (it.isFile) CareLinkLog.recent(it.readLines(), now) else emptyList() } }.getOrDefault(emptyList())
 
-    /** Adds what is new in the last CareLink answer's [notes], as [CareLinkLog.encode] wrote them. */
+    /**
+     * Adds what is new in the last CareLink answer's [notes], as [CareLinkLog.encode] wrote them. The log holds one
+     * account's doses: notes of another [account] start it anew. Called with null notes it only drops what is too old.
+     */
     @Synchronized
-    fun recordCareLink(context: Context, notes: String?, now: Long = System.currentTimeMillis()) {
-        if (notes.isNullOrEmpty() || !carelinkOn(context)) return
+    fun recordCareLink(context: Context, account: String?, notes: String?, now: Long = System.currentTimeMillis()) {
         runCatching {
-            CareLinkLog.appended(carelinkLines(context), CareLinkLog.decode(notes), now)?.let { replace(carelinkFile(context), it) }
+            val f = carelinkFile(context)
+            val prefs = context.getSharedPreferences("fetch_log", Context.MODE_PRIVATE)
+            if (account != null && prefs.getString("carelink_account", null) != account) {
+                f.delete()
+                prefs.edit().putString("carelink_account", account).apply()
+            }
+            val old = if (f.isFile) CareLinkLog.body(f.readLines()) else emptyList()
+            val added = if (notes.isNullOrEmpty() || !carelinkOn(context)) emptyList() else CareLinkLog.added(old, CareLinkLog.decode(notes), now)
+            val kept = CareLinkLog.recent(old + added, now)
+            when {
+                kept.isEmpty() -> f.delete()
+                // Written whole at most about once a day, or when it is too large; else only the new lines are added.
+                old.isEmpty() || f.length() > CareLinkLog.MAX_BYTES || kept.size < (old.size + added.size) * 6 / 7 -> replace(f, listOf(CareLinkLog.HEADER) + kept)
+                added.isNotEmpty() -> f.appendText(added.joinToString("\n", postfix = "\n"))
+            }
         }.onFailure { Log.w("GlucoFetchLog", "could not write the CareLink log", it) }
     }
 
-    /** The CareLink log holds one account's settings: it goes when the account changes or its cache is cleared. */
     @Synchronized
     fun forgetCareLink(context: Context) { carelinkFile(context).delete() }
 

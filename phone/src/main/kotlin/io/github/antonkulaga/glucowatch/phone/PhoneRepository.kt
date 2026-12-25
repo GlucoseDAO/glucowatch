@@ -157,7 +157,6 @@ class PhoneRepository(context: Context) {
             if (switched) {
                 cleared.incrementAndGet()
                 store(settings) { clear() }
-                PhoneFetchLog.forgetCareLink(appContext)
             }
             when {
                 !fetching -> Unit
@@ -187,8 +186,10 @@ class PhoneRepository(context: Context) {
                 }
             }
             val after = if (fetching || switched) state().also(::archiveAvailable) else before
-            if (fetching && LinkSource.CARELINK in settings.extras + settings.source)
-                PhoneFetchLog.recordCareLink(appContext, syncCache(settings, LinkSource.CARELINK).get(SourceSync.CARELINK_NOTES), now)
+            if (fetching) (LinkSource.CARELINK in settings.extras + settings.source).let { used ->
+                PhoneFetchLog.recordCareLink(appContext, if (used) hash(settings.keyOf(LinkSource.CARELINK)) else null,
+                    if (used) syncCache(settings, LinkSource.CARELINK).get(SourceSync.CARELINK_NOTES) else null, now)
+            }
             // One line per fetch that went to the source, written inside it: the log wakes nothing by itself.
             if (fetching) PhoneFetchLog.record(appContext, trigger, after, now)
             after.also { PhoneAlerts.evaluate(appContext, it) }
@@ -221,7 +222,6 @@ class PhoneRepository(context: Context) {
         settingsStore.save(new)
         cleared.incrementAndGet()
         cache.edit().clear().putString(ACCOUNT, new.accountKey).apply()
-        PhoneFetchLog.forgetCareLink(appContext)
         if (history.isNotEmpty()) {
             syncCache(new).put(mapOf(SourceSync.READINGS to CacheFormat.encodeReadings(history)))
         }
@@ -232,7 +232,7 @@ class PhoneRepository(context: Context) {
     suspend fun acceptNotification(settings: PhoneSettings, packageName: String, reading: GlucoseReading?): Boolean = lock.withLock {
         if (!settings.usesDexcomNotifications || settingsStore.load().configurationKey != settings.configurationKey ||
             !DexcomNotificationService.hasAccess(appContext)) return@withLock false
-        if (cache.getString(ACCOUNT, null) != settings.accountKey) { cleared.incrementAndGet(); store(settings) { clear() }; PhoneFetchLog.forgetCareLink(appContext) }
+        if (cache.getString(ACCOUNT, null) != settings.accountKey) { cleared.incrementAndGet(); store(settings) { clear() } }
         val origin = cached(settings, "notificationPackage")
         if (origin.isNotEmpty() && origin != packageName) {
             store(settings) { putString("notificationError", "More than one G6 app is sending readings. Keep Quick Glance enabled in only one app.") }
@@ -507,7 +507,9 @@ class PhoneRepository(context: Context) {
 
     private fun prefix(settings: PhoneSettings, of: LinkSource): String =
         if (of == settings.source) "" else EXTRA + of.name + ":" +
-            LinkCrypto.sha256(settings.keyOf(of).toByteArray()).joinToString("") { "%02x".format(it) } + ":"
+            hash(settings.keyOf(of)) + ":"
+
+    private fun hash(text: String) = LinkCrypto.sha256(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
     private fun syncCache(settings: PhoneSettings, of: LinkSource = settings.source) = object : SyncCache {
         private val prefix = prefix(settings, of)

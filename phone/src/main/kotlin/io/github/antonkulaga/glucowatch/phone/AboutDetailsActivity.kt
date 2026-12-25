@@ -9,6 +9,7 @@ import android.provider.*
 import android.widget.*
 import glucowatch.alerts.*
 import glucowatch.core.*
+import glucowatch.core.link.LinkSource
 import kotlinx.coroutines.*
 import java.time.*
 import java.time.format.DateTimeFormatter
@@ -123,7 +124,7 @@ open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
                 isChecked=PhoneFetchLog.carelinkOn(this@AboutDetailsActivity)
                 setOnCheckedChangeListener {_,on->PhoneFetchLog.setCarelinkOn(this@AboutDetailsActivity,on)}
             })
-            text("Every basal, insulin and suspend entry as CareLink sent it, and what GlucoWatch did with it. It holds your doses and basal rates, but no name or login.",14f)
+            text("Every basal, insulin and suspend entry as CareLink sent it, and what GlucoWatch did with it. It holds your doses and basal rates, but no name or login. Switched off, it adds nothing more; what it has goes after a week.",14f)
             // The five-minute pulses would fill the preview; what sets or explains the basal comes first.
             val shown=lines.map {it.split(',')}.filter {it.size==5&&it[1]!="marker AUTO_BASAL_DELIVERY"&&it[1]!="marker INSULIN"&&it[1]!="marker types"}.takeLast(4).reversed()
             text(if(lines.isEmpty())"Nothing recorded yet. A line is written when the phone next fetches from CareLink."else "${lines.size} lines. The latest about basal:\n\n"+

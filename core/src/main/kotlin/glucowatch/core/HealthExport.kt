@@ -510,7 +510,7 @@ internal object CareLinkRows {
         )
     }
 
-    private fun Treatment.toTempRow() = ExportRow(
+    internal fun Treatment.toTempRow() = ExportRow(
         timeMillis, ExportRow.SOURCE_CARELINK, ExportRow.KIND_TEMP_BASAL,
         insulinKind = InsulinKind.BASAL.name,
         basalRateUPerH = basalRate,

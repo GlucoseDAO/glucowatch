@@ -4,7 +4,6 @@ import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
@@ -78,33 +77,82 @@ class CareLinkLogTest {
 
     @Test
     fun `the log holds no name, serial, glucose or free text`() {
-        val data = parse(""""basal":{"basalRate":0.8,"tempBasalName":"Maria sport","patientId":"P-77"},"sgs":[{"sg":123,"timestamp":"2026-12-11T11:00:00Z"}],
+        val data = parse(""""basal":{"basalRate":0.8,"tempBasalName":"Maria sport","presetTempName":"MARIA","activeBasalPattern":"MARIA","deviceId":"NG9","patientId":"P-77"},"sgs":[{"sg":123,"timestamp":"2026-12-11T11:00:00Z"}],
             "tempBasalNote":"call Maria","markers":[{"type":"NEW_THING","timestamp":"2026-12-11T11:00:00Z","data":{"dataValues":{"glucose":187,"who":"Maria"}}},
-            {"type":"DELIVERY_SUSPEND","timestamp":"2026-12-11T10:00:00Z","data":{"dataValues":{"reason":"USER"}}}]""")
-        val log = CareLinkLog.appended(emptyList(), data.notes, upload, ZoneOffset.UTC)!!.joinToString("\n")
-        for (secret in listOf("Maria", "Sample", "NG123", "P-77", "123", "187")) assertFalse(secret in log, "$secret in $log")
+            {"type":"DELIVERY_SUSPEND","timestamp":"2026-12-11T10:00:00Z","data":{"dataValues":{"sg":62,"glucoseAmount":62,"deliverySuspended":true}}}]""")
+        val log = CareLinkLog.added(emptyList(), data.notes, upload + min, ZoneOffset.UTC).joinToString("\n")
+        for (secret in listOf("Maria", "MARIA", "Sample", "NG123", "NG9", "P-77", "123", "187", "62")) assertFalse(secret in log, "$secret in $log")
         assertTrue("tempBasalName=(text of 11)" in log)
         assertEquals("fields: type timestamp glucose who", data.note("marker NEW_THING").reported)
-        assertTrue(data.note("marker DELIVERY_SUSPEND").reported.endsWith("reason=USER"))
+        assertTrue(data.note("marker DELIVERY_SUSPEND").reported.endsWith("sg=(number) glucoseAmount=(number) deliverySuspended=true"))
         assertTrue(log.lines().all { it.split(',').size == 5 })
+    }
+
+    private fun write(old: List<String>, data: CareLinkData, at: Long): List<String> {
+        val notes = CareLinkLog.decode(CareLinkLog.encode(data.notes)).also { assertEquals(data.notes, it) }
+        return CareLinkLog.recent(old + CareLinkLog.added(old, notes, at, ZoneOffset.UTC), at, ZoneOffset.UTC)
     }
 
     @Test
     fun `the log grows only when an answer says something new, and keeps what still holds`() {
-        val quiet = """"basal":{"basalRate":0.8},"markers":[{"type":"DELIVERY_SUSPEND","timestamp":"2026-12-11T10:00:00Z"}]"""
-        fun notes(data: CareLinkData) = CareLinkLog.decode(CareLinkLog.encode(data.notes)).also { assertEquals(data.notes, it) }
-        val first = CareLinkLog.appended(emptyList(), notes(parse(quiet)), upload, ZoneOffset.UTC)!!
-        assertEquals(CareLinkLog.HEADER, first.first())
-        assertNull(CareLinkLog.appended(first, notes(parse(quiet, upload + 5 * min)), upload + 5 * min, ZoneOffset.UTC))
-        val running = """"basal":{"basalRate":0.8,"tempBasalPercentage":130,"tempBasalDurationRemaining":30},"markers":[{"type":"DELIVERY_SUSPEND","timestamp":"2026-12-11T10:00:00Z"}]"""
-        val second = assertNotNull(CareLinkLog.appended(first, notes(parse(running, upload + 10 * min)), upload + 10 * min, ZoneOffset.UTC))
+        fun quiet(index: Int) = """"basal":{"basalRate":0.8},"markers":[{"type":"DELIVERY_SUSPEND","timestamp":"2026-12-11T10:00:00Z","index":$index,"relativeOffset":-$index}]"""
+        val first = write(emptyList(), parse(quiet(1)), upload)
+        assertEquals(first, write(first, parse(quiet(2), upload + 5 * min), upload + 5 * min), "a marker's place in the answer is not news")
+        val running = quiet(3).replace(""""basalRate":0.8""", """"basalRate":0.8,"tempBasalPercentage":130,"tempBasalDurationRemaining":30""")
+        val second = write(first, parse(running, upload + 10 * min), upload + 10 * min)
         assertEquals(first.size + 1, second.size)
-        val third = CareLinkLog.appended(second, notes(parse(quiet, upload + 50 * min)), upload + 50 * min, ZoneOffset.UTC)!!
+        val third = write(second, parse(quiet(4), upload + 50 * min), upload + 50 * min)
         assertEquals(second.size + 1, third.size, "back to no temporary basal is a change too")
-        // Nine days on, old events are gone and each state's last line is still there.
+        // Nine days on, old events are gone and each state's last line is still there; with nothing new, nothing stays.
         val later = upload + 9 * 24 * 60 * min
-        val late = CareLinkLog.appended(third, notes(parse(""""basal":{"basalRate":0.9}""", later)), later, ZoneOffset.UTC)!!
+        val late = write(third, parse(""""basal":{"basalRate":0.9}""", later), later)
         assertTrue(late.none { "marker DELIVERY_SUSPEND" in it }); assertTrue(late.any { ",pump model," in it }); assertEquals(1, late.count { ",basal," in it })
+        assertEquals(emptyList(), CareLinkLog.recent(third, later, ZoneOffset.UTC))
+    }
+
+    @Test
+    fun `a temporary basal cancelled early ends when an answer says none runs`() {
+        fun day(old: List<Treatment>, data: CareLinkData) = TempBasals.replaceDay(old, data.treatments, emptyList()).let { it + listOfNotNull(data.noTempAt?.let { at -> TempBasals.endedEarly(it, at) }) }
+        val on = parse(""""basal":{"basalRate":0.8,"tempBasalPercentage":130,"tempBasalDurationRemaining":60}""")
+        val at = upload + 25 * min
+        fun off(basal: String, more: String = "") = parse(""""basal":{$basal}$more""", at)
+        val zero = """"basalRate":0.8,"tempBasalPercentage":0,"tempBasalDurationRemaining":0"""
+        val ended = day(day(emptyList(), on), off(zero))
+        assertEquals(at, ended.tempBasals().single().actualEnd); assertNull(ended.basalNow(at + min, null))
+        assertEquals(at, day(ended, parse(""""basal":{$zero}""", at + 5 * min)).tempBasals().single().end, "and stays ended there")
+        // Not said, or said by a pump out of reach, is no end; neither is a banner that still shows it.
+        for (other in listOf(off(""""basalRate":0.8"""), off(""""basalRate":0,"tempBasalDurationRemaining":0"""), off(zero, ""","pumpBannerState":[{"type":"TEMP_BASAL","timeRemaining":35}]""")))
+            assertNull(other.noTempAt)
+        // A minute before its planned end it simply ends as planned.
+        assertNull(TempBasals.endedEarly(on.treatments, upload + 59 * min))
+    }
+
+    @Test
+    fun `a pump clock some minutes off still gives one temporary basal`() {
+        val both = parse(""""basal":{"tempBasalPercentage":130,"tempBasalDurationRemaining":60},"markers":[{"type":"TEMP_BASAL","timestamp":"2026-12-11T11:26:00Z",
+            "data":{"dataValues":{"percentage":130,"duration":90,"basalType":"PERCENT"}}}]""")
+        assertEquals(1, TempBasals.replaceDay(emptyList(), both.treatments, emptyList()).tempBasals().size)
+    }
+
+    @Test
+    fun `nothing is started while delivery is suspended or without an upload time`() {
+        val suspended = parse(""""pumpSuspended":true,"basal":{"tempBasalPercentage":130,"tempBasalDurationRemaining":60}""")
+        assertTrue(temps(suspended).isEmpty()); assertEquals("not used: insulin delivery is suspended", suspended.note("basal").used)
+        val timeless = CareLinkClient.parse(Json.parseToJsonElement("""{"basal":{"tempBasalPercentage":130,"tempBasalDurationRemaining":60}}""") as JsonObject, upload)
+        assertTrue(temps(timeless).isEmpty())
+    }
+
+    @Test
+    fun `the forecast takes the temporary rate, not the pattern's reported beside it`() {
+        val data = parse(""""basal":{"basalRate":0.8,"tempBasalType":"ABSOLUTE","tempBasalRate":0.4,"tempBasalDurationRemaining":30}""")
+        val basal = ForecastFeatures.therapy(upload - 5 * min, 4, upload + 10 * min, data.treatments, ForecastTherapy(emptyList(), emptyList())).first()
+        assertTrue(basal.none { it == 0.8f }, basal.toList().toString()); assertEquals(0.4f, basal[2])
+    }
+
+    @Test
+    fun `an amount that is no number costs neither the answer nor the other notes`() {
+        val data = parse(""""markers":[{"type":"INSULIN","timestamp":"2026-12-11T10:00:00Z","insulinUnits":"Infinity"},{"type":"INSULIN","timestamp":"2026-12-11T10:10:00Z","insulinUnits":1}]""")
+        assertEquals(1.0, data.treatments.single().insulin); assertEquals(2, data.notes.count { it.entry == "marker INSULIN" })
     }
 
     @Test
@@ -121,7 +169,7 @@ class CareLinkLogTest {
     fun `the log stays under its size`() {
         val line = "2026-12-11 12:00:00,marker X,," + "a".repeat(200) + ","
         val old = List(6_000) { line + it } + "2026-12-11 12:00:00,basal,,basalRate=0.8,"
-        val out = CareLinkLog.appended(old, listOf(CareLinkNote("banner", null, "none", "", true)), upload + min, ZoneOffset.UTC)!!
+        val out = CareLinkLog.recent(old + CareLinkLog.added(old, listOf(CareLinkNote("banner", null, "none", "", true)), upload + min, ZoneOffset.UTC), upload + min, ZoneOffset.UTC)
         assertTrue(out.sumOf { it.length + 1L } <= CareLinkLog.MAX_BYTES + 100); assertTrue(out.any { ",basal," in it }); assertTrue(out.last().contains("banner"))
     }
 }

@@ -18,9 +18,10 @@ data class CareLinkNote(val entry: String, val eventMillis: Long?, val reported:
  * send"). CareLink's answers are not documented and differ by pump, so this keeps what one really said about basal,
  * insulin and suspends, field by field, with the reason when GlucoWatch leaves something out.
  *
- * It holds doses, basal settings and their times, which are health data: it stays in the phone's private files, a week at
- * most, until the person shares it. It never holds a name, a login, a serial number, a glucose value or free text:
- * of a field that is not a number, a time or a code in capitals only the length is written.
+ * It holds doses, basal settings and their times, which are health data: it stays in the phone's private files, a week
+ * at most, until the person shares it. It never holds a name, a login, a serial number, a glucose value or free text.
+ * What may be written is listed here ([VALUES], [CODES]), not what may not: of any other field only the name and the
+ * kind of value are written.
  */
 object CareLinkLog {
     const val HEADER = "seen,entry,event_time,reported,used"
@@ -31,7 +32,16 @@ object CareLinkLog {
         "AUTO_MODE_STATUS", "AUTO_MODE", "TIME_CHANGE", "EXERCISE", "NOTE")
     /** The banners about delivery. The others (a calibration due, a blood glucose wanted) are left out. */
     private val DELIVERY_BANNERS = setOf("TEMP_BASAL", "DELIVERY_SUSPEND", "SUSPENDED_ON_LOW", "SUSPENDED_BEFORE_LOW", "NO_DELIVERY", "LOAD_RESERVOIR", "TEMP_TARGET")
-    private val CODE = Regex("[A-Z0-9][A-Z0-9_]{0,39}")
+    /** Fields whose number, truth value or time is written: words about insulin, delivery and time. */
+    private val VALUES = listOf("basal", "bolus", "insulin", "fast", "extended", "percent", "rate", "duration", "remaining", "amount", "units",
+        "suspend", "resume", "delivered", "programmed", "timestamp", "datetime", "displaytime", "starttime", "endtime")
+    /** Fields whose code in capitals is written. A preset's or pattern's own name is not among them: a person may have typed it. */
+    private val CODES = setOf("type", "activationType", "bolusType", "basalType", "tempBasalType", "programmedType", "completionType",
+        "autoModeShieldState", "modelNumber", "deliverySuspended")
+    private val PATTERNS = setOf("BASAL1", "BASAL2", "BASAL3", "BASAL4", "BASAL5", "WORKDAY", "DAYOFF", "SICKDAY", "TEMP", "TEMP_BASAL", "NA")
+    /** Fields that say where a marker stands in the answer or how to draw it. They may change with every answer. */
+    private val PLACE = setOf("index", "relativeOffset", "views", "version", "kind", "resourceValues")
+    private val CODE = Regex("[A-Z0-9][A-Z0-9_-]{0,39}")
     private val TIME = Regex("\\d{4}-\\d\\d-\\d\\dT[0-9:.]{5,12}(Z|[+-]\\d\\d:?\\d\\d)?")
 
     /**
@@ -57,43 +67,51 @@ object CareLinkLog {
             val value = patient[key]
             if (value == null || value is JsonNull) {
                 if (key == "basal") out += CareLinkNote(key, at, "absent", "", true)
-            } else out += CareLinkNote(key, at, if (value is JsonObject) fields(value) else scalar(value),
+            } else out += CareLinkNote(key, at, if (value is JsonObject) fields(value) else scalar(key, value),
                 (value as? JsonObject)?.let { running(key, it) } ?: "no temporary basal in it", true)
         }
-        val banners = when (val b = patient["pumpBannerState"]) {
-            is JsonArray -> b.filterIsInstance<JsonObject>()
-            is JsonObject -> listOf(b)
-            else -> emptyList()
-        }.filter { type(it) in DELIVERY_BANNERS }
+        val banners = banners(patient).filter { type(it) in DELIVERY_BANNERS }
         out += CareLinkNote("banner", at, banners.joinToString(" + ") { fields(it) }.ifEmpty { "none about delivery" }, "", true)
         // Any other place CareLink may keep it: a field of the answer itself with basal or suspend in its name.
         patient.filterKeys { k -> k !in setOf("basal", "tempBasal") && listOf("basal", "suspend").any { it in k.lowercase() } }
-            .forEach { (k, v) -> out += CareLinkNote(word(k), at, if (v is JsonObject) fields(v) else scalar(v), "not read", true) }
+            .forEach { (k, v) -> out += CareLinkNote(word(k), at, if (v is JsonObject) fields(v) else scalar(k, v), "not read", true) }
         (patient["therapyAlgorithmState"] as? JsonObject)?.get("autoModeShieldState")?.let {
-            out += CareLinkNote("SmartGuard", at, scalar(it), "", true)
+            out += CareLinkNote("SmartGuard", at, scalar("autoModeShieldState", it), "", true)
         }
         (patient["medicalDeviceInformation"] as? JsonObject)?.get("modelNumber")?.let {
-            out += CareLinkNote("pump model", null, scalar(it), "", true)
+            out += CareLinkNote("pump model", null, scalar("modelNumber", it), "", true)
         }
         return out
+    }
+
+    /** The pump's banners, a list or one object. */
+    internal fun banners(patient: JsonObject): List<JsonObject> = when (val b = patient["pumpBannerState"]) {
+        is JsonArray -> b.filterIsInstance<JsonObject>()
+        is JsonObject -> listOf(b)
+        else -> emptyList()
     }
 
     private fun type(o: JsonObject) = word(((o["type"] as? JsonPrimitive)?.content ?: "UNKNOWN").uppercase().replace(' ', '_').replace('-', '_'))
     private fun word(text: String) = text.filter { it.isLetterOrDigit() || it == '_' }.take(40).ifEmpty { "UNKNOWN" }
 
-    private fun flat(o: JsonObject): List<Pair<String, JsonElement>> = o.entries.flatMap { (k, v) -> if (v is JsonObject) flat(v) else listOf(word(k) to v) }
-    private fun names(o: JsonObject) = flat(o).map { it.first }.distinct()
+    /** Every field, nested ones flattened, without [PLACE]. */
+    private fun flat(o: JsonObject): List<Pair<String, JsonElement>> = o.entries.filter { it.key !in PLACE }
+        .flatMap { (k, v) -> if (v is JsonObject) flat(v) else listOf(k to v) }
+    private fun names(o: JsonObject) = flat(o).map { word(it.first) }.distinct()
+    private fun fields(o: JsonObject): String = flat(o).joinToString(" ") { (k, v) -> "${word(k)}=${scalar(k, v)}" }.ifEmpty { "empty" }
 
-    /** Every field with its value, nested ones flattened: "type=TEMP_BASAL percentage=130". */
-    private fun fields(o: JsonObject): String = flat(o).filterNot { (k, _) -> IDENTITY.any { it in k.lowercase() } }.joinToString(" ") { (k, v) -> "$k=${scalar(v)}" }.ifEmpty { "empty" }
-    private val IDENTITY = listOf("serial", "guid", "username", "patient", "firstname", "lastname", "email")
-
-    private fun scalar(v: JsonElement): String = when {
-        v is JsonNull -> "null"
-        v is JsonArray -> "(${v.size} items)"
-        v !is JsonPrimitive -> "(object)"
-        v.content.toDoubleOrNull()?.isFinite() == true || v.content == "true" || v.content == "false" || CODE.matches(v.content) || TIME.matches(v.content) -> v.content
-        else -> "(text of ${v.content.length})"
+    private fun scalar(key: String, v: JsonElement): String {
+        if (v is JsonNull) return "null"
+        if (v is JsonArray) return "(${v.size} items)"
+        val text = (v as? JsonPrimitive)?.content ?: return "(object)"
+        val low = key.lowercase()
+        val plain = text.toDoubleOrNull()?.isFinite() == true || text == "true" || text == "false"
+        return when {
+            (plain || TIME.matches(text)) && "glucose" !in low && VALUES.any { it in low } -> text
+            CODE.matches(text) && (key in CODES || key == "activeBasalPattern" && text in PATTERNS) -> text
+            plain -> "(number)"
+            else -> "(text of ${text.length})"
+        }
     }
 
     /** [notes] as text for the source's cache, to hand them from the fetch to the log's file. */
@@ -107,32 +125,35 @@ object CareLinkLog {
     }
 
     /**
-     * The log file's lines after an answer seen at [now], or null when it said nothing new. An event is written once,
-     * and again only when what became of it changed; a state is written when it differs from its last line. Lines older
-     * than a week go, but the last line of each state stays, so what still holds is always in the file.
+     * The lines to add to the log file for an answer seen at [now]; empty when it said nothing new. An event is written
+     * once, and again only when what became of it changed; a state is written when it differs from its last line.
      */
-    fun appended(old: List<String>, notes: List<CareLinkNote>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<String>? {
+    fun added(old: List<String>, notes: List<CareLinkNote>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<String> {
         val had = body(old)
         val events = had.mapTo(HashSet()) { it.substringAfter(',') }
         val states = HashMap<String, List<String>>()
         had.forEach { line -> line.split(',').let { if (it.size == 5) states[it[1]] = listOf(it[3], it[4]) } }
-        val added = notes.mapNotNull { n ->
+        return notes.mapNotNull { n ->
             val rest = listOf(n.entry, n.eventMillis?.let { FetchLogText.format(it, zone) }.orEmpty(), FetchLogText.field(n.reported, 600), FetchLogText.field(n.used, 200))
             val new = if (n.state) states[n.entry] != rest.drop(2) else events.add(rest.joinToString(","))
             if (n.state && new) states[n.entry] = rest.drop(2)
             if (new) (listOf(FetchLogText.format(now, zone)) + rest).joinToString(",") else null
         }
-        if (added.isEmpty()) return null
-        return listOf(HEADER) + trimmed(had + added, now, zone)
+    }
+
+    /**
+     * What of the log is kept, shown and shared at [now]: a week. While the log is being written the last line of each
+     * state stays longer, so that what still holds is always in it; once nothing came for a week, nothing stays.
+     */
+    fun recent(lines: List<String>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<String> {
+        val had = body(lines)
+        val since = FetchLogText.format(now - FetchLogText.KEEP_MS, zone)
+        if (had.none { it >= since }) return emptyList()
+        val lastOf = had.indices.groupBy { had[it].split(',').getOrNull(1) }.filterKeys { it?.startsWith("marker ") == false }.values.map { it.last() }.toSet()
+        var kept = had.indices.filter { had[it] >= since || it in lastOf }
+        while (kept.size > lastOf.size + 1 && kept.sumOf { had[it].length + 1L } > MAX_BYTES) kept = kept.drop(kept.size / 4 + 1).let { rest -> (lastOf + rest).sorted() }
+        return kept.map { had[it] }
     }
 
     fun body(lines: List<String>): List<String> = lines.filter { it.isNotBlank() && it != HEADER }
-
-    private fun trimmed(lines: List<String>, now: Long, zone: ZoneId): List<String> {
-        val since = FetchLogText.format(now - FetchLogText.KEEP_MS, zone)
-        val lastOf = lines.indices.groupBy { lines[it].split(',').getOrNull(1) }.filterKeys { it?.startsWith("marker ") == false }.values.map { it.last() }.toSet()
-        var kept = lines.indices.filter { lines[it] >= since || it in lastOf }
-        while (kept.size > lastOf.size + 1 && kept.sumOf { lines[it].length + 1L } > MAX_BYTES) kept = kept.drop(kept.size / 4 + 1).let { rest -> (lastOf + rest).sorted() }
-        return kept.map { lines[it] }
-    }
 }
