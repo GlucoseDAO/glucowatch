@@ -168,7 +168,7 @@ data class ExportRow(
                 }
             }
             val iob = loop?.iob?.let {
-                ExportRow(loop.timeMillis, SOURCE_CARELINK, KIND_IOB, iobU = it, markerType = "ACTIVE_INSULIN")
+                ExportRow(loop.iobMillis, SOURCE_CARELINK, KIND_IOB, iobU = it, markerType = "ACTIVE_INSULIN")
             }
             val meals = treatments.filter { it.carbs > 0 }.map { treatment ->
                 ExportRow(treatment.timeMillis, SOURCE_CARELINK, KIND_MEAL, carbsG = treatment.carbs, markerType = "MEAL")
@@ -374,7 +374,7 @@ internal object CareLinkRows {
         }
         loop?.iob?.let { iob ->
             rows += ExportRow(
-                loop.timeMillis, ExportRow.SOURCE_CARELINK, ExportRow.KIND_IOB,
+                loop.iobMillis, ExportRow.SOURCE_CARELINK, ExportRow.KIND_IOB,
                 iobU = iob, markerType = "ACTIVE_INSULIN",
             )
         }

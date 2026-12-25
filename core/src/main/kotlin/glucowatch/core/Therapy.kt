@@ -119,6 +119,9 @@ fun List<Treatment>.lastCarbs(now: Long = System.currentTimeMillis()): Treatment
  * [timeMillis] is when the loop computed [iob] and [cob]. [forecast] is the loop's own
  * prediction in mg/dL, one point every 5 minutes, and [forecastName] says which curve it is
  * (`COB`, `UAM`, `IOB`, `ZT` from oref, `Loop` from Loop).
+ *
+ * A value carried over from an older report ([mergedOnto]) keeps the time it was reported at ([iobMillis], [cobMillis],
+ * [eventualMillis]), so a run of partial reports cannot keep it alive past its own [STALE_MINUTES] (issue #46).
  */
 data class LoopStatus(
     val timeMillis: Long,
@@ -127,8 +130,18 @@ data class LoopStatus(
     val eventualMgdl: Double? = null,
     val forecast: List<PredictedPoint> = emptyList(),
     val forecastName: String? = null,
+    val iobMillis: Long = timeMillis,
+    val cobMillis: Long = timeMillis,
+    val eventualMillis: Long = timeMillis,
 ) {
     fun ageMinutes(now: Long = System.currentTimeMillis()) = (now - timeMillis) / 60_000
+
+    /** What may be shown as current at [now]: null once the loop is quiet, and without each value too old by its own time. */
+    fun fresh(now: Long = System.currentTimeMillis()): LoopStatus? = if (isStale(now)) null else copy(
+        iob = iob.takeIf { young(iobMillis, now) },
+        cob = cob.takeIf { young(cobMillis, now) },
+        eventualMgdl = eventualMgdl.takeIf { young(eventualMillis, now) },
+    )
 
     /** Nightscout stops showing a loop's IOB and COB after 30 minutes; so does the watch. */
     fun isStale(now: Long = System.currentTimeMillis()) = now - timeMillis > STALE_MINUTES * 60_000L
@@ -145,14 +158,17 @@ data class LoopStatus(
         return if (points.isEmpty()) null else Prediction(MODEL_ID, points)
     }
 
-    /** Newer values win; a report that lacks a value (iAPS splits each cycle in two) keeps the older one. */
+    /** Newer values win; a report that lacks a value (iAPS splits each cycle in two) keeps the older one, with its time. */
     fun mergedOnto(older: LoopStatus?): LoopStatus {
         if (older == null || older.timeMillis > timeMillis) return older?.mergedOnto(this) ?: this
         val keepOld = timeMillis - older.timeMillis <= STALE_MINUTES * 60_000L
         return copy(
-            iob = iob ?: older.iob.takeIf { keepOld },
-            cob = cob ?: older.cob.takeIf { keepOld },
-            eventualMgdl = eventualMgdl ?: older.eventualMgdl.takeIf { keepOld },
+            iob = iob ?: older.iob.takeIf { young(older.iobMillis, timeMillis) },
+            iobMillis = if (iob == null && older.iob != null && young(older.iobMillis, timeMillis)) older.iobMillis else iobMillis,
+            cob = cob ?: older.cob.takeIf { young(older.cobMillis, timeMillis) },
+            cobMillis = if (cob == null && older.cob != null && young(older.cobMillis, timeMillis)) older.cobMillis else cobMillis,
+            eventualMgdl = eventualMgdl ?: older.eventualMgdl.takeIf { young(older.eventualMillis, timeMillis) },
+            eventualMillis = if (eventualMgdl == null && older.eventualMgdl != null && young(older.eventualMillis, timeMillis)) older.eventualMillis else eventualMillis,
             forecast = forecast.ifEmpty { if (keepOld) older.forecast else emptyList() },
             forecastName = if (forecast.isNotEmpty()) forecastName else older.forecastName.takeIf { keepOld },
         )
@@ -161,6 +177,7 @@ data class LoopStatus(
     companion object {
         const val STALE_MINUTES = 30
         const val FORECAST_STALE_MINUTES = 15
+        private fun young(reported: Long, at: Long) = at - reported <= STALE_MINUTES * 60_000L
 
         /** [Prediction.modelId] of a forecast taken from the loop; also the setting that selects it. */
         const val MODEL_ID = "loop"

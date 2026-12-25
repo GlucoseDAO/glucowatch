@@ -4006,7 +4006,7 @@ open class MainActivity : Activity() {
      * there is none, as with Dexcom Share and nothing logged.
      */
     private fun updateInsulinLine(state: PhoneState, now: Long) {
-        val loop = state.loop?.takeUnless { it.isStale(now) }
+        val loop = state.loop?.fresh(now)
         val bolus = chart.treatments.lastManualBolus(now)
         iobValue.text = loop?.iob?.let { "${formatAmount(it, 1)} U" } ?: "—"
         // A loop's own estimate when there is one. Without it, the meals of the places the person's meal profile names

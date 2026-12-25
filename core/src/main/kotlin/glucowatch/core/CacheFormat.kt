@@ -43,12 +43,18 @@ object CacheFormat {
             )
         }
 
-    /** `time,iob,cob,eventual,name|t:v;t:v…` with empty fields for missing values. */
+    /**
+     * `time,iob,cob,eventual,name|t:v;t:v…` with empty fields for missing values. A value older than the report
+     * adds its own time after the points, `iob:t`, `cob:t` or `eventual:t`: a version before 0.1.46 on the other
+     * end of the phone link skips what is not a point, so the layout and `PhoneLink.VERSION` stay.
+     */
     fun encodeLoop(status: LoopStatus?): String {
         if (status == null) return ""
         val head = listOf(status.timeMillis, status.iob, status.cob, status.eventualMgdl, status.forecastName)
             .joinToString(",") { it?.toString().orEmpty() }
-        return head + "|" + status.forecast.joinToString(";") { "${it.timeMillis}:${it.mgdl}" }
+        val own = listOf("iob" to status.iobMillis, "cob" to status.cobMillis, "eventual" to status.eventualMillis)
+            .filter { it.second != status.timeMillis }.map { (name, at) -> "$name:$at" }
+        return head + "|" + (status.forecast.map { "${it.timeMillis}:${it.mgdl}" } + own).joinToString(";")
     }
 
     /** `model|t:v:lower:upper;…`, with empty bounds when the model gives none. */
@@ -77,18 +83,24 @@ object CacheFormat {
     fun decodeLoop(text: String): LoopStatus? {
         val head = text.substringBefore('|').split(',')
         if (head.size != 5) return null
-        val forecast = text.substringAfter('|', "").split(';').mapNotNull { point ->
+        val time = head[0].toLongOrNull() ?: return null
+        val parts = text.substringAfter('|', "").split(';')
+        fun own(name: String) = parts.firstOrNull { it.startsWith("$name:") }?.substringAfter(':')?.toLongOrNull() ?: time
+        val forecast = parts.mapNotNull { point ->
             val t = point.substringBefore(':').toLongOrNull() ?: return@mapNotNull null
             val v = point.substringAfter(':').toDoubleOrNull() ?: return@mapNotNull null
             PredictedPoint(t, v)
         }
         return LoopStatus(
-            timeMillis = head[0].toLongOrNull() ?: return null,
+            timeMillis = time,
             iob = head[1].toDoubleOrNull(),
             cob = head[2].toDoubleOrNull(),
             eventualMgdl = head[3].toDoubleOrNull(),
             forecast = forecast,
             forecastName = head[4].ifEmpty { null },
+            iobMillis = own("iob"),
+            cobMillis = own("cob"),
+            eventualMillis = own("eventual"),
         )
     }
 }
