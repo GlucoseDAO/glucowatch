@@ -536,3 +536,19 @@ Livia, choosing among three ways for the phone's readings to reach the watch: "G
   `io.github.antonkulaga.glucowatch.phone`, watch `io.github.antonkulaga.glucowatch`), and a broadcast the sleeping
   watch picks up later, since Bluetooth keeps nothing for a receiver that is asleep. Lifting the wrist wakes the face
   without telling the app, so the app cannot ask the phone at that moment.
+
+## D46 — Home: meals and logs are a scrollable list that follows the chart, latest by default (2026-12-25)
+
+Livia, in `#glucowatch > kron-ppg` (her message 655036536), answering the builder's question on
+[#47](https://github.com/GlucoseDAO/glucowatch/issues/47): "make meal and logs as a list that is scrollable- at default
+it shows the latest- when i scroll the graph to earlier hours it just scrolls to match the content we had- if there are
+no info then it is no info- just one scrolls vertical another horizontal- keep the now button".
+
+- The meals and logs under the chart on Home are one vertical list. By default it shows the latest entries.
+- Dragging the chart to earlier hours scrolls the list to the entries of those hours. Hours with no entries show none,
+  and nothing is filled in.
+- The chart scrolls horizontally and the list vertically, kept in step. The "Now" button stays and brings both back.
+
+Why: the line under the chart showed lunch while the chart showed breakfast (#47). Rejected: the builder's two
+options, a single meal line that follows the chart with the hours written above it (A) or without them (B); her list
+replaces the single line.
