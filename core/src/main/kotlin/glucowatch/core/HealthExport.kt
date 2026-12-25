@@ -143,6 +143,9 @@ data class ExportRow(
                         treatment.timeMillis, SOURCE_CARELINK, KIND_BOLUS,
                         insulinU = treatment.insulin, insulinKind = InsulinKind.BOLUS.name,
                         automatic = treatment.automatic, markerType = "INSULIN",
+                        deliveredExtendedU = treatment.insulin.takeIf { treatment.isExtended },
+                        programmedExtendedU = treatment.plan?.units,
+                        durationMin = treatment.plan?.minutes ?: treatment.durationMinutes,
                     )
                     treatment.durationMinutes != null -> ExportRow(
                         treatment.timeMillis, SOURCE_CARELINK, KIND_TEMP_BASAL,
@@ -359,7 +362,7 @@ internal object CareLinkRows {
             .map { it.timeMillis to (it.basalPercent ?: it.basalRateUPerH) }.toSet()
         treatments.forEach { treatment ->
             when {
-                treatment.durationMinutes != null -> {
+                treatment.isBasal && treatment.durationMinutes != null -> {
                     val key = treatment.timeMillis to (treatment.basalPercent ?: treatment.basalRate)
                     if (key !in tempKeys) rows += treatment.toTempRow()
                 }

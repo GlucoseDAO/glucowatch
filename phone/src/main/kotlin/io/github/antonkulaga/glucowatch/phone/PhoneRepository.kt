@@ -707,8 +707,10 @@ data class PhoneExport(
         val dexReadings = dex.sortedBy {when(it.source){ExportRow.SOURCE_DEXCOM_CLARITY->0;ExportRow.SOURCE_DEXCOM_SHARE->1;else->2}}
             .mapNotNull(ExportRow::toReading).distinctBy {it.timeMillis}.sortedBy {it.timeMillis}
         val readings = dexReadings.ifEmpty { care.mapNotNull(ExportRow::toReading) }
-        val treatments = if (carelink == null && dexcom == null) pump else (care+dex).mapNotNull { row ->
-            when (row.kind) {
+        val treatments = if (carelink == null && dexcom == null) pump else (care+dex).flatMap { row ->
+            if (row.kind == ExportRow.KIND_BOLUS && (row.deliveredExtendedU ?: 0.0) > 0) return@flatMap glucowatch.core.ExtendedBolus.parts(row.timeMillis,
+                row.deliveredFastU, row.deliveredExtendedU, row.programmedExtendedU, row.durationMin, null, null, null, row.automatic == true)
+            listOfNotNull(when (row.kind) {
                 ExportRow.KIND_BOLUS -> Treatment(row.timeMillis, insulin = row.insulinU ?: 0.0, automatic = row.automatic == true)
                 ExportRow.KIND_BASAL_DELIVERY -> Treatment(row.timeMillis, insulin = row.insulinU ?: 0.0, insulinKind = glucowatch.core.InsulinKind.BASAL)
                 ExportRow.KIND_MEAL -> Treatment(row.timeMillis, carbs = row.carbsG ?: 0.0)
@@ -716,7 +718,7 @@ data class PhoneExport(
                     insulinKind = glucowatch.core.InsulinKind.BASAL, basalRate = row.basalRateUPerH,
                     basalPercent = row.basalPercent, durationMinutes = row.durationMin, percentOfProfile = row.percentOfProfile == true)
                 else -> null
-            }
+            })
         }.let { list ->
             // A suspend in the history ends a temporary basal that was running then (issue #41).
             with(glucowatch.core.TempBasals) { list.sortedBy { it.timeMillis }.ended((care + dex).filter { it.kind == ExportRow.KIND_SUSPEND }.map { it.timeMillis }) }
