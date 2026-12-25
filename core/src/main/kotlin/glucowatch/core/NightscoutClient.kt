@@ -315,6 +315,7 @@ class NightscoutClient(
             val name = order.firstOrNull { it in curves } ?: curves.keys.firstOrNull()
 
             val time = listOfNotNull(iobObj?.time("time", "timestamp"), latest?.at()).maxOrNull() ?: created ?: return null
+            val determined = latest?.at()?.takeIf { it > 0 }
             val status = LoopStatus(
                 timeMillis = time,
                 iob = iobObj?.double("iob") ?: latest?.double("IOB"),
@@ -322,6 +323,10 @@ class NightscoutClient(
                 eventualMgdl = latest?.double("eventualBG"),
                 forecast = name?.let { points(withForecast!!.at(), curves.getValue(it)) }.orEmpty(),
                 forecastName = name,
+                // The IOB is computed apart from the determination, which an upload may repeat long after it was made.
+                iobMillis = (if (iobObj?.double("iob") != null) iobObj.time("time", "timestamp") else determined) ?: time,
+                cobMillis = determined ?: time,
+                eventualMillis = determined ?: time,
             )
             return status.takeIf { it.iob != null || it.cob != null || it.forecast.isNotEmpty() }
         }
@@ -341,6 +346,9 @@ class NightscoutClient(
                 eventualMgdl = values.lastOrNull(),
                 forecast = if (start != null) points(start, values) else emptyList(),
                 forecastName = if (start != null && values.isNotEmpty()) "Loop" else null,
+                // Loop dates both on a 5-minute grid that can run ahead of the report.
+                iobMillis = iobObj?.time("timestamp")?.coerceAtMost(time) ?: time,
+                cobMillis = (loop["cob"] as? JsonObject)?.time("timestamp")?.coerceAtMost(time) ?: time,
             )
             return status.takeIf { it.iob != null || it.cob != null || it.forecast.isNotEmpty() }
         }

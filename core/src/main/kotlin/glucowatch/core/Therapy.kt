@@ -158,17 +158,23 @@ data class LoopStatus(
         return if (points.isEmpty()) null else Prediction(MODEL_ID, points)
     }
 
-    /** Newer values win; a report that lacks a value (iAPS splits each cycle in two) keeps the older one, with its time. */
+    /**
+     * Of each value the one reported last wins, by its own time: a report that lacks a value (iAPS splits each cycle in
+     * two) keeps the older one with its time, and a value carried in a newer report yields to a fresher one of another
+     * source. One already [STALE_MINUTES] behind the newer report is not carried.
+     */
     fun mergedOnto(older: LoopStatus?): LoopStatus {
         if (older == null || older.timeMillis > timeMillis) return older?.mergedOnto(this) ?: this
-        val keepOld = timeMillis - older.timeMillis <= STALE_MINUTES * 60_000L
+        fun latest(mine: Double?, mineAt: Long, theirs: Double?, theirsAt: Long): Pair<Double?, Long> = when {
+            theirs == null || !young(theirsAt, timeMillis) || (mine != null && mineAt >= theirsAt) -> mine to mineAt
+            else -> theirs to theirsAt
+        }
+        val (iob, iobAt) = latest(iob, iobMillis, older.iob, older.iobMillis)
+        val (cob, cobAt) = latest(cob, cobMillis, older.cob, older.cobMillis)
+        val (eventual, eventualAt) = latest(eventualMgdl, eventualMillis, older.eventualMgdl, older.eventualMillis)
+        val keepOld = young(older.timeMillis, timeMillis)
         return copy(
-            iob = iob ?: older.iob.takeIf { young(older.iobMillis, timeMillis) },
-            iobMillis = if (iob == null && older.iob != null && young(older.iobMillis, timeMillis)) older.iobMillis else iobMillis,
-            cob = cob ?: older.cob.takeIf { young(older.cobMillis, timeMillis) },
-            cobMillis = if (cob == null && older.cob != null && young(older.cobMillis, timeMillis)) older.cobMillis else cobMillis,
-            eventualMgdl = eventualMgdl ?: older.eventualMgdl.takeIf { young(older.eventualMillis, timeMillis) },
-            eventualMillis = if (eventualMgdl == null && older.eventualMgdl != null && young(older.eventualMillis, timeMillis)) older.eventualMillis else eventualMillis,
+            iob = iob, iobMillis = iobAt, cob = cob, cobMillis = cobAt, eventualMgdl = eventual, eventualMillis = eventualAt,
             forecast = forecast.ifEmpty { if (keepOld) older.forecast else emptyList() },
             forecastName = if (forecast.isNotEmpty()) forecastName else older.forecastName.takeIf { keepOld },
         )
