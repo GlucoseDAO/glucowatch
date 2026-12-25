@@ -91,22 +91,25 @@ class SourceSync(
             }
 
             val oldTreatments = CacheFormat.decodeTreatments(cache.get(TREATMENTS).orEmpty())
-            val window = if (firstRun) firstRunMs() else maxOf(chartHours, 3) * 3_600_000L
-            val freshTreatments = client.treatments(now - window)
-            val treatments = oldTreatments.filter { it.timeMillis in (now - retainMs) until (now - window) } + freshTreatments
-            val start = if (freshTreatments.size >= NightscoutClient.MAX_COUNT) freshTreatments.first().timeMillis else now - window
+            // The chart's hours again, since carbs are often entered late, and further back to the last fetch that
+            // succeeded: after a day offline its boluses are asked for, as its readings are.
+            // An end in the future was written while the clock was ahead: when that fetch really was is unknown.
+            val seen = ForecastTherapy.read(listOf(cache)).ranges.maxOfOrNull { if (it.end <= now + CLOCK_AHEAD_MS) it.end else it.start }
+            val window = if (firstRun) firstRunMs()
+                else maxOf(maxOf(chartHours, 3) * 3_600_000L, seen?.let { now - it + LATE_ENTRY_MS } ?: 0L).coerceAtMost(firstRunMs())
+            val page = client.treatmentPage(now - window)
+            val freshTreatments = page.treatments
+            // A full answer holds only the newest part: what was kept from before it stays, and it covers no more than it holds.
+            val start = if (page.full) freshTreatments.firstOrNull()?.timeMillis ?: now else now - window
+            val treatments = oldTreatments.filter { it.timeMillis in (now - retainMs) until start } + freshTreatments
+            // Kept before the loop's report is asked for: when that request fails, these need not be fetched again.
+            cache.put(mapOf(TREATMENTS to CacheFormat.encodeTreatments(treatments.sortedBy { it.timeMillis }), THERAPY_COVERAGE to coverage(start, now)))
 
             val oldLoop = CacheFormat.decodeLoop(cache.get(LOOP).orEmpty())
             // First run looks back a few hours, so a loop that went quiet still shows when it last reported.
             val loopSince = oldLoop?.timeMillis?.minus(60_000L) ?: (now - 6 * 3_600_000L)
             val loop = client.loopStatus(loopSince)?.mergedOnto(oldLoop) ?: oldLoop
-            cache.put(
-                mapOf(
-                    TREATMENTS to CacheFormat.encodeTreatments(treatments.sortedBy { it.timeMillis }),
-                    LOOP to CacheFormat.encodeLoop(loop?.takeIf { now - it.timeMillis <= DAY_MS }),
-                    THERAPY_COVERAGE to coverage(start, now),
-                ),
-            )
+            cache.put(mapOf(LOOP to CacheFormat.encodeLoop(loop?.takeIf { now - it.timeMillis <= DAY_MS })))
             if (includeProfiles) runCatching { client.basalProfiles() }.onSuccess { cache.put(mapOf(BASAL_PROFILES to it)) }
         } finally {
             cache.put(mapOf(jwtKey to client.jwt))
@@ -203,7 +206,7 @@ class SourceSync(
     private fun coverage(start: Long, end: Long): String {
         val ranges = ForecastTherapy.read(listOf(cache)).ranges + TherapyRange(start, end)
         val kept = mutableListOf<TherapyRange>()
-        ranges.filter { it.end >= end - retainMs }.sortedBy { it.start }.forEach { range ->
+        ranges.filter { it.end >= end - retainMs && it.end <= end + CLOCK_AHEAD_MS }.sortedBy { it.start }.forEach { range ->
             val last = kept.lastOrNull()
             if (last != null && range.start <= last.end) kept[kept.lastIndex] = TherapyRange(last.start, maxOf(last.end, range.end))
             else kept += range
@@ -224,6 +227,9 @@ class SourceSync(
         private const val CARELINK_CONFIG = "carelink:config"
         private const val CARELINK_SESSION = "carelink:session"
         const val DAY_MS = 24 * 3_600_000L
+        private const val CLOCK_AHEAD_MS = 5 * 60_000L
+        /** How long after a meal its carbs may still be entered: a fetch after a gap looks this much further back. */
+        private const val LATE_ENTRY_MS = 3 * 3_600_000L
         private const val NIGHTSCOUT_BACKFILL_MS = 5 * DAY_MS
         /** Hole starts already asked about, with when: "start,askedAt;…". */
         const val HOLES_ASKED = "holes:asked"

@@ -109,18 +109,37 @@ class NightscoutClient(
     }
 
     /** Boluses, temp basals and carbs entered at or after [sinceMillis], oldest first. */
-    fun treatments(sinceMillis: Long, maxCount: Int = MAX_COUNT): List<Treatment> {
+    fun treatments(sinceMillis: Long): List<Treatment> = treatmentPage(sinceMillis).treatments
+
+    /** Treatments since a time. [full] when even [MAX_PAGES] requests did not reach that time, so the oldest are missing. */
+    data class TreatmentPage(val treatments: List<Treatment>, val full: Boolean)
+
+    /** A request holds [maxCount] entries at most, the newest: a longer time (days of a loop's temporary basals) takes several. */
+    fun treatmentPage(sinceMillis: Long, maxCount: Int = MAX_COUNT): TreatmentPage {
         val since = isoMillis(sinceMillis)
-        val docs = when (api) {
-            NightscoutApi.V1 -> getV1("api/v1/treatments.json", "count" to "$maxCount", "find[created_at][\$gte]" to since)
-            NightscoutApi.V3 -> getV3(
-                "api/v3/treatments", "created_at\$gte" to since, "sort\$desc" to "created_at",
-                "limit" to "${maxCount.coerceAtMost(V3_MAX_LIMIT)}",
-                "fields" to "date,mills,created_at,eventType,insulin,carbs,isSMB,type,automatic,isValid,bolus,absolute,rate,percent,duration",
-            )
+        val limit = if (api == NightscoutApi.V3) maxCount.coerceAtMost(V3_MAX_LIMIT) else maxCount
+        val docs = linkedSetOf<JsonObject>()
+        var until: Long? = null
+        for (page in 1..MAX_PAGES) {
+            val upTo = until?.let(::isoMillis)
+            val got = when (api) {
+                NightscoutApi.V1 -> getV1("api/v1/treatments.json", *listOfNotNull("count" to "$limit",
+                    "find[created_at][\$gte]" to since, upTo?.let { "find[created_at][\$lte]" to it }).toTypedArray())
+                NightscoutApi.V3 -> getV3("api/v3/treatments", *listOfNotNull("created_at\$gte" to since,
+                    upTo?.let { "created_at\$lte" to it }, "sort\$desc" to "created_at", "limit" to "$limit",
+                    "fields" to "date,mills,created_at,eventType,insulin,carbs,isSMB,type,automatic,isValid,bolus,absolute,rate,percent,duration").toTypedArray())
+            }
+            docs += got
+            val oldest = got.mapNotNull { it.time("created_at") }.minOrNull()
+            if (got.size < limit) return TreatmentPage(parsed(docs), full = false)
+            // The entry at the boundary comes again and is kept once. A site that ignores the bound would go on for ever.
+            if (oldest == null || until?.let { oldest >= it } == true) break
+            until = oldest
         }
-        return docs.mapNotNull(::parseTreatment).sortedBy { it.timeMillis }
+        return TreatmentPage(parsed(docs), full = true)
     }
+
+    private fun parsed(docs: Collection<JsonObject>) = docs.mapNotNull(::parseTreatment).sortedBy { it.timeMillis }
 
     /** Versioned pump schedules used by local forecasts, including the profile timezone. */
     fun basalProfiles(): String = JsonArray(when (api) {
@@ -224,6 +243,7 @@ class NightscoutClient(
         /** First fetch: a day of 1-minute readings (Libre via xDrip+ or Juggluco) fits. */
         const val MAX_COUNT = 1500
         private const val V3_MAX_LIMIT = 1000
+        const val MAX_PAGES = 4
 
         /** Nightscout access tokens are `<up to 10 letters of the subject>-<16 hex digits>`. */
         private val ACCESS_TOKEN = Regex("^[a-z0-9_]{0,10}-[0-9a-f]{16}$")
