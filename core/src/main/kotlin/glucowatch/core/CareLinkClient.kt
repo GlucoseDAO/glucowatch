@@ -95,6 +95,10 @@ data class CareLinkData(
      * draw. The phone keeps these for CSV export. See docs/export.md.
      */
     val exportRows: List<ExportRow> = emptyList(),
+    /** What the answer said about basal and insulin and what became of it, for the phone's CareLink log ([CareLinkLog]). */
+    val notes: List<CareLinkNote> = emptyList(),
+    /** The pump's upload time when this answer says in so many words that no temporary basal runs; else null. */
+    val noTempAt: Long? = null,
 )
 
 /**
@@ -295,47 +299,44 @@ class CareLinkClient(
                 readings.dropLast(1) + last.copy(trend = trend)
             } ?: readings
 
-            val treatments = (patient["markers"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { marker ->
+            val markersUpload = pumpUpload ?: serverUpload
+            val treatments = (patient["markers"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().flatMap { marker ->
                 val values = ((marker["data"] as? JsonObject)?.get("dataValues") as? JsonObject) ?: marker
-                val time = marker.at("timestamp", "displayTime", "dateTime") ?: return@mapNotNull null
-                when (marker.string("type")?.uppercase()?.replace(' ', '_')?.replace('-', '_')) {
-                    "INSULIN" -> {
-                        val units = listOfNotNull(values.double("deliveredFastAmount"), values.double("deliveredExtendedAmount")).sum()
-                            .takeIf { it > 0 } ?: values.double("insulinUnits") ?: return@mapNotNull null
-                        // The 780G's automatic correction boluses; everything else the user started.
-                        val automatic = values.string("activationType").equals("AUTOCORRECTION", ignoreCase = true)
-                        Treatment(time, insulin = units, automatic = automatic).takeIf { units > 0 }
-                    }
-                    "MEAL" -> values.double("amount")?.takeIf { it > 0 }?.let { Treatment(time, carbs = it) }
-                    "AUTO_BASAL_DELIVERY" -> values.double("bolusAmount")?.takeIf { it.isFinite() && it >= 0 }?.let {
-                        Treatment(time, insulin = it, automatic = true, insulinKind = InsulinKind.BASAL)
-                    }
-                    "TEMP_BASAL", "MANUAL_TEMP_BASAL", "USER_TEMP_BASAL" -> tempBasal(values, marker, time)
-                    else -> null
-                }
+                val time = marker.at("timestamp", "displayTime", "dateTime") ?: return@flatMap emptyList()
+                read(markerType(marker), values, marker, time, markersUpload)?.let { listOfNotNull(it.treatment, it.extended) }.orEmpty()
             }.toMutableList()
 
             // A running temp, when the upload carries one, as well as the marker that started it.
-            (patient["tempBasal"] as? JsonObject)?.let { obj ->
-                val start = obj.at("startDateTime", "startTime", "timestamp", "displayTime", "dateTime")
-                val remaining = tempDurationMinutes(obj, obj, "remainingDuration", "durationRemaining")
-                val programmed = tempDurationMinutes(obj, obj)
+            fun JsonObject.tempObject(): MarkerRead {
+                val start = at("startDateTime", "startTime", "timestamp", "displayTime", "dateTime")
+                val remaining = tempDurationMinutes(this, this, "remainingDuration", "durationRemaining")
+                val programmed = tempDurationMinutes(this, this)
                 // Remaining is measured at this fetch. With a start and no programmed length,
                 // the stored duration is elapsed time plus what is left, so the end stays put.
-                val timed = when {
+                val (eventTime, minutes) = when {
                     start != null && programmed != null -> start to programmed
                     start != null && remaining != null ->
                         start to ((now - start) / 60_000.0).coerceAtLeast(0.0) + remaining
                     remaining != null -> now to remaining
-                    else -> null
+                    else -> return MarkerRead(null, NO_DURATION)
                 }
-                timed?.let { (eventTime, minutes) -> tempBasal(obj, obj, eventTime, minutes)?.let { treatments += it } }
+                return tempBasal(this, this, eventTime, minutes)
             }
+            (patient["tempBasal"] as? JsonObject)?.tempObject()?.treatment?.let { treatments += it }
+            // The place other CareLink readers know it from: the `basal` object, beside the pattern's rate (issue #41).
+            val basalTime = pumpUpload ?: serverUpload
+            fun JsonObject.runningTemp() = runningTemp(this, patient, basalTime)
+            val inBasal = (patient["basal"] as? JsonObject)?.runningTemp()
+            // The marker that started it knows its start. The pump's clock times the marker and the server's the
+            // upload, so their ends may be some minutes apart and it is still one temporary basal.
+            val started = inBasal?.treatment?.let { t -> treatments.any { it.startsTemp && it.basalPercent == t.basalPercent && it.basalRate == t.basalRate &&
+                it.timeMillis <= t.timeMillis && kotlin.math.abs(it.endMillis - t.endMillis) <= CLOCK_SLACK_MS } } == true
+            val markerRuns = basalTime != null && treatments.tempBasals().any { it.runningAt(basalTime) }
+            if (!started) inBasal?.treatment?.let { treatments += it }
 
             // A reported rate setting is not a delivered basal pulse or a reconstructed schedule.
             // Keep its actual upload time; never fabricate a day of basal delivery from this value.
             val basal = patient["basal"] as? JsonObject
-            val basalTime = pumpUpload ?: serverUpload
             basal?.double("basalRate")?.takeIf { it.isFinite() && it >= 0 }?.let { rate ->
                 if (basalTime != null) treatments += Treatment(basalTime, insulinKind = InsulinKind.BASAL, basalRate = rate)
             }
@@ -348,14 +349,120 @@ class CareLinkClient(
             // A suspend ends a temporary basal that was running (issue #41); the export keeps the suspend itself.
             val suspends = (patient["markers"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { marker ->
                 marker.at("timestamp", "displayTime", "dateTime")?.takeIf {
-                    marker.string("type")?.uppercase()?.replace(' ', '_')?.replace('-', '_') in CareLinkRows.SUSPEND_MARKERS
+                    markerType(marker) in CareLinkRows.SUSPEND_MARKERS
                 }
             }
             // The export gets the events as CareLink gave them; its suspend row already says what ended the temporary basal.
             val asGiven = treatments.sortedBy { it.timeMillis }
             val sorted = asGiven.endedBy(suspends)
             val exportRows = CareLinkRows.build(patient, shift, now, asGiven, loop, uploaded)
-            return CareLinkData(withTrend, sorted, loop, uploaded, exportRows)
+            // A log must never cost a reading: whatever goes wrong in it, the answer is still used.
+            val notes = runCatching { CareLinkLog.notes(patient, basalTime,
+                time = { it.at("timestamp", "displayTime", "dateTime") },
+                marker = { m ->
+                    val values = ((m["data"] as? JsonObject)?.get("dataValues") as? JsonObject) ?: m
+                    val eventTime = m.at("timestamp", "displayTime", "dateTime")
+                    read(markerType(m), values, m, eventTime ?: 0, markersUpload)?.let { if (eventTime == null) "not used: it has no time" else it.said }
+                },
+                running = { key, obj -> if (key == "basal") inBasal?.said?.let { if (started) "used: the one its marker started" else it } else obj.tempObject().said }) }.getOrDefault(emptyList())
+            return CareLinkData(withTrend, sorted, loop, uploaded, exportRows, notes, basalTime?.takeIf { !markerRuns && noTemp(patient) })
+        }
+
+        /** What a marker about insulin or carbs becomes; null for every other type. */
+        private fun read(type: String?, values: JsonObject, marker: JsonObject, time: Long, upload: Long?): MarkerRead? = when (type) {
+            "INSULIN" -> {
+                val units = listOfNotNull(values.double("deliveredFastAmount"), values.double("deliveredExtendedAmount")).sum()
+                    .takeIf { it > 0 } ?: values.double("insulinUnits")
+                // The 780G's automatic correction boluses; everything else the user started.
+                val automatic = values.string("activationType").equals("AUTOCORRECTION", ignoreCase = true)
+                if (units == null || !units.isFinite() || units <= 0) MarkerRead(null, "not used: no insulin was delivered")
+                else {
+                    val slow = values.double("deliveredExtendedAmount")
+                    val parts = if (slow == null) listOf(Treatment(time, insulin = units, automatic = automatic)) else ExtendedBolus.parts(
+                        time, values.double("deliveredFastAmount"), slow, values.double("programmedExtendedAmount"),
+                        values.double("programmedDuration"), values.double("effectiveDuration"),
+                        values.string("completed")?.toBooleanStrictOrNull(), upload, automatic).ifEmpty { listOf(Treatment(time, insulin = units, automatic = automatic)) }
+                    MarkerRead(parts.first(), "used: " + parts.joinToString(" and ") { p ->
+                        "${if (p.isExtended) "extended bolus" else if (automatic) "automatic bolus" else "bolus"} ${formatAmount(p.insulin, 3)} U" +
+                            (if (p.isExtended) " over ${formatAmount(p.durationMinutes!!, 0)} min" else "") +
+                            (p.plan?.let { " so far, of ${formatAmount(it.units, 3)} U in ${formatAmount(it.minutes, 0)} min" }.orEmpty())
+                    } + (if ((slow ?: 0.0) > 0 && parts.none { it.isExtended }) ", all at once: the extended part has no duration" else ""), parts.getOrNull(1))
+                }
+            }
+            "MEAL" -> values.double("amount")?.takeIf { it.isFinite() && it > 0 }.let { MarkerRead(it?.let { g -> Treatment(time, carbs = g) }, if (it == null) "not used: no carbs in it" else "used: ${formatAmount(it)} g") }
+            "AUTO_BASAL_DELIVERY" -> values.double("bolusAmount")?.takeIf { it.isFinite() && it >= 0 }.let {
+                MarkerRead(it?.let { u -> Treatment(time, insulin = u, automatic = true, insulinKind = InsulinKind.BASAL) },
+                    if (it == null) "not used: no amount in it" else "used: basal ${formatAmount(it, 3)} U")
+            }
+            in TEMP_MARKERS -> tempBasal(values, marker, time)
+            else -> null
+        }
+
+        private val TEMP_MARKERS = setOf("TEMP_BASAL", "MANUAL_TEMP_BASAL", "USER_TEMP_BASAL")
+        private const val CLOCK_SLACK_MS = 10 * 60_000L
+        private val Treatment.endMillis get() = timeMillis + ((durationMinutes ?: 0.0) * 60_000).toLong()
+        private const val NO_DURATION = "not used: it has no duration"
+
+        private fun markerType(marker: JsonObject) = marker.string("type")?.uppercase()?.replace(' ', '_')?.replace('-', '_')
+
+        /** What one entry became, or null with the reason in [said]. */
+        private class MarkerRead(val treatment: Treatment?, val said: String, val extended: Treatment? = null)
+
+        /**
+         * The temporary basal in the `basal` object: `tempBasalPercentage` or `tempBasalRate`, with
+         * `tempBasalDurationRemaining` in minutes, or the `timeRemaining` of the pump's `TEMP_BASAL` banner. Read as
+         * paul1956/CareLink and two other followers read it; no answer of a pump running one has been seen here, which
+         * is what [CareLinkLog] is for. What is left is counted from [at], the pump's upload, not from the fetch:
+         * an answer read twice then stays one temporary basal. Null when none runs.
+         */
+        private fun runningTemp(basal: JsonObject, patient: JsonObject, at: Long?): MarkerRead? {
+            val banner = CareLinkLog.banners(patient).firstOrNull { markerType(it) == "TEMP_BASAL" }
+            val left = tempDurationMinutes(basal, basal, "tempBasalDurationRemaining")?.takeIf { it > 0 }
+                ?: banner?.let { tempDurationMinutes(it, it, "timeRemaining") }?.takeIf { it > 0 }
+                ?: return if (banner != null) MarkerRead(null, NO_DURATION) else null
+            if (at == null) return MarkerRead(null, "not used: the answer has no upload time")
+            if (stopped(patient)) return MarkerRead(null, "not used: insulin delivery is suspended")
+            val rate = basal.double("tempBasalRate")?.takeIf { it.isFinite() && it >= 0 }
+            val percent = basal.double("tempBasalPercentage")?.takeIf { it.isFinite() && it in 0.0..500.0 }
+            // With no type named, a 0 may only mean "not this kind": a percentage counts when it is above 0, else the rate.
+            val percentMode = tempMode(basal.string("tempBasalType")) ?: (percent != null && (percent > 0 || rate == null))
+            // `basal.basalRate` is the pattern's own rate, never the temporary one's.
+            return temp(at, left, percentMode, percent, rate)
+        }
+
+        private fun stopped(patient: JsonObject) = patient.string("pumpSuspended").equals("true", ignoreCase = true) ||
+            CareLinkLog.banners(patient).any { markerType(it) in setOf("DELIVERY_SUSPEND", "SUSPENDED_ON_LOW", "SUSPENDED_BEFORE_LOW", "NO_DELIVERY") }
+
+        /**
+         * Whether the answer says that no temporary basal runs: a remaining time of 0, given, beside a pattern's rate,
+         * no setting of one, and no `TEMP_BASAL` banner; the caller also looks for a marker that still runs. An absent field says nothing, and an answer of a pump out of reach has only zeros.
+         */
+        private fun noTemp(patient: JsonObject): Boolean {
+            val basal = patient["basal"] as? JsonObject ?: return false
+            return basal.double("tempBasalDurationRemaining") == 0.0 && (basal.double("basalRate") ?: 0.0) > 0 &&
+                (basal.double("tempBasalPercentage") ?: 0.0) == 0.0 && (basal.double("tempBasalRate") ?: 0.0) == 0.0 &&
+                (patient["tempBasal"] as? JsonObject) == null && CareLinkLog.banners(patient).none { markerType(it) == "TEMP_BASAL" }
+        }
+
+        /** True for a percentage, false for U/h, null when [mode] says neither. */
+        private fun tempMode(mode: String?): Boolean? = when (mode?.uppercase()) {
+            "PERCENT", "PERCENTAGE" -> true
+            "ABSOLUTE", "RATE", "UNITS" -> false
+            else -> null
+        }
+
+        private fun temp(time: Long, duration: Double, percentMode: Boolean, percent: Double?, rate: Double?): MarkerRead {
+            if (duration > 0 && percentMode && percent == null) return MarkerRead(null, "not used: it has no percentage")
+            if (duration > 0 && !percentMode && rate == null) return MarkerRead(null, "not used: it has no rate")
+            val said = if (duration == 0.0) "used: ends the temporary basal"
+                else "used: ${if (percentMode) "${formatAmount(percent!!)}%" else "${formatAmount(rate!!)} U/h"} for ${formatAmount(duration)} min"
+            return MarkerRead(Treatment(
+                time, insulinKind = InsulinKind.BASAL,
+                basalRate = if (percentMode) null else rate,
+                basalPercent = if (percentMode) percent else null,
+                durationMinutes = duration,
+                percentOfProfile = percentMode && percent != null,
+            ), said)
         }
 
         /**
@@ -363,28 +470,14 @@ class CareLinkClient(
          * (100 is unchanged). Absolute mode is U/h. The rate is not turned into a delivered dose.
          * Duration is minutes; a number past 24 hours is milliseconds. Zero duration cancels the temp.
          */
-        private fun tempBasal(values: JsonObject, marker: JsonObject, time: Long, minutes: Double? = null): Treatment? {
-            val duration = minutes ?: tempDurationMinutes(values, marker) ?: return null
-            val mode = (values.string("basalType") ?: values.string("tempBasalType") ?: marker.string("basalType"))
-                ?.uppercase()
+        private fun tempBasal(values: JsonObject, marker: JsonObject, time: Long, minutes: Double? = null): MarkerRead {
+            val duration = minutes ?: tempDurationMinutes(values, marker) ?: return MarkerRead(null, NO_DURATION)
             val percent = (values.double("percentage") ?: values.double("percent") ?: values.double("basalPercent"))
                 ?.takeIf { it.isFinite() && it in 0.0..500.0 }
             val rate = (values.double("rate") ?: values.double("tempBasalRate") ?: values.double("basalRate"))
                 ?.takeIf { it.isFinite() && it >= 0 }
-            val percentMode = when (mode) {
-                "PERCENT", "PERCENTAGE" -> true
-                "ABSOLUTE", "RATE", "UNITS" -> false
-                else -> percent != null
-            }
-            if (duration > 0 && percentMode && percent == null) return null
-            if (duration > 0 && !percentMode && rate == null) return null
-            return Treatment(
-                time, insulinKind = InsulinKind.BASAL,
-                basalRate = if (percentMode) null else rate,
-                basalPercent = if (percentMode) percent else null,
-                durationMinutes = duration,
-                percentOfProfile = percentMode && percent != null,
-            )
+            val mode = tempMode(values.string("basalType") ?: values.string("tempBasalType") ?: marker.string("basalType"))
+            return temp(time, duration, mode ?: (percent != null), percent, rate)
         }
 
         /** Minutes, unless the number is longer than a day, in which case it is milliseconds. */

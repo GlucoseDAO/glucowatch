@@ -16,6 +16,7 @@ from the place named; nothing is written from memory.
 | [NIGHTSCOUT.md](NIGHTSCOUT.md) | Nightscout (cgm-remote-monitor) |
 | [AVRO.md](AVRO.md) | Apache Avro, the format of the phone's track store (opened 2026-12-08) |
 | [TSFILE.md](TSFILE.md) | Apache TsFile, the track store's dense signals (opened 2026-12-08) |
+| [ZXING.md](ZXING.md) | ZXing core, the trial QR code; trial branch only (opened 2026-12-24) |
 
 No ledger for Parquet: the export writes it with our own code (`core/.../store/Parquet.kt`, store step 8,
 `e290fef`), no library. Not opened yet: the Wear OS libraries and the Watch Face Format; Dexcom Share, Clarity and CareLink,

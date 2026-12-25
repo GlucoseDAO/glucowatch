@@ -14,6 +14,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.PowerManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -131,12 +132,15 @@ class LinkService : Service() {
             java.net.ServerSocket(port).use { server ->
                 while (running) {
                     val client = server.accept()
+                    val awake = awake()
                     thread(name = "phone-link-tcp-client", isDaemon = true) {
-                        client.use {
-                            it.soTimeout = TIMEOUT_MS.toInt()
-                            PhoneLinkServer.serve(it.getInputStream(), it.getOutputStream(), Link(this, "Emulator watch"))
-                            runCatching { while (it.getInputStream().read() >= 0) Unit }
-                        }
+                        try {
+                            client.use {
+                                it.soTimeout = TIMEOUT_MS.toInt()
+                                PhoneLinkServer.serve(it.getInputStream(), it.getOutputStream(), Link(this, "Emulator watch"))
+                                runCatching { while (it.getInputStream().read() >= 0) Unit }
+                            }
+                        } finally { runCatching { awake?.release() } }
                     }
                 }
             }
@@ -162,7 +166,9 @@ class LinkService : Service() {
                 reportProblem(null)
                 while (running) {
                     val client = socket.accept()
-                    thread(name = "phone-link-client", isDaemon = true) { answer(client) }
+                    // Held from here, before the thread starts, until the answer is written or the watchdog ends it.
+                    val awake = awake()
+                    thread(name = "phone-link-client", isDaemon = true) { answer(client, awake) }
                 }
             } catch (e: IOException) {
                 if (running) {
@@ -180,6 +186,19 @@ class LinkService : Service() {
             if (running) Thread.sleep(RETRY_MS)
         }
     }
+
+    /**
+     * Keeps the CPU on while one watch is answered, at most [TIMEOUT_MS]. Without it a phone in doze took a watch's
+     * request, then slept before answering: in Livia's refresh logs of 24 Dec 2026 the phone began a median 48 s after
+     * the watch asked, past the watch's 45 s, in 140 of the watch's 158 "did not answer" failures. The phone answered
+     * each of them, into a connection the watch had already closed.
+     */
+    private fun awake(): PowerManager.WakeLock? = runCatching {
+        getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GlucoPhone:watch-request")
+            .apply { setReferenceCounted(false); acquire(TIMEOUT_MS) }
+    }.onFailure { Log.w(TAG, "No wake lock for the watch's request", it) }.getOrNull()
+
+    private fun answer(socket: BluetoothSocket, awake: PowerManager.WakeLock?) = try { answer(socket) } finally { runCatching { awake?.release() } }
 
     private fun answer(socket: BluetoothSocket) {
         val name = try { socket.remoteDevice.name } catch (_: SecurityException) { null } ?: "Watch"

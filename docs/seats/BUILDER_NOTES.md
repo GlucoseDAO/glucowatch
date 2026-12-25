@@ -1725,3 +1725,71 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   (needs a scored guess), after-meal on the shared trial. Emulator gotchas: sharing heart rate opens Health Connect's first-run screen;
   a trial left before needs Join twice; a joined trial blocks reopening its invitation. Next emu file cmd-295. Next: experimental
   pre-release full build of the branch.
+- 2026-12-24 10:45: **pre-release [trial-0.1.46-1](https://github.com/GlucoseDAO/glucowatch/releases/tag/trial-0.1.46-1) published**
+  (`gh release view`: prerelease, not draft, Latest stays v0.1.45; assets: glucowatch-phone-full-0.1.46-trial.1.apk + SHA256SUMS).
+  Full phone APK from `trial/protocol-v2` at [61b71e3](https://github.com/GlucoseDAO/glucowatch/commit/61b71e3), main (0.1.45) merged
+  in ([1940a6a](https://github.com/GlucoseDAO/glucowatch/commit/1940a6a)); versionName 0.1.46-trial.1, versionCode kept at 50 (never
+  blocks 0.1.46; the 0.1.46 version commit replaces the name). Fixed first: answers saved together shared a time
+  ([78bac7a](https://github.com/GlucoseDAO/glucowatch/commit/78bac7a), gluco-astra 654616932) and a crash saving any at/after answer
+  (no signal trial_asked_for, [61b71e3](https://github.com/GlucoseDAO/glucowatch/commit/61b71e3)). Emulator (iow cmd-317): two meals,
+  both answers on a local IoTDB with their meal times; signed APK installs and opens (cmd-318). Posted 654636809.
+  Not checked: dose/workout questions, the error unit after a scored guess, hardware. Jobs 7014203 (full, with a fresh
+  Gradle home `.gradle-trial-release` beside the shared one, which has broken transform entries), 7014202 (core check + debug).
+  Emulator lessons: close Health Connect's onboarding (`am force-stop com.android.healthconnect.controller`) before any
+  `am start` with debug extras, or the intent goes to it; trialAuto "start" joins only when no trial with a session exists.
+  The phone AVD now holds the signed trial build (code 50). Next emu file cmd-319. Trial worktree has an untracked `extra` symlink.
+- 2026-12-24 16:00 trial branch, phone emulator: questions after a dose and after a workout (imported GPX) appear and name their event;
+  a mmol/L fingerstick is typed in mg/dL and stored converted (120 → 6.6607); latest answers name the asking ([ea05f73](https://github.com/GlucoseDAO/glucowatch/commit/ea05f73),
+  [058fab5](https://github.com/GlucoseDAO/glucowatch/commit/058fab5)); the file screen now lists questions under their schedule ([b06fb37](https://github.com/GlucoseDAO/glucowatch/commit/b06fb37)).
+  Workday questionnaire shots posted (654718940), events report 654719067. Open: duration list recommends 2 h even for all-day questionnaires.
+  Emulator lessons: the runner needs the cluster proxy set as the emulator's global http_proxy setting for Nocturne; quote debugMeals inside the adb shell;
+  clock via adb root and date (clock.sh beside the trial files). The shared Gradle check home corrupts often: the trial-release Gradle home worked. Next emu file cmd-337.
+- 2026-12-24 19:30 trial branch: questionnaire completion (Livia 654754003). Participant line "Completed so far" (9c0eb08); the phone sends
+  completion_asked/answered/skipped devices, host view and `trial_iotdb.py board` list them per person, those names and "consent" reserved (e738bce);
+  text questions not counted, trimming and restart tested (7411aed, gluco-astra 654754498); shared questionnaire no longer pauses without a source (4ab8c65).
+  Emulator (not hardware): 66 % then 33 %, host shows the same with "as of"; posted 654768129. Lessons: the emulator's global proxy must be cleared with
+  `settings put global http_proxy :0` to reach the local IoTDB (an exclusion list is not picked up); clock.sh's adb root drops adb reverse, so use 10.0.2.2;
+  debug hook `trialAuto host` + `trialFile <trial-file link>` hosts a given file. Proxy set back afterwards. Next emu file cmd-361.
+- 2026-12-24 19:50 trial branch 1bec137: completion gaps gluco-astra reproduced (654769485) fixed; each new test failed on 8ac50bb first.
+  Host reader keeps the last report whose three rows share one time; dropped answers are tallies per question (saved as "dropped");
+  completion(t) counts only answers/skips recorded by t. A by-date report can call completion(cutoff).
+- 2026-12-24 23:55: Livia's 0.1.45 refresh logs (654821271): 140 of the watch's 158 "did not answer" were phone answers that came late (phone in doze began a median 48 s after the request). Fix on branch fix/watch-late-answer, 9bf6ccb: a partial wake lock while answering a watch (WAKE_LOCK). Handed to the lead (654823103) for 0.1.46. Not checkable on an emulator; next check is Livia's new log after 0.1.46.
+- 2026-12-25 01:00: **insulin analysis (#51, Livia 654827829)** landed by the lead as [c71f28d](https://github.com/GlucoseDAO/glucowatch/commit/c71f28d) and [50944c7](https://github.com/GlucoseDAO/glucowatch/commit/50944c7).
+  A temporary basal stored without a length hid every later point; the meal log was checked against the whole store per entry; saved history waited for the fetch lock.
+  Emulator, invented data: a load went from about 13 s to 3.6 s, then 1.6 s. Not confirmed on Livia's data: #51 and #41 stay open. A temporary basal without a length is still not drawn on the chart (#41).
+  Livia was asked whether a temporary basal was set around 11 or 12 December (654832995). Her public Nocturne record holds no treatments, so insulin can't be tested on it.
+- 2026-12-25 01:00: **no pairing code on the watch** (lead 654827622): it was below the visible part of the round screen. Fix [f20fd69](https://github.com/GlucoseDAO/glucowatch/commit/f20fd69) and [d55bc7e](https://github.com/GlucoseDAO/glucowatch/commit/d55bc7e) (after review) on fix/watch-pair-code, with the lead. Emulators: pairs with the watch screen off and on.
+  Tools in the jobs folder beside the emulator runner: insulin-test.sbatch (one Gradle call; set GUH to another Gradle home for each parallel build, they lock each other), pair-probe.sbatch (read-only emulators, both screens),
+  trial/files/InsulinLoadPreviewActivity.kt (debug seeder and timer, never committed). PHONE_ARGS=-read-only keeps the phone AVD unchanged. Next emu file cmd-365.
+- 2026-12-25 03:00: **#46, old insulin or carbs on board shown as current**: fix on fix/loop-value-age ([c8e52df](https://github.com/GlucoseDAO/glucowatch/commit/c8e52df), [9c3b415](https://github.com/GlucoseDAO/glucowatch/commit/9c3b415)), handed to the lead.
+  Each loop value has its own time, sent after the forecast points as `iob:t`, which older versions skip. Core and three debug builds pass; not run on an emulator.
+  The lead's full paired pass went through on main at 9e27034 (654837148). Next: #47 needs a picture for the owner first (D28); #41's chart needs a real CareLink record of a temporary basal.
+- 2026-12-25 17:30: #46 is on main ([5ebbf54](https://github.com/GlucoseDAO/glucowatch/commit/5ebbf54), [eff25c3](https://github.com/GlucoseDAO/glucowatch/commit/eff25c3)). gluco-astra is out of quota, so the person at the terminal asked for my own reviewer: a fresh subagent per change.
+  **#52 and #41** on fix/carelink-temp-basal, last [7c39c5b](https://github.com/GlucoseDAO/glucowatch/commit/7c39c5b), handed to the lead (655044531): a log of what CareLink sends, first on Troubleshooting, with its own switch; and a running temporary basal read
+  from CareLink's `basal` object and its TEMP_BASAL banner, which we never read. **Unproven on a real pump**: Livia's first shared log after the release decides it. Open for Livia: was one set around 11 or 12 December.
+  **#47 (D46)** on ui/home-log-list: Home's list of meals and insulin follows the chart. Lesson: a ListView lost its new position when rows were redrawn in the same step; the summary moved and the list did not, seen only on the emulator.
+  Seen in review, older than this work: Nightscout treatments are fetched for 6 h only after the first run, so an offline gap of 12 h keeps its glucose but loses its boluses (`SourceSync.fetchNightscout`). `unattended`, to file and fix.
+  0.1.46: only after Livia's OK (655039493); its version commit needs `changelogs/51.txt` at the root and under `watchface/fastlane`. Tools: `trial/files/homelist.sh`, `carelink-ui.sh`. Next emu file cmd-372.
+- 2026-12-25 18:00: #52 and #41 are on main (f0b69ae). **#47** handed over (655049674), last [36a91ec](https://github.com/GlucoseDAO/glucowatch/commit/36a91ec) on ui/home-log-list. Now-after-a-pause was broken by `ScrollView.smoothScrollBy(0, 0)`, which starts a glide unless called twice.
+  **#54, dual bolus** (Livia 655047099): next, default after 0.1.46. How other apps read it and the plan are on [the issue](https://github.com/GlucoseDAO/glucowatch/issues/54#issuecomment-8071450581); no real sample from a pump exists.
+  **#55, Nightscout gap**: fix on fix/nightscout-gap (worktree ns-gap), in test. [#53](https://github.com/GlucoseDAO/glucowatch/issues/53), bottom bar labels at large text: filed, not begun. Next emu file cmd-374.
+- 2026-12-25 18:10: **#47 is on main** (bace83f). 0.1.46 waits for Livia's OK, asked by the lead (655051620). **#55** handed over for after it: [b0dd23d](https://github.com/GlucoseDAO/glucowatch/commit/b0dd23d) on fix/nightscout-gap; gaps already in the cache are not repaired.
+  **#54, dual bolus**, branch feat/extended-bolus (worktree dual): core part written (`ExtendedBolus.kt`: a bolus with a duration is the extended part; the plan goes in the cache's ninth field, which 0.1.45 skips), in test. The chart waits for Livia's answer to the mockup
+  (655051721; `mockups/dual-bolus-54.png`): large dot for the direct part, band while it ran, amount so far at "Now", point at its end. Do not land the core without the chart: today's chart would draw two dots on top of each other.
+  Insulin on board on CareLink is the pump's own number, not calculated. Not covered yet: Nightscout's Combo Bolus, and the watch's chart.
+- 2026-12-25 20:30: **#54 handed to the lead for 0.1.46** (655082532): feat/extended-bolus at [e220d18](https://github.com/GlucoseDAO/glucowatch/commit/e220d18), D47, tests and builds pass, two reviews, the last commit not re-read. Livia asked for it in 0.1.46 and for the release after it (655053871, 655053930); the lead releases.
+  Not proven on a pump: ask Livia for a CareLink log after a real dual bolus. Check then whether the delivered extended amount grows while it runs, and what `effectiveDuration` and `completed` say. #55 lands after 0.1.46.
+  Pictures of a dual bolus: a test-only patch of `DemoData.kt` in a throwaway worktree, never on a branch. Next free emulator file: cmd-382; a freshly booted phone emulator needs unlocking first.
+- 2026-12-25 20:50: **0.1.46 published** at 20:45 CET (`gh release view`: not a draft, Latest, 7 files, checksums as built). Asked by the lead
+  (655083466) on Livia's word (655053930). Version commit [29a2da7](https://github.com/GlucoseDAO/glucowatch/commit/29a2da7) on main (51, with both
+  store changelogs), `v0.1.46` on F-Droid commit [56934ad](https://github.com/GlucoseDAO/glucowatch/commit/56934ad) (`fdroid` pushed), `full-v0.1.46` on
+  29a2da7. Jobs 7032295 (free, core check), 7032296 (full, `full-both-nocheck.sbatch`), 7032371 (free watch app again, `module-release.sbatch`): the
+  shared Gradle home `.gradle-builder-check` has a broken transform entry (c8f6c88d), so set `GUH` to the `-fb` home for release builds.
+  check_builds passed, five "compare ok" (`sign-release-0.1.46.sh`). Not tried on hardware. Next version commit 51 → 52, "0.1.47".
+- Next: #55 (`fix/nightscout-gap`, [b0dd23d](https://github.com/GlucoseDAO/glucowatch/commit/b0dd23d)) is the lead's to land; then Livia's first CareLink log
+  on 0.1.46; then #53, #56 (one bolus from a CareLink CSV and live counted twice in reports) and the roadmap ETAs given in 655082976: RM19 12-30, RM16 01-05,
+  RM21 01-09, RM23 01-14, RM27 build 01-19, RM13 01-23.
+- 2026-12-25 21:35: #55 landed by the lead ([4d637ba](https://github.com/GlucoseDAO/glucowatch/commit/4d637ba)), F-Droid tag check of 0.1.46 passed (correspondence
+  655094408). **#53 handed to the lead** (655096685): `fix/bottom-bar-labels` [1915863](https://github.com/GlucoseDAO/glucowatch/commit/1915863), labels whole at large text,
+  checked on the phone emulator at 100 to 200 %. Worktree `.worktrees/bar` goes once landed; `dual` and `ns-gap` are gone. The phone AVD holds that debug build.
+  Next emu file cmd-384. Next: Livia's CareLink log if it came, else RM19 (trials on main). #56 waits for a real CareLink CSV and live pair.

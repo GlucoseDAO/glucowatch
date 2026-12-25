@@ -119,6 +119,17 @@ object TempBasals {
         return (carry(old, fresh, ::key, ends) + stopped).sortedBy { it.timeMillis }.endedBy(suspends)
     }
 
+    /**
+     * The end of a temporary basal that [treatments] have running at [none], when the source said by then that none
+     * runs: a cancel CareLink shows no event for. Null when nothing was running, it had just begun, or its planned
+     * end is as near as the reading is exact.
+     */
+    fun endedEarly(treatments: List<Treatment>, none: Long): Treatment? {
+        val running = treatments.filter { it.timeMillis <= none }.tempBasals().lastOrNull()?.takeIf { it.runningAt(none) } ?: return null
+        if (none - running.start <= START_SLACK_MS || running.end - none <= END_SLACK_MS) return null
+        return Treatment(none, insulinKind = InsulinKind.BASAL, durationMinutes = 0.0)
+    }
+
     /** The same for export rows: a temporary basal, its cancel and a suspend stay once the source stops showing them. */
     fun replaceDay(old: List<ExportRow>, fresh: List<ExportRow>): List<ExportRow> {
         fun stop(row: ExportRow) = row.kind == ExportRow.KIND_SUSPEND || (row.kind == ExportRow.KIND_TEMP_BASAL && key(row) == null)

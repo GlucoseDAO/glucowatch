@@ -90,7 +90,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         fun amount(v: Double) = if (v >= 10) v.roundToInt().toString() else "%.1f".format(java.util.Locale.ROOT, v)
         val state = runCatching { PhoneRepository(this).state() }.getOrNull()
         val logged = runCatching { FoodLog(this).all() }.getOrDefault(emptyList())
-        val doses = (state?.treatments.orEmpty().filter { !it.automatic && it.basalRate == null }.map { it.timeMillis to it.insulin } +
+        val doses = (state?.treatments.orEmpty().filter { !it.automatic && it.basalRate == null }
+            // The parts of one dual bolus are one mark here.
+            .groupBy { it.timeMillis }.map { (at, parts) -> at to parts.sumOf { it.insulin } } +
             logged.filter { it.insulin > 0 }.map { it.timeMillis to it.insulin })
             .filter { it.first >= since && it.second > 0 }.distinct()
         val meals = (state?.treatments.orEmpty().map { it.timeMillis to it.carbs } + logged.filter { it.isMeal }.map { it.timeMillis to it.carbs })

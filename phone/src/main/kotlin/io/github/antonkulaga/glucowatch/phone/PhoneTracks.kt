@@ -66,6 +66,10 @@ internal class PhoneTracks(private val context: Context) {
             val entries=log.all();val guard={log.all()==entries}
             try {
                 val imports=TrackImports(store)
+                // The store is looked at once for the whole log. Asking it per entry replays its commits and checks
+                // every stored file each time, which grew with both the log and the history (issue #51).
+                val kept=store.refresh().segments.filter {it.spec.owner==BODY&&it.spec.source=="phone_log"}
+                    .groupBy({it.spec.member},{it.spec.input}).toMutableMap()
                 entries.forEach {entry->
                     val rows=buildList {
                         if(entry.carbs>0)add(ImportedTrack("carbs",listOf(TrackRow(entry.timeMillis,entry.timeMillis,entry.carbs,recordId=entry.timeMillis.toString()))))
@@ -81,7 +85,9 @@ internal class PhoneTracks(private val context: Context) {
                         entry.photo?.let{add(ImportedTrack("meal_photo",listOf(TrackRow(entry.timeMillis,entry.timeMillis,label=it,recordId=entry.timeMillis.toString()))))}
                     }
                     val input=Workout.digest(rows.joinToString {it.signal+it.rows.toString()}.toByteArray(Charsets.UTF_8))
-                    imports.member(BODY,"phone_log",entry.timeMillis.toString(),input,"phone-log",rows,guard)
+                    val member=entry.timeMillis.toString()
+                    // Out of the map once looked at: a second entry of the same time is compared with the store as it then is.
+                    if(kept.remove(member)?.all {it==input}!=true)imports.member(BODY,"phone_log",member,input,"phone-log",rows,guard)
                 }
                 break
             }catch(e:StoreConflict){if(guard())throw e}

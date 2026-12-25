@@ -89,7 +89,8 @@ def confirm_codes(pattern, phone_button, watch_button, exact):
         raise RuntimeError(f'The codes differ (phone {phone_code}, watch {watch_code}); not confirming')
     log(f'  both show {phone_code}; confirming')
     tap(PHONE, phone_button, exact=exact)
-    tap(WATCH, watch_button, exact=exact)
+    # On the round watch the button can sit below the code, off screen: scroll to it.
+    scroll_to(WATCH, (watch_button,))
 
 
 def scroll_to(serial, texts, swipes=12):

@@ -6,7 +6,8 @@ import kotlin.math.abs
  * Insulin or carbs logged in Nightscout (Careportal, AAPS, Trio, iAPS, Loop, xDrip+).
  * Basal delivery is distinct from boluses, even when a pump calls a basal pulse a bolus.
  * [insulin] is a delivered/logged dose in U, never a rate. Temp basal settings retain their
- * rate and duration; they are not converted into an assumed delivered dose.
+ * rate and duration; they are not converted into an assumed delivered dose. A bolus with a duration is the
+ * extended part of a dual or square wave bolus ([isExtended]).
  */
 data class Treatment(
     val timeMillis: Long,
@@ -23,6 +24,8 @@ data class Treatment(
     val basalPercent: Double? = null,
     val durationMinutes: Double? = null,
     val percentOfProfile: Boolean = false,
+    /** What an extended bolus that still runs was set to; null for everything else. */
+    val plan: ExtendedPlan? = null,
 ) {
     val isBasal get() = insulinKind == InsulinKind.BASAL
     val isBolus get() = !isBasal && insulin > 0
@@ -78,11 +81,12 @@ fun formatAge(minutes: Long): String {
 /**
  * Treatments of several sources in one list, oldest first. Matching boluses/carbs within two
  * minutes are kept once. Basal events require an exact timestamp so nearby delivered pulses
- * are never collapsed. Kinds, automation, rates and durations must agree. The first list wins.
+ * are never collapsed. A bolus that one source has in its direct and extended part replaces the same bolus as one dose
+ * in another. Kinds, automation, rates and durations must agree. The first list wins.
  */
 fun mergeTreatments(sources: List<List<Treatment>>): List<Treatment> {
     val kept = mutableListOf<Treatment>()
-    for (t in sources.flatten()) {
+    for (t in ExtendedBolus.withoutWholeTwins(sources).flatten()) {
         val twin = kept.any {
             it.insulinKind == t.insulinKind && it.automatic == t.automatic &&
                 it.basalRate == t.basalRate && it.basalPercent == t.basalPercent && it.durationMinutes == t.durationMinutes &&
@@ -95,8 +99,13 @@ fun mergeTreatments(sources: List<List<Treatment>>): List<Treatment> {
     return kept.sortedBy { it.timeMillis }
 }
 
-fun List<Treatment>.lastManualBolus(now: Long = System.currentTimeMillis()): Treatment? =
-    lastOrNull { it.isBolus && !it.automatic && it.timeMillis <= now }
+/** The last bolus the person gave. The direct and the extended part of one bolus count as one, with what they gave so far. */
+fun List<Treatment>.lastManualBolus(now: Long = System.currentTimeMillis()): Treatment? {
+    val last = lastOrNull { it.isBolus && !it.automatic && it.timeMillis <= now } ?: return null
+    val parts = filter { it.isBolus && !it.automatic && it.timeMillis == last.timeMillis }
+    return if (parts.none { it.isExtended }) last
+        else last.copy(insulin = parts.sumOf { it.insulin }, durationMinutes = null, plan = null)
+}
 
 fun List<Treatment>.lastBasal(now: Long = System.currentTimeMillis()): Treatment? =
     lastOrNull { it.isBasal && it.timeMillis <= now }
@@ -119,6 +128,9 @@ fun List<Treatment>.lastCarbs(now: Long = System.currentTimeMillis()): Treatment
  * [timeMillis] is when the loop computed [iob] and [cob]. [forecast] is the loop's own
  * prediction in mg/dL, one point every 5 minutes, and [forecastName] says which curve it is
  * (`COB`, `UAM`, `IOB`, `ZT` from oref, `Loop` from Loop).
+ *
+ * A value carried over from an older report ([mergedOnto]) keeps the time it was reported at ([iobMillis], [cobMillis],
+ * [eventualMillis]), so a run of partial reports cannot keep it alive past its own [STALE_MINUTES] (issue #46).
  */
 data class LoopStatus(
     val timeMillis: Long,
@@ -127,8 +139,18 @@ data class LoopStatus(
     val eventualMgdl: Double? = null,
     val forecast: List<PredictedPoint> = emptyList(),
     val forecastName: String? = null,
+    val iobMillis: Long = timeMillis,
+    val cobMillis: Long = timeMillis,
+    val eventualMillis: Long = timeMillis,
 ) {
     fun ageMinutes(now: Long = System.currentTimeMillis()) = (now - timeMillis) / 60_000
+
+    /** What may be shown as current at [now]: null once the loop is quiet, and without each value too old by its own time. */
+    fun fresh(now: Long = System.currentTimeMillis()): LoopStatus? = if (isStale(now)) null else copy(
+        iob = iob.takeIf { young(iobMillis, now) },
+        cob = cob.takeIf { young(cobMillis, now) },
+        eventualMgdl = eventualMgdl.takeIf { young(eventualMillis, now) },
+    )
 
     /** Nightscout stops showing a loop's IOB and COB after 30 minutes; so does the watch. */
     fun isStale(now: Long = System.currentTimeMillis()) = now - timeMillis > STALE_MINUTES * 60_000L
@@ -145,14 +167,23 @@ data class LoopStatus(
         return if (points.isEmpty()) null else Prediction(MODEL_ID, points)
     }
 
-    /** Newer values win; a report that lacks a value (iAPS splits each cycle in two) keeps the older one. */
+    /**
+     * Of each value the one reported last wins, by its own time: a report that lacks a value (iAPS splits each cycle in
+     * two) keeps the older one with its time, and a value carried in a newer report yields to a fresher one of another
+     * source. One already [STALE_MINUTES] behind the newer report is not carried.
+     */
     fun mergedOnto(older: LoopStatus?): LoopStatus {
         if (older == null || older.timeMillis > timeMillis) return older?.mergedOnto(this) ?: this
-        val keepOld = timeMillis - older.timeMillis <= STALE_MINUTES * 60_000L
+        fun latest(mine: Double?, mineAt: Long, theirs: Double?, theirsAt: Long): Pair<Double?, Long> = when {
+            theirs == null || !young(theirsAt, timeMillis) || (mine != null && mineAt >= theirsAt) -> mine to mineAt
+            else -> theirs to theirsAt
+        }
+        val (iob, iobAt) = latest(iob, iobMillis, older.iob, older.iobMillis)
+        val (cob, cobAt) = latest(cob, cobMillis, older.cob, older.cobMillis)
+        val (eventual, eventualAt) = latest(eventualMgdl, eventualMillis, older.eventualMgdl, older.eventualMillis)
+        val keepOld = young(older.timeMillis, timeMillis)
         return copy(
-            iob = iob ?: older.iob.takeIf { keepOld },
-            cob = cob ?: older.cob.takeIf { keepOld },
-            eventualMgdl = eventualMgdl ?: older.eventualMgdl.takeIf { keepOld },
+            iob = iob, iobMillis = iobAt, cob = cob, cobMillis = cobAt, eventualMgdl = eventual, eventualMillis = eventualAt,
             forecast = forecast.ifEmpty { if (keepOld) older.forecast else emptyList() },
             forecastName = if (forecast.isNotEmpty()) forecastName else older.forecastName.takeIf { keepOld },
         )
@@ -161,6 +192,7 @@ data class LoopStatus(
     companion object {
         const val STALE_MINUTES = 30
         const val FORECAST_STALE_MINUTES = 15
+        private fun young(reported: Long, at: Long) = at - reported <= STALE_MINUTES * 60_000L
 
         /** [Prediction.modelId] of a forecast taken from the loop; also the setting that selects it. */
         const val MODEL_ID = "loop"

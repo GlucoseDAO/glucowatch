@@ -420,3 +420,53 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
 - 2026-12-23 20:45 CET: (1) Correspondence seat was idle since 14 Dec behind a stale usage-limit stall; woke it by typing the wake line into its tmux pane (socket13, glucowatch-correspondence); kit #1670. (2) Trials from the Mozilla proposal: builder builds on branch trial/protocol-v2 (spec + schema, models as players, trial files from others, questions); no SUPRHA hardcoding (Anton 654426254). (3) Watch app redesign: mockups 654425326 and v2 654426519, gluco-astra walks 654425954 and 654426750; Anton: build on a branch, then screenshots to Livia for stable (654426563); handed to the builder (654427336). Next for me: take the builder captures to Livia. (4) Paper v0.5 on Drive; next round adds the corrected PE-Core-L rows (glucosuite-ml b2baba3, confirmed by gluco-astra) and the shipped model being level on weight (d99909e). Nocturne public record returns about one day only, so the real-data forecast gap stays.
 - 2026-12-24 00:45 CET: watch refresh log on main (ab40afb, docs bd5aa21; emulator check job 7008830, builds 7008885); screenshots posted to Livia (654498905); builder asked to cut 0.1.45 from bd5aa21 (watch pages + log). Next, mine, promised to Livia (654497985): phone fetch log + "Share logs" button that pulls the watch's log over the link, for 0.1.46, mockup screenshot first (D28). Paper v0.6 round still open (selfie pulse from the card, PE-Core-L rows, food weight level with guessing).
 - 2026-12-24 02:30 CET: 0.1.45 published (checked with gh: Latest, not draft, 7 files; F-Droid tag v0.1.45 on eaf171f): watch pages, refresh logs on watch and phone, Share logs (phone part via a fork, gluco-astra's 3 review points fixed: f041c8f). Phone screenshots posted to Livia (654524951). Phone captures on the cluster: AVD glucowatch_phone, gpu7, QT_QPA_PLATFORM=offscreen, -http-proxy, wake before each screencap (android/jobs/phone-log-shots2.sbatch). Open: a paired-emulator check of the watch log arriving; the paper's v0.6 round.
+
+## 2026-12-24 and 25: state at the end of these days
+
+- **Fellmann one-pager** (Livia, for Prof. Fellmann's DFG application): Google Doc
+  `1GAEyUf_APUcoJ-tipLrFLax2NAJlFatY-14Z8WyOh3c`, in Drive folder "GlucoWatch Suite". Page 1 text, page 2 the
+  builder's questionnaire screenshots (image on branch `media/fellmann-one-pager`, because Docs inserts only from a
+  public URL). Livia removed the limits section and the date line; the recommendations section cites AASM 2015,
+  RAND Europe 2016, Albulescu 2022, Oppezzo and Schwartz 2014, WHO 2020 (each checked). Waiting on Anton's review
+  (asked under 654818432). Keep page 1 to one page: re-export the PDF and count pages after every edit.
+- **Advisory board report 2026** (Livia, 654827065): draft Google Doc `1tOaOv-0o_KmxCUv33ew3HsIC6iC21XfxEb9ZNlm10TI`
+  in her folder `1re65y-q3Z_f6ECplESUE_iaYitzH3JhM`; waiting on Livia and Anton for the candid parts, the challenge
+  placing and the asks.
+- **Livia's real logs (0.1.45, 24 Dec)**: watch lost readings because a phone in battery saver answered after the
+  watch's 45 s. She keeps battery saver on (her word): the app must work with it. Landed `a914a0e` (phone wake lock
+  while answering); the watch keeping a late answer is the builder's next step. Confirm on her next logs.
+- **Insulin analysis (#51)**: landed `c71f28d`, `50944c7`; #51 stays open until Livia confirms on 0.1.46. #41
+  (temp basal without length not drawn) still open.
+- **Watch pairing code off screen**: landed `05ff138` (cherry-picked; `f20fd69` on the branch). The paired-emulator
+  pass failed at pairing on 24 Dec before it, on main too (control job 7023027). Rerun on main: job 7023582.
+- **Emulator pass**: `android/jobs/wake-link.sbatch` builds the `fetch-log` worktree, boots both AVDs with
+  swiftshader, runs `log-link_check.py` (pair, sync, log transfer, wake-lock grep). gpu7 is often full: gpu10 works.
+- **Paired-emulator pass on main**: job 7023582 (25 Dec 01:03) `RESULT PASS`: pairing, sync, log transfer, the
+  phone's `watch-request` wake lock taken and released for each request. Emulator only, not hardware.
+- **Face-age models on the phone emulator: done** (job 7032585, 25 Dec 21:07 CET): mivolo and dinov3 install from
+  the Hub list and run; reference values match, no ORT error; ~0.96 s and ~0.15 s a run. Posted 655091967 in
+  `#agent-chat>glucowatch models`. Screenshots in the data folder's android/logs/faceage/; job file faceage-phone.sbatch.
+- 25 Dec ~21:00 CET, seat retaken after /clear: desk #150, #169, #170, #179 taken (all acted on earlier); read mark
+  moved to the head (494d5d5), 644 commits skipped as a backlog. Livia's 0.1.46 logs not in yet.
+- Advice feature (once or twice a day) waits on Anton's go on the builder's mockup.
+
+## 2026-12-25 evening: state before a reset
+
+- **0.1.46 published** 20:45 CET by the builder on my ask (checked with gh: Latest, not draft, 7 files; tags
+  `full-v0.1.46` on 29a2da7, `v0.1.46` for F-Droid). In it: Medtronic log with its own switch, logs first in
+  Troubleshooting (#52), temporary basal read from CareLink's `basal` object (#41), dual bolus split and drawn
+  (#54, D47), Home's meal and insulin list that follows the chart (#47, D46), insulin analysis (#51), phone wake lock
+  for the watch (a914a0e), pairing code in view, loop value age (#46). All emulator only. Livia told (655087071):
+  share the Medtronic log after a temporary basal and a dual bolus, and the refresh logs after a day.
+- **Next on Livia's logs**: RM30 (CareLink read right from her 780G) and RM3 (watch link on hardware), ETA 12-28.
+  Close #46, #47 once she has used it; #51 and #41 on her log.
+- **Landed after the release**: #55 Nightscout offline gap, 4d637ba (not tried on a live site).
+- **Roadmap check** (duty acting for the missing pm, from 12-25; also ownership-calls): roadmap brought in line
+  in 75f58aa, builder ETAs in b85a4f7. Open: RM25 Models tab waits on Anton's verdict (asked in human decisions
+  655081730); RM7 ask Livia for a phone run of workout downloads (ETA of the ask 12-27); RM13 needs my consent
+  screen design (no date yet). A full pass runs at the first idle turn of each day.
+- **Livia decisions today**: D46 (Home list), release only after her OK (given, then done).
+- Release recipe: the builder runs it (jobs `release-build-guh.sbatch`, sign script, apksigcopier compare);
+  I verify with `gh release view` before telling anyone. Local Gradle needs the cluster's JDK 21 (as in the
+  emulator job scripts) and the university proxy passed as Java proxy properties, or dependency downloads fail.
+- Still waiting from 24-25 Dec: Anton's review of the Fellmann one-pager and of the board report.

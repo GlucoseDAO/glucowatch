@@ -80,7 +80,7 @@ within 2.5 minutes of the latest reading.
 
 | Shown | Hidden when |
 |---|---|
-| IOB and COB | the loop has not reported for 30 minutes (the same threshold as Nightscout's own IOB plugin) |
+| IOB and COB | the loop has not reported for 30 minutes, or that value itself is older than 30 minutes, whatever partial reports came after it (the same threshold as Nightscout's own IOB plugin) |
 | Loop forecast | it started more than 15 minutes ago |
 | "Loop quiet for …" | the loop reported within the last 6 hours, but not within 30 minutes |
 
@@ -93,7 +93,9 @@ Every refresh, about every 5 minutes:
 
 - glucose since the latest cached reading minus 15 minutes (a whole day on the first run)
 - treatments for the chart window again (3 hours or more), because carbs are often entered late
-  or edited; older ones stay cached for a day
+  or edited; after a longer time offline, back to three hours before the last fetch (at most five days
+  on the phone and one day on the watch, in up to four requests). Older ones stay cached: 14 days on the
+  phone, one day on the watch
 - device status since the last loop report, merged onto the cached state; the first run looks
   back 6 hours
 

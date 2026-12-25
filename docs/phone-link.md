@@ -112,6 +112,11 @@ the dashboard is hidden. Glucose older than ten minutes is grey and labelled **S
 successful request does not make an old reading current. The watch waits up to 45 s for an
 answer, which is enough for a Dexcom or Nightscout round trip.
 
+The phone holds a partial wake lock from the moment it accepts a watch's connection until its answer is written,
+at most a minute (`WAKE_LOCK`). Without it a phone in doze accepted the request and then slept: in one person's
+refresh logs of 24 Dec 2026, in 140 of the watch's 158 "GlucoPhone did not answer" failures the phone did answer,
+starting a median 48 s after the watch asked, after the watch had given up.
+
 ## Night beats from the watch
 
 The full build of the watch app records beat-to-beat intervals at night on a Galaxy watch, with Samsung's Health

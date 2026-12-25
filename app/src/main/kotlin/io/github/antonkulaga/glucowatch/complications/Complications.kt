@@ -247,7 +247,7 @@ class LoopComplicationService : GlucoseComplicationService() {
                 .build()
             ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(
                 plain(listOfNotNull(iob?.let { "IOB $it" }, cob?.let { "COB $it" }).joinToString("  ")), description,
-            ).setTitle(since(loop.timeMillis)).setTapAction(tapAction()).build()
+            ).setTitle(since(listOfNotNull(loop.iobMillis.takeIf { iob != null }, loop.cobMillis.takeIf { cob != null }).min())).setTapAction(tapAction()).build()
             else -> null
         }
     }
