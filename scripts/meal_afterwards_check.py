@@ -250,12 +250,10 @@ def main():
         # At this size the chart's foot may stand below the screen's edge: the list of logged meals opens the same page.
         width, height = map(int, re.findall(r'\d+', p.adb(s, 'shell', 'wm', 'size').splitlines()[-1])[-2:])
         for _ in range(8):
-            if any('tap to edit' in t for t in texts()):
+            if 'Meals and insulin' in texts() and '28 g' in texts():
                 break
             p.adb(s, 'shell', 'input', 'swipe', str(width // 2), str(height * 70 // 100), str(width // 2), str(height * 50 // 100), '400')
             time.sleep(1.5)
-        tap(s, 'tap to edit')
-        p.wait_for(s, 'Logged meals and insulin', timeout=20)
         tap(s, '28 g')
         p.wait_for(s, 'Meal, ', timeout=20)
         time.sleep(3)

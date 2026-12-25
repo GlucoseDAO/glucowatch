@@ -170,6 +170,10 @@ open class MainActivity : Activity() {
     private var stepsOnPending = false
     private lateinit var forecastNote: TextView
     private lateinit var mealSummary: TextView
+    private lateinit var logList: LogListView
+    /** The phone's log and the list's rows as last drawn, so that dragging the chart does not read them from storage at every step. */
+    private var logEntries = emptyList<FoodEntry>()
+    private var logRows = emptyList<LogRow>()
     private lateinit var heartState: TextView
     private lateinit var heartLabel: TextView
     private lateinit var heartValue: TextView
@@ -1612,12 +1616,17 @@ open class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
         }
-        mealSummary.setOnClickListener { showMeals() }
+        logList = LogListView(this).apply {
+            onTapped = ::openLogged
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+        }
 
         val offer = defaultCard(today = true)
         val disclaimer = hint("For information only. ${getString(R.string.app_name)} is not a medical device; keep using your CGM's official alerts.")
-        listOf(hero, summary, chartHeader, chart, periodPicker(), sideMenu, insulinLine, metrics, offer,
-            mealSummary, heartRow, disclaimer)
+        // The list stands right under the chart and its shortcuts, so that both are on the screen when one moves the other (D46).
+        val logTitle = cardTitle("Meals and insulin").apply { setPadding(0, dp(12), 0, 0) }
+        listOf(hero, summary, chartHeader, chart, periodPicker(), sideMenu, insulinLine, logTitle, mealSummary, logList,
+            metrics, offer, heartRow, disclaimer)
             .forEach(today::addView)
     }
 
@@ -1732,7 +1741,7 @@ open class MainActivity : Activity() {
     private fun onChartMoved(live: Boolean, hours: Double) {
         nowChip.visibility = if (live) View.GONE else View.VISIBLE
         highlightPeriod(hours)
-        updateMealSummary()
+        updateLogList(moved = true)
     }
 
     // ---------------------------------------------------------------- meals
@@ -2639,7 +2648,7 @@ open class MainActivity : Activity() {
             .setPositiveButton("Save") { _, _ ->
                 val dose = units.text.toString().trim().replace(',', '.').toDoubleOrNull()
                 if (dose == null || !dose.isFinite() || dose <= 0 || dose > 100) {
-                    mealSummary.text = "Enter the insulin as a number of units, up to 100."
+                    android.widget.Toast.makeText(this, "Enter the insulin as a number of units, up to 100.", android.widget.Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
                 foodLog.add(carbs = 0.0, note = note.text.toString(), photo = null, insulin = dose,
@@ -2650,32 +2659,18 @@ open class MainActivity : Activity() {
             .show()
     }
 
-    private fun showMeals() {
-        val meals = foodLog.since(chartStart()).asReversed()
-        if (meals.isEmpty()) return
-        val clock = SimpleDateFormat("EEE HH:mm", Locale.getDefault())
-        val labels = meals.map { entry ->
-            listOfNotNull(
-                clock.format(Date(entry.timeMillis)),
-                entry.carbs.takeIf { it > 0 }?.let { "${formatAmount(it, 0)} g" },
-                entry.insulin.takeIf { it > 0 }?.let { "${if (entry.insulinKind == InsulinKind.BASAL) "Basal" else "Bolus"} ${formatAmount(it, 1)} U" },
-                entry.note.takeIf { it.isNotEmpty() },
-            ).joinToString("  ·  ")
-        }
+    /** A tap on the list: a meal opens with its photo and numbers, to be corrected or removed; a dose of insulin is only removed; what a source reported stays as it is. */
+    private fun openLogged(row: LogRow) {
+        val entry = row.logged ?: return android.widget.Toast.makeText(this, "This came from ${row.what.substringAfterLast(" · ")}. Change it there.", android.widget.Toast.LENGTH_SHORT).show()
+        if (entry.isMeal) return showMeal(entry)
+        val dose = "${if (entry.insulinKind == InsulinKind.BASAL) "Basal" else "Bolus"} ${formatAmount(entry.insulin, 1)} U"
         AlertDialog.Builder(this)
-            .setTitle("Logged meals and insulin")
-            .setItems(labels.toTypedArray()) { _, index ->
-                // A meal opens with its photo and numbers, to be corrected or removed; a dose of insulin is only removed.
-                if (meals[index].isMeal) showMeal(meals[index]) else AlertDialog.Builder(this)
-                    .setTitle("Remove ${labels[index]}?")
-                    .setPositiveButton("Remove") { _, _ ->
-                        foodLog.remove(meals[index].timeMillis)
-                        render(repository.state())
-                    }
-                    .setNegativeButton("Keep", null)
-                    .show()
+            .setTitle("Remove ${SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(entry.timeMillis))}  ·  $dose?")
+            .setPositiveButton("Remove") { _, _ ->
+                foodLog.remove(entry.timeMillis)
+                render(repository.state())
             }
-            .setPositiveButton("Close", null)
+            .setNegativeButton("Keep", null)
             .show()
     }
 
@@ -3827,7 +3822,9 @@ open class MainActivity : Activity() {
         chartUnit.text = u.label
         valueUnit.text = u.label
 
-        updateMealSummary()
+        logEntries = logged
+        logRows = logRows(logged, state.treatments, sourceName(state.settings))
+        updateLogList(moved = false)
 
         if (latest == null) {
             value.text = "—"
@@ -3984,21 +3981,28 @@ open class MainActivity : Activity() {
         }
     }
 
-    /** The start of what the chart shows, wherever it has been dragged. */
-    private fun chartStart() = System.currentTimeMillis() - (chart.hours * 3_600_000).toLong()
+    /** Whose meals and boluses the source's are. With two sources that may carry them, a merged one is not named: it could be either's. */
+    private fun sourceName(settings: PhoneSettings) = (settings.extras + settings.source).filter { it != LinkSource.SHARE }.distinct()
+        .singleOrNull()?.let { settings.label(it).substringBefore(" (") } ?: "your sources"
 
-    private fun updateMealSummary() {
-        val entries = foodLog.since(chartStart())
+    /** The meals and insulin of the hours the chart shows: the sum of what was logged on this phone, and the list (D46). */
+    private fun updateLogList(moved: Boolean) {
+        val shown = chart.shownHours
+        // The sum is this phone's own log: a meal also written in the pump would count twice.
+        val entries = logEntries.filter { it.timeMillis in shown }
         val carbs = entries.sumOf { it.carbs }
         val bolus = entries.filter { it.insulinKind == InsulinKind.BOLUS }.sumOf { it.insulin }
         val basal = entries.filter { it.insulinKind == InsulinKind.BASAL }.sumOf { it.insulin }
-        val span = formatAmount(chart.hours, 0)
-        mealSummary.text = if (entries.isEmpty()) "Nothing logged on this phone in the last $span h."
+        val clock = SimpleDateFormat(if (android.text.format.DateUtils.isToday(shown.first)) "HH:mm" else "EEE HH:mm", Locale.getDefault())
+        val span = if (chart.live) "in the last ${formatAmount(chart.hours, 0)} h"
+            else "${clock.format(Date(shown.first))}–${clock.format(Date(shown.last))}"
+        mealSummary.text = if (entries.isEmpty()) "Nothing logged on this phone $span."
             else listOfNotNull(
                 carbs.takeIf { it > 0 }?.let { "${formatAmount(it, 0)} g" },
                 bolus.takeIf { it > 0 }?.let { "bolus ${formatAmount(it, 1)} U" },
                 basal.takeIf { it > 0 }?.let { "basal ${formatAmount(it, 1)} U" },
-            ).joinToString(" · ") + " logged in the last $span h · tap to edit"
+            ).joinToString(" · ") + " logged on this phone $span"
+        logList.show(logRows, shown, chart.live, moved)
     }
 
     /**
