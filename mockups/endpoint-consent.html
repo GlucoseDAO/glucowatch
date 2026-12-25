@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mockup: a model run on an endpoint the user names (consent)</title>
+<style>
+  body { margin: 0; background: #2a2a2a; font-family: Roboto, "Noto Sans", Arial, sans-serif; color: #fff; }
+  .row { display: flex; gap: 28px; padding: 24px; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 8px; }
+  .cap { color: #ddd; font-size: 15px; width: 360px; line-height: 1.35; }
+  .cap b { color: #fff; }
+  .phone { width: 360px; height: 760px; background: #000; border-radius: 28px; border: 6px solid #111;
+           overflow: hidden; position: relative; box-sizing: border-box; }
+  .bar { height: 26px; color: #9AA3A8; font-size: 12px; padding: 6px 16px 0; }
+  .top { padding: 10px 16px 12px; font-size: 20px; }
+  .top .back { color: #9AA3A8; margin-right: 12px; }
+  .card { background: #141414; margin: 0 12px 10px; border-radius: 14px; padding: 12px 14px; }
+  .title { font-size: 16px; }
+  .muted { color: #9AA3A8; font-size: 13px; line-height: 1.4; }
+  .line { display: flex; justify-content: space-between; align-items: center; padding: 9px 0;
+          border-top: 1px solid #1f1f1f; font-size: 14px; }
+  .line:first-of-type { border-top: none; }
+  .sw { width: 40px; height: 22px; border-radius: 11px; background: #333; position: relative; }
+  .sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 8px; background: #9AA3A8; }
+  .sw.on { background: #4FBF85; }
+  .sw.on::after { left: 21px; background: #fff; }
+  .field { background: #1C1C1C; border-radius: 8px; padding: 9px 10px; font-size: 14px; margin-top: 6px; }
+  .field small { display: block; color: #9AA3A8; font-size: 11px; margin-bottom: 2px; }
+  .fold { color: #9AA3A8; font-size: 14px; padding: 9px 0; border-top: 1px solid #1f1f1f; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #141414; border-radius: 20px 20px 0 0;
+           padding: 18px 18px 16px; }
+  .dim { position: absolute; inset: 0; background: rgba(0,0,0,.65); }
+  .h { font-size: 19px; margin-bottom: 4px; }
+  .host { font-size: 15px; word-break: break-all; }
+  .sec { color: #9AA3A8; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 14px 0 4px; }
+  ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+  .btns { display: flex; gap: 10px; margin-top: 16px; }
+  .btn { flex: 1; text-align: center; padding: 11px 0; border-radius: 22px; font-size: 15px; }
+  .btn.ghost { border: 1px solid #444; color: #fff; }
+  .btn.go { background: #fff; color: #000; }
+  .stamp { position: absolute; bottom: 14px; left: 10px; right: 10px; color: #F0525A; font-weight: bold; font-size: 12px;
+           border: 2px solid #F0525A; padding: 2px 6px; border-radius: 4px; background: #000; z-index: 5; }
+  .tag { display: inline-block; font-size: 11px; color: #9AA3A8; border: 1px solid #333; border-radius: 10px; padding: 1px 7px; margin-left: 6px; }
+</style>
+</head>
+<body>
+<div class="row">
+
+  <div class="col">
+    <div class="cap"><b>1. Models tab, one model opened.</b> Today's card is unchanged. "Run on an endpoint"
+      is folded away and off; nothing about endpoints shows until the person opens it.</div>
+    <div class="phone">
+      <div class="stamp">Mockup, not real data: invented</div>
+      <div class="bar">22:40</div>
+      <div class="top"><span class="back">&larr;</span>Glucose forecast (example model)</div>
+      <div class="card">
+        <div class="title">Runs on this phone</div>
+        <div class="muted">Reads glucose of the last 6 hours. Gives a forecast for the next hour.</div>
+        <div class="line"><span>Use this model</span><span class="sw on"></span></div>
+        <div class="fold">&#9656; Run on an endpoint instead</div>
+      </div>
+      <div class="card">
+        <div class="muted">Downloaded from the Hugging Face Hub, 4.1 MB. Last run 22:35.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="cap"><b>2. The fold opened.</b> Address and key start empty (here filled in by the person): there is no default endpoint.
+      The switch stays off until both are filled. The key stays on this phone.</div>
+    <div class="phone">
+      <div class="stamp">Mockup, not real data: invented</div>
+      <div class="bar">22:41</div>
+      <div class="top"><span class="back">&larr;</span>Glucose forecast (example model)</div>
+      <div class="card">
+        <div class="title">Runs on this phone</div>
+        <div class="line"><span>Use this model</span><span class="sw on"></span></div>
+        <div class="fold">&#9662; Run on an endpoint instead</div>
+        <div class="field"><small>Endpoint address (Hugging Face or OpenAI-compatible)</small>https://my-model.endpoints.example.org/v1</div>
+        <div class="field"><small>Key</small>&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
+        <div class="muted" style="margin-top:6px">Kept only in this app's storage on the phone. Sent only to the address above.</div>
+        <div class="line"><span>Run on this endpoint</span><span class="sw"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="cap"><b>3. Switching it on, the first time.</b> Says exactly what leaves the phone, how much, where and
+      how often, read from the model's manifest. "Not now" leaves it off.</div>
+    <div class="phone">
+      <div class="stamp">Mockup, not real data: invented</div>
+      <div class="bar">22:42</div>
+      <div class="top"><span class="back">&larr;</span>Glucose forecast (example model)</div>
+      <div class="dim"></div>
+      <div class="sheet" style="padding-bottom:48px">
+        <div class="h">Send your data to this address?</div>
+        <div class="host">my-model.endpoints.example.org</div>
+        <div class="sec">What is sent, each run</div>
+        <ul>
+          <li>Glucose readings of the last 6 hours (about 72 values, with their times)</li>
+          <li>Nothing else: no name, no account, no insulin, no meals, no heart rate</li>
+        </ul>
+        <div class="sec">How often</div>
+        <ul><li>Each new reading, about every 5 minutes, while forecasts are on</li></ul>
+        <div class="sec">What comes back</div>
+        <ul><li>The forecast, stored on the phone and marked with this address</li></ul>
+        <div class="muted" style="margin-top:12px">Whoever runs this address can read what is sent. Turn it off any time here; the phone model runs again.</div>
+        <div class="btns"><div class="btn ghost">Not now</div><div class="btn go">Send and run</div></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
