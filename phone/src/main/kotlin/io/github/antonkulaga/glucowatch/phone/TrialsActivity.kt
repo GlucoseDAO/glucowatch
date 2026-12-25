@@ -531,7 +531,10 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         }
         val controller = line("Who is responsible for the data", "Needed")
         val contact = line("Contact for questions, withdrawal and deletion", "Needed", type = InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
-        val purpose = line("What the data is for", "Needed")
+        val purpose = line("What the data is for", "Needed").apply {
+            // Up to 1000 characters: it wraps, so the host reads all of what participants will read.
+            isSingleLine = false; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        }
         val days = line("Kept for how many days", "Needed", "365").apply { inputType = InputType.TYPE_CLASS_NUMBER }
         val basis = line("Legal basis (optional)", "Optional", "Consent of the participant")
         val link = line("Link to the information sheet (optional)", "https://…", type = InputType.TYPE_TEXT_VARIATION_URI)
@@ -899,7 +902,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             into.addView(note(if (changes.isEmpty()) "Nothing in the rules; only its version." else changes.joinToString("\n") { "• $it" }).apply { tag = "changes" })
         }
         if (trial.streamed) into.addView(note("In this trial everyone guesses the host's readings, so you need no sensor. " +
-            "Nothing of yours is sent but the guesses you draw and how close they were, under a made-up id, never your name. You can watch:"))
+            "Nothing of yours is sent but the guesses you draw and how close they were${if (trial.tasks.isEmpty()) "" else ", and what you answer to its questions"}, under a made-up id, never your name. You can watch:"))
         else if (trial.questionsOnly) into.addView(note("This trial asks only questions: no readings and no guesses. You can skip any question."))
         else into.addView(note("You choose what you give. While you are sharing, the readings you tick go to the trial's server. " +
             "The host and the people with the trial's dashboard see them under a made-up id, never your name. " +
@@ -1249,7 +1252,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private fun consentText(consent: TrialConsent): String = buildString {
         append("Responsible for the data: ${consent.controller}\n")
         append("Purpose: ${consent.purpose}\n")
-        append("Kept for ${consent.retentionDays} days.\n")
+        append("Kept for ${if (consent.retentionDays == 1) "1 day" else "${consent.retentionDays} days"}.\n")
         if (consent.legalBasis.isNotEmpty()) append("Legal basis: ${consent.legalBasis}\n")
         append("Questions, withdrawal and deletion: ${consent.contact}")
         if (consent.link.isNotEmpty()) append("\nFull information: ${consent.link}")
@@ -1330,23 +1333,25 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     private fun showSession(entry: TrialEntry, session: TrialSession) {
         val trial = entry.trial
         val since = { clock.format(Instant.ofEpochMilli(session.sharingSince ?: session.startedMs!!)) }
+        // With the leaderboard off no other participant sees this person in the app, under any number.
+        val seen = (if (trial.leaderboard) "others see you" else "the host sees you") + " as p${session.person}"
         body.addView(note(if (trial.questionsOnly) {
             // A questionnaire: no readings and no guesses, only the questions below.
             if (entry.localOnly) { if (session.running) "Questionnaire running since ${since()} · your answers stay on this phone" else "Questionnaire · saved only on this phone" }
-            else if (session.running) "Answering since ${since()} · others see you as p${session.person}" else "Not answering: nothing leaves this phone · others see you as p${session.person}"
+            else if (session.running) "Answering since ${since()} · $seen" else "Not answering: nothing leaves this phone · $seen"
         } else if (entry.localOnly) {
             if (session.running) "Solo trial running · readings, guesses and scores stay on this phone" else "Solo trial · saved only on this phone"
         } else if (session.follows) {
-            if (session.running) "Playing since ${clock.format(Instant.ofEpochMilli(session.sharingSince ?: session.startedMs!!))}: you guess the host's readings · others see you as p${session.person}"
-            else "Not playing: nothing leaves this phone · others see you as p${session.person}"
+            if (session.running) "Playing since ${clock.format(Instant.ofEpochMilli(session.sharingSince ?: session.startedMs!!))}: you guess the host's readings · $seen"
+            else "Not playing: nothing leaves this phone · $seen"
         } else if (trial.streamed) {
             if (session.running) "Streaming your readings since ${clock.format(Instant.ofEpochMilli(session.sharingSince ?: session.startedMs!!))} · ${TrialRounds.label(entry.backgroundSeconds).lowercase()} · everyone in the trial guesses them"
             else "Not streaming: the people in this trial get no new readings"
-        } else if (session.running) "Sharing since ${clock.format(Instant.ofEpochMilli(session.sharingSince ?: session.startedMs!!))} · ${TrialRounds.label(entry.backgroundSeconds).lowercase()} · others see you as p${session.person}"
-            else "Not sharing: nothing leaves this phone · others see you as p${session.person}"))
+        } else if (session.running) "Sharing since ${clock.format(Instant.ofEpochMilli(session.sharingSince ?: session.startedMs!!))} · ${TrialRounds.label(entry.backgroundSeconds).lowercase()} · $seen"
+            else "Not sharing: nothing leaves this phone · $seen"))
         val sameSource = entry.acceptsSource(PhoneSettingsStore(this).load().accountKey)
         if (!sameSource) body.addView(note("This solo trial belongs to your previous data source. Switch back to continue, or create a new solo trial. Its saved results remain here."))
-        body.addView(note(if (session.follows) "Only your guesses and scores go to this trial's server. Your own glucose and heart rate stay on this phone, " +
+        body.addView(note(if (session.follows) "Only your guesses${if (trial.tasks.isEmpty()) " and scores" else ", scores and answers"} go to this trial's server. Your own glucose and heart rate stay on this phone, " +
             "and your alarms and forecasts work as before." else "This changes nothing else in the app: your glucose, alarms and forecasts work as before."))
         val action = when {
             trial.questionsOnly -> if (session.running) "Stop the questionnaire" else "Start the questionnaire"
