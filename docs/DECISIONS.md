@@ -600,3 +600,20 @@ where" (spelling corrected).
 
 Why: Livia reads the channel as one stream and should not have to chase topics or decide which agent has what.
 Rejected: the rule that every answer stays in the topic the message came from; it still holds in other repositories.
+
+## D50 — A pump bolus up to two hours after a meal logged on the phone is that meal's bolus (2026-12-26; amends D41)
+
+Livia, 2026-12-26, in `#glucowatch > general chat`: "i take photo of a food i get estimate of carbs- i don't bolus then
+but 30-40 min later i have to bolus so i use the carbs on board reading to guide the bolusin ... now the smaller amount
+of food i have bolused for is considered as new food and added on top of carbs that i have take pics of. how can i
+correct this so i can avoid double counting?"; to the lead's proposal (a pump entry within two hours after a photo
+meal read as that meal's bolus, the window and the meaning of the pump's amount left as defaults): "good ideea
+implement it for next release".
+
+Decided: meal counting (D41) takes a pump entry that follows a phone entry by up to two hours for the same meal, as a
+guess the person can part under Meals as counted, like any other near match. The meal keeps the phone entry's time,
+and D41's rule picks its amount (the larger, or the main log's). Every other pair of places, and a pump entry before
+the phone's, keeps 15 minutes. Rejected: asking at each such bolus whether it is the same meal (a tap at every meal,
+which D41 already ruled out), and reading the pump's amount as a correction of the photo's estimate (it is what was
+still on board, smaller by what was absorbed). Only the window is new; a pump bolus with no phone meal before it
+counts as a meal, as before, which covers a meal not logged.

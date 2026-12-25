@@ -275,4 +275,48 @@ class MealCountingTest {
         // With no refresh known, stored history is all there is.
         assertEquals(listOf(55.0, 70.0), carbs(MealGathering.merged(emptyList(), stored, emptyMap()), site))
     }
+
+    // A bolus given 30 to 60 minutes after a photographed meal, with the carbs still on board told to the pump
+    // (Livia, 2026-12-26): the pump's entry is that meal's, not a second meal.
+    private fun lateBolus(minute: Long, carbs: Double = 20.0) = MealEntry("c9", MealSource.PUMP, minute * min, carbs, account = "pump-a")
+
+    @Test
+    fun `a pump bolus up to two hours after a photographed meal is that meal's, counted once`() {
+        for (minute in listOf(16L, 40L, 60L, 120L)) {
+            val meal = MealCounting.count(listOf(photo, lateBolus(minute)), both, 3 * 60 * min).single()
+            assertEquals(37.0, meal.carbs, "bolus at minute $minute: the photo's larger amount counts")
+            assertEquals(MealMatch.NEAR, meal.match, "a guess the person can part in history")
+            assertEquals(0L, meal.timeMillis, "the meal stays at the photo's time")
+        }
+    }
+
+    @Test
+    fun `a late bolus with more carbs than the photo counts at the pump's amount, at the photo's time`() {
+        val meal = MealCounting.count(listOf(photo, lateBolus(40, 50.0)), both, 3 * 60 * min).single()
+        assertEquals(50.0, meal.carbs)
+        assertEquals(0L, meal.timeMillis)
+    }
+
+    @Test
+    fun `the late bolus window holds only for a pump entry after a phone entry`() {
+        val now = 4 * 60 * min
+        assertEquals(2, MealCounting.count(listOf(photo, lateBolus(121)), both, now).size, "past two hours: two meals")
+        val pumpFirst = listOf(lateBolus(0), photo.copy(timeMillis = 40 * min))
+        assertEquals(2, MealCounting.count(pumpFirst, both, now).size, "a pump entry before the photo keeps 15 minutes")
+        val site = both.copy(also = setOf(MealSource.PHONE_PHOTO, MealSource.NIGHTSCOUT))
+        val nightscout = MealEntry("n1", MealSource.NIGHTSCOUT, 40 * min, 20.0, account = "site")
+        assertEquals(2, MealCounting.count(listOf(photo, nightscout), site, now).size, "other places keep 15 minutes")
+    }
+
+    @Test
+    fun `carbs on board after a late bolus count the photographed meal alone`() {
+        val now = 60 * min
+        assertEquals(37.0 * (1 - 60.0 / 180), MealCounting.onBoard(listOf(photo, lateBolus(40)), both, now)!!, 1e-9)
+    }
+
+    @Test
+    fun `a late bolus the person parted from the meal counts as food of its own`() {
+        val parted = MealCorrections().split(listOf(photo.key, lateBolus(40).key))
+        assertEquals(listOf(37.0, 20.0), carbs(listOf(photo, lateBolus(40)), now = 3 * 60 * min, corrections = parted))
+    }
 }

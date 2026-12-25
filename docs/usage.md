@@ -93,7 +93,10 @@ If you write carbohydrates in more than one place (an estimate from a photo on t
 your pump for a bolus, a loop's uploads, a sensor app), open **Connect → Meal profile** once. It asks how you take
 insulin and which log you use most, which other places to include, and one rule for a meal written twice: the
 larger amount, or your main log's. Entries in two places within 15 minutes are taken for one meal and counted
-once; two entries in the same place are always two meals. You are not asked at each meal.
+once. A pump bolus with carbohydrates up to 2 hours after a meal you logged on the phone is taken as that meal's
+bolus too: the carbohydrates still on board that you told the pump are not added as a second meal. Two entries in
+the same place are always two meals. You are not asked at each meal; where a guess was wrong, part the entries
+under **Meals as counted**.
 
 **About → Files & storage → Meals as counted** lists each meal with every original entry and why its amount was
 taken. A match by time is a guess and says so: open the meal and tap **These were separate meals** to part it, or
