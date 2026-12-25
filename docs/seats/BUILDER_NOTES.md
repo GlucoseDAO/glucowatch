@@ -1807,3 +1807,4 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - 2026-12-25 23:05: **dual bolus fix handed to the lead**: `fix/dual-bolus-start` [3bd787e](https://github.com/GlucoseDAO/glucowatch/commit/3bd787e) (a planned slow part with nothing reported yet runs from its plan), builds, tests
   and emulator pictures done, no reviewer yet. Unconfirmed as Livia's cause until their Medtronic log comes; asked whether 0.1.47 waits for it. 0.1.46's notes corrected (Anton 655100666). Next emu file cmd-385.
   Then: the study screens (D48) on `trial/protocol-v2`: whose readings, study switch, leaderboard switch, CSV or Parquet button, participant's own results. Livia (655101515): in this repository answer in the topic asked.
+- 2026-12-25 23:15: the lead read and landed the dual bolus fix ([c8bf658](https://github.com/GlucoseDAO/glucowatch/commit/c8bf658)); worktree gone. Session reset with a handoff: Livia's log first, then the study screens.
