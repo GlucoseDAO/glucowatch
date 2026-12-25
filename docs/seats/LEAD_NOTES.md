@@ -475,3 +475,6 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   (c8bf658) and bottom bar labels (b728fd3) landed by me; both for the next release, which waits on Livia's log. D49
   (3e7f1e8): Livia posts in any topic, seats sort out who takes it; told all seats 655103205. Desk #260 filed (Models tab
   verdict). Board draft: 45 releases and gluco-astra's trial wording in.
+- 25 Dec ~22:15 CET, retaken after /clear: read mark to 09c0aac. Endpoint models item: consent mockup posted (655105928,
+  branch `mockup/endpoint-consent`, worktree `.worktrees/endpoint-consent`); gluco-astra asked for the four-user walk.
+  Default: on 28 Dec it goes to the builder as the spec. Waiting as before: Livia's 0.1.46 logs, desk #260, Anton's reviews.

@@ -76,7 +76,7 @@ build too). Whether anything is sent at all has not been established.
 
 ## RM13 — Models run on an endpoint the user names, beside models run on the phone
 
-**State:** unattended (RM11, its blocker, is done); ETA 2027-01-23 (the builder's estimate, 2026-12-25), after the lead's consent screen design and correspondence's answer on F-Droid
+**State:** unattended (RM11, its blocker, is done); ETA 2027-01-23 (the builder's estimate, 2026-12-25), after correspondence's answer on F-Droid; the lead's consent screen mockup is posted (message 655105928, branch `mockup/endpoint-consent`) and becomes the builder's spec on 2026-12-28 unless Anton or Livia say otherwise
 **Owner:** builder (the manifest and the run), with lead (the consent screen, the check) and correspondence (what F-Droid says)
 
 The owner, 2026-12-08: "we should also allow running hf endpoints for models even though we prefer
