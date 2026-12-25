@@ -702,7 +702,7 @@ data class PhoneExport(
     }
 
     fun withHistory(dexcom: List<ExportRow>?, carelink: List<ExportRow>?): PhoneExport {
-        val care = carelink ?: carelinkRows
+        val care = glucowatch.core.ExportLog.withoutCachedTwins(carelink ?: carelinkRows)
         val dex = dexcom ?: dexcomRows
         val dexReadings = dex.sortedBy {when(it.source){ExportRow.SOURCE_DEXCOM_CLARITY->0;ExportRow.SOURCE_DEXCOM_SHARE->1;else->2}}
             .mapNotNull(ExportRow::toReading).distinctBy {it.timeMillis}.sortedBy {it.timeMillis}

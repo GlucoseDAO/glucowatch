@@ -81,11 +81,12 @@ fun formatAge(minutes: Long): String {
 /**
  * Treatments of several sources in one list, oldest first. Matching boluses/carbs within two
  * minutes are kept once. Basal events require an exact timestamp so nearby delivered pulses
- * are never collapsed. Kinds, automation, rates and durations must agree. The first list wins.
+ * are never collapsed. A bolus that one source has in its direct and extended part replaces the same bolus as one dose
+ * in another. Kinds, automation, rates and durations must agree. The first list wins.
  */
 fun mergeTreatments(sources: List<List<Treatment>>): List<Treatment> {
     val kept = mutableListOf<Treatment>()
-    for (t in sources.flatten()) {
+    for (t in ExtendedBolus.withoutWholeTwins(sources).flatten()) {
         val twin = kept.any {
             it.insulinKind == t.insulinKind && it.automatic == t.automatic &&
                 it.basalRate == t.basalRate && it.basalPercent == t.basalPercent && it.durationMinutes == t.durationMinutes &&

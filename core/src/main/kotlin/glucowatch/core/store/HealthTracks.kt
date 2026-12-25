@@ -6,9 +6,12 @@ import glucowatch.core.Workout
 /** Normalized numeric tracks beside the original provider records. Values never form record identity. */
 object HealthTracks {
     fun recordId(row:ExportRow):String {
-        val component=if(signal(row)=="bolus")row.bolusType.orEmpty()else""
+        val component=component(row)
         return "${row.timeMillis}:${row.bolusId.orEmpty()}"+if(component.isEmpty())""else":$component"
     }
+    /** The two parts of a dual bolus rebuilt from the chart cache share their time and have no type: each is a record. */
+    private fun component(row:ExportRow):String=if(signal(row)!="bolus")""
+        else row.bolusType?:if(row.deliveredFastU==null&&row.deliveredExtendedU!=null)"extended" else ""
     const val PERCENT="percent"
     const val RATE="U/h"
     /** The number a row gives its track. A temporary basal gives its setting: percent of the schedule, or U/h. */
@@ -64,7 +67,7 @@ object HealthTracks {
         records.forEach { row ->
             val signal = signal(row)?:return@forEach
             val value = value(row) ?: return@forEach
-            val component = if (signal == "bolus") row.bolusType.orEmpty() else ""
+            val component = component(row)
             val id = recordId(row)
             // A temporary basal is an interval to its planned end; one of zero length (a cancel) is an instant.
             val temp = signal == "temp_basal"
