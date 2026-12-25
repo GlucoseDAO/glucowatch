@@ -51,13 +51,21 @@ class LogListView(context: Context) : FrameLayout(context) {
     var onTapped: (LogRow) -> Unit = {}
 
     private var entries = emptyList<LogRow>()
-    private val rowHeight = maxOf(px(48f, TypedValue.COMPLEX_UNIT_DIP), px(40f, TypedValue.COMPLEX_UNIT_SP))
+    /** At large text a row has two lines, the time and the name above the amount, so that no dose is cut off. */
+    private val tall = resources.configuration.fontScale > 1.25f
+    // Measured from the rows' own text size: Android enlarges big sizes less than small ones, so a height in sp falls short.
+    private val rowHeight = maxOf(px(48f, TypedValue.COMPLEX_UNIT_DIP),
+        px(12f, TypedValue.COMPLEX_UNIT_DIP) + (px(TEXT_SP, TypedValue.COMPLEX_UNIT_SP) * 1.4f * (if (tall) 2 else 1)).toInt())
     private val gap = px(1f, TypedValue.COMPLEX_UNIT_DIP)
     private val step = rowHeight + gap
     /** Where to stand once the rows are laid out, in pixels. */
     private var pending: Int? = null
 
-    private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val column = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        dividerDrawable = GradientDrawable().apply { setColor(Brand.BACKGROUND); setSize(0, gap) }
+        showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+    }
     private val scroll = ScrollView(context).apply {
         overScrollMode = View.OVER_SCROLL_NEVER
         isScrollbarFadingEnabled = false
@@ -80,7 +88,7 @@ class LogListView(context: Context) : FrameLayout(context) {
      */
     fun show(rows: List<LogRow>, window: LongRange, live: Boolean, moved: Boolean) {
         val top = LogFollow.top(rows.map { it.timeMillis }, window, live)
-        val before = entries.map { it.timeMillis }
+        val before = entries
         val wasEmpty = scroll.visibility != View.VISIBLE
         val at = pending ?: scroll.scrollY
         entries = rows
@@ -89,12 +97,14 @@ class LogListView(context: Context) : FrameLayout(context) {
         nothing.text = if (rows.isEmpty()) "No meals or insulin yet" else "No info for these hours"
         while (column.childCount > rows.size) column.removeViewAt(column.childCount - 1)
         while (column.childCount < rows.size) column.addView(row())
-        rows.forEachIndexed { i, entry -> fill(column.getChildAt(i) as LinearLayout, entry, live || entry.timeMillis in window) }
+        val words = !moved || rows != before
+        rows.forEachIndexed { i, entry -> fill(column.getChildAt(i), entry, live || entry.timeMillis in window, words) }
         // Room below the last entry, so that any entry can stand at the top when the chart moves back to it.
         column.setPadding(0, 0, 0, if (live) 0 else (ROWS - 1) * step)
         if (top == null) return
-        pending = if (moved || wasEmpty) top * step else LogFollow.kept(before, rows.map { it.timeMillis }, at / step) * step + at % step
-        if (moved) scroll.smoothScrollBy(0, 0) // ends a fling, which would carry the list on from its old place
+        pending = if (moved || wasEmpty) top * step else LogFollow.kept(before.map { it.timeMillis }, rows.map { it.timeMillis }, at / step) * step + at % step
+        // A fling would carry the list on from its old place. The first call may start an empty glide there; the second ends it.
+        if (moved) repeat(2) { scroll.smoothScrollBy(0, 0) }
         requestLayout()
     }
 
@@ -107,34 +117,43 @@ class LogListView(context: Context) : FrameLayout(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(ROWS * step - gap, MeasureSpec.EXACTLY))
 
+    private class Cells(val time: TextView, val amount: TextView, val what: TextView)
+
     private fun row() = LinearLayout(context).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, rowHeight).apply { bottomMargin = gap }
+        layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, rowHeight)
         val side = px(14f, TypedValue.COMPLEX_UNIT_DIP)
         setPadding(side, 0, side, 0)
         val pressed = TypedValue().also { context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }
         setBackgroundResource(pressed.resourceId)
         setOnClickListener { entries.getOrNull(column.indexOfChild(it))?.let(onTapped) }
-        // The time and the amount are never cut: only the name gives way, at large text too.
-        fun cell(least: Float, bold: Boolean = false) = addView(TextView(context).apply {
-            textSize = 15f; maxLines = 1
-            if (bold) typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, 0, px(10f, TypedValue.COMPLEX_UNIT_DIP), 0)
-            if (least > 0) minWidth = px(least, TypedValue.COMPLEX_UNIT_DIP) else ellipsize = TextUtils.TruncateAt.END
-        }, if (least > 0) LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
-            else LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        cell(88f); cell(96f, bold = true); cell(0f)
+        fun cell() = TextView(context).apply { textSize = TEXT_SP; maxLines = 1; setPadding(0, 0, px(10f, TypedValue.COMPLEX_UNIT_DIP), 0) }
+        val wrap = LayoutParams.WRAP_CONTENT
+        // The time and the amount are never cut: only the name gives way.
+        val cells = Cells(cell(), cell().apply { typeface = Typeface.DEFAULT_BOLD }, cell().apply { ellipsize = TextUtils.TruncateAt.END })
+        if (tall) {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(LinearLayout(context).apply {
+                addView(cells.time, LinearLayout.LayoutParams(wrap, wrap)); addView(cells.what, LinearLayout.LayoutParams(0, wrap, 1f))
+            })
+            addView(cells.amount, LinearLayout.LayoutParams(wrap, wrap))
+        } else {
+            gravity = Gravity.CENTER_VERTICAL
+            cells.time.minWidth = px(88f, TypedValue.COMPLEX_UNIT_DIP); cells.amount.minWidth = px(96f, TypedValue.COMPLEX_UNIT_DIP)
+            addView(cells.time, LinearLayout.LayoutParams(wrap, wrap)); addView(cells.amount, LinearLayout.LayoutParams(wrap, wrap))
+            addView(cells.what, LinearLayout.LayoutParams(0, wrap, 1f))
+        }
+        tag = cells
     }
 
-    private fun fill(row: LinearLayout, entry: LogRow, here: Boolean) {
-        listOf(time(entry.timeMillis), amount(entry), entry.what).forEachIndexed { i, text ->
-            val color = if (here && i > 0) Brand.TEXT else Brand.MUTED
-            (row.getChildAt(i) as TextView).apply {
-                // Every step of a drag comes here: only what differs is set.
-                if (this.text.toString() != text) this.text = text
-                if (currentTextColor != color) setTextColor(color)
-            }
-        }
+    /** Every step of a drag comes here with the same rows: then only the colours that differ are set, not the [words]. */
+    private fun fill(row: View, entry: LogRow, here: Boolean, words: Boolean) {
+        val cells = row.tag as Cells
+        fun TextView.put(text: String) { if (this.text.toString() != text) this.text = text }
+        if (words) { cells.time.put(time(entry.timeMillis)); cells.amount.put(amount(entry)); cells.what.put(entry.what) }
+        val color = if (here) Brand.TEXT else Brand.MUTED
+        if (cells.time.currentTextColor != Brand.MUTED) cells.time.setTextColor(Brand.MUTED)
+        for (cell in listOf(cells.amount, cells.what)) if (cell.currentTextColor != color) cell.setTextColor(color)
     }
 
     private fun time(at: Long): String = SimpleDateFormat(
@@ -151,5 +170,6 @@ class LogListView(context: Context) : FrameLayout(context) {
     private companion object {
         /** Three entries at once, as on the picture Livia was shown. */
         const val ROWS = 3
+        const val TEXT_SP = 15f
     }
 }

@@ -32,13 +32,31 @@ object LogFollow {
     /**
      * Of what the source [reported], the meals and the person's own boluses that are not in the phone's log ([logged])
      * already: one of about the same amount within [LoggedTreatments.SAME_MS] is the same entry, written in both places.
+     * Each logged amount stands for one reported amount, the nearest in time: a second equal dose is a dose of its own.
      */
-    fun reported(reported: List<Treatment>, logged: List<Treatment>): List<Treatment> = reported.mapNotNull { r ->
-        val near = logged.filter { abs(it.timeMillis - r.timeMillis) <= LoggedTreatments.SAME_MS }
-        val carbs = r.carbs.takeIf { it > 0 && near.none { l -> l.carbs > 0 && alike(l.carbs, it, 1.0) } } ?: 0.0
-        val bolus = r.insulin.takeIf { r.isBolus && !r.automatic && near.none { l -> l.isBolus && alike(l.insulin, it, 0.1) } } ?: 0.0
-        if (carbs == 0.0 && bolus == 0.0) null else r.copy(carbs = carbs, insulin = bolus)
+    fun reported(reported: List<Treatment>, logged: List<Treatment>): List<Treatment> {
+        val own = reported.map { if (it.isBolus && !it.automatic) it.insulin else 0.0 }
+        val meals = twins(reported, reported.map { it.carbs }, logged, logged.map { it.carbs }, 1.0)
+        val doses = twins(reported, own, logged, logged.map { if (it.isBolus) it.insulin else 0.0 }, 0.05)
+        return reported.mapIndexedNotNull { i, r ->
+            val carbs = if (i in meals) 0.0 else r.carbs
+            val bolus = if (i in doses) 0.0 else own[i]
+            if (carbs <= 0.0 && bolus <= 0.0) null else r.copy(carbs = carbs, insulin = bolus)
+        }
     }
+
+    /** The places in [a] whose amount also stands in [b], each of [b] used once, the closest pairs first. */
+    private fun twins(a: List<Treatment>, inA: List<Double>, b: List<Treatment>, inB: List<Double>, least: Double): Set<Int> {
+        val pairs = a.indices.filter { inA[it] > 0 }.flatMap { i ->
+            b.indices.filter { inB[it] > 0 && apart(a[i], b[it]) <= LoggedTreatments.SAME_MS && alike(inA[i], inB[it], least) }.map { i to it }
+        }.sortedBy { (i, j) -> apart(a[i], b[j]) }
+        val used = mutableSetOf<Int>()
+        val found = mutableSetOf<Int>()
+        for ((i, j) in pairs) if (i !in found && j !in used) { found += i; used += j }
+        return found
+    }
+
+    private fun apart(a: Treatment, b: Treatment) = abs(a.timeMillis - b.timeMillis)
 
     private fun alike(a: Double, b: Double, least: Double) = abs(a - b) <= maxOf(least, 0.1 * maxOf(a, b)) + 1e-9
 }
