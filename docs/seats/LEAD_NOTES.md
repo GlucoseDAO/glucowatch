@@ -470,3 +470,8 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
   I verify with `gh release view` before telling anyone. Local Gradle needs the cluster's JDK 21 (as in the
   emulator job scripts) and the university proxy passed as Java proxy properties, or dependency downloads fail.
 - Still waiting from 24-25 Dec: Anton's review of the Fellmann one-pager and of the board report.
+- 25 Dec ~22:15 CET: Home's list now moves the chart too (02199a7, check `scripts/log_scroll_check.py`, emulator job 7033590
+  all four steps pass; core tests on b18f9f6 pass, job 7033592). Posted to Livia 655104377. Builder's dual bolus start fix
+  (c8bf658) and bottom bar labels (b728fd3) landed by me; both for the next release, which waits on Livia's log. D49
+  (3e7f1e8): Livia posts in any topic, seats sort out who takes it; told all seats 655103205. Desk #260 filed (Models tab
+  verdict). Board draft: 45 releases and gluco-astra's trial wording in.
