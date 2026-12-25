@@ -409,7 +409,11 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         }
     }
 
-    private fun open(entry: TrialEntry) { current = entry; page = "trial"; show() }
+    /** Opens [entry]'s page at its top: Create and Join stand at the bottom of long forms, and the page kept their place. */
+    private fun open(entry: TrialEntry) {
+        current = entry; page = "trial"; show()
+        body.post { (body.parent as? ScrollView)?.scrollTo(0, 0) }
+    }
 
     private fun showList() {
         page = "list"; current = null
@@ -666,8 +670,10 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val host = entry.host ?: return
         body.addView(caption("You host this trial"))
         body.addView(note("Each person you invite gets one invitation link, which lets that one person join this shared trial; send each link to one person only. They write only their own " +
-            when { entry.trial.questionsOnly -> "answers; written notes stay on their phones."; entry.trial.streamed -> if (entry.trial.tasks.isEmpty()) "guesses and scores." else "guesses, scores and answers."
-                entry.trial.tasks.isEmpty() -> "readings."; else -> "readings and answers." }))
+            if (entry.trial.questionsOnly) "answers; written notes stay on their phones." else listOfNotNull(
+                "readings".takeIf { !entry.trial.streamed }, "guesses".takeIf { entry.trial.predicted.isNotEmpty() },
+                "scores".takeIf { entry.trial.predicted.isNotEmpty() }, "answers".takeIf { entry.trial.tasks.isNotEmpty() },
+            ).let { if (it.size < 2) it.joinToString() else it.dropLast(1).joinToString(", ") + " and " + it.last() } + "."))
         if (entry.trial.streamed) body.addView(note("Everyone you invite guesses your readings. Stream them below; they keep going with the screen closed, at the interval you choose."))
         val count = field("How many", "1").apply { inputType = InputType.TYPE_CLASS_NUMBER }
         val result = note("")
