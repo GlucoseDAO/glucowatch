@@ -124,8 +124,11 @@ def counts(db, tid):
     for row in rows:
         record = dict(zip(columns, row))
         device = str(record.get('Device', ''))
-        branch = device.removeprefix(trial_path(tid) + '.').split('.')[0]
+        branch, _, series = device.removeprefix(trial_path(tid) + '.').partition('.')
         counted = {k: int(record.get(f'count({k})') or 0) for k in ('value', 'guess', 'error', 'given')}
+        # An answer and the counts of answered questions are values too: only the glucose track holds readings.
+        if series != 'glucose':
+            counted['value'] = 0
         found[branch] = {k: found.get(branch, {}).get(k, 0) + v for k, v in counted.items()}
     return found
 
@@ -181,6 +184,9 @@ def main():
 
     def shot(device, name):
         use(device)
+        if 'mWakefulness=Awake' not in phone.adb('shell', 'dumpsys', 'power', check=False):
+            awake()   # the phone counts as unplugged, so "stay on" alone does not keep its screen lit
+            time.sleep(3)
         phone.shot(name)
         captured.append(name)
 
