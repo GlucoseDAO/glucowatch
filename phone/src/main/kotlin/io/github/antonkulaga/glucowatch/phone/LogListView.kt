@@ -2,18 +2,15 @@ package io.github.antonkulaga.glucowatch.phone
 
 import android.content.Context
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.text.format.DateUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
-import android.widget.BaseAdapter
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ListView
+import android.widget.ScrollView
 import android.widget.TextView
 import glucowatch.core.InsulinKind
 import glucowatch.core.LogFollow
@@ -29,105 +26,114 @@ import java.util.Locale
  */
 data class LogRow(val timeMillis: Long, val carbs: Double, val insulin: Double, val what: String, val logged: FoodEntry? = null)
 
-/** The rows of the phone's [log] and of what the source reported: its meals and boluses, without the basal pulses. */
+/**
+ * The rows of the phone's [log] and of what the source reported: its meals and the boluses the person gave. A loop's
+ * automatic boluses stay on the chart alone, or they would fill the list; so do the basal pulses. What was logged here
+ * and also reported is one row, the logged one, which can be opened.
+ */
 fun logRows(log: List<FoodEntry>, reported: List<Treatment>, source: String): List<LogRow> =
     (log.map { entry ->
         val insulin = if (entry.insulin > 0) (if (entry.insulinKind == InsulinKind.BASAL) "Basal" else "Bolus") else null
         val name = entry.note.ifEmpty { entry.label }.ifEmpty { if (entry.isMeal) "Meal" else "" }
         LogRow(entry.timeMillis, entry.carbs, entry.insulin, listOfNotNull(insulin, name.ifEmpty { null }).joinToString(" · "), entry)
-    } + reported.filter { it.carbs > 0 || it.isBolus && it.insulin > 0 }.map {
-        val bolus = it.isBolus && it.insulin > 0
-        val what = listOfNotNull(if (it.carbs > 0) "Meal" else null, if (bolus) (if (it.automatic) "Auto bolus" else "Bolus") else null).joinToString(", ")
-        LogRow(it.timeMillis, it.carbs, if (bolus) it.insulin else 0.0, "$what · $source")
+    } + LogFollow.reported(reported, log.map { Treatment(it.timeMillis, it.insulin, it.carbs, insulinKind = it.insulinKind) }).map {
+        val what = listOfNotNull(if (it.carbs > 0) "Meal" else null, if (it.insulin > 0) "Bolus" else null).joinToString(", ")
+        LogRow(it.timeMillis, it.carbs, it.insulin, "$what · $source")
     }).sortedByDescending { it.timeMillis }
 
 /**
- * Home's list of meals and insulin (D46, #47): newest first, scrolled up and down by hand,
- * and moved to the chart's hours when the chart is dragged. Entries outside those hours are grey. Hours with nothing
- * logged say so instead of showing the nearest entry.
+ * Home's list of meals and insulin (D46, #47): newest first, scrolled up and down by hand, and moved to the chart's
+ * hours when the chart is dragged. Entries outside those hours are grey. Hours with nothing logged say so instead of
+ * showing the nearest entry. Every row has one height, so a row's place is known without asking the layout; a ListView
+ * lost the move when its rows were redrawn in the same step.
  */
 class LogListView(context: Context) : FrameLayout(context) {
     var onTapped: (LogRow) -> Unit = {}
 
     private var entries = emptyList<LogRow>()
-    private var window = LongRange.EMPTY
-    private var live = true
     private val rowHeight = maxOf(px(48f, TypedValue.COMPLEX_UNIT_DIP), px(40f, TypedValue.COMPLEX_UNIT_SP))
+    private val gap = px(1f, TypedValue.COMPLEX_UNIT_DIP)
+    private val step = rowHeight + gap
+    /** Where to stand once the rows are laid out, in pixels. */
+    private var pending: Int? = null
 
-    private val adapter = object : BaseAdapter() {
-        override fun getCount() = entries.size
-        override fun getItem(position: Int) = entries[position]
-        override fun getItemId(position: Int) = entries[position].timeMillis
-        override fun hasStableIds() = true
-        override fun getView(position: Int, old: View?, parent: ViewGroup): View =
-            ((old as? LinearLayout) ?: row()).also { fill(it, entries[position]) }
-    }
-
-    private val list = ListView(context).apply {
-        this.adapter = this@LogListView.adapter
-        divider = ColorDrawable(Brand.BACKGROUND)
-        dividerHeight = px(1f, TypedValue.COMPLEX_UNIT_DIP)
-        clipToPadding = false
+    private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val scroll = ScrollView(context).apply {
         overScrollMode = View.OVER_SCROLL_NEVER
         isScrollbarFadingEnabled = false
         // The page scrolls too: the list takes the drag first, and the page goes on where the list ends.
         isNestedScrollingEnabled = true
-        setOnItemClickListener { _, _, position, _ -> entries.getOrNull(position)?.let(onTapped) }
+        addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
-
     private val nothing = TextView(context).apply { textSize = 15f; setTextColor(Brand.MUTED); gravity = Gravity.CENTER }
 
     init {
         background = GradientDrawable().apply { setColor(Brand.ROW); cornerRadius = px(14f, TypedValue.COMPLEX_UNIT_DIP).toFloat() }
         clipToOutline = true
-        addView(list, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(nothing, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
     /**
-     * Shows [rows], newest first, and the hours the chart shows now. The list moves only when the chart was [moved] or the entries
-     * changed: a refresh each minute must not pull it from where the person scrolled it.
+     * Shows [rows], newest first, and the hours the chart shows now. The list moves when the chart was [moved]. A refresh
+     * keeps the entry the person scrolled to in its place, also when newer ones came in above it.
      */
     fun show(rows: List<LogRow>, window: LongRange, live: Boolean, moved: Boolean) {
-        val changed = rows != entries
-        entries = rows
-        this.window = window
-        this.live = live
         val top = LogFollow.top(rows.map { it.timeMillis }, window, live)
-        list.visibility = if (top == null) View.INVISIBLE else View.VISIBLE
+        val before = entries.map { it.timeMillis }
+        val wasEmpty = scroll.visibility != View.VISIBLE
+        val at = pending ?: scroll.scrollY
+        entries = rows
+        scroll.visibility = if (top == null) View.INVISIBLE else View.VISIBLE
         nothing.visibility = if (top == null) View.VISIBLE else View.GONE
         nothing.text = if (rows.isEmpty()) "No meals or insulin yet" else "No info for these hours"
+        while (column.childCount > rows.size) column.removeViewAt(column.childCount - 1)
+        while (column.childCount < rows.size) column.addView(row())
+        rows.forEachIndexed { i, entry -> fill(column.getChildAt(i) as LinearLayout, entry, live || entry.timeMillis in window) }
         // Room below the last entry, so that any entry can stand at the top when the chart moves back to it.
-        list.setPadding(0, 0, 0, if (live) 0 else (ROWS - 1) * (rowHeight + list.dividerHeight))
-        if (changed) adapter.notifyDataSetChanged()
-        // The rows on screen take their new colour in place: telling the list that its data changed would make it go
-        // back to where it stood, and drop the move below.
-        else for (i in 0 until list.childCount) entries.getOrNull(list.firstVisiblePosition + i)?.let { fill(list.getChildAt(i) as LinearLayout, it) }
-        if (top != null && (moved || changed)) list.setSelectionFromTop(top, 0)
+        column.setPadding(0, 0, 0, if (live) 0 else (ROWS - 1) * step)
+        if (top == null) return
+        pending = if (moved || wasEmpty) top * step else LogFollow.kept(before, rows.map { it.timeMillis }, at / step) * step + at % step
+        if (moved) scroll.smoothScrollBy(0, 0) // ends a fling, which would carry the list on from its old place
+        requestLayout()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        pending?.let { scroll.scrollTo(0, it) }
+        pending = null
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(ROWS * rowHeight + (ROWS - 1) * list.dividerHeight, MeasureSpec.EXACTLY))
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(ROWS * step - gap, MeasureSpec.EXACTLY))
 
     private fun row() = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = rowHeight
-        layoutParams = android.widget.AbsListView.LayoutParams(LayoutParams.MATCH_PARENT, rowHeight)
+        layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, rowHeight).apply { bottomMargin = gap }
         val side = px(14f, TypedValue.COMPLEX_UNIT_DIP)
         setPadding(side, 0, side, 0)
-        fun cell(weight: Float, bold: Boolean = false) = addView(TextView(context).apply {
-            textSize = 15f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+        val pressed = TypedValue().also { context.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }
+        setBackgroundResource(pressed.resourceId)
+        setOnClickListener { entries.getOrNull(column.indexOfChild(it))?.let(onTapped) }
+        // The time and the amount are never cut: only the name gives way, at large text too.
+        fun cell(least: Float, bold: Boolean = false) = addView(TextView(context).apply {
+            textSize = 15f; maxLines = 1
             if (bold) typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, 0, px(8f, TypedValue.COMPLEX_UNIT_DIP), 0)
-        }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, weight))
-        cell(1.15f); cell(1f, bold = true); cell(1.6f)
+            setPadding(0, 0, px(10f, TypedValue.COMPLEX_UNIT_DIP), 0)
+            if (least > 0) minWidth = px(least, TypedValue.COMPLEX_UNIT_DIP) else ellipsize = TextUtils.TruncateAt.END
+        }, if (least > 0) LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+            else LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        cell(88f); cell(96f, bold = true); cell(0f)
     }
 
-    private fun fill(row: LinearLayout, entry: LogRow) {
-        val here = live || entry.timeMillis in window
-        val texts = listOf(time(entry.timeMillis), amount(entry), entry.what)
-        texts.forEachIndexed { i, text ->
-            (row.getChildAt(i) as TextView).apply { this.text = text; setTextColor(if (here && i > 0) Brand.TEXT else Brand.MUTED) }
+    private fun fill(row: LinearLayout, entry: LogRow, here: Boolean) {
+        listOf(time(entry.timeMillis), amount(entry), entry.what).forEachIndexed { i, text ->
+            val color = if (here && i > 0) Brand.TEXT else Brand.MUTED
+            (row.getChildAt(i) as TextView).apply {
+                // Every step of a drag comes here: only what differs is set.
+                if (this.text.toString() != text) this.text = text
+                if (currentTextColor != color) setTextColor(color)
+            }
         }
     }
 
@@ -137,7 +143,7 @@ class LogListView(context: Context) : FrameLayout(context) {
 
     private fun amount(entry: LogRow): String = listOfNotNull(
         entry.carbs.takeIf { it > 0 }?.let { "${formatAmount(it, 0)} g" },
-        entry.insulin.takeIf { it > 0 }?.let { "${formatAmount(it, 1)} U" },
+        entry.insulin.takeIf { it > 0 }?.let { "${formatAmount(it, 2)} U" },
     ).joinToString(" · ").ifEmpty { "—" }
 
     private fun px(n: Float, unit: Int) = TypedValue.applyDimension(unit, n, resources.displayMetrics).toInt()

@@ -3987,7 +3987,8 @@ open class MainActivity : Activity() {
 
     /** The meals and insulin of the hours the chart shows: the sum of what was logged on this phone, and the list (D46). */
     private fun updateLogList(moved: Boolean) {
-        val shown = chart.shownHours
+        // Following now, the hours end now, also when the last reading is hours old and the chart ends there.
+        val shown = if (chart.live) System.currentTimeMillis().let { it - (chart.hours * 3_600_000).toLong()..it } else chart.shownHours
         // The sum is this phone's own log: a meal also written in the pump would count twice.
         val entries = logEntries.filter { it.timeMillis in shown }
         val carbs = entries.sumOf { it.carbs }
@@ -3999,8 +4000,8 @@ open class MainActivity : Activity() {
         mealSummary.text = if (entries.isEmpty()) "Nothing logged on this phone $span."
             else listOfNotNull(
                 carbs.takeIf { it > 0 }?.let { "${formatAmount(it, 0)} g" },
-                bolus.takeIf { it > 0 }?.let { "bolus ${formatAmount(it, 1)} U" },
-                basal.takeIf { it > 0 }?.let { "basal ${formatAmount(it, 1)} U" },
+                bolus.takeIf { it > 0 }?.let { "bolus ${formatAmount(it, 2)} U" },
+                basal.takeIf { it > 0 }?.let { "basal ${formatAmount(it, 2)} U" },
             ).joinToString(" · ") + " logged on this phone $span"
         logList.show(logRows, shown, chart.live, moved)
     }
