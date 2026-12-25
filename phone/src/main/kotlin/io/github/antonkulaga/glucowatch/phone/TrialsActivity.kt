@@ -560,8 +560,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val boardNote = note("")
         fun sayBoard() {
             boardNote.text = if (board.isChecked) "Everyone in the trial sees how close everyone's guesses came, by number, never by name."
-                else "Each person sees only their own results; you still see everyone's. This hides the results in the app: " +
-                    "someone who knows how could still read them on the server with their invitation."
+                else "Each person sees only their own results; you still see everyone's. Their invitation cannot read other people's data on the server either."
         }
         sayBoard(); board.setOnCheckedChangeListener { _, _ -> sayBoard() }
         body.addView(board); body.addView(boardNote)

@@ -354,7 +354,7 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
 
     /**
      * The participant's login is `u<person>`. It may write under `root.trials.t<id>.p<person>` and under
-     * its own claim branch, and read the trial and the trial files. On IoTDB 2.0 creating a login needs the
+     * its own claim branch, and read what [readable] names and the trial files. On IoTDB 2.0 creating a login needs the
      * SECURITY right, which is broad (its holder can change other logins): it suits a host who runs the
      * server or shares it with hosts they trust (docs/citizen-trials.md).
      */
@@ -364,11 +364,19 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
         require(password.isNotEmpty() && password.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }) { "A generated password is letters, digits and -" }
         run("create user $user '$password'", "The invitation could not be made")
         run("grant write_data, write_schema on $branch.** to user $user", "The invitation could not be limited to its branch")
-        run("grant read_data, read_schema on ${TrialLayout.trialPath(trial.id)}.** to user $user", "The invitation could not be given the trial to read")
+        readable(trial, person).forEach { run("grant read_data, read_schema on $it.** to user $user", "The invitation could not be given the trial to read") }
         run("grant read_data, read_schema on root.trial_info.** to user $user", "The invitation could not be given the trial's rules to read")
         run("grant write_data, write_schema, read_data, read_schema on ${TrialLayout.claimPath(trial.id, person)}.** to user $user", "The invitation could not be given its claim")
         return endpoint.copy(user = user, password = password)
     }
+
+    /**
+     * What an invited person may read: the whole trial, which the leaderboard is made from. With the leaderboard off,
+     * their own branch, and the host's where everyone guesses the host's readings: the server then refuses the rest.
+     */
+    private fun readable(trial: TrialProtocol, person: String): List<String> =
+        if (trial.leaderboard) listOf(TrialLayout.trialPath(trial.id))
+        else listOfNotNull(person, trial.subject.takeIf { trial.streamed }).map { TrialLayout.personPath(trial.id, it) }
 
     override fun claim(trialId: String, person: String, device: String, nowMs: Long): Boolean {
         require(device.isNotEmpty() && device.all { it in 'a'..'f' || it in '0'..'9' }) { "A device token is hex digits" }

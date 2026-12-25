@@ -335,9 +335,9 @@ A host can turn the leaderboard off when making the trial. A participant's page 
 average for each kind of data, and no other person's. The host still sees everyone's. The choice is part of the trial
 file, so it is the same for everyone and cannot change while the trial runs, and the join page says it.
 
-This hides the other results in the app only. On the server, every invitation can still read the whole trial, so a
-person who knows how to query it could read the others' results and readings, under their made-up ids. If that matters for
-your study, say so in your information sheet.
+The server keeps the same rule: with the leaderboard off, an invitation may read only that person's own data, and the
+host's readings when everyone guesses those. Two logins still read every trial, `student` and `phone`: do not give them to
+participants of such a trial.
 
 ## How a guess is judged
 

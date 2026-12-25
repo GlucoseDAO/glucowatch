@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from trial_iotdb import TEMPLATE_FIELDS, TEMPLATE_SQL, Failed, Pretender, Replay, configure, insert_body, person_path, sample_every, track_path, trial_path
+from trial_iotdb import TEMPLATE_FIELDS, TEMPLATE_SQL, Failed, Pretender, Replay, configure, insert_body, person_path, readable, sample_every, track_path, trial_path
 from trial_rules import ends, grid, normal_trial, track_rules, trial_id
 
 # The rules these tests were written for, spelled out, so a change of the defaults does not move them.
@@ -36,6 +36,15 @@ class LayoutTest(unittest.TestCase):
         whole = re.search(r'WHOLE = setOf\((.*?)\)', layout).group(1).split(', ')
         self.assertEqual(TEMPLATE_FIELDS, {name: 'INT64' if key in whole else 'FLOAT' for key, name in names.items() if key not in devices})
         self.assertIn('given FLOAT', TEMPLATE_SQL)
+
+
+class ReadableTest(unittest.TestCase):
+    def test_with_the_leaderboard_off_an_invitation_reads_only_its_own_branch_and_a_streaming_host(self):
+        own, host = person_path(TID, 'a1'), person_path(TID, 'host')
+        self.assertEqual(readable(TID, {}, 'a1'), [trial_path(TID)])
+        self.assertEqual(readable(TID, {'x-subject': 'host'}, 'a1'), [trial_path(TID)])
+        self.assertEqual(readable(TID, {'x-leaderboard': 'off'}, 'a1'), [own])
+        self.assertEqual(readable(TID, {'x-leaderboard': 'off', 'x-subject': 'host'}, 'a1'), [own, host])
 
 
 class InsertBodyTest(unittest.TestCase):
