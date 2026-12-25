@@ -31,6 +31,31 @@ class ExtendedBolusTest {
         assertEquals(ExtendedPlan(2.0, 30.0), running.plan)
     }
 
+    @Test fun `a slow part of which the pump has reported nothing yet is shown from its plan`() {
+        for (given in listOf(""""deliveredExtendedAmount":0""", """"deliveredExtendedAmount":null""", """"completed":false""")) {
+            val doses = parse(6, """"deliveredFastAmount":1.0,"programmedFastAmount":1.0,"programmedExtendedAmount":2.0,"programmedDuration":30,$given""").treatments
+            assertEquals(listOf(Treatment(start, insulin = 1.0), Treatment(start, insulin = 0.0, durationMinutes = 0.0, plan = ExtendedPlan(2.0, 30.0))), doses, given)
+            val slow = doses.single { it.isExtended }
+            assertEquals("Extended bolus 2 U in 30 min, about 1 of 2 U so far", slow.extendedDescription(start + 15 * min))
+            assertEquals("0 of 2 U at the last report", slow.extendedAt(start + 40 * min).label(slow.plan), "never said as given without a report")
+            assertEquals(1.0, doses.lastManualBolus(start + 6 * min)!!.insulin)
+            assertEquals(doses, LogFollow.reported(doses, emptyList()), "both parts stand in Home's list")
+            assertEquals(doses, CacheFormat.decodeTreatments(CacheFormat.encodeTreatments(doses)))
+            val first = start - 10 * min
+            val context = ForecastTherapy(listOf(TherapyRange(first - 60 * min, start + 60 * min)), emptyList())
+            val bolus = ForecastFeatures.therapy(first, 6, start + 15 * min, doses, context)[1]
+            assertEquals(1f, bolus.sum(), 1e-3f, "the forecast counts only what was reported"); assertTrue(bolus.all { it.isFinite() })
+        }
+        val square = parse(6, """"deliveredFastAmount":0,"programmedExtendedAmount":2.0,"deliveredExtendedAmount":0,"programmedDuration":30""").treatments
+        assertEquals(ExtendedPlan(2.0, 30.0), square.single().plan)
+    }
+
+    @Test fun `a planned slow part that never came is not drawn`() {
+        val nothing = """"deliveredFastAmount":1.0,"programmedExtendedAmount":2.0,"deliveredExtendedAmount":0,"programmedDuration":30"""
+        assertEquals(listOf(Treatment(start, insulin = 1.0)), parse(60, nothing).treatments, "its time is over")
+        assertEquals(listOf(Treatment(start, insulin = 1.0)), parse(6, "$nothing,\"completed\":true").treatments, "cancelled at once")
+    }
+
     @Test fun `one cut short ran for its share of the time, or for the time the pump says`() {
         assertEquals(15.0, parse(60, dual(1.0)).treatments.single { it.isExtended }.durationMinutes)
         assertEquals(12.0, parse(60, dual(1.0, ""","effectiveDuration":12""")).treatments.single { it.isExtended }.durationMinutes)

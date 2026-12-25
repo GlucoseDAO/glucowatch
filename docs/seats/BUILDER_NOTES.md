@@ -1793,3 +1793,18 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   655094408). **#53 handed to the lead** (655096685): `fix/bottom-bar-labels` [1915863](https://github.com/GlucoseDAO/glucowatch/commit/1915863), labels whole at large text,
   checked on the phone emulator at 100 to 200 %. Worktree `.worktrees/bar` goes once landed; `dual` and `ns-gap` are gone. The phone AVD holds that debug build.
   Next emu file cmd-384. Next: Livia's CareLink log if it came, else RM19 (trials on main). #56 waits for a real CareLink CSV and live pair.
+- 2026-12-25 21:50: #53 landed (b728fd3), worktree gone. **RM19 started:** main (0.1.46) merged into `trial/protocol-v2` ([c8ad76b](https://github.com/GlucoseDAO/glucowatch/commit/c8ad76b), pushed; versions as main);
+  core check, all debug builds and 59 Python tests pass. Asked Anton whether ZXing may go to main (655099195, copied to human decisions; default: land without the QR code).
+  Left for RM19 against its text in the roadmap: rankings that can be switched off, one CSV export for the host, a research consent preset (the form with retention exists),
+  "everyone predicts their own readings" made obvious when hosting; then three participants on the real server. The new controls go as a mockup first (D28).
+- 2026-12-25 22:10: mockup of the research study screens posted for Anton and Livia (655099490, copied to human decisions; `mockups/study-host.html`, `.png`). Default A from the evening
+  of 26 December: build as drawn; hiding is only in the app, since `TrialIotdb.kt:297` lets every invitation read the whole trial; B closes that on the server afterwards. Until then: the CSV export in core.
+- 2026-12-25 22:35: trial CSV export in core on the trial branch ([8572339](https://github.com/GlucoseDAO/glucowatch/commit/8572339), pushed): `TrialExport.write`, one row per reading, guess point (truth, error, no-change
+  error), answer and consent; a withdrawn person stays in, marked; text answers are never on the server. The trial tests pass, one of them against a real throwaway IoTDB 2.0.12
+  (`iotdb-gradle.sbatch` starts one on the node and sets IOTDB_TEST_URL). Next: the button on the host's page and the other controls, after the mockup's answer or its default.
+- 2026-12-25 22:50: Anton approved the study screens with changes (D48): start building. ZXing may go to main. Parquet export wanted beside CSV. **Livia's real dual bolus on 0.1.46 showed no slow part**
+  (655100053): likely `ExtendedBolus.parts` drops the plan while `deliveredExtendedAmount` is 0; offered the lead to take it (the lead does the two-way scrolling and asked Livia for the log). This goes first.
+- 2026-12-25 23:05: **dual bolus fix handed to the lead**: `fix/dual-bolus-start` [3bd787e](https://github.com/GlucoseDAO/glucowatch/commit/3bd787e) (a planned slow part with nothing reported yet runs from its plan), builds, tests
+  and emulator pictures done, no reviewer yet. Unconfirmed as Livia's cause until their Medtronic log comes; asked whether 0.1.47 waits for it. 0.1.46's notes corrected (Anton 655100666). Next emu file cmd-385.
+  Then: the study screens (D48) on `trial/protocol-v2`: whose readings, study switch, leaderboard switch, CSV or Parquet button, participant's own results. Livia (655101515): in this repository answer in the topic asked.
+- 2026-12-25 23:15: the lead read and landed the dual bolus fix ([c8bf658](https://github.com/GlucoseDAO/glucowatch/commit/c8bf658)); worktree gone. Session reset with a handoff: Livia's log first, then the study screens.

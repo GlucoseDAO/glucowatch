@@ -1618,6 +1618,7 @@ open class MainActivity : Activity() {
         }
         logList = LogListView(this).apply {
             onTapped = ::openLogged
+            onScrolledByHand = ::followList
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
         }
 
@@ -1741,7 +1742,17 @@ open class MainActivity : Activity() {
     private fun onChartMoved(live: Boolean, hours: Double) {
         nowChip.visibility = if (live) View.GONE else View.VISIBLE
         highlightPeriod(hours)
-        updateLogList(moved = true)
+        // Moved by the list, the list keeps the place the person scrolled it to.
+        updateLogList(moved = !followingList)
+    }
+
+    /** True while the chart moves because the person scrolled the list (D46, both ways). */
+    private var followingList = false
+
+    private fun followList(at: Long?) {
+        if (at == null && chart.live) return
+        followingList = true
+        try { chart.showAt(at) } finally { followingList = false }
     }
 
     // ---------------------------------------------------------------- meals
