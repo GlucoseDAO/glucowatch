@@ -1,6 +1,7 @@
 package glucowatch.core
 
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 /**
  * Where Home's list of meals and insulin stands for the hours the chart shows (D46, Livia: "at default it shows the
@@ -14,6 +15,20 @@ object LogFollow {
      */
     fun top(times: List<Long>, window: LongRange, live: Boolean): Int? =
         if (live) times.indices.firstOrNull() else times.indexOfFirst { it in window }.takeIf { it >= 0 }
+
+    /**
+     * Where the chart goes when the person scrolls the list by hand, the other way round from [top] (Livia, 2026-12-25:
+     * "if i scroll the list the graph moves as well"). [times] run newest first; [row] is the row at the top of the list
+     * and [part] how much of it is scrolled out of sight, 0 to 1. The answer is that row's time, sliding towards the next
+     * older row's as the row leaves, so the chart moves smoothly. Null at the very top of the list: back to now.
+     */
+    fun scrolledTo(times: List<Long>, row: Int, part: Float): Long? {
+        if (times.isEmpty() || (row <= 0 && part <= 0f)) return null
+        val i = row.coerceIn(0, times.size - 1)
+        val time = times[i]
+        val older = times.getOrNull(i + 1) ?: return time
+        return time - ((time - older) * part.coerceIn(0f, 1f).toDouble()).roundToLong()
+    }
 
     /**
      * After a refresh turned the rows of the times [before] into [after], both newest first, the row that keeps the entry

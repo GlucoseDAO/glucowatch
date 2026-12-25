@@ -134,6 +134,18 @@ class GlucoseChartView(context: Context) : View(context) {
         changed()
     }
 
+    /**
+     * Moves the window so that [at] stands three quarters of the way across, or back to now when it is null: as a drag
+     * would, but asked by Home's list when the person scrolls it (D46).
+     */
+    fun showAt(at: Long?) {
+        scroller.forceFinished(true)
+        endMs = at?.let { it + windowMs / 4 }
+        inspectMs = null
+        clampEnd()
+        changed()
+    }
+
     private fun changed() {
         invalidate()
         onWindowChanged(live, hours)
