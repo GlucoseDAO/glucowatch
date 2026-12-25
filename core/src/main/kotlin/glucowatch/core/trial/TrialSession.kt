@@ -116,6 +116,9 @@ class TrialSession(
      */
     val follows: Boolean get() = trial.streamed && person != trial.subject
 
+    /** The questions this session asks: the trial's, but none of a host who only streams, since they are the participants'. */
+    private val asks: List<TrialTask> get() = if (trial.streamed && !follows) emptyList() else trial.tasks
+
     /** When sharing was last turned on. A reading from before it is never sent, whatever happened earlier. */
     var sharingSince: Long? = null
         private set
@@ -148,7 +151,7 @@ class TrialSession(
      * events while the session shares; a time already known is kept once.
      */
     fun noteEvents(kind: String, timesMs: Collection<Long>, nowMs: Long) {
-        if (kind == TrialTask.GUESS || trial.tasks.none { it.`when` == TrialTask.AFTER && it.after == kind }) return
+        if (kind == TrialTask.GUESS || asks.none { it.`when` == TrialTask.AFTER && it.after == kind }) return
         val since = sharingSince ?: return
         if (!running) return
         val known = events.getOrPut(kind) { java.util.TreeSet() }
@@ -175,7 +178,7 @@ class TrialSession(
      * [AFTER_WINDOW_MS], one asking per event, oldest first, so two meals an hour apart are both asked. Only
      * "join" tasks are asked while the session does not run. Times of day are read in [zone].
      */
-    fun due(nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<DueTask> = trial.tasks.flatMap { task ->
+    fun due(nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<DueTask> = asks.flatMap { task ->
         val mine = answered.filter { it.task == task.id }
         if (task.`when` == TrialTask.AFTER) {
             val since = sharingSince
@@ -224,7 +227,7 @@ class TrialSession(
         // "Still due" is only known at the present: a count for a past cutoff leaves it out.
         val dueNow = if (answered.any { it.timeMs > nowMs }) emptyList() else due(nowMs, zone).map { it.task.id }
         var asked = 0; var done = 0; var skipped = 0
-        for (task in trial.tasks.filter { it.answer != TrialTask.TEXT }) {
+        for (task in asks.filter { it.answer != TrialTask.TEXT }) {
             val mine = answered.filter { it.task == task.id && it.timeMs <= nowMs }
             val gone = dropped[task.id]?.takeIf { it.recordedMs <= nowMs }
             done += gone?.answered ?: 0; skipped += gone?.skipped ?: 0

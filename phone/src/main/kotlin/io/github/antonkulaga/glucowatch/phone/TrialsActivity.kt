@@ -267,7 +267,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
      */
     private fun showEdit(base: TrialProtocol) {
         page = "edit"; current = null
-        body.removeAllViews(); charts.clear(); hints.clear(); statusView = null; boardReload = null
+        body.removeAllViews(); charts.clear(); hints.clear(); statusView = null; boardReload = null; progressReload = null
         body.addView(title("A new version"))
         body.addView(note("Change what you like. The new version names this one, so people who have it see what changed. The trial on this phone stays as it is."))
         body.addView(caption("Title")); val name = field("Title", base.title).also(body::addView)
@@ -300,7 +300,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
 
     private fun showFile(trial: TrialProtocol?, problem: String?) {
         page = "file"; current = null
-        body.removeAllViews(); charts.clear(); hints.clear(); statusView = null; boardReload = null
+        body.removeAllViews(); charts.clear(); hints.clear(); statusView = null; boardReload = null; progressReload = null
         body.addView(title("A trial file"))
         if (trial == null) {
             body.addView(note("⚠ This is not a trial file" + (problem?.takeIf { it != "This is not a trial file." }?.let { ": " + it.replaceFirstChar(Char::lowercase) } ?: ".")))
@@ -360,6 +360,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         // A short interval's service may only start from a visible screen: after a reboot or Android's daily limit, here.
         TrialRounds.schedule(this)
         if (page == "trial" && current?.localOnly == true) show()
+        // People join and guess while the host is elsewhere: coming back shows the table as it is now.
+        if (System.currentTimeMillis() - progressReadMs >= 5_000L) progressReload?.invoke()
         scope.launch {
             // A background round may have played the trials since this screen read them: wait for it, then read them again.
             runner.idle()
@@ -398,7 +400,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     // ---- pages ----
 
     private fun show() {
-        body.removeAllViews(); charts.clear(); hints.clear(); statusView = null; boardReload = null
+        body.removeAllViews(); charts.clear(); hints.clear(); statusView = null; boardReload = null; progressReload = null
         val entry = current
         when {
             page == "solo" -> showSolo()
@@ -692,6 +694,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val table = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "host-progress" }
         body.addView(table)
         fun load() {
+            progressReadMs = System.currentTimeMillis()
             if (table.childCount == 0) table.addView(note("Reading…"))
             scope.launch {
                 val read = withContext(Dispatchers.IO) { runCatching { TrialBackends.open(host).progress(entry.trial) } }
@@ -706,6 +709,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             }
         }
         body.addView(button("Refresh", tag = "progress-refresh") { load() })
+        progressReload = ::load
         load()
         body.addView(caption("Export the results"))
         body.addView(note("One file with everyone's readings, guesses, scores and answers. People are numbers, never names. You then choose where to save or send it."))
@@ -1125,6 +1129,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
 
     /** Reads the leaderboard shown on this page again; the round calls it, at most once a minute. */
     private var boardReload: (() -> Unit)? = null
+    /** Reads the host's table of who has done how much again, and when it was last read. */
+    private var progressReload: (() -> Unit)? = null
+    private var progressReadMs = 0L
     private var boardReadMs = 0L
 
     /**
@@ -1816,6 +1823,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         statusView?.text = status[entry.id].orEmpty()
         // Scores arrive while the page is open: the leaderboard follows them, without a query every round.
         if (System.currentTimeMillis() - boardReadMs >= 60_000L) boardReload?.invoke()
+        if (System.currentTimeMillis() - progressReadMs >= 60_000L) progressReload?.invoke()
         val session = entry.session ?: return
         val now = System.currentTimeMillis()
         charts.forEach { (track, chart) -> entry.trial.track(track)?.let { chart.show(it, session.readings(track), if (session.running) now else chartEnd(session, track), session.openCurve(track)) } }
