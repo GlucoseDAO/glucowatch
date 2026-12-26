@@ -75,7 +75,7 @@ class ExtendedBolusTest {
         """"deliveredFastAmount":${if (over) 1.5 else 0.0},"deliveredExtendedAmount":${if (over) slow else 0.0},"completed":$over,"bolusType":"MULTIWAVE""""
     private fun said(data: CareLinkData) = data.notes.single { it.entry == "marker INSULIN" }.used
 
-    private fun banner(left: Int?) = """"pumpBannerState":[{"type":"DUAL_BOLUS"${left?.let { ","timeRemaining":$it" }.orEmpty()}}],"activeInsulin":{"amount":2.4},"""
+    private fun banner(left: Int?) = """"pumpBannerState":[{"type":"DUAL_BOLUS"${if (left == null) "" else ",\"timeRemaining\":$left"}}],"activeInsulin":{"amount":2.4},"""
     private val context = ForecastTherapy(listOf(TherapyRange(start - 70 * min, start + 120 * min)), emptyList())
     private fun counted(doses: List<Treatment>, minute: Int) = ForecastFeatures.therapy(start - 10 * min, 24, start + minute * min, doses, context)[1].filter { it.isFinite() }.sum()
 
@@ -116,7 +116,7 @@ class ExtendedBolusTest {
         assertTrue("timeRemaining=50" in data.notes.single { it.entry == "banner" }.reported, "the log shows it")
         assertEquals("amount=2.4", data.notes.single { it.entry == "activeInsulin" }.reported)
         assertTrue(parse(180, silent(true), banner(null)).notes.none { it.entry == "activeInsulin" }, "two hours from the start only")
-        for (none in listOf(null, 0, 9_000)) assertEquals(ExtendedLength.ASSUMED, parse(10, silent(false), banner(none)).treatments.last().length, "$none")
+        for (none in listOf(null, 0, 600)) assertEquals(ExtendedLength.ASSUMED, parse(10, silent(false), banner(none)).treatments.last().length, "$none")
         fun over(minute: Int, slow: Double = 2.0) = ExtendedBolus.seen(data.treatments, parse(minute, silent(true, slow)).treatments, start + minute * min).last()
         assertEquals(60.0, over(90).durationMinutes); assertEquals(ExtendedLength.BANNER, over(90).length)
         assertEquals(0.5, over(20, 0.5).insulin); assertEquals(ExtendedLength.SEEN, over(20, 0.5).length, "stopped early")

@@ -36,7 +36,7 @@ object LoggedTreatments {
      * forecast is made.
      */
     fun forForecast(reported: List<Treatment>, logged: List<Treatment>, origin: Long?, now: Long, announceCarbs: Boolean): ForecastLog {
-        val source = reported.map { it.countedAt(now) }
+        val source = if (reported.any { it.plan != null && it.length != null }) reported.map { it.countedAt(now) } else reported
         val added = added(source.filter { it.timeMillis <= now }, logged)
         val all = if (added.isEmpty()) source else (source + added).sortedBy { it.timeMillis }
         if (origin == null) return ForecastLog(all, emptyList())
