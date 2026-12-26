@@ -1855,3 +1855,11 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   [5149873](https://github.com/GlucoseDAO/glucowatch/commit/5149873), `trial/one-code-per-trial` [9234458](https://github.com/GlucoseDAO/glucowatch/commit/9234458). `:core:check` with IoTDB
   and debug builds pass on all three (jobs 7045091 to 7045093). gluco-astra had no other objection to the two later branches. Waits on its recheck (asked 655329578), then the lead lands them in order.
   Not run: sending an export to another app on a phone or an emulator. Builds: `jobs/iotdb-gradle.sbatch` on GPUrequeue, one node each (its IoTDB port is fixed), when `itmz` is at its CPU limit.
+- 2026-12-26 22:35: **0.1.47 published** at 22:33 CET ([release](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.47); not a draft, Latest, 7 files, checksums as built), on Livia's word (655345539), asked by the lead
+  (655345688). The trial branches landed first (06677d1) after an independent review. Version commit [5ea8c18](https://github.com/GlucoseDAO/glucowatch/commit/5ea8c18) (52), `v0.1.47` on F-Droid commit
+  [9570bad](https://github.com/GlucoseDAO/glucowatch/commit/9570bad), `full-v0.1.47` on 5ea8c18. Jobs 7046156 (free, core check), 7046157 (full); check_builds and five compares pass. The upload takes about 11 min
+  through the proxy: run it in the background; until it ends the release shows as a draft. Next version commit 52 → 53, "0.1.48".
+  Waits on Livia: the next dual bolus and a trial between two real phones.
+- **To do for 0.1.48, from the review (655345254):** (1) an export's file stays up to a day when the screen closes during it or is rebuilt with the "ready" dialog open: remove it on that early return in
+  `TrialsActivity.export`; (2) `SharedFiles.create` refuses a name with `/` or `..`; (3) tidy old flat rule files in `cacheDir/trials/`; (4) rename the local `events` in `TrialRunner.round`; (5) a tidy test with an
+  old folder holding a recent file. Then #56. Endpoint consent mockup comes on 28 Dec from the lead.
