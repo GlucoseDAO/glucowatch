@@ -99,7 +99,7 @@ published models only.
 
 ## RM16 — A trial where participants predict the host's streamed track
 
-**State:** unattended: the live stream and background trials are done; left are the host's track file upload and the hour-long screen-off check. ETA 2027-01-05 (the builder's estimate, 2026-12-25), RM19 landed 2026-12-26
+**State:** unattended: the live stream and background trials are done; left are the host's track file upload and the hour-long screen-off check. ETA 2027-01-05 (the builder's estimate, 2026-12-25); the research trials landed 2026-12-26
 **Owner:** builder
 
 The owner, 2026-12-11, in `general chat`, when the builder said a participant can only guess their own
@@ -128,7 +128,7 @@ emulator with its screen off keeps streaming in either mode for an hour, and a s
 
 ## RM18 — Following someone: a tab with another person's glucose and heart rate, on their word
 
-**State:** after RM19: the tab it was to hang on (RM17, My view) was removed by D37; the lead places it again when RM19 lands
+**State:** unattended: the research trials it builds on landed 2026-12-26 (06677d1); the tab it was to hang on (RM17, My view) was removed by D37, so the lead first draws where the follower tab goes now (a mockup to the owner, D28), then the builder builds it
 **Owner:** builder, with lead (the design and its place in Settings)
 
 The owner, 2026-12-11, in `#glucowatch > ui`: "do we have any options to create follower tabs, like following
@@ -152,18 +152,6 @@ doctor in the D24 user reviews of background trials asked for a list of patients
 reading and its age, opening that patient's tab: part of this item. Done when a second emulator shows the first
 one's glucose and heart rate in its own tab, and a follower removed by the shared person stops getting new
 readings.
-
-## RM19 — Trials for research: a study a scientist can run and hand in
-
-**State:** done in 06677d1, residuals: none (protocol-v2, private-results and one-code-per-trial landed on main 2026-12-26 after gluco-astra's review and an independent read of the two fixes; the builder has the review's small points; not yet tried on a real phone)
-**Owner:** builder, with lead (what a study needs)
-
-The scientist in the D24 user reviews of background trials (the builder, 2026-12-11, `#glucowatch > ui`) could
-not run a study with today's trials. What they asked for: "everyone predicts their own readings" made obvious when
-hosting; a research consent preset with a retention period; CSV export of the trial; a host's view of which
-participant has done how much; rankings that can be switched off. Done when a host on an emulator makes a study
-trial from the preset, three participants complete it on the real server, and the host exports one CSV with
-everyone's guesses and scores and no leaderboard shown to them.
 
 ## RM20 — The full build: closed SDKs and a phone that updates the watch, beside the F-Droid build
 
