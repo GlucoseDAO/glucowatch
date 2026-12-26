@@ -26,7 +26,7 @@ How a trial is laid out, so every tool finds the same thing. Each person has one
     root.trials.t<id>.p<person>.<track>.error        |guess - truth| at that moment
     root.trials.t<id>.p<person>.<track>.base_error   the same for "no change", a flat line at the last value seen
     root.trial_info.t<id>.protocol                   the trial file itself, as text
-    root.trial_claims.t<id>.p<person>.device         which phone took a per-person invitation
+    root.trial_claims.t<id>.p<person>.device         which phone took a per-person invitation, as a mark of its own in every trial
 <id> is the first 12 hex digits of the trial file's SHA-256. A guess sits on the same time axis as the
 readings, so a chart overlays the drawn curve and the real line with no extra work. One device template,
 set once on `root.trials`, gives every track of every trial the same typed series, so a phone can start a new
@@ -331,7 +331,7 @@ def invitation(db, tid, app_url, who=None, password=None):
     db.run(f'grant write_data, write_schema on {branch}.** to user {user}')
     for path in readable(tid, find_trial(db, tid)[1], who):
         db.run(f'grant read_data, read_schema on {path}.** to user {user}')
-    db.run(f'grant read_data, read_schema on root.trial_info.** to user {user}')
+    db.run(f'grant read_data, read_schema on root.trial_info.{short(tid)}.** to user {user}')
     db.run(f'grant write_data, write_schema, read_data, read_schema on {claim_path(tid, who)}.** to user {user}')
     quote = lambda text: urllib.parse.quote(text, safe='')
     return f'glucowatch://trial?s={quote(app_url)}&t={tid}&u={quote(user)}&p={quote(password)}&w={who}'

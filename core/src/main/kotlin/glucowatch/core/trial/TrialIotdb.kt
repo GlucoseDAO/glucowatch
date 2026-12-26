@@ -4,6 +4,7 @@ import glucowatch.core.HttpRequest
 import glucowatch.core.HttpTransport
 import glucowatch.core.UrlConnectionTransport
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.Base64
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -75,6 +76,16 @@ object TrialLayout {
         require(plain(person)) { "A person id is letters and digits" }
         return "root.trial_claims.${shortId(trialId)}.p$person"
     }
+
+    /** Where the trial file is kept, apart from every other trial's. */
+    fun infoPath(trialId: String): String = "root.trial_info.${shortId(trialId)}"
+
+    /**
+     * The mark a phone leaves in one trial's claims: made from the phone's own token and the trial's id, so whoever reads
+     * the claims of two trials cannot see that one phone took part in both.
+     */
+    fun claimMark(trialId: String, device: String): String =
+        MessageDigest.getInstance("SHA-256").digest("$trialId:$device".toByteArray()).take(16).joinToString("") { "%02x".format(it) }
 
     /** The device one person's readings and guesses of one track are written to. */
     fun trackPath(trialId: String, person: String, track: String): String {
@@ -185,7 +196,7 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
      */
     override fun register(trial: TrialProtocol, nowMs: Long) {
         val text = trial.canonical().replace("'", "''")
-        val sql = "insert into root.trial_info.${TrialLayout.shortId(trial.id)}(timestamp, protocol) values($nowMs, '$text')"
+        val sql = "insert into ${TrialLayout.infoPath(trial.id)}(timestamp, protocol) values($nowMs, '$text')"
         accepted(call("/rest/v2/nonQuery", buildJsonObject { put("sql", sql) }.toString()), "The trial was not stored")
     }
 
@@ -354,7 +365,7 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
 
     /**
      * The participant's login is `u<person>`. It may write under `root.trials.t<id>.p<person>` and under
-     * its own claim branch, and read what [readable] names and the trial files. On IoTDB 2.0 creating a login needs the
+     * its own claim branch, and read what [readable] names and this trial's file. On IoTDB 2.0 creating a login needs the
      * SECURITY right, which is broad (its holder can change other logins): it suits a host who runs the
      * server or shares it with hosts they trust (docs/citizen-trials.md).
      */
@@ -365,7 +376,7 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
         run("create user $user '$password'", "The invitation could not be made")
         run("grant write_data, write_schema on $branch.** to user $user", "The invitation could not be limited to its branch")
         readable(trial, person).forEach { run("grant read_data, read_schema on $it.** to user $user", "The invitation could not be given the trial to read") }
-        run("grant read_data, read_schema on root.trial_info.** to user $user", "The invitation could not be given the trial's rules to read")
+        run("grant read_data, read_schema on ${TrialLayout.infoPath(trial.id)}.** to user $user", "The invitation could not be given the trial's rules to read")
         run("grant write_data, write_schema, read_data, read_schema on ${TrialLayout.claimPath(trial.id, person)}.** to user $user", "The invitation could not be given its claim")
         return endpoint.copy(user = user, password = password)
     }
@@ -381,15 +392,19 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
     override fun claim(trialId: String, person: String, device: String, nowMs: Long): Boolean {
         require(device.isNotEmpty() && device.all { it in 'a'..'f' || it in '0'..'9' }) { "A device token is hex digits" }
         val path = TrialLayout.claimPath(trialId, person)
-        run("insert into $path(timestamp, device) values($nowMs, '$device')", "The invitation could not be claimed")
-        val values = query("select device from $path order by time limit 1")["values"] as? JsonArray ?: return true
-        val first = (values.firstOrNull() as? JsonArray)?.firstOrNull()?.jsonPrimitive?.content
-        return first == null || first == device
+        val mark = TrialLayout.claimMark(trialId, device)
+        fun write(atMs: Long) = run("insert into $path(timestamp, device) values($atMs, '$mark')", "The invitation could not be claimed")
+        write(nowMs)
+        val answer = query("select device from $path order by time limit 1")
+        val first = ((answer["values"] as? JsonArray)?.firstOrNull() as? JsonArray)?.firstOrNull()?.jsonPrimitive?.content
+        // An older version left the token as it is: that claim is still this phone's, and the mark takes its place.
+        if (first == device) (answer["timestamps"] as? JsonArray)?.firstOrNull()?.jsonPrimitive?.content?.toLongOrNull()?.let(::write)
+        return first == null || first == mark || first == device
     }
 
     /** The trial file kept on this server for [trialId], or null when it was never registered there. */
     override fun protocol(trialId: String): TrialProtocol? {
-        val values = query("select last protocol from root.trial_info.${TrialLayout.shortId(trialId)}")["values"] as? JsonArray ?: return null
+        val values = query("select last protocol from ${TrialLayout.infoPath(trialId)}")["values"] as? JsonArray ?: return null
         val text = (values.getOrNull(1) as? JsonArray)?.firstOrNull()?.jsonPrimitive?.content ?: return null
         return runCatching { TrialProtocol.parse(text) }.getOrNull()?.takeIf { it.id.take(12) == trialId.take(12) }
     }

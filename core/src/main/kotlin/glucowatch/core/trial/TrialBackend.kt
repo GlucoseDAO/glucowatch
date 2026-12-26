@@ -109,7 +109,8 @@ interface TrialBackend {
     fun invite(trial: TrialProtocol, person: String, password: String): TrialEndpoint
 
     /**
-     * Marks an invitation as taken by this phone ([device], a random token the phone keeps) and says whether
+     * Marks an invitation as taken by this phone ([device], a random token the phone keeps; the server gets only a
+     * mark made from it, another one in every trial) and says whether
      * this phone holds it: the first phone to claim an invitation does, a second one does not. It guards
      * against one string used on two phones by mistake, not against a person who means to cheat.
      */
