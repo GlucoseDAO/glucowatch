@@ -31,6 +31,9 @@ internal object TrialNoGlucoseIntegrationCheck {
         override fun insert(trialId: String, person: String, track: String, rows: List<TrialRow>) { rows.forEach { sent += track to it } }
         override fun readings(trialId: String, person: String, track: String, fromMs: Long): List<TrialReading> = emptyList()
         override fun standings(trialId: String, track: String): List<TrialStanding> = emptyList()
+        override fun participants(trialId: String): Set<String> = emptySet()
+        override fun invite(trial: TrialProtocol, person: String, password: String): TrialEndpoint = error("No invitation is made here")
+        override fun claim(trialId: String, person: String, device: String, nowMs: Long) = true
     }
 
     fun verify(target: Context) = runBlocking {
