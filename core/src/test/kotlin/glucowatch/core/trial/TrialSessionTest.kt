@@ -44,6 +44,17 @@ class TrialSessionTest {
         assertEquals(2, s.onReadings("heart_rate", listOf(TrialReading(t0 + 1000, 70.0), TrialReading(t0 + 2000, 71.0)), t0 + 3000).rows.size)
     }
 
+    @Test fun `only a person who gives their own glucose needs a glucose source`() {
+        assertTrue(session().sharesGlucose)
+        assertFalse(session(share = false).sharesGlucose, "heart rate alone")
+        val pulse = TrialProtocol.parse("""{"title":"Pulse","x-tracks":[{"track":"heart_rate","predict":false}]}""")
+        assertFalse(TrialSession(pulse, "a1b2c3d4", mapOf("heart_rate" to TrackChoice(share = true, predict = false))).sharesGlucose)
+        val streamed = TrialProtocol.parse("""{"title":"Guess mine","x-subject":"host","x-tracks":[{"track":"glucose"}]}""")
+        val choices = mapOf("glucose" to TrackChoice(share = true, predict = true))
+        assertFalse(TrialSession(streamed, "a1b2c3d4", choices).sharesGlucose, "a follower guesses the host's")
+        assertTrue(TrialSession(streamed, TrialProtocol.HOST, choices).sharesGlucose, "the host streams their own")
+    }
+
     @Test fun `the trial decides what may be guessed and the person may only narrow it`() {
         val s = session()
         assertEquals(TrackChoice(share = true, predict = true), s.choices["glucose"])
