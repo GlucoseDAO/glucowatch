@@ -1863,3 +1863,9 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - **To do for 0.1.48, from the review (655345254):** (1) an export's file stays up to a day when the screen closes during it or is rebuilt with the "ready" dialog open: remove it on that early return in
   `TrialsActivity.export`; (2) `SharedFiles.create` refuses a name with `/` or `..`; (3) tidy old flat rule files in `cacheDir/trials/`; (4) rename the local `events` in `TrialRunner.round`; (5) a tidy test with an
   old folder holding a recent file. Then #56. Endpoint consent mockup comes on 28 Dec from the lead.
+- 2026-12-26 23:35: **Fellmann slides, second version** (Anton 655356986, answered 655357726): 9 slides, HRV, heart rate and sleep first, glucose optional, a trial shown on one example study (slide 3).
+  Drive `1w1qE878HlX78_PQwv9Al-nr4kYVRZUpV` (the first file is in the trash; its copy is in `data/output/fellmann-slides/v1/`). Waits on Anton: people, weeks and ratings a day on slide 7.
+  Label for the real app on made-up data, his words: "Real app, simulated data" (in the person's corrections).
+- **Next to build, offered to Anton as the default (not started):** night HRV and sleep as tracks a shared trial can collect (today glucose, heart rate and answers only), and sleep read from Health Connect
+  (new permission `READ_SLEEP`; today sleep comes only from a Samsung Health export). Then reminders for due questions. #58 onwards: file an issue first.
+- `fix/export-cleanup` is on main (561357c) for 0.1.48, branch gone.
