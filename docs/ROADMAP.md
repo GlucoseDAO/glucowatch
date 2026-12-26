@@ -55,7 +55,7 @@ the condition: the index publisher's support for images in a subdirectory, confi
 
 ## RM7 — Workout downloads tried on a real phone
 
-**State:** waits until 2026-12-27: the lead asks Livia for a run on a real phone (0.1.46 is out)
+**State:** waits until 2027-01-03: asked Livia on 2026-12-27 for a run on her phone with 0.1.47 (`#glucowatch > general`); the lead asks again on that date if no result came
 **Owner:** a maintainer
 
 `docs/workouts.md`: the live Strava and Google login, the browser's download completing, and the
