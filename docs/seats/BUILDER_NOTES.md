@@ -1845,3 +1845,7 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   (Anton 655290001): the lead's detailed one is `data/output/board-report/trials_architecture.png`; my simple one, four steps, is
   `data/output/trials-figure/distributed-trials.png` (script `trials.py` beside it, not in git). Asked Anton which to use (655290702);
   offered to redo the guessing screen on Livia's public record. The topic is the lead's.
+- 2026-12-26 16:25: **slides for Fellmann** (Anton 655291452): `data/output/fellmann-slides/` (`study.py` draws the workplace picture,
+  `build.py` writes the HTML and prints the PDF with Playwright's headless Chromium; not in git). On Drive in "Distributed trials":
+  `1P0H9EZZIHBhyjoxKUjYSAoAvMSc2S_ol`. Waits on Anton: the bracketed numbers on slide 7. Gap found: a shared trial carries glucose,
+  heart rate and answers only; meal contents, sleep, steps and question reminders are not built, though the draft's pilot logs meals.
