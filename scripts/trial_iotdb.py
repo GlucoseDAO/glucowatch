@@ -313,6 +313,14 @@ def claim_path(tid, who):
     return f'root.trial_claims.{short(tid)}.p{who}'
 
 
+def readable(tid, spec, who):
+    """What an invited person may read (core, IotdbClient.readable): the whole trial, or with the leaderboard off only their
+    own branch, and the host's where everyone guesses the host's readings."""
+    if spec.get('x-leaderboard') != 'off':
+        return [trial_path(tid)]
+    return [person_path(tid, who)] + ([person_path(tid, spec['x-subject'])] if spec.get('x-subject') else [])
+
+
 def invitation(db, tid, app_url, who=None, password=None):
     """A host's step: a login for one invited person, held to that person's branch of the trial, and the one
     string that carries it. The same statements the app's host view sends (core, IotdbClient.invite)."""
@@ -321,7 +329,8 @@ def invitation(db, tid, app_url, who=None, password=None):
     user, branch = f'u{who}', person_path(tid, who)
     db.run(f"create user {user} '{password}'")
     db.run(f'grant write_data, write_schema on {branch}.** to user {user}')
-    db.run(f'grant read_data, read_schema on {trial_path(tid)}.** to user {user}')
+    for path in readable(tid, find_trial(db, tid)[1], who):
+        db.run(f'grant read_data, read_schema on {path}.** to user {user}')
     db.run(f'grant read_data, read_schema on root.trial_info.** to user {user}')
     db.run(f'grant write_data, write_schema, read_data, read_schema on {claim_path(tid, who)}.** to user {user}')
     quote = lambda text: urllib.parse.quote(text, safe='')

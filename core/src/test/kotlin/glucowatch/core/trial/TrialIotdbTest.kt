@@ -104,6 +104,41 @@ class TrialIotdbTest {
         assertTrue("Anna''s lunch" in sql)
     }
 
+    private fun leaderboardOff(name: String, subject: String = "") =
+        TrialProtocol.parse("""{"title":"$name","x-leaderboard":"off",$subject"x-tracks":[{"track":"glucose"}]}""")
+
+    @Test fun `with the leaderboard off an invitation reads its own branch, and the host's only when the host streams`() {
+        fun reads(trial: TrialProtocol): List<String> {
+            val fake = Fake { ok }; IotdbClient(endpoint, fake).invite(trial, "a1", "T-abc-9x")
+            return fake.seen.mapNotNull { Regex("grant read_data, read_schema on (root\\.trials\\S*) ").find(it.body!!)?.groupValues?.get(1) }
+        }
+        val own = leaderboardOff("Own"); val streamed = leaderboardOff("Streamed", "\"x-subject\":\"host\",")
+        assertEquals(listOf("${TrialLayout.personPath(own.id, "a1")}.**"), reads(own))
+        assertEquals(listOf("${TrialLayout.personPath(streamed.id, "a1")}.**", "${TrialLayout.personPath(streamed.id, TrialProtocol.HOST)}.**"), reads(streamed))
+    }
+
+    /** Against a real server, only when one is named: IOTDB_TEST_URL, with its first login root / root. */
+    @Test fun `a real IoTDB keeps other people's data from an invitation when the leaderboard is off`() {
+        val url = System.getenv("IOTDB_TEST_URL") ?: return
+        val root = IotdbClient(TrialEndpoint(url, "root", "root")); val run = System.nanoTime().toString(36)
+        for (streamed in listOf(true, false)) for (board in listOf(true, false)) {
+            val trial = leaderboardOff("Rights $run", if (streamed) "\"x-subject\":\"host\"," else "").let { if (board) it.copy(leaderboard = true) else it }
+            val what = "streamed $streamed, leaderboard $board"
+            root.register(trial, 1_000)
+            root.claim(trial.id, "setup", "ab12", 1_000)   // as the server's setup, makes the claims database an invitation may not make
+            val a = "a$run${if (streamed) 1 else 0}${if (board) 1 else 0}"; val b = "b$a"
+            val (mine, other) = listOf(a, b).map { IotdbClient(root.invite(trial, it, "T-abcdefgh-9x")) }
+            root.insert(trial.id, TrialProtocol.HOST, "glucose", listOf(TrialRow(2_000, mapOf("value" to 99.0))))
+            assertTrue(mine.claim(trial.id, a, "ab12", 1_000), what)
+            for ((client, person) in listOf(mine to a, other to b)) client.insert(trial.id, person, "glucose", listOf(TrialRow(3_000, mapOf("value" to 100.0))))
+            assertEquals(trial, mine.protocol(trial.id), what)
+            fun sees(person: String) = runCatching { mine.readings(trial.id, person, "glucose", 0) }.getOrDefault(emptyList()).isNotEmpty()
+            assertEquals(listOf(true, board || streamed, board), listOf(sees(a), sees(TrialProtocol.HOST), sees(b)), "$what: own, host's, other's")
+            assertEquals(board, b in runCatching { mine.participants(trial.id) }.getOrDefault(emptySet()), "$what: who else takes part")
+            assertEquals(setOf(a, b), root.participants(trial.id) - TrialProtocol.HOST, what)
+        }
+    }
+
     @Test fun `an invitation makes a login held to the person's branch, in the order the server needs`() {
         val fake = Fake { ok }
         val made = IotdbClient(endpoint, fake).invite(trial, "a1b2c3d4", "T-abc-9x")
