@@ -1,0 +1,34 @@
+{
+ "file": {
+  "title": "Morning check",
+  "summary": "Three questions a day, no readings",
+  "x-tasks": [
+   {
+    "id": "sleep",
+    "kind": "question",
+    "prompt": "How did you sleep?",
+    "answer": "scale",
+    "min": 1,
+    "max": 5,
+    "when": "at",
+    "at": [
+     "08:00"
+    ]
+   },
+   {
+    "id": "fasting",
+    "kind": "measure",
+    "prompt": "Type your fasting fingerstick glucose",
+    "unit": "mmol/L",
+    "min": 1,
+    "max": 33,
+    "when": "at",
+    "at": [
+     "07:30"
+    ]
+   }
+  ]
+ },
+ "canonical": "{\"dot\":\"0.1\",\"organizer\":\"\",\"summary\":\"Three questions a day, no readings\",\"title\":\"Morning check\",\"type\":\"Protocol\",\"x-nonce\":\"\",\"x-tasks\":[{\"answer\":\"number\",\"at\":[\"07:30\"],\"choices\":[],\"every_s\":0,\"id\":\"fasting\",\"kind\":\"measure\",\"max\":33,\"min\":1,\"prompt\":\"Type your fasting fingerstick glucose\",\"unit\":\"mmol/L\",\"when\":\"at\"},{\"answer\":\"scale\",\"at\":[\"08:00\"],\"choices\":[],\"every_s\":0,\"id\":\"sleep\",\"kind\":\"question\",\"max\":5,\"min\":1,\"prompt\":\"How did you sleep?\",\"unit\":\"\",\"when\":\"at\"}],\"x-tracks\":[]}",
+ "id": "a63826b3cfd6a90ee79b5b8e90a3ea671760f929a6d6009dfa5a4df26cc605d4"
+}

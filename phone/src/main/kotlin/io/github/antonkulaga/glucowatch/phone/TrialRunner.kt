@@ -3,6 +3,9 @@ package io.github.antonkulaga.glucowatch.phone
 import android.content.Context
 import glucowatch.core.DemoData
 import glucowatch.core.link.LinkSource
+import glucowatch.core.LoggedTreatments
+import glucowatch.core.Treatment
+import glucowatch.core.trial.EventsOnce
 import glucowatch.core.trial.TrialArchive
 import glucowatch.core.trial.TrialBackends
 import glucowatch.core.trial.TrialBackend
@@ -12,6 +15,7 @@ import glucowatch.core.trial.Outgoing
 import glucowatch.core.trial.TrialProtocol
 import glucowatch.core.trial.TrialReading
 import glucowatch.core.trial.TrialRules
+import glucowatch.core.trial.TrialTask
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -35,7 +39,8 @@ internal class TrialRunner(
 
     /** What happened in one round, in words for the screen. */
     /** [ended]: the trial's time was up, and this round was its last: it took what there was up to that time and stopped it. */
-    data class Round(val sent: Int, val waiting: Int, val problem: String?, val ended: Boolean = false)
+    /** [kept] is false when the copy sent from was behind the store: nothing of it was saved or sent. */
+    data class Round(val sent: Int, val waiting: Int, val problem: String?, val ended: Boolean = false, val kept: Boolean = true)
 
     /** The latest readings of [track] this phone has, oldest first, from [fromMs] on. */
     suspend fun readings(track: String, fromMs: Long): List<TrialReading> = when (track) {
@@ -52,6 +57,27 @@ internal class TrialRunner(
     }
 
     /**
+     * The times of the events "after" questions follow, by kind, from a day back: carbs logged (a meal), an insulin
+     * dose the person gave (a loop's automatic doses are not theirs), and a workout's end. Meals and doses are the data
+     * source's and those logged on this phone, one logged in both counted once, as the forecast counts them.
+     */
+    suspend fun events(kinds: Set<String>, nowMs: Long): Map<String, List<Long>> {
+        val from = nowMs - HISTORY_MS
+        val treatments = if (kinds.any { it == TrialTask.MEAL || it == TrialTask.BOLUS }) {
+            val source = repository.refresh(maxAgeMs = 60_000L).treatments
+            val logged = withContext(Dispatchers.IO) { FoodLog(context).all() }
+                .map { Treatment(it.timeMillis, insulin = it.insulin, carbs = it.carbs, insulinKind = it.insulinKind) }
+            LoggedTreatments.forForecast(source, logged, null, nowMs, false).treatments.filter { it.timeMillis in from..nowMs }
+        } else emptyList()
+        return buildMap {
+            if (TrialTask.MEAL in kinds) put(TrialTask.MEAL, treatments.filter { it.carbs > 0 }.map { it.timeMillis })
+            if (TrialTask.BOLUS in kinds) put(TrialTask.BOLUS, treatments.filter { it.isBolus && !it.automatic }.map { it.timeMillis })
+            if (TrialTask.WORKOUT in kinds) put(TrialTask.WORKOUT,
+                withContext(Dispatchers.IO) { runCatching { WorkoutStore(context).entries() }.getOrDefault(emptyList()) }.map { it.end }.filter { it in from..nowMs })
+        }
+    }
+
+    /**
      * One round for every running trial of this phone: each kind of data is read once and handed to each
      * trial's session, which picks what that trial was promised; the rows go out with whatever waited from
      * earlier rounds. What cannot be sent now stays in that trial's outbox for the next round. A reading
@@ -63,6 +89,7 @@ internal class TrialRunner(
         // another account never gets them.
         val read = mutableMapOf<Pair<String, String>, List<TrialReading>>()
         val result = mutableMapOf<String, Round>()
+        val events = EventsOnce()
         for (entry in running) {
             val session = entry.session ?: continue
             // A copy behind the store (the screen's, after a background round; a background round's, after Stop on the
@@ -71,7 +98,8 @@ internal class TrialRunner(
             val settings = PhoneSettingsStore(context).load()
             val publishes = !entry.localOnly && !session.follows
             // Made-up numbers never leave the phone in a release build (D23); nor does anything with no source connected.
-            if (publishes && (!settings.connected || settings.demo && !BuildConfig.DEBUG)) {
+            // A questionnaire shares no readings, so it needs no source: its answers go whatever the phone is connected to.
+            if (publishes && !entry.trial.questionsOnly && (!settings.connected || settings.demo && !BuildConfig.DEBUG)) {
                 result[entry.id] = Round(0, 0, "Paused: connect your own glucose source to share it. Demo data is never shared.")
                 continue
             }
@@ -126,6 +154,18 @@ internal class TrialRunner(
                 if (out.rows.isNotEmpty()) fresh += out
             }
             if (store.rev(entry.id) != entry.rev) { result[entry.id] = Round(0, 0, null); continue }
+            // Events the trial's "after" questions follow: this phone's own meals, insulin doses and workouts, read for the
+            // account the trial belongs to. A follower of a streamed trial is asked after its own guesses only.
+            val kinds = session.trial.tasks.filter { it.`when` == TrialTask.AFTER && it.after != TrialTask.GUESS }.map { it.after }.toSet()
+            if (kinds.isNotEmpty() && !sourceChanged && session.running && !session.follows) {
+                val key = PhoneSettingsStore(context).load().accountKey
+                if (entry.acceptsSource(key)) {
+                    val got = runCatching { events.get(key, kinds) { events(it, nowMs) } }.getOrNull()
+                    // The account switched while they were read: no trial gets them, this one or a later one.
+                    if (PhoneSettingsStore(context).load().accountKey != key) events.forget(key)
+                    else got?.forEach { (kind, times) -> session.noteEvents(kind, times, at) }
+                }
+            }
             val ended = cut != null && session.running
             if (ended) { session.stop(cut!!); entry.endsAtMs = null }
             keep(entry, fresh, at)
@@ -137,8 +177,8 @@ internal class TrialRunner(
 
     /** Sends rows a session produced outside a round (a curve that was just locked), behind whatever waits. */
     suspend fun send(entry: TrialEntry, out: Outgoing): Round = sending.withLock {
-        keep(entry, listOf(out), System.currentTimeMillis())
-        deliver(entry)
+        if (keep(entry, listOf(out), System.currentTimeMillis())) deliver(entry)
+        else Round(0, 0, "Not saved: this trial was updated in the background at the same moment. Try again.", kept = false)
     }
 
     /**
@@ -158,8 +198,8 @@ internal class TrialRunner(
      * that produced them. Should the app stop between these, the rows are kept or sent again, which the server
      * takes as the same rows; the other order could lose them. A solo trial keeps its rows and sends nothing.
      */
-    private suspend fun keep(entry: TrialEntry, fresh: List<Outgoing>, nowMs: Long) {
-        if (!store.active(entry) || store.rev(entry.id) != entry.rev) return
+    private suspend fun keep(entry: TrialEntry, fresh: List<Outgoing>, nowMs: Long): Boolean {
+        if (!store.active(entry) || store.rev(entry.id) != entry.rev) return false
         val session = entry.session
         if (session != null) withContext(Dispatchers.IO) {
             val owner = TrialArchive.owner(entry.id, session.person)
@@ -174,7 +214,7 @@ internal class TrialRunner(
                 store.finishLegacyMigration(entry.id)
             }
         }
-        store.saveIfCurrent(entry)
+        return store.saveIfCurrent(entry)
     }
 
     /** Waits for a round or send in progress to finish: the screen reloads its trials after it. */
@@ -195,10 +235,15 @@ internal class TrialRunner(
             val batches = TrialArchive.readBatches(tracks.store, owner, left)
             waiting = left.sumOf { id -> batches[id]?.rows?.size ?: 0 }
             val client = try { backend(endpoint) } catch (e: TrialFailure) { problem = e.message; return@withContext }
-            while (left.isNotEmpty()) {
+            // What the server will not take (a server set up before a series existed) waits, and holds up nothing else:
+            // the rest of its track is not tried again this round, the other tracks go on.
+            val refused = mutableSetOf<String>()
+            var next = 0
+            while (next < left.size) {
                 if (!store.active(entry)) break
-                val batch = batches[left.first()]
-                if (batch == null) { left.removeAt(0); continue } // nothing usable was kept for it
+                val batch = batches[left[next]]
+                if (batch == null) { left.removeAt(next); continue } // nothing usable was kept for it
+                if (batch.track in refused) { next++; continue }
                 try {
                     // Checked before every chunk: a withdrawal or removal while a batch goes out stops it there.
                     for (chunk in batch.rows.chunked(400)) {
@@ -207,14 +252,15 @@ internal class TrialRunner(
                     }
                     if (!store.active(entry)) break
                     sent += batch.rows.size
-                    store.acknowledge(entry.id, left.first(), session.person, entry.rev)
-                    left.removeAt(0)
+                    store.acknowledge(entry.id, left[next], session.person, entry.rev)
+                    left.removeAt(next)
                 } catch (e: TrialFailure) {
-                    problem = e.message
-                    break
+                    problem = problem ?: e.message
+                    if (!e.refused) break
+                    refused += batch.track; next++
                 } catch (e: IllegalArgumentException) {
                     // A row the layout refuses can never be sent: it leaves the queue but stays kept on the phone.
-                    store.acknowledge(entry.id, left.removeAt(0), session.person, entry.rev)
+                    store.acknowledge(entry.id, left.removeAt(next), session.person, entry.rev)
                 }
             }
             waiting = left.sumOf { id -> batches[id]?.rows?.size ?: 0 }

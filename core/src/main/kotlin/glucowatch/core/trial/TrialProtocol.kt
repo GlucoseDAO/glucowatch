@@ -70,6 +70,112 @@ data class TrialConsent(
 }
 
 /**
+ * A model a trial compares every guess on [track] against (docs/trial-protocol.md, `x-models`): its forecast for the
+ * same moment is scored beside the person's. [sha256] is the hash of the model's file (an ONNX model the participant
+ * imports), so everyone compares against the same weights; empty names one of the app's own predictors by [name].
+ */
+data class TrialModel(val track: String, val name: String, val sha256: String = "") {
+    init {
+        if (name.isBlank()) throw BadTrial("A model in x-models needs a name")
+        if (sha256.isNotEmpty() && !SHA256.matches(sha256)) throw BadTrial("x-models.sha256 is 64 lowercase hex digits or left out")
+    }
+    /** True for one of the app's own predictors, false for a model file the participant brings. */
+    val builtIn: Boolean get() = sha256.isEmpty()
+
+    private companion object { val SHA256 = Regex("^[0-9a-f]{64}$") }
+}
+
+/**
+ * Something a trial asks a person besides their readings (docs/trial-protocol.md, `x-tasks`). A [QUESTION] is
+ * answered on a [SCALE] from [min] to [max], as a [NUMBER], one of [choices], or as a short [TEXT]. A [MEASURE] asks
+ * for a value the person takes themselves ("type your fingerstick glucose") in [unit]; it is always a [NUMBER] and
+ * is kept as a track of its own. Asked [JOIN] once, with each [GUESS], [EVERY] [everyS] seconds while the
+ * session runs, [AT] each local time of day in [at] ("08:00"), or [AFTER] each event of kind [after] (a meal, an
+ * insulin dose, a workout or a locked guess) once [delayS] seconds have passed. Each answer is stored in the
+ * person's branch as series [id].
+ */
+data class TrialTask(
+    val id: String,
+    val kind: String,
+    val prompt: String,
+    val answer: String,
+    val `when`: String,
+    val min: Int = 0,
+    val max: Int = 0,
+    val choices: List<String> = emptyList(),
+    val unit: String = "",
+    val everyS: Int = 0,
+    /** For an [AT] task, the local times of day it is asked at, "HH:MM", sorted. */
+    val at: List<String> = emptyList(),
+    /** For an [AFTER] task, the event that starts it: [MEAL], [BOLUS], [WORKOUT] or [GUESS]. */
+    val after: String = "",
+    /** For an [AFTER] task, how long after the event it is asked, 0 to a day. */
+    val delayS: Int = 0,
+) {
+    init {
+        if (!ID.matches(id)) throw BadTrial("A task's id is a short name of letters, digits and _")
+        if (kind !in setOf(QUESTION, MEASURE)) throw BadTrial("$id.kind is \"$QUESTION\" or \"$MEASURE\"")
+        if (prompt.isBlank()) throw BadTrial("$id.prompt is the text a person answers")
+        if (answer !in setOf(SCALE, NUMBER, CHOICE, TEXT)) throw BadTrial("$id.answer is scale, number, choice or text")
+        if (`when` !in setOf(JOIN, GUESS, EVERY, AT, AFTER)) throw BadTrial("$id.when is join, guess, every, at or after")
+        if (kind == MEASURE && (answer != NUMBER || unit.isBlank())) throw BadTrial("$id: a measurement is a number with a unit")
+        if (answer == SCALE && (min >= max || max - min > 100)) throw BadTrial("$id: a scale runs from min to a higher max, at most 100 apart")
+        if (answer == NUMBER && min >= max) throw BadTrial("$id: a number has a min below its max")
+        if (answer in setOf(TEXT, CHOICE) && (min != 0 || max != 0)) throw BadTrial("$id: min and max belong to a scale or a number")
+        if (answer == CHOICE && (choices.size !in 2..8 || choices.any { it.isBlank() } || choices.toSet().size != choices.size)) throw BadTrial("$id: a choice has 2 to 8 different options")
+        if (answer != CHOICE && choices.isNotEmpty()) throw BadTrial("$id: choices belong to a choice")
+        if (`when` == EVERY && everyS !in 900..604800) throw BadTrial("$id.every_s is 900 to 604800 seconds (a week)")
+        if (`when` != EVERY && everyS != 0) throw BadTrial("$id.every_s belongs to a task asked every so often")
+        if (`when` == AT && (at.size !in 1..8 || at.any { !TIME.matches(it) } || at.toSet().size != at.size || at != at.sorted()))
+            throw BadTrial("$id.at is 1 to 8 different times of day, each HH:MM from 00:00 to 23:59")
+        if (`when` != AT && at.isNotEmpty()) throw BadTrial("$id.at belongs to a task asked at times of day")
+        if (`when` == AFTER && after !in EVENTS) throw BadTrial("$id.after is meal, bolus, workout or guess")
+        if (`when` == AFTER && delayS !in 0..86400) throw BadTrial("$id.delay_s is 0 to 86400 seconds (a day)")
+        if (`when` != AFTER && (after.isNotEmpty() || delayS != 0)) throw BadTrial("$id.after and delay_s belong to a task asked after an event")
+    }
+
+    /** The local times of [at] as hours and minutes. */
+    val times: List<java.time.LocalTime> get() = at.map { java.time.LocalTime.parse(it) }
+
+    companion object {
+        const val QUESTION = "question"
+        const val MEASURE = "measure"
+        const val SCALE = "scale"
+        const val NUMBER = "number"
+        const val CHOICE = "choice"
+        const val TEXT = "text"
+        const val JOIN = "join"
+        const val GUESS = "guess"
+        const val EVERY = "every"
+        const val AT = "at"
+        const val AFTER = "after"
+        /** Events an [AFTER] task follows: carbs logged, an insulin dose the person gave, the end of a workout, a locked guess. */
+        const val MEAL = "meal"
+        const val BOLUS = "bolus"
+        const val WORKOUT = "workout"
+        val EVENTS = setOf(MEAL, BOLUS, WORKOUT, GUESS)
+        /** "08:00", "08:00 and 20:00", "08:00, 12:00 and 20:00". */
+        fun spoken(items: List<String>): String = if (items.size <= 1) items.joinToString("") else items.dropLast(1).joinToString(", ") + " and " + items.last()
+
+        /** "2 h after each meal", "right after each insulin dose", "90 min after each workout". */
+        fun afterWords(task: TrialTask): String {
+            val event = when (task.after) { MEAL -> "meal"; BOLUS -> "insulin dose"; WORKOUT -> "workout"; else -> "locked guess" }
+            val d = task.delayS
+            val delay = when {
+                d == 0 -> "right"
+                d % 3600 == 0 -> "${d / 3600} h"
+                d % 60 == 0 -> "${d / 60} min"
+                else -> "$d s"
+            }
+            return "$delay after each $event"
+        }
+
+        private val TIME = Regex("^([01][0-9]|2[0-3]):[0-5][0-9]$")
+        private val ID = Regex("^[A-Za-z0-9_]{1,32}$")
+    }
+}
+
+/**
  * A trial file: the tracks it asks people for, sorted by name. Its [id] is the SHA-256 of its canonical JSON, so everyone who runs a trial runs the same
  * rules, and a changed rule is another trial. `scripts/trial_rules.py` is the same thing in Python; both are
  * tested on the same files and must give the same canonical text and id.
@@ -88,10 +194,29 @@ data class TrialProtocol(
     val subject: String = "",
     /** The host's consent form, or null for a trial that asks for none. */
     val consent: TrialConsent? = null,
+    /**
+     * The id of the trial this one is an edited version of, or empty for a first version. Part of the file, so a
+     * version's id fixes its whole line of descent, and a group can see which trial it replaced and what changed
+     * ([changesFrom]).
+     */
+    val previous: String = "",
+    /** The models every guess is compared against, sorted by track, name and hash; written only when there are some. */
+    val models: List<TrialModel> = emptyList(),
+    /** The questions and measurement requests, sorted by id; written only when there are some. */
+    val tasks: List<TrialTask> = emptyList(),
+    /**
+     * False when the host turned the leaderboard off: the app then shows a participant only their own results, and the
+     * host everyone's. Written only when off, so trials made before it keep their ids. It hides the ranking in the
+     * app and nothing more: what an invitation may read on the server is not changed by it.
+     */
+    val leaderboard: Boolean = true,
 ) {
 
     /** True when every participant guesses the [subject]'s readings rather than their own. */
     val streamed: Boolean get() = subject.isNotEmpty()
+
+    /** A questionnaire: questions and measurements only, no readings, no guesses and no scores. */
+    val questionsOnly: Boolean get() = tracks.isEmpty()
 
     /** The tracks people draw guesses for; the others are only shared. */
     val predicted: List<TrialRules> get() = tracks.filter { it.predict }
@@ -113,8 +238,42 @@ data class TrialProtocol(
             append(",\"purpose\":").append(quote(it.purpose))
             append(",\"retention_days\":").append(it.retentionDays).append('}')
         }
+        if (!leaderboard) append(",\"x-leaderboard\":").append(quote(OFF))
+        if (models.isNotEmpty()) {
+            append(",\"x-models\":[")
+            models.forEachIndexed { index, model ->
+                if (index > 0) append(',')
+                append("{\"name\":").append(quote(model.name))
+                append(",\"sha256\":").append(quote(model.sha256))
+                append(",\"track\":").append(quote(model.track)).append('}')
+            }
+            append(']')
+        }
         append(",\"x-nonce\":").append(quote(nonce))
+        if (previous.isNotEmpty()) append(",\"x-previous\":").append(quote(previous))
         if (subject.isNotEmpty()) append(",\"x-subject\":").append(quote(subject))
+        if (tasks.isNotEmpty()) {
+            append(",\"x-tasks\":[")
+            tasks.forEachIndexed { index, task ->
+                if (index > 0) append(',')
+                // "after", "at" and "delay_s" are written only for the tasks that use them, so files made before them keep their ids.
+                append('{')
+                if (task.`when` == TrialTask.AFTER) append("\"after\":").append(quote(task.after)).append(',')
+                append("\"answer\":").append(quote(task.answer))
+                if (task.`when` == TrialTask.AT) append(",\"at\":[").append(task.at.joinToString(",") { quote(it) }).append(']')
+                append(",\"choices\":[").append(task.choices.joinToString(",") { quote(it) }).append(']')
+                if (task.`when` == TrialTask.AFTER) append(",\"delay_s\":").append(task.delayS)
+                append(",\"every_s\":").append(task.everyS)
+                append(",\"id\":").append(quote(task.id))
+                append(",\"kind\":").append(quote(task.kind))
+                append(",\"max\":").append(task.max)
+                append(",\"min\":").append(task.min)
+                append(",\"prompt\":").append(quote(task.prompt))
+                append(",\"unit\":").append(quote(task.unit))
+                append(",\"when\":").append(quote(task.`when`)).append('}')
+            }
+            append(']')
+        }
         append(",\"x-tracks\":[")
         tracks.forEachIndexed { index, rules ->
             if (index > 0) append(',')
@@ -136,15 +295,131 @@ data class TrialProtocol(
         MessageDigest.getInstance("SHA-256").digest(canonical().toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     }
 
+    /** This trial as an edit of [earlier]: the same rules until changed, and [previous] set to [earlier]'s id. */
+    fun editOf(earlier: TrialProtocol): TrialProtocol = copy(previous = earlier.id)
+
+    /**
+     * Where this version stands among the trials a phone already holds ([known]): the same trial, the version it
+     * replaces, or a version that replaces it. Only direct links are seen: a phone that skipped a version in
+     * between holds neither end of that link.
+     */
+    fun lineage(known: Collection<TrialProtocol>): Lineage = Lineage(
+        same = known.any { it.id == id },
+        replaces = previous.takeIf { it.isNotEmpty() }?.let { p -> known.firstOrNull { it.id == p } },
+        replacedBy = known.firstOrNull { it.previous == id },
+    )
+
+    /** How a trial file relates to the versions a phone holds; see [lineage]. */
+    data class Lineage(val same: Boolean, val replaces: TrialProtocol?, val replacedBy: TrialProtocol?)
+
+    /**
+     * This trial's rules for a person to play on their own: the same tracks, models and questions, under a new
+     * [nonce] so it is a trial of its own, never the shared one. No consent form and no subject, since nothing leaves
+     * the phone and there is no host's stream; not an edit of anything, and no leaderboard to turn off.
+     */
+    fun soloCopy(nonce: String = newNonce()): TrialProtocol =
+        parse(copy(nonce = nonce, previous = "", consent = null, subject = "", leaderboard = true).canonical())
+
+    /**
+     * What changed from [earlier] to this version, one plain line each, in a fixed order, for a join page or a
+     * group's chat: empty when the two are the same trial. Says nothing of [nonce] and [previous], which are not rules.
+     */
+    fun changesFrom(earlier: TrialProtocol, label: (String) -> String = { it }): List<String> = buildList {
+        if (title != earlier.title) add("Title: \"${earlier.title}\" is now \"$title\"")
+        if (summary != earlier.summary) add("The description changed")
+        if (organizer != earlier.organizer) add("Organiser: \"${earlier.organizer}\" is now \"$organizer\"")
+        if (subject != earlier.subject) add(if (streamed) "Everyone now guesses the host's readings" else "Everyone now guesses their own readings")
+        if (consent != earlier.consent) add(when {
+            earlier.consent == null -> "A consent form was added"
+            consent == null -> "The consent form was removed"
+            else -> "The consent form changed: read it again before you join"
+        })
+        if (leaderboard != earlier.leaderboard) add(if (leaderboard) "The leaderboard is now on: everyone sees how everyone did, by number" else "The leaderboard is now off: you see only your own results")
+        val before = earlier.tracks.associateBy { it.track }
+        val after = tracks.associateBy { it.track }
+        for (name in (before.keys + after.keys).sorted()) {
+            val old = before[name]
+            val new = after[name]
+            when {
+                old == null -> add("Track added: ${label(name)}${if (new!!.predict) ", guessed" else ", shared only"}")
+                new == null -> add("Track removed: ${label(name)}")
+                old != new -> add("Track ${label(name)}: " + trackChanges(old, new).joinToString(", "))
+            }
+        }
+        val oldModels = earlier.models.associateBy { it.track to it.name }
+        val newModels = models.associateBy { it.track to it.name }
+        for (key in (oldModels.keys + newModels.keys).sortedWith(compareBy({ it.first }, { it.second }))) {
+            val old = oldModels[key]
+            val new = newModels[key]
+            when {
+                old == null -> add("Model added: ${new!!.name} on ${label(new.track)}")
+                new == null -> add("Model removed: ${old.name} on ${label(old.track)}")
+                old != new -> add("Model ${new.name} on ${label(new.track)}: " + when {
+                    new.builtIn -> "now the app's own"
+                    old.builtIn -> "now a model file you import"
+                    else -> "a different model file"
+                })
+            }
+        }
+        val oldTasks = earlier.tasks.associateBy { it.id }
+        val newTasks = tasks.associateBy { it.id }
+        for (taskId in (oldTasks.keys + newTasks.keys).sorted()) {
+            val old = oldTasks[taskId]
+            val new = newTasks[taskId]
+            when {
+                old == null -> add("${if (new!!.kind == TrialTask.MEASURE) "Measurement" else "Question"} added: ${new.prompt}")
+                new == null -> add("${if (old.kind == TrialTask.MEASURE) "Measurement" else "Question"} removed: ${old.prompt}")
+                old != new -> add("${if (new.kind == TrialTask.MEASURE) "Measurement" else "Question"} \"${new.prompt}\": " + taskChanges(old, new).joinToString(", "))
+            }
+        }
+    }
+
+    private fun trackChanges(old: TrialRules, new: TrialRules): List<String> = buildList {
+        if (old.predict != new.predict) add(if (new.predict) "now guessed" else "now shared only")
+        if (old.horizonS != new.horizonS) add("guesses cover ${minutes(new.horizonS)} (was ${minutes(old.horizonS)})")
+        if (old.stepS != new.stepS) add("a point every ${minutes(new.stepS)} (was ${minutes(old.stepS)})")
+        if (old.startInS != new.startInS) add("a guess starts ${minutes(new.startInS)} ahead (was ${minutes(old.startInS)})")
+        if (old.smoothS != new.smoothS) add("judged on ${if (new.smoothS > 0) "a ${minutes(new.smoothS)} average" else "the nearest reading"}")
+        if (old.low != new.low || old.high != new.high) add("values ${new.low} to ${new.high} ${new.unit}")
+        if (old.unit != new.unit) add("unit ${new.unit} (was ${old.unit})")
+    }
+
+    private fun taskChanges(old: TrialTask, new: TrialTask): List<String> = buildList {
+        if (old.prompt != new.prompt) add("was \"${old.prompt}\"")
+        if (old.kind != new.kind) add(if (new.kind == TrialTask.MEASURE) "now a measurement" else "now a question")
+        if (old.`when` != new.`when` || old.everyS != new.everyS || old.at != new.at || old.after != new.after || old.delayS != new.delayS) add("asked ${asked(new)} (was ${asked(old)})")
+        if (old.answer != new.answer) add("answered as ${new.answer} (was ${old.answer})")
+        if (old.min != new.min || old.max != new.max) add("from ${new.min} to ${new.max} (was ${old.min} to ${old.max})")
+        if (old.choices != new.choices) add("options: ${new.choices.joinToString(" / ")} (was ${old.choices.joinToString(" / ")})")
+        if (old.unit != new.unit) add("unit ${new.unit} (was ${old.unit})")
+    }
+
+    private fun asked(task: TrialTask): String = when (task.`when`) {
+        TrialTask.JOIN -> "once, when joining"
+        TrialTask.GUESS -> "with each guess"
+        TrialTask.AT -> "at " + TrialTask.spoken(task.at)
+        TrialTask.AFTER -> TrialTask.afterWords(task)
+        else -> when {
+            task.everyS % 86400 == 0 -> if (task.everyS == 86400) "every day" else "every ${task.everyS / 86400} days"
+            task.everyS % 3600 == 0 -> if (task.everyS == 3600) "every hour" else "every ${task.everyS / 3600} hours"
+            else -> "every ${minutes(task.everyS)}"
+        }
+    }
+
+    private fun minutes(seconds: Int): String = if (seconds % 60 == 0) "${seconds / 60} min" else "$seconds s"
+
     companion object {
         /** The [subject] of a trial whose host streams the readings everyone guesses; also the host's branch on the server. */
         const val HOST = "host"
+        /** The one value of "x-leaderboard" that says something; a trial with a leaderboard leaves the field out. */
+        const val OFF = "off"
         private val TRACK = Regex("^[A-Za-z0-9_]{1,32}$")
         private val BLANKS = Regex("[ \t\n\r]+")
         private val WHOLE = Regex("^-?[0-9]{1,9}$")
         private val NONCE = Regex("^[A-Za-z0-9]{0,32}$")
+        private val PREVIOUS = Regex("^([0-9a-f]{64})?$")
         /** The extension fields this app reads. A trial with another one is refused: its rules would be ignored. */
-        val KNOWN_EXTENSIONS = setOf("x-consent", "x-nonce", "x-prediction", "x-subject", "x-tracks")
+        val KNOWN_EXTENSIONS = setOf("x-consent", "x-leaderboard", "x-models", "x-nonce", "x-prediction", "x-previous", "x-subject", "x-tasks", "x-tracks")
 
         private class Defaults(val unit: String, val startInS: Int, val horizonS: Int, val stepS: Int, val smoothS: Int, val low: Int, val high: Int)
 
@@ -167,8 +442,11 @@ data class TrialProtocol(
             // One "x-prediction" object in place of the list is a trial of that one predicted track.
             val named = body["x-tracks"]?.takeIf { it !is JsonNull }
             val listed = if (named != null) (named as? JsonArray)?.toList() else (body["x-prediction"] as? JsonObject)?.let { listOf(it) }
-            if (listed.isNullOrEmpty()) throw BadTrial("A trial needs \"x-tracks\", a list of at least one track")
-            if (listed.size > 16) throw BadTrial("A trial has at most 16 tracks")
+            if (listed == null && named != null) throw BadTrial("x-tracks is a list")
+            // A questionnaire has no track: "x-tracks" is then empty or left out, and "x-tasks" holds its questions.
+            if (listed.isNullOrEmpty() && list(body["x-tasks"], "x-tasks", 20).isEmpty())
+                throw BadTrial("A trial needs \"x-tracks\", a list of at least one track, or \"x-tasks\", at least one question")
+            if ((listed?.size ?: 0) > 16) throw BadTrial("A trial has at most 16 tracks")
             val nonce = when (val raw = body["x-nonce"]) {
                 null -> ""
                 else -> (raw as? JsonPrimitive)?.takeIf { it.isString && NONCE.matches(it.content) }?.content ?: throw BadTrial("x-nonce is at most 32 letters and digits")
@@ -187,16 +465,69 @@ data class TrialProtocol(
                 }
                 else -> throw BadTrial("x-consent is an object")
             }
-            return of(title, text(body["summary"], 400), text(body["organizer"], 80), listed.map(::track), nonce, subject, consent)
+            val leaderboard = when (val raw = body["x-leaderboard"]) {
+                null -> true
+                else -> (raw as? JsonPrimitive)?.takeIf { it.isString && it.content in setOf("", OFF) }?.content?.isEmpty() ?: throw BadTrial("x-leaderboard is \"$OFF\" or left out")
+            }
+            val previous = when (val raw = body["x-previous"]) {
+                null -> ""
+                else -> (raw as? JsonPrimitive)?.takeIf { it.isString && PREVIOUS.matches(it.content) }?.content ?: throw BadTrial("x-previous is the id of an earlier version: 64 lowercase hex digits")
+            }
+            val models = list(body["x-models"], "x-models", 8).map { item ->
+                val raw = item as? JsonObject ?: throw BadTrial("A model in x-models is a JSON object")
+                TrialModel(text(raw["track"], 32), text(raw["name"], 60), text(raw["sha256"], 64))
+            }
+            val tasks = list(body["x-tasks"], "x-tasks", 20).map(::task)
+            return of(title, text(body["summary"], 400), text(body["organizer"], 80), listed.orEmpty().map(::track), nonce, subject, consent,
+                previous, models, tasks, leaderboard)
+        }
+
+        private fun list(value: JsonElement?, key: String, most: Int): List<JsonElement> = when (value) {
+            null, is JsonNull -> emptyList()
+            is JsonArray -> value.toList().also { if (it.size > most) throw BadTrial("$key has at most $most entries") }
+            else -> throw BadTrial("$key is a list")
+        }
+
+        private fun task(item: JsonElement): TrialTask {
+            val raw = item as? JsonObject ?: throw BadTrial("A task in x-tasks is a JSON object")
+            fun whole(key: String): Int {
+                val value = raw[key] ?: return 0
+                return (value as? JsonPrimitive)?.takeIf { !it.isString && WHOLE.matches(it.content) }?.content?.toInt()
+                    ?: throw BadTrial("x-tasks.$key is a whole number")
+            }
+            val choices = list(raw["choices"], "x-tasks.choices", 8).map { text(it, 40) }
+            val kind = text(raw["kind"], 16)
+            return TrialTask(text(raw["id"], 32), kind, text(raw["prompt"], 200),
+                text(raw["answer"], 16).ifEmpty { if (kind == TrialTask.MEASURE) TrialTask.NUMBER else "" },
+                text(raw["when"], 16), whole("min"), whole("max"), choices, text(raw["unit"], 24), whole("every_s"),
+                list(raw["at"], "x-tasks.at", 8).map { text(it, 5) }.sorted(), text(raw["after"], 16), whole("delay_s"))
         }
 
         /** A trial from its parts, as the app's own screens make one: the tracks sorted by name, each named once. */
-        fun of(title: String, summary: String, organizer: String, tracks: List<TrialRules>, nonce: String = "", subject: String = "", consent: TrialConsent? = null): TrialProtocol {
+        fun of(
+            title: String, summary: String, organizer: String, tracks: List<TrialRules>, nonce: String = "", subject: String = "",
+            consent: TrialConsent? = null, previous: String = "", models: List<TrialModel> = emptyList(), tasks: List<TrialTask> = emptyList(),
+            leaderboard: Boolean = true,
+        ): TrialProtocol {
             val sorted = tracks.sortedBy { it.track }
+            if (sorted.isEmpty() && tasks.isEmpty()) throw BadTrial("A trial needs a track or a question")
+            if (sorted.isEmpty() && subject.isNotEmpty()) throw BadTrial("A trial that streams the host's readings needs a track")
             if (sorted.map { it.track }.toSet().size != sorted.size) throw BadTrial("A track is named once in a trial")
+            // These names are the app's own devices beside a person's tracks: their agreement and how much they answered.
+            (sorted.map { it.track } + tasks.map { it.id }).firstOrNull { it in TrialLayout.RESERVED }?.let { throw BadTrial("$it is a name the app keeps for itself; choose another") }
             if (!NONCE.matches(nonce)) throw BadTrial("x-nonce is at most 32 letters and digits")
             if (subject !in setOf("", HOST)) throw BadTrial("x-subject is \"$HOST\" or left out")
-            return TrialProtocol(title, summary, organizer, sorted, nonce, subject, consent)
+            if (!PREVIOUS.matches(previous)) throw BadTrial("x-previous is the id of an earlier version: 64 lowercase hex digits")
+            val guessed = sorted.filter { it.predict }.map { it.track }.toSet()
+            models.firstOrNull { it.track !in guessed }?.let { throw BadTrial("Model ${it.name} compares on ${it.track}, which this trial does not guess") }
+            val sortedModels = models.sortedWith(compareBy({ it.track }, { it.name }, { it.sha256 }))
+            if (sortedModels.toSet().size != sortedModels.size) throw BadTrial("A model is listed once in a trial")
+            // Results name a model by its name: two models of one name on a track would be one row (gluco-astra, 654441786).
+            if (sortedModels.map { it.track to it.name.lowercase() }.toSet().size != sortedModels.size) throw BadTrial("Two models on one track need different names")
+            val sortedTasks = tasks.sortedBy { it.id }
+            if (sortedTasks.map { it.id }.toSet().size != sortedTasks.size) throw BadTrial("A task's id is used once in a trial")
+            sortedTasks.firstOrNull { it.id in sorted.map { t -> t.track } }?.let { throw BadTrial("Task ${it.id} has the name of a track") }
+            return TrialProtocol(title, summary, organizer, sorted, nonce, subject, consent, previous, sortedModels, sortedTasks, leaderboard)
         }
 
         /**

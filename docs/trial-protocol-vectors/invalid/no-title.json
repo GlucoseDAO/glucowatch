@@ -1,0 +1,8 @@
+{
+ "file": {
+  "x-prediction": {
+   "track": "glucose"
+  }
+ },
+ "refused": "title"
+}

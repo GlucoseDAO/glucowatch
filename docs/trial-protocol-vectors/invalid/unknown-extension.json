@@ -1,0 +1,10 @@
+{
+ "file": {
+  "title": "x",
+  "x-prediction": {
+   "track": "glucose"
+  },
+  "x-rounds": {}
+ },
+ "refused": "x-rounds"
+}

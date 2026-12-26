@@ -52,6 +52,53 @@ belongs to the data source/account it started with: switch back to continue it a
 source change, or create a new trial. Existing results stay available locally. Other shared
 trials retain their own separate sharing choices.
 
+### A trial file someone sent you
+
+A trial is one small JSON file ([the trial file](trial-protocol.md)). Open one from a file
+manager or a chat, share it to GlucoWatch, or tap **Open a trial file** on the Trials screen.
+The phone shows what it asks for: the tracks you guess or share, the models your guesses are
+compared with and its questions. A file that is not a trial says why.
+
+When the file is a new version of a trial you already have (its `x-previous` names that
+version), **What changed since the version you have** lists each change in plain words: a
+title, a longer guess, a track, model or question added or removed. A file older than the one
+you hold says so.
+
+**Play it on my own** makes a solo trial on the file's rules. It gets an id of its own, has
+no consent form and no host's stream, and sends nothing; it is never the shared trial. To take
+part in the shared trial, open the invitation link or QR code from its host: a file carries no
+server.
+
+To pass a trial on, open it and use **Pass on the rules**: **Show the rules as a QR code** (another phone's camera
+opens GlucoWatch at the trial file), **Send the rules to someone** (Android's share menu), **Save the rules as a
+file**, or **Edit the rules as a new version**, which changes the title, the description or how far ahead you guess
+and names the version it replaces. The file and the code hold the rules only, never readings, answers or results,
+and they let nobody into a shared trial: that takes an invitation from its host. Above **Play it on my own** the
+page says that nothing leaves the phone.
+
+### Questions and measurements
+
+A trial may ask questions besides your readings: once when you take part, with each guess you lock, every so
+often while it runs (a fingerstick value every hour, for example), at set times of day (08:00 and 20:00), or a
+while after something happens: a meal you logged, an insulin dose, the end of a workout, or a guess you locked
+("2 h after each meal"). The question's card says which time or which meal it is for. A question after an event
+is asked once for each event, and each one stays until you answer or skip it, or a day passes: two meals an hour
+apart give two cards. A question at a time of day shows only for the latest time that passed; when the next time
+comes, it takes the place of an unanswered earlier one. An answer always goes to the card you typed it on: if that
+asking has passed by the time you tap **Save answers**, the app says so and saves nothing for it. Meals and doses are read
+from your own data source on this phone, and workouts from the ones the app has. They show on the trial's page under the start
+button. Every answer starts blank, and a measurement shows its unit beside the field. **Save answers** keeps the
+ones you answered and leaves blank ones for later; **Skip this question** skips one asking, and a question about a
+guess never touches the guess. In a solo trial the answers stay on the phone. In a shared trial a number or a
+choice goes to the trial under your participant number; a written answer stays on the phone.
+
+### A questionnaire
+
+A trial file may ask only questions: no readings, no guesses and no scores (its `x-tracks` is empty or left
+out). Its page shows the questions and your latest answers, and **Start the questionnaire** begins the times
+and events they are asked after. Played on your own, the answers stay on the phone; in a shared one, number and
+choice answers go to the trial as above. The app does not notify you: due questions wait on the page until you open it.
+
 ## What the phone keeps
 
 From **0.1.22**, readings, locked guesses and results are archived without an age or count limit until
@@ -107,6 +154,7 @@ This table applies to host/join trials. Solo trials send none of these records.
 | Readings of a kind of data you ticked **Share** for | Only readings taken between **Start sharing** and **Stop sharing**; the last of them may be delivered a moment after you stop | Your own branch of that trial on its server |
 | The curve you drew, when you lock it | At the moment you lock it | The same branch |
 | How far off the guess was, and how far off "no change" was | When the guessed time has passed | The same branch |
+| Your answer to a number, scale or choice question, with the time of day or the meal, dose or workout it was asked for | When you tap **Save answers** | The same branch; a written answer never leaves the phone |
 | Anything else: your history from before Start, other kinds of data, your name, your source's login | Never | Nowhere |
 
 You appear in a trial under a made-up id such as `p3a096533`, new for every trial, so two trials cannot be
@@ -120,22 +168,32 @@ You need a trial server and its host login (see [Run a trial server](#run-a-tria
 2. Give the trial a title.
 3. For each kind of data, tick **Share** if the trial asks people for it, and **Predict** if people also draw
    guesses for it.
-4. Enter the server's address and the host login, and tap **Create**. The app stores the trial's rules on the
-   server.
-
-
-   If your institution asks for consent (GDPR or an ethics board), fill **Data protection** first: who is
+4. Choose whose readings people guess: **Everyone guesses their own**, which is chosen already, or
+   **Everyone guesses mine** ([a trial for people without a sensor](#a-trial-for-people-without-a-sensor)).
+5. For a study, turn on **This is a research study**. It adds a consent form with suggested text: who is
    responsible for the data, a contact for questions, withdrawal and deletion, the purpose, how many days the
-   data is kept, and optionally the legal basis and a link to your information sheet. See
-   [Consent and data protection](#consent-and-data-protection).
-5. On the trial's page, choose how many people to invite and tap **Make invitations**. Each invitation is one
+   data is kept, and optionally the legal basis and a link to your information sheet. Check the suggestions
+   against what your institution asks for. See [Consent and data protection](#consent-and-data-protection).
+6. Leave **Show people a leaderboard** on, or turn it off so that each person sees only their own results
+   ([Without a leaderboard](#without-a-leaderboard)). The research switch does not change it.
+7. Enter the server's address and the host login, and tap **Create**. The app stores the trial's rules on the
+   server.
+8. On the trial's page, choose how many people to invite and tap **Make invitations**. Each invitation is one
    link. Send each person their own, with **Share** or **Copy**.
-6. To take part in your shared trial, tap **Take part myself**. You join through an invitation
+9. To take part in your shared trial, tap **Take part myself**. You join through an invitation
    of your own, like everyone else. For a game with no server or other players, use
    [Play on my own](#play-on-my-own) instead.
 
 
-The page also says how many people have sent data so far, and marks each invitation once its person has.
+**Who has done how much**, on the same page, has a row for each person you invited: how many guesses they locked, how
+many of those have a score, how many questions they answered, and when they last sent something. **Refresh** reads it
+again. A person who withdrew their consent is marked "withdrew".
+
+**Export the results** makes one file of everyone's readings, guesses, scores, answers and consent, as **CSV** for a
+spreadsheet or **Parquet** for Python, R and other analysis tools. Both hold the same rows and columns; people are
+numbers, never names. The phone then asks where to save the file or whom to send it to. Written notes are not in it:
+they never leave the participants' phones. A person who withdrew stays in the file, marked "withdrawn" in the
+`consent` column, until their data is deleted on the server.
 
 An invitation lets its holder into this one trial, and they can write only their own readings there. The
 people you invite never see the server's address or any login.
@@ -147,7 +205,8 @@ You need nothing but the invitation link the host sent you.
 1. Open the invitation link on your phone (tap it in a chat, or scan its QR code), or open **Trials**, tap **Join a
    trial** and paste it.
 2. The app shows what the trial asks for. Untick anything you do not want to share. **Predict** can only be
-   ticked for data you share.
+   ticked for data you share. Right above **Join**, **What Join sends** lists what goes to which server as the
+   boxes stand now, and what stays on the phone (written answers always do).
 3. Tap **Join**, and **Start** when you are ready.
 
 
@@ -186,7 +245,7 @@ participants need nothing but the app and their invitation. This suits a worksho
 
 1. Open **Trials**, tap **Host a trial**, give it a title and tick what everyone guesses (glucose, heart rate or
    both).
-2. Tick **Everyone guesses my readings**.
+2. Under **Whose readings do people guess?**, choose **Everyone guesses mine**.
 3. Enter the server's address, the host login and its password, and tap **Create**.
 4. On the trial's page, make the invitations (one per participant) and send each person their own.
 5. Tap **Stream my readings**. Your phone sends the last three hours of the ticked data at once, so the
@@ -210,8 +269,8 @@ What a streamed trial sends:
 | The host | Readings of the ticked data: the three hours before **Stream my readings**, then while streaming | The host's branch of the trial (`phost`) |
 | A participant | The curves they draw and their scores. None of the participant's own readings, whatever their phone holds | Their own branch, under a made-up id |
 
-Everyone with an invitation can read the host's readings in the app: that is what the host agrees to by ticking
-**Everyone guesses my readings**. The host's doses and meals are not shown to participants.
+Everyone with an invitation can read the host's readings in the app: that is what the host agrees to by choosing
+**Everyone guesses mine**. The host's doses and meals are not shown to participants.
 
 A participant's phone reads the host's readings from the trial server every 20 seconds. A guess can be locked
 only when the host's newest reading is fresh (at most 10 minutes old for glucose), so a guess is always about the
@@ -258,7 +317,7 @@ promises (the purpose, the retention, deletion), stays with the host. A trial wi
 
 <img src="images/trials/leaderboard.png" width="300" alt="The leaderboard of a streamed trial on the GlucoseDAO server: three made-up participants ranked for glucose and for heart rate, each with their average distance, no change's, a check when they beat it, and the points scored">
 
-Every shared trial's page has a **Leaderboard**, for the host and every participant, laid out as on sugar-sugar:
+Every shared trial's page has a **Leaderboard**, unless its host turned it off, for the host and every participant, laid out as on sugar-sugar:
 
 - **Your place:** your rank of everyone ranked ("#2 of 14"), the top percentage, your average error, and whether you
   beat "no change". Before your first guess is scored it says how to get ranked.
@@ -269,6 +328,16 @@ Every shared trial's page has a **Leaderboard**, for the host and every particip
 The host's stream in a streamed trial is not a player. The board reads itself again while the page is open, at most once
 a minute, and **Refresh leaderboard** reads it at once. It reads only what every invitation may already read;
 organisers have the same table in the terminal (`scripts/trial_iotdb.py board`) and on the dashboard.
+
+### Without a leaderboard
+
+A host can turn the leaderboard off when making the trial. A participant's page then shows **Your results**, their own
+average for each kind of data, and no other person's. The host still sees everyone's. The choice is part of the trial
+file, so it is the same for everyone and cannot change while the trial runs, and the join page says it.
+
+This hides the other results in the app only. On the server, every invitation can still read the whole trial, so a
+person who knows how to query it could read the others' results and readings, under their made-up ids. If that matters for
+your study, say so in your information sheet.
 
 ## How a guess is judged
 
@@ -312,6 +381,12 @@ the app will do (Temurin 21 from adoptium.net, `brew install --cask temurin@21`,
 uv run scripts/trial_iotdb.py start        # download once, turn on REST and MQTT, start
 uv run scripts/trial_iotdb.py setup        # the trial layout and three logins; prints their passwords
 ```
+
+**A server set up before 25 December 2026 needs `setup` once more.** Until then it refused to record a participant's
+agreement, so nobody could join a trial with a consent form, and it may refuse answers to questions asked at a time of
+day or after a meal, dose or workout (those wait on the phone, and are sent once the server takes them). Give your current passwords again
+(`--host-password`, `--phone-password`, `--student-password`): without them `setup` makes new ones. Trials,
+invitations and results stay as they are.
 
 `setup` makes three logins:
 

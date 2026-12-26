@@ -1,0 +1,28 @@
+{
+ "file": {
+  "title": "x",
+  "x-tracks": [
+   {
+    "track": "glucose"
+   },
+   {
+    "track": "heart_rate",
+    "predict": false
+   }
+  ],
+  "x-tasks": [
+   {
+    "id": "hunger",
+    "kind": "question",
+    "prompt": "How hungry are you?",
+    "answer": "scale",
+    "min": 1,
+    "max": 5,
+    "when": "after",
+    "after": "sleep",
+    "delay_s": 60
+   }
+  ]
+ },
+ "refused": "meal, bolus, workout or guess"
+}

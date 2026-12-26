@@ -118,4 +118,6 @@ dependencies {
     // Origin-restricted document-start CSV capture; Apache-2.0, from Google's Maven repository.
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // Draws a trial's QR code; Apache-2.0, pure Java, from Maven Central (Anton, 2026-12-24, trial branch only).
+    implementation("com.google.zxing:core:3.6.0")
 }

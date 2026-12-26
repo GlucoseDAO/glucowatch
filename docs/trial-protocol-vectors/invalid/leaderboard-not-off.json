@@ -1,0 +1,10 @@
+{
+ "file": {
+  "title": "x",
+  "x-leaderboard": false,
+  "x-prediction": {
+   "track": "glucose"
+  }
+ },
+ "refused": "x-leaderboard"
+}

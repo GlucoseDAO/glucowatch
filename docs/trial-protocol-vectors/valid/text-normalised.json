@@ -1,0 +1,11 @@
+{
+ "file": {
+  "title": "  Пульс\t«после»\n приседаний \"x\" \\ y ",
+  "summary": "line\u0001bell",
+  "x-prediction": {
+   "track": "glucose"
+  }
+ },
+ "canonical": "{\"dot\":\"0.1\",\"organizer\":\"\",\"summary\":\"line\\u0001bell\",\"title\":\"Пульс «после» приседаний \\\"x\\\" \\\\ y\",\"type\":\"Protocol\",\"x-nonce\":\"\",\"x-tracks\":[{\"high\":450,\"horizon_s\":3600,\"low\":30,\"predict\":true,\"smooth_s\":0,\"start_in_s\":0,\"step_s\":300,\"track\":\"glucose\",\"unit\":\"mg/dL\"}]}",
+ "id": "beffbfcaf1999ec02d036edac8815e182cc2926fa84d9aad7dde9e0788ca7fee"
+}

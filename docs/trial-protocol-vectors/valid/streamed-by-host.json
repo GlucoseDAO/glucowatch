@@ -1,0 +1,11 @@
+{
+ "file": {
+  "title": "Watch me",
+  "x-subject": "host",
+  "x-prediction": {
+   "track": "glucose"
+  }
+ },
+ "canonical": "{\"dot\":\"0.1\",\"organizer\":\"\",\"summary\":\"\",\"title\":\"Watch me\",\"type\":\"Protocol\",\"x-nonce\":\"\",\"x-subject\":\"host\",\"x-tracks\":[{\"high\":450,\"horizon_s\":3600,\"low\":30,\"predict\":true,\"smooth_s\":0,\"start_in_s\":0,\"step_s\":300,\"track\":\"glucose\",\"unit\":\"mg/dL\"}]}",
+ "id": "56d107af6c7273d154727a47197b27458a6aa5fa73cebcc2d74da3a61993f036"
+}

@@ -1,0 +1,10 @@
+{
+ "file": {
+  "title": "Lunch",
+  "x-prediction": {
+   "track": "glucose"
+  }
+ },
+ "canonical": "{\"dot\":\"0.1\",\"organizer\":\"\",\"summary\":\"\",\"title\":\"Lunch\",\"type\":\"Protocol\",\"x-nonce\":\"\",\"x-tracks\":[{\"high\":450,\"horizon_s\":3600,\"low\":30,\"predict\":true,\"smooth_s\":0,\"start_in_s\":0,\"step_s\":300,\"track\":\"glucose\",\"unit\":\"mg/dL\"}]}",
+ "id": "9a18a36eeeee9c58d381b9cebbef1cd31759ca937370e35c581319472e98845d"
+}

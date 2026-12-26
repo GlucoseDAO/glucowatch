@@ -145,6 +145,45 @@ class TrialIotdbTest {
         assertEquals(emptySet(), IotdbClient(endpoint, Fake { HttpResponse(200, """{"column_names":[],"values":[]}""") }).participants(trial.id))
     }
 
+    @Test fun `each person's completion is read from the latest rows their phone sent, all three at one time`() {
+        val root = "root.trials.t619bf7c9bde5"
+        val fake = Fake { HttpResponse(200, """{"expressions":null,"column_names":["Timeseries","Value","DataType"],"timestamps":[6000,6000,6000],""" +
+            """"values":[["$root.pa1.completion_asked.value","$root.pa1.completion_answered.value","$root.pa1.completion_skipped.value"],["12.0","7.0","2.0"],["FLOAT","FLOAT","FLOAT"]]}""") }
+        val read = IotdbClient(endpoint, fake).completions(trial.id)
+        assertEquals(mapOf("a1" to ReportedCompletion(Completion(12, 7, 2), 6000)), read)
+        assertEquals(58, read.getValue("a1").completion.percent)
+        assertTrue("select last value from $root.*.completion_asked, $root.*.completion_answered, $root.*.completion_skipped" in fake.seen.single().body!!)
+        assertEquals(emptyMap(), IotdbClient(endpoint, Fake { HttpResponse(200, """{"expressions":null,"column_names":["Timeseries","Value","DataType"],"timestamps":[],"values":[[],[],[]]}""") }).completions(trial.id))
+    }
+
+    @Test fun `a report cut short after any of its three writes is never mixed with the one before (gluco-astra 654769485)`() {
+        val root = "root.trials.t619bf7c9bde5"
+        val branch = "$root.pa1"
+        val names = listOf("completion_asked", "completion_answered", "completion_skipped")
+        // The earlier report at 5000 was 10 asked, 6 answered, 1 skipped; the new one at 9000 is 12, 7, 2, written in this order.
+        val old = listOf(10, 6, 1); val new = listOf(12, 7, 2)
+        for (written in 1..3) {
+            val latestTime = names.indices.map { if (it < written) 9000 else 5000 }
+            val latestValue = names.indices.map { if (it < written) new[it] else old[it] }
+            val history = """{"expressions":[${names.joinToString(",") { "\"$branch.$it.value\"" }}],"column_names":null,"timestamps":[9000,5000],""" +
+                """"values":[${names.indices.joinToString(",") { "[${if (it < written) new[it].toString() + ".0" else "null"},${old[it]}.0]" }}]}"""
+            val fake = Fake { request ->
+                if ("select last" in request.body!!) HttpResponse(200, """{"expressions":null,"column_names":["Timeseries","Value","DataType"],"timestamps":[${latestTime.joinToString(",")}],""" +
+                    """"values":[[${names.joinToString(",") { "\"$branch.$it.value\"" }}],[${latestValue.joinToString(",") { "\"$it.0\"" }}],["FLOAT","FLOAT","FLOAT"]]}""")
+                else HttpResponse(200, history)
+            }
+            val expected = if (written == 3) ReportedCompletion(Completion(12, 7, 2), 9000) else ReportedCompletion(Completion(10, 6, 1), 5000)
+            assertEquals(mapOf("a1" to expected), IotdbClient(endpoint, fake).completions(trial.id), "after write $written")
+        }
+    }
+
+    @Test fun `a participant's completion goes as three small devices with its counts`() {
+        val rows = Completion(12, 7, 2).rows(9000)
+        assertEquals(listOf("completion_asked", "completion_answered", "completion_skipped"), rows.map { it.track })
+        assertEquals(listOf(12.0, 7.0, 2.0), rows.map { it.rows.single().values.getValue(TrialLayout.VALUE) })
+        assertTrue(rows.all { it.rows.single().timeMs == 9000L })
+    }
+
     @Test fun `reachable is true only when IoTDB answers its ping`() {
         assertTrue(IotdbClient(endpoint, Fake { ok }).reachable())
         assertFalse(IotdbClient(endpoint, Fake { HttpResponse(404, "") }).reachable())

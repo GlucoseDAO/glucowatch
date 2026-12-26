@@ -49,7 +49,7 @@ class TrialProtocolTest {
     }
 
     @Test fun `a trial using a field this app does not know is refused with a reason, other fields are not rules`() {
-        val refused = assertFailsWith<BadTrial> { TrialProtocol.parse("""{"title":"x","x-prediction":{"track":"glucose"},"x-tasks":[]}""") }
+        val refused = assertFailsWith<BadTrial> { TrialProtocol.parse("""{"title":"x","x-prediction":{"track":"glucose"},"x-rounds":{}}""") }
         assertTrue("Update the app" in refused.message!!)
         TrialProtocol.parse("""{"title":"x","x-prediction":{"track":"glucose"},"other":1}""")
     }
@@ -155,5 +155,138 @@ class TrialProtocolTest {
         val glucose = TrialProtocol.parse("""{"title":"g","x-prediction":{"track":"glucose","horizon_s":1800}}""").tracks.single()
         assertContentEquals(longArrayOf(1000, 1300, 1600, 1900, 2200, 2500, 2800).map { it * 1000 }.toLongArray(), glucose.grid(1_000_000))
         assertEquals(2_950_000, glucose.ends(1_000_000))
+    }
+
+    private val lunch = """{"title":"Lunch","x-prediction":{"track":"glucose"}}"""
+    private val lunchV2 = """{"title":"Lunch","x-previous":"9a18a36eeeee9c58d381b9cebbef1cd31759ca937370e35c581319472e98845d",
+        "x-tracks":[{"track":"glucose"},{"track":"heart_rate","predict":false}],
+        "x-models":[{"track":"glucose","name":"GluFormer small","sha256":"abababababababababababababababababababababababababababababababab"},{"track":"glucose","name":"linear"}],
+        "x-tasks":[{"id":"hunger","kind":"question","prompt":"How hungry are you?","answer":"scale","min":1,"max":5,"when":"guess"},
+                   {"id":"meal","kind":"question","prompt":"What did you eat?","answer":"choice","choices":["Pasta","Salad","Nothing"],"when":"join"},
+                   {"id":"finger","kind":"measure","prompt":"Type your fingerstick glucose","unit":"mg/dL","min":20,"max":600,"when":"every","every_s":3600}]}"""
+
+    @Test fun `a version that names the one it replaces, its models and its tasks matches the Python reference`() {
+        val trial = TrialProtocol.parse(lunchV2)
+        assertEquals(TrialProtocol.parse(lunch).id, trial.previous)
+        assertEquals(listOf("GluFormer small", "linear"), trial.models.map { it.name })
+        assertEquals(listOf(false, true), trial.models.map { it.builtIn })
+        assertEquals(listOf("finger", "hunger", "meal"), trial.tasks.map { it.id })
+        assertEquals(TrialTask.NUMBER, trial.tasks[0].answer)
+        assertEquals("058a37cd125a7b9f53b1cbe64df356531a9bbc357c2094fc6b0e3d3a9d0122b8", trial.id)
+        assertEquals(trial, TrialProtocol.parse(trial.canonical()))
+    }
+
+    @Test fun `a trial without the new fields keeps its id`() {
+        assertEquals("9a18a36eeeee9c58d381b9cebbef1cd31759ca937370e35c581319472e98845d",
+            TrialProtocol.parse("""{"title":"Lunch","x-previous":"","x-models":[],"x-tasks":null,"x-prediction":{"track":"glucose"}}""").id)
+    }
+
+    @Test fun `a file opened from someone else finds the version this phone holds, on either side`() {
+        val first = TrialProtocol.parse(lunch)
+        val second = TrialProtocol.parse(lunchV2)
+        val other = TrialProtocol.parse(pulse)
+        assertEquals(TrialProtocol.Lineage(same = false, replaces = first, replacedBy = null), second.lineage(listOf(other, first)))
+        assertEquals(TrialProtocol.Lineage(same = false, replaces = null, replacedBy = second), first.lineage(listOf(second)))
+        assertEquals(TrialProtocol.Lineage(same = true, replaces = null, replacedBy = null), first.lineage(listOf(first, other)))
+        assertEquals(TrialProtocol.Lineage(same = false, replaces = null, replacedBy = null), second.lineage(listOf(other)))
+    }
+
+    @Test fun `the leaderboard is in the file only when it is off`() {
+        val on = TrialProtocol.parse(lunch)
+        assertTrue(on.leaderboard)
+        assertEquals(on.id, TrialProtocol.parse(on.canonical().replace("\"x-nonce\"", "\"x-leaderboard\":\"\",\"x-nonce\"")).id)
+        val off = on.copy(leaderboard = false)
+        assertTrue("\"x-leaderboard\":\"off\"" in off.canonical())
+        assertEquals(off, TrialProtocol.parse(off.canonical()))
+        assertNotEquals(on.id, off.id)
+        assertEquals(listOf("The leaderboard is now off: you see only your own results"), off.changesFrom(on))
+        assertTrue(off.soloCopy().leaderboard)
+        assertFailsWith<BadTrial> { TrialProtocol.parse("""{"title":"x","x-leaderboard":"on","x-prediction":{"track":"glucose"}}""") }
+    }
+
+    @Test fun `a solo copy keeps the rules, drops consent and subject, and is a trial of its own`() {
+        val shared = TrialProtocol.parse(lunchV2).copy(subject = TrialProtocol.HOST,
+            consent = TrialConsent("Uni", "a@example.org", "Study", 30, "consent", "https://example.org"))
+        val solo = shared.soloCopy("abc123")
+        assertEquals(shared.tracks, solo.tracks)
+        assertEquals(shared.models, solo.models)
+        assertEquals(shared.tasks, solo.tasks)
+        assertEquals(null, solo.consent)
+        assertEquals("", solo.subject)
+        assertEquals("", solo.previous)
+        assertNotEquals(shared.id, solo.id)
+        assertEquals(solo, TrialProtocol.parse(solo.canonical()))
+    }
+
+    @Test fun `an edit names its earlier version and says what changed`() {
+        val first = TrialProtocol.parse(lunch)
+        val second = TrialProtocol.parse(lunchV2).copy(previous = "").editOf(first)
+        assertEquals(first.id, second.previous)
+        assertEquals(listOf(
+            "Track added: heart_rate, shared only",
+            "Model added: GluFormer small on glucose",
+            "Model added: linear on glucose",
+            "Measurement added: Type your fingerstick glucose",
+            "Question added: How hungry are you?",
+            "Question added: What did you eat?",
+        ), second.changesFrom(first))
+        assertEquals("Track added: heart rate, shared only", second.changesFrom(first) { it.replace('_', ' ') }[0])
+        val longer = second.copy(tracks = second.tracks.map { if (it.track == "glucose") it.copy(horizonS = 7200) else it }, title = "Long lunch")
+        assertEquals(listOf("Title: \"Lunch\" is now \"Long lunch\"", "Track glucose: guesses cover 120 min (was 60 min)"), longer.changesFrom(second))
+        assertEquals(emptyList(), second.changesFrom(second.copy(nonce = "abc")))
+        val swapped = second.copy(models = second.models.map { if (it.name == "GluFormer small") it.copy(sha256 = "cd".repeat(32)) else it })
+        assertEquals(listOf("Model GluFormer small on glucose: a different model file"), swapped.changesFrom(second))
+        val daily = second.copy(tasks = second.tasks.map { if (it.id == "finger") it.copy(everyS = 86400, unit = "mmol/L") else it })
+        assertEquals(listOf("Measurement \"Type your fingerstick glucose\": asked every day (was every hour), unit mmol/L (was mg/dL)"),
+            daily.changesFrom(second))
+        val timed = second.copy(tasks = second.tasks.map { if (it.id == "finger") it.copy(`when` = TrialTask.AT, everyS = 0, at = listOf("08:00", "20:00")) else it })
+        assertEquals(listOf("Measurement \"Type your fingerstick glucose\": asked at 08:00 and 20:00 (was every hour)"), timed.changesFrom(second))
+        val afterMeal = second.copy(tasks = second.tasks.map { if (it.id == "finger") it.copy(`when` = TrialTask.AFTER, everyS = 0, after = TrialTask.MEAL, delayS = 7200) else it })
+        assertEquals(listOf("Measurement \"Type your fingerstick glucose\": asked 2 h after each meal (was at 08:00 and 20:00)"),
+            afterMeal.changesFrom(timed))
+        val soon = afterMeal.copy(tasks = afterMeal.tasks.map { if (it.id == "finger") it.copy(after = TrialTask.BOLUS, delayS = 5400) else it })
+        assertEquals(listOf("Measurement \"Type your fingerstick glucose\": asked 90 min after each insulin dose (was 2 h after each meal)"), soon.changesFrom(afterMeal))
+    }
+
+    @Test fun `times of day and events are kept only on the tasks that use them`() {
+        val base = """"title":"x","x-tracks":[{"track":"glucose"}],"x-tasks":[{"id":"q","kind":"question","prompt":"p","answer":"text","""
+        val timed = TrialProtocol.parse("{$base\"when\":\"at\",\"at\":[\"20:00\",\"08:00\"]}]}")
+        assertEquals(listOf("08:00", "20:00"), timed.tasks.single().at)
+        assertTrue("\"at\":[\"08:00\",\"20:00\"]" in timed.canonical())
+        assertTrue("delay_s" !in timed.canonical() && "after" !in timed.canonical())
+        val after = TrialProtocol.parse("{$base\"when\":\"after\",\"after\":\"workout\",\"delay_s\":0}]}")
+        assertTrue("\"after\":\"workout\"" in after.canonical() && "\"delay_s\":0" in after.canonical() && "\"at\"" !in after.canonical())
+        assertEquals(after, TrialProtocol.parse(after.canonical()))
+        for ((bad, words) in listOf(
+            "\"when\":\"at\",\"at\":[\"8:00\"]" to "times of day",
+            "\"when\":\"at\",\"at\":[\"08:00\",\"08:00\"]" to "times of day",
+            "\"when\":\"join\",\"at\":[\"08:00\"]" to "asked at times of day",
+            "\"when\":\"after\",\"after\":\"nap\"" to "meal, bolus, workout or guess",
+            "\"when\":\"after\",\"after\":\"meal\",\"delay_s\":-1" to "delay_s",
+            "\"when\":\"every\",\"every_s\":3600,\"after\":\"meal\"" to "after an event",
+        )) {
+            val e = kotlin.runCatching { TrialProtocol.parse("{$base$bad}]}") }.exceptionOrNull()
+            assertTrue(e is BadTrial && words in e.message!!, "$bad: ${e?.message}")
+        }
+    }
+
+    @Test fun `models and tasks that break the rules are refused with a reason`() {
+        val base = """"title":"x","x-tracks":[{"track":"glucose"},{"track":"heart_rate","predict":false}]"""
+        for (bad in listOf(
+            """"x-previous":"ABC"""",
+            """"x-models":{}""",
+            """"x-models":[{"track":"heart_rate","name":"m"}]""",
+            """"x-models":[{"track":"glucose","name":""}]""",
+            """"x-models":[{"track":"glucose","name":"m","sha256":"12"}]""",
+            """"x-models":[{"track":"glucose","name":"m"},{"track":"glucose","name":"m"}]""",
+            """"x-tasks":[{"id":"q","kind":"poll","prompt":"p","answer":"text","when":"join"}]""",
+            """"x-tasks":[{"id":"q","kind":"question","prompt":"","answer":"text","when":"join"}]""",
+            """"x-tasks":[{"id":"q","kind":"question","prompt":"p","answer":"scale","min":5,"max":1,"when":"join"}]""",
+            """"x-tasks":[{"id":"q","kind":"question","prompt":"p","answer":"choice","choices":["a"],"when":"join"}]""",
+            """"x-tasks":[{"id":"q","kind":"question","prompt":"p","answer":"text","when":"every","every_s":60}]""",
+            """"x-tasks":[{"id":"q","kind":"measure","prompt":"p","when":"join","min":0,"max":9}]""",
+            """"x-tasks":[{"id":"glucose","kind":"question","prompt":"p","answer":"text","when":"join"}]""",
+            """"x-tasks":[{"id":"q","kind":"question","prompt":"p","answer":"text","when":"join"},{"id":"q","kind":"question","prompt":"r","answer":"text","when":"join"}]""",
+        )) assertFailsWith<BadTrial>(bad) { TrialProtocol.parse("{$base,$bad}") }
     }
 }
