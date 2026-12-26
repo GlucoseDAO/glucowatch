@@ -1069,7 +1069,7 @@ class GlucoseChartView(context: Context) : View(context) {
                     add(t.extendedDescription(now).substringBefore(", "))
                     val span = t.extendedAt(now)
                     if (t.length == ExtendedLength.UNKNOWN) add("The pump did not report its length")
-                    else add(if (span.running || t.plan != null) span.label(t.plan) else "${clock.format(Date(t.timeMillis))}–${clock.format(Date(span.until))}")
+                    else add(if (span.running || t.plan != null) span.label(t.plan) else clock.format(Date(t.timeMillis)) + (if (t.length == ExtendedLength.SEEN) " to about " else "–") + clock.format(Date(span.until)))
                 }
                 else if (t.isBasal) add(t.basalDescription())
                 else if (t.isBolus) add("${if (t.automatic) "Auto bolus" else "Bolus"} ${formatAmount(t.insulin, 1)} U")
