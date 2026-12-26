@@ -18,6 +18,7 @@ import glucowatch.core.GlucoseReading
 import glucowatch.core.PredictionCheck
 import glucowatch.core.Treatment
 import glucowatch.core.Trend
+import glucowatch.core.ExtendedBolus
 import glucowatch.core.extendedAt
 import glucowatch.core.formatAmount
 import glucowatch.core.isExtended
@@ -157,9 +158,9 @@ object ChartRenderer {
             else axisEnd
         val visible = state.readings.filter { it.timeMillis in start..end }
         // The glucose-first tiles reserve this short chart for the trajectory and target band.
-        val marks = if (glanceStyle || overlay) emptyList() else state.treatments.map { it.atEnd(now) }.filter { it.timeMillis in start..end }
+        val marks = if (glanceStyle || overlay) emptyList() else ExtendedBolus.joined(state.treatments).map { it.atEnd(now) }.filter { it.timeMillis in start..end }
         // The time an extended bolus ran is a tint behind the curve; its point stands at the end of it (issue #54).
-        val extendedTimes = if (glanceStyle || overlay) emptyList() else state.treatments.filter { it.isExtended }
+        val extendedTimes = if (glanceStyle || overlay) emptyList() else ExtendedBolus.joined(state.treatments).filter { it.isExtended }
             .map { it.timeMillis to it.extendedAt(now).until }.filter { (from, to) -> from <= end && to >= start }
         val boluses = marks.filter { it.isBolus }
         val basals = marks.filter { it.isBasal }
@@ -469,7 +470,7 @@ object ChartRenderer {
             c.drawText("No readings", plot.centerX(), plot.centerY() + textSize * 0.35f, label)
         }
         if (overlay) {
-            drawFaceBoluses(c, state.treatments.map { it.atEnd(now) }.filter { it.isBolus && it.timeMillis in start..now }, ::x, ::y, ::readingAt, palette, width, now)
+            drawFaceBoluses(c, ExtendedBolus.joined(state.treatments).map { it.atEnd(now) }.filter { it.isBolus && it.timeMillis in start..now }, ::x, ::y, ::readingAt, palette, width, now)
             val point = forecast.lastOrNull()
             if (point != null && caption) {
                 val caption = "${s.unit.format(point.mgdl)} in ${s.horizonMinutes} min"
@@ -522,9 +523,10 @@ object ChartRenderer {
 
     /**
      * "4.5U", or "1.2/2U" for an extended bolus that has not given all of its plan, "~1.5/2U" where that is an estimate:
-     * more than the pump reported for [Treatment.durationMinutes].
+     * more than the pump reported for [Treatment.durationMinutes]. "1.8+1U set" while the pump has not said that any was given.
      */
-    private fun Treatment.dose() = (if (plan?.let { insulin - it.units * (durationMinutes ?: 0.0) / it.minutes >= 0.05 } == true) "~" else "") + formatAmount(insulin, 1) + (plan?.let { "/${formatAmount(it.units, 1)}" }.orEmpty()) + "U"
+    private fun Treatment.dose() = plan?.takeIf { it.minutes == null && insulin <= 0 }?.let { (if (it.direct > 0) "${formatAmount(it.direct, 1)}+" else "") + "${formatAmount(it.units, 1)}U set" } ?:
+        (if (plan?.let { p -> p.minutes?.let { m -> insulin - p.units * (durationMinutes ?: 0.0) / m >= 0.05 } } == true) "~" else "") + formatAmount(insulin, 1) + (plan?.let { "/${formatAmount(it.units, 1)}" }.orEmpty()) + "U"
 
     /** Small insulin dots on the face line, with the dose beside a bolus the user gave. */
     private fun drawFaceBoluses(

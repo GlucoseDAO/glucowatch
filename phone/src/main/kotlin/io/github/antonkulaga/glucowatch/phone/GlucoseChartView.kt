@@ -21,6 +21,7 @@ import glucowatch.core.HeartSample
 import glucowatch.core.PredictedPoint
 import glucowatch.core.Prediction
 import glucowatch.core.Treatment
+import glucowatch.core.ExtendedLength
 import glucowatch.core.extendedAt
 import glucowatch.core.extendedDescription
 import glucowatch.core.formatAmount
@@ -710,20 +711,24 @@ class GlucoseChartView(context: Context) : View(context) {
         val shown = extendedIn(start, end, now)
         shown.forEach { (dose, at) ->
             val from = x(dose.timeMillis)
-            val to = x(at.until)
+            val to = endOf(dose, at.until, x)
             paint.style = Paint.Style.STROKE
             paint.strokeCap = Paint.Cap.BUTT
             paint.color = Brand.EXTENDED
-            dose.plan?.takeIf { at.running }?.let {
+            val dashes = DashPathEffect(floatArrayOf(dp(4f), dp(3f)), 0f)
+            dose.plan?.minutes?.takeIf { at.running }?.let { minutes ->
                 paint.strokeWidth = dp(1.4f)
-                paint.pathEffect = DashPathEffect(floatArrayOf(dp(4f), dp(3f)), 0f)
-                canvas.drawLine(to.coerceIn(left, right), row, x(dose.timeMillis + (it.minutes * 60_000).toLong()).coerceIn(left, right), row, paint)
+                paint.pathEffect = dashes
+                canvas.drawLine(to.coerceIn(left, right), row, x(dose.timeMillis + (minutes * 60_000).toLong()).coerceIn(left, right), row, paint)
             }
-            paint.pathEffect = null
+            // Dashed all the way while the pump has not said that any of it was given.
+            val silent = dose.plan != null && dose.plan?.minutes == null && dose.insulin <= 0
+            paint.pathEffect = if (silent) dashes else null
             paint.strokeWidth = dp(3f)
             canvas.drawLine(from.coerceIn(left, right), row, to.coerceIn(left, right), row, paint)
+            paint.pathEffect = null
             paint.style = Paint.Style.FILL
-            if (to in left..right) canvas.drawCircle(to, row, dp(5f), paint)
+            if (!silent && to in left..right) canvas.drawCircle(to, row, dp(5f), paint)
             if (directOf(dose) > 0 && from in left..right) atom(canvas, from, row, Brand.INSULIN, dp(7.5f))
             taken += RectF(from - dp(7.5f), row - dp(7.5f), from + dp(7.5f), row + dp(7.5f))
             taken += RectF(to - dp(5f), row - dp(5f), to + dp(5f), row + dp(5f))
@@ -754,8 +759,8 @@ class GlucoseChartView(context: Context) : View(context) {
             write(text, Brand.INSULIN, from - dp(10f) - wide to on, from - wide / 2 to above)
         }
         shown.asReversed().forEach { (dose, at) ->
-            val to = x(at.until)
-            val text = at.label(dose.plan)
+            val to = endOf(dose, at.until, x)
+            val text = at.label(dose.plan) + if (dose.length == ExtendedLength.UNKNOWN) ", length not reported" else ""
             val wide = paint.measureText(text)
             val over = to - wide / 2 to above
             val higher = to - wide / 2 to above - dp(14f)
@@ -765,7 +770,13 @@ class GlucoseChartView(context: Context) : View(context) {
         }
     }
 
-    private fun directOf(dose: Treatment) = treatments.filter { it.isBolus && !it.isExtended && it.timeMillis == dose.timeMillis }.sumOf { it.insulin }
+    /** Where the point of an extended part stands: at its end, or beside the direct part when nobody knows its length. */
+    private fun endOf(dose: Treatment, until: Long, x: (Long) -> Float) =
+        if (dose.length == ExtendedLength.UNKNOWN) x(dose.timeMillis) + (if (directOf(dose) > 0) dp(15f) else 0f) else x(until)
+
+    /** The direct part beside [dose], or what it was set to while the pump has not reported it as given. */
+    private fun directOf(dose: Treatment) = treatments.filter { it.isBolus && !it.isExtended && it.timeMillis == dose.timeMillis }.sumOf { it.insulin } +
+        (dose.plan?.direct ?: 0.0)
 
     /** Basal settings/doses occupy their own row, with square markers and explicit rate units. */
     private fun drawBasal(canvas: Canvas, left: Float, right: Float, start: Long, end: Long, x: (Long) -> Float) {
@@ -1054,9 +1065,11 @@ class GlucoseChartView(context: Context) : View(context) {
             val now = System.currentTimeMillis()
             treatments.filter { abs(it.timeMillis - time) <= 10 * 60_000L || (it.isExtended && at in it.timeMillis..it.extendedAt(now).until + 5 * 60_000L) }.forEach { t ->
                 if (t.isExtended) {
+                    t.plan?.direct?.takeIf { it > 0 }?.let { add("Bolus ${formatAmount(it, 1)} U, set") }
                     add(t.extendedDescription(now).substringBefore(", "))
                     val span = t.extendedAt(now)
-                    add(if (span.running || t.plan != null) span.label(t.plan) else "${clock.format(Date(t.timeMillis))}–${clock.format(Date(span.until))}")
+                    if (t.length == ExtendedLength.UNKNOWN) add("The pump did not report its length")
+                    else add(if (span.running || t.plan != null) span.label(t.plan) else "${clock.format(Date(t.timeMillis))}–${clock.format(Date(span.until))}")
                 }
                 else if (t.isBasal) add(t.basalDescription())
                 else if (t.isBolus) add("${if (t.automatic) "Auto bolus" else "Bolus"} ${formatAmount(t.insulin, 1)} U")

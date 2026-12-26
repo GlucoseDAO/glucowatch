@@ -379,15 +379,18 @@ class CareLinkClient(
                 val planned = values.double("programmedExtendedAmount")
                 val parts = if (slow == null && (planned ?: 0.0) <= 0) emptyList() else ExtendedBolus.parts(
                     time, values.double("deliveredFastAmount"), slow, planned, values.double("programmedDuration"), values.double("effectiveDuration"),
-                    values.string("completed")?.toBooleanStrictOrNull(), upload, automatic)
+                    values.string("completed")?.toBooleanStrictOrNull(), upload, automatic, values.double("programmedFastAmount"))
                 val doses = parts.ifEmpty { listOfNotNull(units?.takeIf { it.isFinite() && it > 0 }?.let { Treatment(time, insulin = it, automatic = automatic) }) }
                 if (doses.isEmpty()) MarkerRead(null, "not used: no insulin was delivered")
-                else {
+                else if (doses.last().plan?.minutes == null && doses.last().plan != null) doses.last().let { p ->
+                    MarkerRead(doses.first(), "used: runs, set to " + listOfNotNull(p.plan!!.direct.takeIf { it > 0 }?.let { "bolus ${formatAmount(it, 3)} U" },
+                        "extended bolus ${formatAmount(p.plan.units, 3)} U").joinToString(" and ") + "; reported as given ${formatAmount(doses.sumOf { it.insulin }, 3)} U, no duration", doses.getOrNull(1))
+                } else {
                     MarkerRead(doses.first(), "used: " + doses.joinToString(" and ") { p ->
                         "${if (p.isExtended) "extended bolus" else if (automatic) "automatic bolus" else "bolus"} ${formatAmount(p.insulin, 3)} U" +
-                            (if (p.isExtended) " over ${formatAmount(p.durationMinutes!!, 0)} min" else "") +
-                            (p.plan?.let { " so far, of ${formatAmount(it.units, 3)} U in ${formatAmount(it.minutes, 0)} min" }.orEmpty())
-                    } + (if ((slow ?: 0.0) > 0 && doses.none { it.isExtended }) ", all at once: the extended part has no duration" else ""), doses.getOrNull(1))
+                            (p.durationMinutes?.takeIf { p.isExtended }?.let { " over ${formatAmount(it, 0)} min" }.orEmpty()) +
+                            (p.plan?.let { " so far, of ${formatAmount(it.units, 3)} U in ${formatAmount(it.minutes!!, 0)} min" }.orEmpty())
+                    } + (if (doses.any { it.length != null }) ", with no duration" else ""), doses.getOrNull(1))
                 }
             }
             "MEAL" -> values.double("amount")?.takeIf { it.isFinite() && it > 0 }.let { MarkerRead(it?.let { g -> Treatment(time, carbs = g) }, if (it == null) "not used: no carbs in it" else "used: ${formatAmount(it)} g") }

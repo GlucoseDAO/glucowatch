@@ -145,7 +145,10 @@ data class ExportRow(
                         automatic = treatment.automatic, markerType = "INSULIN",
                         deliveredExtendedU = treatment.insulin.takeIf { treatment.isExtended },
                         programmedExtendedU = treatment.plan?.units,
-                        durationMin = treatment.plan?.minutes ?: treatment.durationMinutes,
+                        programmedFastU = treatment.plan?.direct?.takeIf { it > 0 },
+                        // Only a length the pump reported: one seen or not known is no value of an export.
+                        durationMin = if (treatment.length != null || treatment.plan?.let { it.minutes == null } == true) null
+                            else treatment.plan?.minutes ?: treatment.durationMinutes,
                     )
                     treatment.durationMinutes != null -> ExportRow(
                         treatment.timeMillis, SOURCE_CARELINK, KIND_TEMP_BASAL,

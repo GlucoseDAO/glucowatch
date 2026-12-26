@@ -4040,7 +4040,7 @@ open class MainActivity : Activity() {
         cobNote.text = "Log estimate · ${glucowatch.core.LoggedCarbs.ABSORB_MINUTES / 60} h"
         cobNote.visibility = if (logged != null) View.VISIBLE else View.GONE
         val parts = listOfNotNull(
-            bolus?.let { "last bolus ${formatAmount(it.insulin, 1)} U, ${formatAge((now - it.timeMillis) / 60_000)} ago" },
+            bolus?.let { "last bolus ${formatAmount(it.insulin, 1)} U${if (it.plan != null) " set, running" else ""}, ${formatAge((now - it.timeMillis) / 60_000)} ago" },
             // A temporary basal that still runs is said first: a later pulse or reported rate does not hide it (#41).
             chart.treatments.basalNow(now, state.therapy.profiles.lastOrNull { it.effective <= now }?.rate(now)?.toDouble())
                 ?: chart.treatments.lastBasal(now)?.let { "${it.basalDescription()}, ${formatAge((now - it.timeMillis) / 60_000)} ago" },

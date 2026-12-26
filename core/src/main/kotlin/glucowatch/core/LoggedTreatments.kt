@@ -36,7 +36,8 @@ object LoggedTreatments {
      * forecast is made.
      */
     fun forForecast(source: List<Treatment>, logged: List<Treatment>, origin: Long?, now: Long, announceCarbs: Boolean): ForecastLog {
-        val added = added(source.filter { it.timeMillis <= now }, logged)
+        // A bolus of which the pump has reported nothing yet must not hide the logged one: the forecast counts given units.
+        val added = added(source.filter { it.timeMillis <= now && !(it.isBolus && it.insulin <= 0 && it.carbs <= 0) }, logged)
         val all = if (added.isEmpty()) source else (source + added).sortedBy { it.timeMillis }
         if (origin == null) return ForecastLog(all, emptyList())
         val plan = mutableListOf<ForecastAnnouncement>()
@@ -48,8 +49,9 @@ object LoggedTreatments {
             val announced = announceCarbs && entry.carbs > 0
             if (announced) plan += ForecastAnnouncement(entry.timeMillis, entry.timeMillis, carbs = entry.carbs.toFloat())
             // Of an extended bolus that began after the reading, what went in by now moves; the rest is still to come.
-            if (entry.isExtended) return@mapNotNull entry.copy(timeMillis = origin, durationMinutes = null, plan = null,
-                insulin = entry.insulin * ((now - entry.timeMillis) / (entry.durationMinutes!! * 60_000)).coerceIn(0.0, 1.0)).takeIf { it.isBolus }
+            val length = entry.durationMinutes?.takeIf { it > 0 }
+            if (entry.isExtended) return@mapNotNull entry.copy(timeMillis = origin, durationMinutes = null, plan = null, length = null,
+                insulin = entry.insulin * (if (length == null) 1.0 else ((now - entry.timeMillis) / (length * 60_000)).coerceIn(0.0, 1.0))).takeIf { it.isBolus }
             entry.copy(timeMillis = origin, carbs = if (announced) 0.0 else entry.carbs).takeIf { it.carbs > 0 || it.isBolus }
         }
         return ForecastLog(if (moved) routed.sortedBy { it.timeMillis } else all, plan)

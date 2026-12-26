@@ -88,8 +88,9 @@ object ForecastFeatures {
         known.forEach { t ->
             val slot = kotlin.math.ceil((t.timeMillis - first).toDouble() / STEP).toInt()
             // An extended bolus is spread over the time it ran, as the pump gave it; what falls after the origin is not known yet.
-            if (t.isExtended) {
-                val length = t.durationMinutes!! * 60_000
+            // One of unknown length counts at its start, as every bolus without a length does.
+            if (t.isExtended && t.durationMinutes != null) {
+                val length = t.durationMinutes * 60_000
                 for (i in 0 until steps) {
                     val end = minOf(first + i * STEP, origin).toDouble()
                     val share = (minOf(end, t.timeMillis + length) - maxOf(first + (i - 1) * STEP, t.timeMillis)) / length

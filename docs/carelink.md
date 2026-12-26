@@ -31,9 +31,14 @@ preventing the other source from fetching. Treatment merging keeps basal separat
 and removes matching duplicated boluses/carbs from overlapping uploads.
 
 A dual or square wave bolus is read as its direct part and its extended part, the second spread over the time it ran.
+A MiniMed 780G does not report that time, and until the bolus is over it reports 0 U for both parts (seen in one
+person's log, December 2026). While such a bolus runs, GlucoWatch shows both parts as they were set and says so; the
+forecast does not count them. When it is over, its length is taken from the last answer that said it runs and the first
+that said it was over, if they are at most 15 minutes apart, and marked "about". Otherwise the length is said to be not
+reported. An export never holds such an estimate.
+
 The fields are the ones other CareLink apps read (`deliveredExtendedAmount`, `programmedExtendedAmount`,
-`programmedDuration`); no answer of a pump that gave one has been seen here yet. An answer without a duration gives one
-dose, and the CareLink log says so.
+`programmedDuration`). No pump that sends a duration has been seen here yet; the CareLink log says when there was none.
 
 CareLink data varies by pump and upload. The reader keeps `INSULIN` boluses, `MEAL` carbs and
 `AUTO_BASAL_DELIVERY` pulses where supplied. A temporary basal (`TEMP_BASAL`,

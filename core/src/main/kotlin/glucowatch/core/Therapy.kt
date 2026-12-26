@@ -26,6 +26,8 @@ data class Treatment(
     val percentOfProfile: Boolean = false,
     /** What an extended bolus that still runs was set to; null for everything else. */
     val plan: ExtendedPlan? = null,
+    /** Set when the pump did not report how long an extended bolus ran; null when it did, and for everything else. */
+    val length: ExtendedLength? = null,
 ) {
     val isBasal get() = insulinKind == InsulinKind.BASAL
     /** A dose, or an extended one ([plan]) of which nothing was reported as given yet. */
@@ -100,12 +102,18 @@ fun mergeTreatments(sources: List<List<Treatment>>): List<Treatment> {
     return kept.sortedBy { it.timeMillis }
 }
 
-/** The last bolus the person gave. The direct and the extended part of one bolus count as one, with what they gave so far. */
+/**
+ * The last bolus the person gave. The direct and the extended part of one bolus count as one, with what they gave so far.
+ * While the pump has reported nothing of it as given, the amount is what was set, and [Treatment.plan] stays to say so.
+ */
 fun List<Treatment>.lastManualBolus(now: Long = System.currentTimeMillis()): Treatment? {
     val last = lastOrNull { it.isBolus && !it.automatic && it.timeMillis <= now } ?: return null
     val parts = filter { it.isBolus && !it.automatic && it.timeMillis == last.timeMillis }
-    return if (parts.none { it.isExtended }) last
-        else last.copy(insulin = parts.sumOf { it.insulin }, durationMinutes = null, plan = null)
+    if (parts.none { it.isExtended }) return last
+    val given = parts.sumOf { it.insulin }
+    val plan = parts.firstNotNullOfOrNull { it.plan }
+    return if (given <= 0 && plan != null) last.copy(insulin = plan.units + plan.direct, durationMinutes = null, plan = plan)
+        else last.copy(insulin = given, durationMinutes = null, plan = null, length = null)
 }
 
 fun List<Treatment>.lastBasal(now: Long = System.currentTimeMillis()): Treatment? =

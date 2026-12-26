@@ -5,7 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import kotlin.test.*
 
-/** Dual and square wave boluses (issue #54). The answers are invented: none from a pump has been seen yet. */
+/** Dual and square wave boluses (issue #54). The amounts are invented; [silent] has the fields a MiniMed 780G really sends. */
 class ExtendedBolusTest {
     private val min = 60_000L
     private val start = Instant.parse("2026-12-25T12:00:00Z").toEpochMilli()
@@ -70,10 +70,72 @@ class ExtendedBolusTest {
         assertEquals(listOf(Treatment(start, insulin = 4.5)), normal)
     }
 
-    @Test fun `without a duration it stays one dose, and the log says so`() {
-        val data = parse(60, """"deliveredFastAmount":1.0,"deliveredExtendedAmount":2.0""")
-        assertEquals(listOf(Treatment(start, insulin = 3.0)), data.treatments)
-        assertTrue(data.notes.any { "has no duration" in it.used })
+    /** A dual bolus of 1.5 and 2 U as a 780G reports it: no duration, and nothing given until it is over. */
+    private fun silent(over: Boolean, slow: Double = 2.0) = """"insulinType":"UNKNOWN","programmedFastAmount":1.5,"programmedExtendedAmount":2.0,""" +
+        """"deliveredFastAmount":${if (over) 1.5 else 0.0},"deliveredExtendedAmount":${if (over) slow else 0.0},"completed":$over,"bolusType":"MULTIWAVE""""
+    private fun said(data: CareLinkData) = data.notes.single { it.entry == "marker INSULIN" }.used
+
+    @Test fun `a pump that reports nothing while it runs has both parts shown as they were set`() {
+        val data = parse(10, silent(false))
+        val dose = data.treatments.single()
+        assertEquals(Treatment(start, durationMinutes = 10.0, plan = ExtendedPlan(2.0, null, 1.5)), dose)
+        assertEquals("used: runs, set to bolus 1.5 U and extended bolus 2 U; reported as given 0 U, no duration", said(data))
+        assertEquals("Extended bolus 2 U, 2 U set, running", dose.extendedDescription(start + 12 * min))
+        assertTrue(dose.extendedAt(start + 29 * min).running); assertEquals(start + 29 * min, dose.extendedAt(start + 29 * min).until)
+        assertEquals("2 U set, running at the last report", dose.extendedAt(start + 40 * min).label(dose.plan), "no report for half an hour")
+        val last = listOf(dose).lastManualBolus(start + 12 * min)!!
+        assertEquals(3.5, last.insulin); assertNotNull(last.plan, "the amount is what was set, and the line says so")
+        assertEquals(listOf(dose), CacheFormat.decodeTreatments(CacheFormat.encodeTreatments(listOf(dose))))
+        assertEquals(listOf(dose), LogFollow.reported(listOf(dose), emptyList()))
+        assertEquals(emptyList(), LogFollow.reported(listOf(dose), listOf(Treatment(start + min, insulin = 3.5))), "logged by hand as one amount")
+        // The pump's clock some seconds ahead of the upload's.
+        assertEquals(0.0, ExtendedBolus.parts(start, 0.0, 0.0, 2.0, null, null, false, start - 3_000, programmedDirect = 1.5).single().durationMinutes)
+    }
+
+    @Test fun `what was only set is not counted as given, and does not hide the logged dose from the forecast`() {
+        val running = parse(10, silent(false)).treatments
+        val context = ForecastTherapy(listOf(TherapyRange(start - 70 * min, start + 60 * min)), emptyList())
+        val bolus = ForecastFeatures.therapy(start - 10 * min, 6, start + 15 * min, running, context)[1]
+        assertEquals(0f, bolus.sum()); assertTrue(bolus.all { it.isFinite() })
+        val logged = Treatment(start + min, insulin = 3.5)
+        assertEquals(3.5, LoggedTreatments.forForecast(running, listOf(logged), start + 5 * min, start + 6 * min, false).treatments.sumOf { it.insulin })
+        assertEquals(3.5, LoggedTreatments.forForecast(parse(40, silent(true)).treatments, listOf(logged), start + 40 * min, start + 41 * min, false).treatments.sumOf { it.insulin }, "once reported, it is counted once")
+        assertEquals(0.0, ExportRow.fromCareLinkCache(emptyList(), running, null).sumOf { it.insulinU ?: 0.0 })
+    }
+
+    @Test fun `over, and nobody saw when, both amounts stay and no length is made up`() {
+        val data = parse(60, silent(true))
+        val doses = data.treatments
+        assertEquals(listOf(Treatment(start, insulin = 1.5), Treatment(start, insulin = 2.0, length = ExtendedLength.UNKNOWN)), doses)
+        assertEquals("used: bolus 1.5 U and extended bolus 2 U, with no duration", said(data))
+        val slow = doses.last()
+        assertEquals("Extended bolus 2 U, length not reported", slow.extendedDescription(now)); assertEquals("2 U extended", slow.extendedAt(now).label(null))
+        assertEquals(doses, CacheFormat.decodeTreatments(CacheFormat.encodeTreatments(doses)))
+        assertEquals(3.5, doses.lastManualBolus(now)!!.insulin); assertNull(doses.lastManualBolus(now)!!.length)
+        assertEquals(listOf(Treatment(start, insulin = 3.5)), ExtendedBolus.joined(doses), "one dot on the watch")
+        assertEquals(3.5, mergeTreatments(listOf(doses, listOf(Treatment(start + min, insulin = 3.5)))).sumOf { it.insulin }, "the same bolus on a site")
+        val context = ForecastTherapy(listOf(TherapyRange(start - 70 * min, start + 60 * min)), emptyList())
+        assertEquals(3.5f, ForecastFeatures.therapy(start - 10 * min, 13, now, doses, context)[1].sum(), 1e-3f)
+        assertEquals(3.5, LoggedTreatments.forForecast(doses, emptyList(), start - 2 * min, start + 6 * min, false).treatments.sumOf { it.insulin }, 1e-9)
+        assertTrue(ExportRow.fromCareLinkCache(emptyList(), doses, null).all { it.durationMin == null })
+        assertEquals(0.5, parse(60, silent(true, slow = 0.5)).treatments.last().insulin, "stopped early: only what was given")
+        assertEquals(listOf(Treatment(start, insulin = 1.5)), parse(60, silent(true, slow = 0.0)).treatments)
+    }
+
+    @Test fun `the end is taken from the two answers around it, and kept`() {
+        fun at(minute: Int, over: Boolean) = parse(minute, silent(over)).treatments
+        fun next(old: List<Treatment>, minute: Int) = ExtendedBolus.seen(old, at(minute, true), start + minute * min)
+        val ended = next(at(30, false), 35)
+        assertEquals(Treatment(start, insulin = 2.0, durationMinutes = 32.5, length = ExtendedLength.SEEN), ended.last())
+        assertEquals("Extended bolus 2 U in about 33 min", ended.last().extendedDescription(now))
+        val cached = CacheFormat.decodeTreatments(CacheFormat.encodeTreatments(ended)); assertEquals(ended, cached)
+        assertEquals(ended, next(cached, 60), "every later answer lists it without a length again")
+        assertEquals(ExtendedLength.UNKNOWN, next(at(30, false), 95).last().length, "an hour without a report: its end was not seen")
+        assertEquals(ExtendedLength.UNKNOWN, next(emptyList(), 35).last().length)
+        val moved = at(30, false).map { it.copy(timeMillis = it.timeMillis - 10 * min) }
+        assertEquals(ExtendedLength.UNKNOWN, next(moved, 35).last().length, "another bolus")
+        assertNull(ExportRow.fromCareLinkCache(emptyList(), ended, null).last().durationMin, "an estimate is not exported as the pump's")
+        assertEquals(ended, ExtendedBolus.joined(ended))
     }
 
     @Test fun `the forecast gets the extended part spread over its time`() {
@@ -134,7 +196,7 @@ class ExtendedBolusTest {
     @Test fun `the export counts each bolus once, from the pump's row and the cache`() {
         for ((values, units) in listOf(dual(2.0) to 3.0, """"deliveredFastAmount":4.5,"programmedFastAmount":4.5,"bolusType":"FAST"""" to 4.5,
             """"deliveredExtendedAmount":2.0,"programmedExtendedAmount":2.0,"programmedDuration":60,"bolusType":"SQUARE"""" to 2.0,
-            """"deliveredExtendedAmount":2.0,"programmedExtendedAmount":2.0,"programmedDuration":60""" to 2.0)) {
+            """"deliveredExtendedAmount":2.0,"programmedExtendedAmount":2.0,"programmedDuration":60""" to 2.0, silent(true) to 3.5)) {
             val data = parse(60, values)
             val cached = ExportRow.fromCareLinkCache(emptyList(), data.treatments, null)
             for (rows in listOf(ExportLog.prefer(data.exportRows, cached), ExportLog.prefer(cached, data.exportRows)))
