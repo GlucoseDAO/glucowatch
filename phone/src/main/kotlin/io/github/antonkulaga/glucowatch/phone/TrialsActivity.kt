@@ -29,6 +29,7 @@ import glucowatch.core.trial.TrialJoin
 import glucowatch.core.trial.TrialLayout
 import glucowatch.core.trial.TrialRow
 import glucowatch.core.trial.TrialEndpoint
+import glucowatch.core.trial.SharedFiles
 import glucowatch.core.trial.TrialExport
 import glucowatch.core.trial.TrialFailure
 import glucowatch.core.trial.TrialFileLink
@@ -120,7 +121,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         if ("leave" in auto) store.all().forEach { store.remove(it.id) }
         resultsToSave = state?.getString("results")?.let { java.io.File(it) }
         // A results file that was sent stays readable for the app that took it; an old one is not kept.
-        resultsFolder().listFiles()?.filter { it != resultsToSave && System.currentTimeMillis() - it.lastModified() > 3_600_000L }?.forEach { it.delete() }
+        results.tidy(System.currentTimeMillis(), keep = resultsToSave); trialFiles.tidy(System.currentTimeMillis())
         entries = store.all().toMutableList()
         page = state?.getString("page") ?: "list"
         current = state?.getString("trial")?.let { id -> entries.firstOrNull { it.id == id } }
@@ -151,10 +152,10 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             val file = resultsToSave; val uri = data?.data
             if (resultCode == RESULT_OK && file != null && uri != null) scope.launch {
                 val saved = withContext(Dispatchers.IO) { runCatching {
-                    (contentResolver.openOutputStream(uri) ?: error("no file")).use { out -> file.inputStream().use { it.copyTo(out) } }; file.delete()
+                    (contentResolver.openOutputStream(uri) ?: error("no file")).use { out -> file.inputStream().use { it.copyTo(out) } }; results.remove(file)
                 } }
                 android.widget.Toast.makeText(this@TrialsActivity, if (saved.isSuccess) "Results saved" else "The results could not be saved", android.widget.Toast.LENGTH_LONG).show()
-            } else file?.delete()
+            } else file?.let(results::remove)
             resultsToSave = null
         }
         toSave = null
@@ -195,8 +196,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
 
     /** Hands the trial file to the app the person picks (a chat, mail, a drive), through this app's file provider. */
     private fun sendFile(trial: TrialProtocol) {
-        val folder = java.io.File(cacheDir, "trials").apply { mkdirs() }
-        val file = java.io.File(folder, fileName(trial)).apply { writeText(fileText(trial)) }
+        val file = trialFiles.create(fileName(trial)).apply { writeText(fileText(trial)) }
         val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.photos", file)
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri)
             .putExtra(Intent.EXTRA_SUBJECT, trial.title).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Send the trial file")
@@ -822,31 +822,33 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         scope.launch {
             val made = withContext(Dispatchers.IO) {
                 runCatching {
-                    val folder = resultsFolder(); folder.listFiles()?.forEach { it.delete() }
                     val day = java.time.LocalDate.now()
-                    val file = java.io.File(folder, "${fileName(entry.trial).removeSuffix(".json")}-results-$day.${if (parquet) "parquet" else "csv"}")
+                    val file = results.create("${fileName(entry.trial).removeSuffix(".json")}-results-$day.${if (parquet) "parquet" else "csv"}")
                     val backend = TrialBackends.open(host)
                     try {
                         file to if (parquet) file.outputStream().buffered().use { TrialExport.writeParquet(backend, entry.trial, it) }
                             else file.bufferedWriter().use { TrialExport.write(backend, entry.trial, it) }
-                    } catch (e: Throwable) { file.delete(); throw e }
+                    } catch (e: Throwable) { results.remove(file); throw e }
                 }
             }
             buttons.forEach { it.isEnabled = true }
             made.onFailure { if (it is CancellationException) throw it; said.text = "⚠ No file was made: ${it.message}" }
             made.onSuccess { (file, rows) ->
-                if (rows == 0) { file.delete(); said.text = "Nobody has sent anything yet, so there is nothing to export."; return@launch }
+                if (rows == 0) { results.remove(file); said.text = "Nobody has sent anything yet, so there is nothing to export."; return@launch }
                 said.text = "${file.name}: $rows rows, read at ${clock.format(Instant.now())}."
                 if (isFinishing || isDestroyed) return@launch
                 AlertDialog.Builder(this@TrialsActivity).setTitle("The results are ready").setMessage("${file.name}, $rows rows.\n\nIt holds other people's health data: keep it as you told them you would.")
                     .setPositiveButton("Save") { _, _ -> saveResults(file) }
                     .setNeutralButton("Send") { _, _ -> sendResults(entry, file) }
-                    .setNegativeButton("Cancel") { _, _ -> file.delete(); said.text = "" }.show()
+                    .setNegativeButton("Cancel") { dialog, _ -> dialog.cancel() }
+                    .setOnCancelListener { results.remove(file); said.text = "" }.show()
             }
         }
     }
 
-    private fun resultsFolder() = java.io.File(cacheDir, "trials/results").apply { mkdirs() }
+    /** Exported results and sent trial files: each share has a path of its own, so a late reader never gets another's. */
+    private val results by lazy { SharedFiles(java.io.File(cacheDir, "trials/results")) }
+    private val trialFiles by lazy { SharedFiles(java.io.File(cacheDir, "trials/files")) }
 
     private fun mime(file: java.io.File) = if (file.extension == "csv") "text/csv" else "application/vnd.apache.parquet"
 
