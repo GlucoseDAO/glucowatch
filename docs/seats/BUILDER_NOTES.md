@@ -1839,3 +1839,9 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   after which the watch greys it. Next emu file cmd-417.
 - 2026-12-26 16:10: the same screenshots **with KronLSTM** (Anton 655286320: never the linear trend in the report), `trial/files/fresh-kron.sh`. Install it by the card "Use our forecast model"; from a cold start its first forecast takes just over 2 minutes and the phone shows Linear trend
   until then, so wait for "Kron" in the exported snapshot before any capture; with the app kept running, "Refresh now" gives it in 2 s. The watch gets the phone's forecast as `debug-phone-snapshot.json` (source PHONE, predictor phone). Next emu file cmd-423.
+- 2026-12-26 16:20: **report figures on Drive.** The one `figures` folder of the board report is Livia's,
+  `1aqvYvo2FGZXjF3M0xcKmRFRTm3mXRb9t`: 22 PNGs (13 figures, 9 KronLSTM screenshots). Replace a file there, never add a second
+  folder. A Drive upload of a PNG needs `disableConversionToGoogleType: true`, else Drive makes a Google Doc of it. **Distributed trials picture**
+  (Anton 655290001): the lead's detailed one is `data/output/board-report/trials_architecture.png`; my simple one, four steps, is
+  `data/output/trials-figure/distributed-trials.png` (script `trials.py` beside it, not in git). Asked Anton which to use (655290702);
+  offered to redo the guessing screen on Livia's public record. The topic is the lead's.
