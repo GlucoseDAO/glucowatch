@@ -35,7 +35,8 @@ object LoggedTreatments {
      * event's own time ([ForecastAnnouncement.knownAt]); the caller gives the predictor [now] as the time the
      * forecast is made.
      */
-    fun forForecast(source: List<Treatment>, logged: List<Treatment>, origin: Long?, now: Long, announceCarbs: Boolean): ForecastLog {
+    fun forForecast(reported: List<Treatment>, logged: List<Treatment>, origin: Long?, now: Long, announceCarbs: Boolean): ForecastLog {
+        val source = if (reported.any { it.plan != null && it.length != null }) reported.map { it.countedAt(now) } else reported
         val added = added(source.filter { it.timeMillis <= now }, logged)
         val all = if (added.isEmpty()) source else (source + added).sortedBy { it.timeMillis }
         if (origin == null) return ForecastLog(all, emptyList())

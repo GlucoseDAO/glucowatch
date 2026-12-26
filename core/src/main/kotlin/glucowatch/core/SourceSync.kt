@@ -138,7 +138,7 @@ class SourceSync(
             val suspends = (cache.get(CARELINK_SUSPENDS).orEmpty().split(',').mapNotNull { it.toLongOrNull() } +
                 data.exportRows.filter { it.kind == ExportRow.KIND_SUSPEND }.map { it.timeMillis }).filter { it >= covered }.distinct().sorted()
             values[CARELINK_SUSPENDS] = suspends.joinToString(",").ifEmpty { null }
-            val replaced = TempBasals.replaceDay(oldTreatments.filter { it.timeMillis >= covered }, data.treatments.filter { it.timeMillis >= covered }, suspends)
+            val replaced = TempBasals.replaceDay(oldTreatments.filter { it.timeMillis >= covered }, ExtendedBolus.seen(oldTreatments, data.treatments, data.lastUploadMillis).filter { it.timeMillis >= covered }, suspends)
             // An answer that says none runs ends the one that was running, even when it shows no cancel.
             val ended = data.noTempAt?.let { TempBasals.endedEarly(replaced, it) }
             val treatments = oldTreatments.filter { it.timeMillis in (now - retainMs) until covered } + replaced + listOfNotNull(ended)

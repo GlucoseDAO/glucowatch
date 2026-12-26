@@ -23,7 +23,9 @@ object CacheFormat {
             if (it.percentOfProfile) fields += 1
             // The plan of an extended bolus stands in the same ninth field: a version before it on the other end of the phone
             // link takes nine fields and reads only "1" there, so it shows the dose and skips the plan.
-            else it.plan?.let { plan -> fields += "of:${plan.units}:${plan.minutes}" }
+            // Where the pump reports no length, what is known of it stands there too, and such a version skips it as well.
+            else it.plan?.let { plan -> fields += "of:${plan.units}:${plan.minutes}" + it.length?.let { length -> ":${length.name}" }.orEmpty() }
+                ?: it.length?.let { length -> fields += length.name }
             fields.joinToString(",") { field -> field?.toString().orEmpty() }
         }
 
@@ -43,9 +45,10 @@ object CacheFormat {
                 basalPercent = p.getOrNull(6)?.toDoubleOrNull(),
                 durationMinutes = p.getOrNull(7)?.toDoubleOrNull(),
                 percentOfProfile = p.size == 9 && p[8] == "1",
-                plan = p.getOrNull(8)?.split(':')?.takeIf { it.size == 3 && it[0] == "of" }?.let {
+                plan = p.getOrNull(8)?.split(':')?.takeIf { it.size in 3..4 && it[0] == "of" }?.let {
                     ExtendedPlan(it[1].toDoubleOrNull() ?: return@let null, it[2].toDoubleOrNull() ?: return@let null)
                 },
+                length = p.getOrNull(8)?.substringAfterLast(':')?.let { name -> ExtendedLength.entries.firstOrNull { it.name == name } },
             )
         }
 

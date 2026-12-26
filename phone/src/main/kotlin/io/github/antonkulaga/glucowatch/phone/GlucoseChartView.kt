@@ -1056,7 +1056,7 @@ class GlucoseChartView(context: Context) : View(context) {
                 if (t.isExtended) {
                     add(t.extendedDescription(now).substringBefore(", "))
                     val span = t.extendedAt(now)
-                    add(if (span.running || t.plan != null) span.label(t.plan) else "${clock.format(Date(t.timeMillis))}–${clock.format(Date(span.until))}")
+                    add(if (span.running || t.plan != null) span.label(t.plan) else clock.format(Date(t.timeMillis)) + (if (t.length == null) "–" else " to about ") + clock.format(Date(span.until)))
                 }
                 else if (t.isBasal) add(t.basalDescription())
                 else if (t.isBolus) add("${if (t.automatic) "Auto bolus" else "Bolus"} ${formatAmount(t.insulin, 1)} U")

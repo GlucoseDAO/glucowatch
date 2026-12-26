@@ -33,7 +33,8 @@ object CareLinkLog {
     private val ORDINARY = setOf("MEAL", "CALIBRATION", "BG_READING", "BLOOD_GLUCOSE", "BG", "ALARM",
         "AUTO_MODE_STATUS", "AUTO_MODE", "TIME_CHANGE", "EXERCISE", "NOTE")
     /** The banners about delivery. The others (a calibration due, a blood glucose wanted) are left out. */
-    private val DELIVERY_BANNERS = setOf("TEMP_BASAL", "DELIVERY_SUSPEND", "SUSPENDED_ON_LOW", "SUSPENDED_BEFORE_LOW", "NO_DELIVERY", "LOAD_RESERVOIR", "TEMP_TARGET")
+    private val DELIVERY_BANNERS = setOf("TEMP_BASAL", "DELIVERY_SUSPEND", "SUSPENDED_ON_LOW", "SUSPENDED_BEFORE_LOW", "NO_DELIVERY", "LOAD_RESERVOIR", "TEMP_TARGET",
+        "DUAL_BOLUS", "SQUARE_BOLUS")
     /** Fields whose number, truth value or time is written, by their whole names. Another number shows as "(number)", which says what to add here. */
     private val VALUES = setOf("timestamp", "displayTime", "dateTime", "datetime", "startDateTime", "startTime", "endTime", "endDateTime",
         "basalRate", "tempBasalRate", "tempBasalPercentage", "tempBasalDurationRemaining", "tempBasalDuration", "percentage", "percent", "basalPercent", "rate",
@@ -78,6 +79,10 @@ object CareLinkLog {
         }
         val banners = banners(patient).filter { type(it) in DELIVERY_BANNERS }
         out += CareLinkNote("banner", at, banners.joinToString(" + ") { fields(it) }.ifEmpty { "none about delivery" }, "", true)
+        // Whether the pump's active insulin counts an extended bolus before it is over is not known: kept for two hours from its start.
+        if (at != null && markers.zip(types).any { (m, type) -> type == "INSULIN" && (time(m) ?: 0) in (at - 2 * 3_600_000L)..at && flat(m).any { (k, v) ->
+                k == "programmedExtendedAmount" && ((v as? JsonPrimitive)?.content?.toDoubleOrNull() ?: 0.0) > 0 } })
+            (patient["activeInsulin"] as? JsonObject)?.let { out += CareLinkNote("activeInsulin", at, fields(it), "the pump's own number", true) }
         // Any other place CareLink may keep it: a field of the answer itself with basal or suspend in its name.
         patient.filterKeys { k -> k !in setOf("basal", "tempBasal") && listOf("basal", "suspend").any { it in k.lowercase() } }
             .forEach { (k, v) -> out += CareLinkNote(word(k), at, if (v is JsonObject) fields(v) else scalar(k, v), "not read", true) }

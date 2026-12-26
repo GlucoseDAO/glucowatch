@@ -524,7 +524,7 @@ object ChartRenderer {
      * "4.5U", or "1.2/2U" for an extended bolus that has not given all of its plan, "~1.5/2U" where that is an estimate:
      * more than the pump reported for [Treatment.durationMinutes].
      */
-    private fun Treatment.dose() = (if (plan?.let { insulin - it.units * (durationMinutes ?: 0.0) / it.minutes >= 0.05 } == true) "~" else "") + formatAmount(insulin, 1) + (plan?.let { "/${formatAmount(it.units, 1)}" }.orEmpty()) + "U"
+    private fun Treatment.dose() = (if (plan?.let { length != null || insulin - it.units * (durationMinutes ?: 0.0) / it.minutes >= 0.05 } == true) "~" else "") + formatAmount(insulin, 1) + (plan?.let { "/${formatAmount(it.units, 1)}" }.orEmpty()) + "U"
 
     /** Small insulin dots on the face line, with the dose beside a bolus the user gave. */
     private fun drawFaceBoluses(

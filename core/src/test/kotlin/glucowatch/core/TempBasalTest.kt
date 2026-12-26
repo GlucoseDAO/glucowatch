@@ -235,6 +235,20 @@ class TempBasalTest {
     private fun exported(cache: MapCache) = ExportLog.decode(cache.map.getValue(SourceSync.CARELINK_EXPORT))
     private fun pulse(at: Long) = """{"type":"AUTO_BASAL_DELIVERY","timestamp":"${iso(at)}","data":{"dataValues":{"bolusAmount":0.05}}}"""
 
+    @Test fun `a dual bolus with no duration gets the end two syncs saw, and keeps it`() {
+        val cache = MapCache()
+        fun marker(over: Boolean) = """"markers":[{"type":"INSULIN","timestamp":"${iso(t0)}","data":{"dataValues":{"programmedFastAmount":1.5,"programmedExtendedAmount":2.0,
+            "deliveredFastAmount":${if (over) 1.5 else 0.0},"deliveredExtendedAmount":${if (over) 2.0 else 0.0},"completed":$over,"bolusType":"MULTIWAVE"}}}]"""
+        fun slow() = treatments(cache).single { it.isExtended }
+        sync(cache, t0 + 4 * minute, marker(false)); assertEquals(ExtendedPlan(2.0, 30.0), slow().plan)
+        sync(cache, t0 + 30 * minute, marker(false)); assertEquals(30.0, slow().durationMinutes)
+        sync(cache, t0 + 35 * minute, marker(true))
+        assertEquals(Treatment(t0, insulin = 2.0, durationMinutes = 32.5, length = ExtendedLength.SEEN), slow())
+        sync(cache, t0 + 40 * minute, marker(true)); sync(cache, t0 + 25 * 60 * minute, """"markers":[]""")
+        assertEquals(32.5, slow().durationMinutes); assertEquals(3.5, treatments(cache).sumOf { it.insulin })
+        assertEquals(null, exported(cache).single { it.kind == ExportRow.KIND_BOLUS }.durationMin)
+    }
+
     @Test fun `a temporary basal CareLink showed only while it ran survives the syncs after it`() {
         val cache = MapCache()
         sync(cache, t0 + 10 * minute, """"markers":[],"tempBasal":{"percentage":130,"remainingDuration":20}""")

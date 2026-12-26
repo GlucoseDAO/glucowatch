@@ -265,7 +265,7 @@ class TreatmentComplicationService : GlucoseComplicationService() {
         val carbsText = carbs?.let { formatAmount(it.carbs, 0) + "g" }
         val description = plain(
             listOfNotNull(
-                bolus?.let { "Bolus ${formatAmount(it.insulin)} units ${ago(it)} ago" },
+                bolus?.let { "Bolus ${formatAmount(it.insulin)} units${if (it.plan != null) " set, running," else ""} ${ago(it)} ago" },
                 carbs?.let { "carbs ${formatAmount(it.carbs, 0)} grams ${ago(it)} ago" },
             ).joinToString(", "),
         )

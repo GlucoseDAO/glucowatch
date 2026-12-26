@@ -236,7 +236,7 @@ class MainActivity : Activity() {
         val carbs = state.treatments.lastCarbs(now)
         therapy.text = listOfNotNull(
             loop?.takeIf { it.isStale(now) }?.let { "Loop quiet for ${formatAge(it.ageMinutes(now))}" },
-            bolus?.let { "Bolus ${formatAmount(it.insulin)} U  ·  ${formatAge((now - it.timeMillis) / 60_000)} ago" },
+            bolus?.let { "Bolus ${formatAmount(it.insulin)} U${if (it.plan != null) " set, running" else ""}  ·  ${formatAge((now - it.timeMillis) / 60_000)} ago" },
             state.treatments.activeTempBasal(now)?.let { it.activeTempLabel(now) }
                 ?: state.treatments.lastBasal(now)?.let { "${it.basalDescription()}  ·  ${formatAge((now - it.timeMillis) / 60_000)} ago" },
             carbs?.let { "Carbs ${formatAmount(it.carbs, 0)} g  ·  ${formatAge((now - it.timeMillis) / 60_000)} ago" },

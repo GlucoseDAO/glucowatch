@@ -38,8 +38,8 @@ fun logRows(log: List<FoodEntry>, reported: List<Treatment>, source: String): Li
         val name = entry.note.ifEmpty { entry.label }.ifEmpty { if (entry.isMeal) "Meal" else "" }
         LogRow(entry.timeMillis, entry.carbs, entry.insulin, listOfNotNull(insulin, name.ifEmpty { null }).joinToString(" · "), entry)
     } + LogFollow.reported(reported, log.map { Treatment(it.timeMillis, it.insulin, it.carbs, insulinKind = it.insulinKind) }).map {
-        val what = listOfNotNull(if (it.carbs > 0) "Meal" else null, if (it.isExtended) (it.plan?.let { p -> "of ${formatAmount(p.units)} U, extended" } ?: "Extended, ${formatAmount(it.durationMinutes!!, 0)} min") else if (it.insulin > 0) "Bolus" else null).joinToString(", ")
-        LogRow(it.timeMillis, it.carbs, it.insulin, "$what · $source")
+        val what = listOfNotNull(if (it.carbs > 0) "Meal" else null, if (it.isExtended) (it.plan?.let { p -> if (it.length != null) "set, extended" else "of ${formatAmount(p.units)} U, extended" } ?: "Extended, ${if (it.length != null) "about " else ""}${formatAmount(it.durationMinutes!!, 0)} min") else if (it.insulin > 0) (if (it.length != null) "Bolus, set" else "Bolus") else null).joinToString(", ")
+        LogRow(it.timeMillis, it.carbs, it.plan?.units?.takeIf { _ -> it.length != null } ?: it.insulin, "$what · $source")
     }).sortedByDescending { it.timeMillis }
 
 /**
