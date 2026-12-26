@@ -1831,3 +1831,6 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   the banner carry the time, and in minutes?** Also whether `activeInsulin` counts the bolus before it is over. The watch link column is on main (15e337a). Next emu file cmd-412.
 - 2026-12-26 15:10: the dual bolus with 30 minutes is on main ([2ab404e](https://github.com/GlucoseDAO/glucowatch/commit/2ab404e)), beside the watch log's link column; both go out with 0.1.47 (version 52), which waits for Livia's or Anton's word "release". My worktrees and branches for them are gone.
   Open: Livia's look at the pictures (home screen, 655276895); the next CareLink log; gluco-astra's review of `trial/protocol-v2` and `trial/private-results`, then their landing by the lead, then #57.
+- 2026-12-26 15:20: **#57 built before its turn**, on `trial/one-code-per-trial` ([37e5f68](https://github.com/GlucoseDAO/glucowatch/commit/37e5f68), worktree `one-code`), on top of `trial/private-results`: lands after it. A phone's claim is a hash of its token and the
+  trial's id; an invitation reads only its own trial's entry in `root.trial_info`. Core check with a real IoTDB and the debug builds pass; not run on a phone, no reviewer yet. Logins already made keep the wider right.
+  Findings on the two trial branches are now to be merged into this one too.
