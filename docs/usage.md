@@ -190,6 +190,8 @@ extra wakeups, so it costs no battery of its own. It keeps the last 7 days.
   noticed that the 5-minute schedule had not run and started a refresh itself. Each line also shows the source, the network, the age of the reading and the battery.
   A refresh that ran 2 minutes or more after its scheduled time says how late it was, and one in Doze says
   "doze".
+- In the shared file, the last column of a watch line, `link`, says how far the request to the phone came: "connected
+  2 s; answered 9 s", "connected 12 s; no answer 45 s" or "not connected 45 s".
 
 **On the phone (from 0.1.45):** the phone keeps the same kind of log for its own fetches, one line each time it
 fetches from your source. Demo data never fetches, so it writes nothing. A paired watch sends the phone its log

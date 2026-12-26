@@ -68,6 +68,7 @@ object FetchLog {
         state.latest?.let { TIME.format(Instant.ofEpochMilli(it.timeMillis)) }.orEmpty(),
         state.settings.extras.joinToString("+") { it.name.lowercase() },
         state.settings.predictionEnabled, state.linkFailures, ((now - started) / 1000).toString(),
+        FetchLogText.field(state.linkSteps),
         ).joinToString(",")
     }
 

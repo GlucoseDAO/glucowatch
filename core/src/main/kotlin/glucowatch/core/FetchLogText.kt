@@ -12,7 +12,7 @@ import java.time.format.DateTimeFormatter
  * Times are local wall-clock text (`yyyy-MM-dd HH:mm:ss`), so a line sorts by its first field.
  */
 object FetchLogText {
-    const val HEADER = "time,trigger,source,result,reading_age_min,network,battery_pct,charging,doze,power_save,due,late_min,reading_time,extras,forecast,link_failures,fetch_s"
+    const val HEADER = "time,trigger,source,result,reading_age_min,network,battery_pct,charging,doze,power_save,due,late_min,reading_time,extras,forecast,link_failures,fetch_s,link"
     const val MAX_BYTES = 400_000L
     const val KEEP_MS = 7L * 24 * 3600 * 1000
 
