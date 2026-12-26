@@ -383,7 +383,8 @@ uv run scripts/trial_iotdb.py setup        # the trial layout and three logins; 
 ```
 
 **A server set up before 25 December 2026 needs `setup` once more.** Until then it refused to record a participant's
-agreement, so nobody could join a trial with a consent form. Give your current passwords again
+agreement, so nobody could join a trial with a consent form, and it may refuse answers to questions asked at a time of
+day or after a meal, dose or workout (those wait on the phone, and are sent once the server takes them). Give your current passwords again
 (`--host-password`, `--phone-password`, `--student-password`): without them `setup` makes new ones. Trials,
 invitations and results stay as they are.
 

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from trial_iotdb import TEMPLATE_FIELDS, TEMPLATE_SQL, Failed, Pretender, Replay, configure, insert_body, person_path, readable, sample_every, track_path, trial_path
+from trial_iotdb import COMPLETION, TEMPLATE_FIELDS, TEMPLATE_SQL, Failed, Pretender, Replay, completions, configure, insert_body, person_path, readable, sample_every, standings, track_path, trial_path
 from trial_rules import ends, grid, normal_trial, track_rules, trial_id
 
 # The rules these tests were written for, spelled out, so a change of the defaults does not move them.
@@ -45,6 +45,23 @@ class ReadableTest(unittest.TestCase):
         self.assertEqual(readable(TID, {'x-subject': 'host'}, 'a1'), [trial_path(TID)])
         self.assertEqual(readable(TID, {'x-leaderboard': 'off'}, 'a1'), [own])
         self.assertEqual(readable(TID, {'x-leaderboard': 'off', 'x-subject': 'host'}, 'a1'), [own, host])
+
+
+class BoardTest(unittest.TestCase):
+    class Db:
+        def __init__(self, *answers): self.answers = list(answers)
+        def query(self, sql): return self.answers.pop(0)
+
+    def test_the_streaming_host_is_not_a_player(self):
+        root = trial_path(TID)
+        db = self.Db({'values': [[f'{root}.pa1.glucose', f'{root}.phost.glucose'], [3, 0], [12.0, None], [15.0, None]]}, {})
+        self.assertEqual([row['who'] for row in standings(db, TID, 'glucose')], ['pa1'])
+
+    def test_a_report_cut_short_is_not_mixed_with_an_older_one(self):
+        names = [f'{trial_path(TID)}.pa1.{name}.value' for name in COMPLETION]
+        whole = {'timestamps': [5, 5, 5], 'values': [names, ['4', '3', '1']]}
+        self.assertEqual(completions(self.Db(whole), TID)[0]['answered'], 3)
+        self.assertEqual(completions(self.Db({**whole, 'timestamps': [9, 5, 5]}), TID), [])
 
 
 class InsertBodyTest(unittest.TestCase):

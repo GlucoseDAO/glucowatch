@@ -506,7 +506,7 @@ def demo(args):
 # ---- a board to start from ----
 
 def standings(db, tid, track):
-    """Per person, for one track: how many points were scored, the mean error, the mean error of "no change",
+    """Per person but the host, who streams and does not play, for one track: how many points were scored, the mean error, the mean error of "no change",
     the latest reading."""
     devices = f'{trial_path(tid)}.*.{track}'
     table = db.query(f'select count(error), avg(error), avg(base_error) from {devices} align by device')
@@ -514,6 +514,8 @@ def standings(db, tid, track):
     last = {series.rsplit('.', 1)[0]: float(value) for series, value in zip(*(latest.get('values') or [[], []])[:2])}
     rows = []
     for device, count, error, base in zip(*(table.get('values') or [[], [], [], []])):
+        if device.split('.')[-2] == 'phost':
+            continue
         rows.append({'who': device.split('.')[-2], 'scored': count or 0, 'error': error, 'base_error': base, 'latest': last.get(device)})
     return sorted(rows, key=lambda r: (r['error'] is None, r['error'] or 0))
 
@@ -523,7 +525,8 @@ COMPLETION = ('completion_asked', 'completion_answered', 'completion_skipped')
 
 def completions(db, tid):
     """Per person, how much of the trial's questions they did, as their phone last reported it: asked, answered,
-    skipped, and when. Skips reach the server only as this count."""
+    skipped, and when. Skips reach the server only as this count. A report cut short is left out, never mixed with an
+    older one: the three counts of one report share one time."""
     root = trial_path(tid)
     answer = db.query('select last value from ' + ', '.join(f'{root}.*.{device}' for device in COMPLETION))
     found = {}
@@ -532,9 +535,9 @@ def completions(db, tid):
         found.setdefault(who, {})[device] = (int(float(value)), when)
     rows = []
     for who, got in found.items():
-        if 'completion_asked' in got and 'completion_answered' in got:
+        if len(got) == len(COMPLETION) and len({when for _, when in got.values()}) == 1:
             asked, answered = got['completion_asked'][0], got['completion_answered'][0]
-            rows.append({'who': who, 'asked': asked, 'answered': answered, 'skipped': got.get('completion_skipped', (0, 0))[0],
+            rows.append({'who': who, 'asked': asked, 'answered': answered, 'skipped': got['completion_skipped'][0],
                          'percent': answered * 100 // asked if asked else None, 'at': max(v[1] for v in got.values())})
     return sorted(rows, key=lambda r: -(r['percent'] if r['percent'] is not None else -1))
 

@@ -143,6 +143,25 @@ class TrialTasksTest {
         assertEquals(next, s.completion(at(21, day = 3), utc))
     }
 
+    @Test fun `completion counts nothing from while the trial was stopped`() {
+        val s = timedSession().apply { start(at(7)); answer("mood", "4", at(8, 5), utc) }
+        s.noteEvents("meal", listOf(at(8, 30)), at(8, 40))
+        s.stop(at(9), utc)
+        // The meal's question would have come at 10:30, after the stop: it was never asked.
+        assertEquals(Completion(1, 1, 0), s.completion(at(23, day = 3), utc))
+        val back = TrialSession.fromJson(s.toJson()).apply { start(at(7, day = 5)) }
+        assertEquals(Completion(1, 1, 0), back.completion(at(7, 30, day = 5), utc))
+        assertEquals(Completion(2, 1, 0), back.completion(at(8, 30, day = 5), utc))
+    }
+
+    @Test fun `completion keeps what was asked when the time zone changes`() {
+        val s = timedSession().apply { start(at(7)) }
+        for (day in 0..4) { s.answer("mood", "4", at(8, 5, day), utc); s.answer("mood", "3", at(20, 5, day), utc) }
+        val newYork = java.time.ZoneId.of("America/New_York")
+        assertEquals(Completion(10, 10, 0), s.completion(at(20, 10, day = 4), newYork))
+        assertEquals(Completion(10, 10, 0), TrialSession.fromJson(s.toJson()).completion(at(20, 10, day = 4), newYork))
+    }
+
     @Test fun `completion leaves written answers out, and survives a restart and the trimming of old answers`() {
         val noted = TrialProtocol.parse("""{"title":"Days","x-tasks":[
             {"id":"mood","kind":"question","prompt":"How do you feel?","answer":"scale","min":1,"max":5,"when":"at","at":["08:00","20:00"]},
