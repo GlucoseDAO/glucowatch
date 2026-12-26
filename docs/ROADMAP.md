@@ -155,7 +155,7 @@ readings.
 
 ## RM19 — Trials for research: a study a scientist can run and hand in
 
-**State:** done in 06677d1 (protocol-v2, private-results, one-code-per-trial landed on main 2026-12-26 after gluco-astra's review and an independent read of the two fixes), residuals: none filed; the builder has the review's small points (my post of 26 Dec, 22:30 CET, in #glucowatch > distributed citizen trials). Not yet tried on a real phone.
+**State:** done in 06677d1, residuals: none (protocol-v2, private-results and one-code-per-trial landed on main 2026-12-26 after gluco-astra's review and an independent read of the two fixes; the builder has the review's small points; not yet tried on a real phone)
 **Owner:** builder, with lead (what a study needs)
 
 The scientist in the D24 user reviews of background trials (the builder, 2026-12-11, `#glucowatch > ui`) could
