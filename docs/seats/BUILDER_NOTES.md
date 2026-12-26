@@ -1834,3 +1834,6 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - 2026-12-26 15:20: **#57 built before its turn**, on `trial/one-code-per-trial` ([37e5f68](https://github.com/GlucoseDAO/glucowatch/commit/37e5f68), worktree `one-code`), on top of `trial/private-results`: lands after it. A phone's claim is a hash of its token and the
   trial's id; an invitation reads only its own trial's entry in `root.trial_info`. Core check with a real IoTDB and the debug builds pass; not run on a phone, no reviewer yet. Logins already made keep the wider right.
   Findings on the two trial branches are now to be merged into this one too.
+- 2026-12-26 15:50: **real-data screenshots for the board report** given to the lead (655285972), from Livia's public Nocturne record. The recipe is `trial/files/fresh.sh`, about a minute for phone and watch once the emulators run: set the cluster proxy as the
+  emulator's `http_proxy` (without it the page stays black or empty), give the watch the share link's host as a Nightscout address, take the heart rate permission away (the emulator invents one), and shoot within 10 minutes of a new reading,
+  after which the watch greys it. Next emu file cmd-417.
