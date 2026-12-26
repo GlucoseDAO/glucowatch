@@ -1849,3 +1849,9 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   `build.py` writes the HTML and prints the PDF with Playwright's headless Chromium; not in git). On Drive in "Distributed trials":
   `1P0H9EZZIHBhyjoxKUjYSAoAvMSc2S_ol`. Waits on Anton: the bracketed numbers on slide 7. Gap found: a shared trial carries glucose,
   heart rate and answers only; meal contents, sleep, steps and question reminders are not built, though the draft's pilot logs meals.
+- 2026-12-26 20:25: **the review of the three trial branches found two faults, both fixed and pushed.** (1) Two trials on one account: the second got no events of its own kind
+  ([bc91bde](https://github.com/GlucoseDAO/glucowatch/commit/bc91bde), core `EventsOnce`). (2) Exports reused one path, so a late reader could get another trial's results
+  ([a05bad1](https://github.com/GlucoseDAO/glucowatch/commit/a05bad1), core `SharedFiles`; sent trial rules too). Merged forward: `trial/private-results`
+  [5149873](https://github.com/GlucoseDAO/glucowatch/commit/5149873), `trial/one-code-per-trial` [9234458](https://github.com/GlucoseDAO/glucowatch/commit/9234458). `:core:check` with IoTDB
+  and debug builds pass on all three (jobs 7045091 to 7045093). gluco-astra had no other objection to the two later branches. Waits on its recheck (asked 655329578), then the lead lands them in order.
+  Not run: sending an export to another app on a phone or an emulator. Builds: `jobs/iotdb-gradle.sbatch` on GPUrequeue, one node each (its IoTDB port is fixed), when `itmz` is at its CPU limit.
