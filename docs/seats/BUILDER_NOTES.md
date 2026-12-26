@@ -1817,3 +1817,7 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - 2026-12-26 00:50: review of the study screens still open; newest commits [ea4db84](https://github.com/GlucoseDAO/glucowatch/commit/ea4db84) (`trial/protocol-v2`: the host's table follows by itself, a streaming host is asked nothing) and
   [eb31b1a](https://github.com/GlucoseDAO/glucowatch/commit/eb31b1a) (`trial/private-results`, worktree of that name, lands after it: with the leaderboard off an invitation reads its own branch and a streaming host's only; real IoTDB and emulators).
   The lead built the meal link (D50) for 0.1.47 themselves. Next: the review's findings, Livia's Medtronic log, then the roadmap. Next emu file cmd-406.
+- 2026-12-26 06:20: gluco-astra silent since 25 Dec 22:13 (perhaps the Codex limit, reset about 09:54), so a Claude reader reviewed both trial branches: 12 findings, 11 fixed in
+  [1ae2d2a](https://github.com/GlucoseDAO/glucowatch/commit/1ae2d2a) (`trial/protocol-v2`), merged as [5c99514](https://github.com/GlucoseDAO/glucowatch/commit/5c99514) (`trial/private-results`); the last is
+  [issue 57](https://github.com/GlucoseDAO/glucowatch/issues/57) (one device token across trials, every invitation lists all trials), next to build after the landing. Landing still waits for gluco-astra or the lead's call.
+  Not provoked on a phone: a record an older server refuses, and an answer saved from a stale copy. Next emu file cmd-409; `iow/review.py` and `iow/stop.py` are the phone checks.
