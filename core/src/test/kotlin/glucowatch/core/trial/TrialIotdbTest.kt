@@ -148,7 +148,7 @@ class TrialIotdbTest {
             "create user ua1b2c3d4 'T-abc-9x'",
             "grant write_data, write_schema on root.trials.t619bf7c9bde5.pa1b2c3d4.** to user ua1b2c3d4",
             "grant read_data, read_schema on root.trials.t619bf7c9bde5.** to user ua1b2c3d4",
-            "grant read_data, read_schema on root.trial_info.** to user ua1b2c3d4",
+            "grant read_data, read_schema on root.trial_info.t619bf7c9bde5.** to user ua1b2c3d4",
             "grant write_data, write_schema, read_data, read_schema on root.trial_claims.t619bf7c9bde5.pa1b2c3d4.** to user ua1b2c3d4"), sent)
         assertTrue(fake.seen.all { it.headers["Authorization"] == "Basic cGhvbmU6czNjcmV0" })
         assertFailsWith<IllegalArgumentException> { IotdbClient(endpoint, Fake { ok }).invite(trial, "a1b2c3d4", "it's") }
@@ -164,12 +164,54 @@ class TrialIotdbTest {
 
     @Test fun `the first phone to claim an invitation holds it and a second one does not`() {
         fun first(device: String) = HttpResponse(200, """{"expressions":["root.trial_claims.t619bf7c9bde5.pa1b2c3d4.device"],"timestamps":[5],"values":[["$device"]]}""")
-        val mine = Fake { if ("nonQuery" in it.url) ok else first("00aa11bb22cc33dd") }
+        val mark = TrialLayout.claimMark(trial.id, "00aa11bb22cc33dd")
+        val mine = Fake { if ("nonQuery" in it.url) ok else first(mark) }
         assertTrue(IotdbClient(endpoint, mine).claim(trial.id, "a1b2c3d4", "00aa11bb22cc33dd", 9))
-        assertTrue("insert into root.trial_claims.t619bf7c9bde5.pa1b2c3d4(timestamp, device) values(9, '00aa11bb22cc33dd')" in mine.seen.first().body!!)
+        assertTrue("insert into root.trial_claims.t619bf7c9bde5.pa1b2c3d4(timestamp, device) values(9, '$mark')" in mine.seen.first().body!!)
+        assertEquals(2, mine.seen.size)
         assertTrue("order by time limit 1" in mine.seen.last().body!!)
         assertFalse(IotdbClient(endpoint, Fake { if ("nonQuery" in it.url) ok else first("ffff000011112222") }).claim(trial.id, "a1b2c3d4", "00aa11bb22cc33dd", 9))
         assertFailsWith<IllegalArgumentException> { IotdbClient(endpoint, Fake { ok }).claim(trial.id, "a1b2c3d4", "x'; drop", 9) }
+    }
+
+    @Test fun `one phone leaves another mark in every trial, and never its own token`() {
+        val token = "00aa11bb22cc33dd"
+        val marks = listOf(trial.id, "f".repeat(64)).map { TrialLayout.claimMark(it, token) }
+        assertEquals(2, marks.toSet().size)
+        assertTrue(marks.all { it.length == 32 && token !in it })
+        assertEquals(marks[0], TrialLayout.claimMark(trial.id, token))
+    }
+
+    @Test fun `a claim made with the bare token by an older version stays this phone's, and the mark replaces it`() {
+        val old = """{"expressions":["root.trial_claims.t619bf7c9bde5.pa1b2c3d4.device"],"timestamps":[5],"values":[["00aa11bb22cc33dd"]]}"""
+        val fake = Fake { if ("nonQuery" in it.url) ok else HttpResponse(200, old) }
+        assertTrue(IotdbClient(endpoint, fake).claim(trial.id, "a1b2c3d4", "00aa11bb22cc33dd", 9))
+        assertTrue("values(5, '${TrialLayout.claimMark(trial.id, "00aa11bb22cc33dd")}')" in fake.seen.last().body!!)
+        assertFalse(IotdbClient(endpoint, fake).claim(trial.id, "a1b2c3d4", "ffff000011112222", 9))
+    }
+
+    /** Against a real server, only when one is named (IOTDB_TEST_URL). */
+    @Test fun `a real IoTDB refuses an invitation another trial's file, and keeps an old claim for the same phone`() {
+        val url = System.getenv("IOTDB_TEST_URL") ?: return
+        val root = IotdbClient(TrialEndpoint(url, "root", "root")); val run = System.nanoTime().toString(36)
+        val (first, second) = listOf("One $run", "Two $run").map { leaderboardOff(it) }
+        root.register(first, 1_000); root.register(second, 1_000)
+        root.claim(first.id, "setup", "ab12", 1_000)
+        val person = "c$run"; val mine = IotdbClient(root.invite(first, person, "T-abcdefgh-9x"))
+        assertEquals(first, mine.protocol(first.id))
+        assertEquals(second, root.protocol(second.id))
+        assertNull(runCatching { mine.protocol(second.id) }.getOrNull(), "another trial's file")
+        assertTrue(second.title !in runCatching { mine.query("select last protocol from root.trial_info.*").toString() }.getOrDefault(""), "all trials' files")
+        // A claim as an older version wrote it: the token itself.
+        val path = TrialLayout.claimPath(first.id, person)
+        val old = kotlinx.serialization.json.buildJsonObject { put("sql", kotlinx.serialization.json.JsonPrimitive("insert into $path(timestamp, device) values(500, 'ab12')")) }
+        val auth = "Basic " + java.util.Base64.getEncoder().encodeToString("root:root".toByteArray())
+        glucowatch.core.UrlConnectionTransport(8_000, 15_000).execute(glucowatch.core.HttpRequest("POST", "$url/rest/v2/nonQuery", mapOf("Authorization" to auth, "Content-Type" to "application/json"), old.toString()))
+        assertTrue("ab12" in root.query("select device from $path").toString())
+        assertTrue(mine.claim(first.id, person, "ab12", 2_000), "the same phone")
+        assertTrue("\"ab12\"" !in root.query("select device from $path").toString(), "the token is gone")
+        assertTrue(mine.claim(first.id, person, "ab12", 3_000), "the same phone again")
+        assertFalse(mine.claim(first.id, person, "cd34", 4_000), "another phone")
     }
 
     @Test fun `the people who sent something are read from the trial's devices`() {

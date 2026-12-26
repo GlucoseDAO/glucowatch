@@ -158,7 +158,10 @@ This table applies to host/join trials. Solo trials send none of these records.
 | Anything else: your history from before Start, other kinds of data, your name, your source's login | Never | Nowhere |
 
 You appear in a trial under a made-up id such as `p3a096533`, new for every trial, so two trials cannot be
-joined up to find one person.
+joined up to find one person. The mark your phone leaves when it takes an invitation is a different one in every
+trial too, and an invitation can read only its own trial's rules, not which other trials the server holds.
+Older versions of the app were looser: invitations made with them can still read the titles and rules of all trials on
+their server, and a phone that joined with one left the same mark in each trial.
 
 ## Host a trial
 
