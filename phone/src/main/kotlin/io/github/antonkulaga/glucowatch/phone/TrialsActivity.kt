@@ -744,7 +744,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             body.addView(button("Stream my readings", primary = true, tag = "stream") {
                 // Never a made-up curve as if it were the host's (D23): demo data streams only in a development build.
                 val own = PhoneSettingsStore(this).load()
-                if (!own.connected) { streamNote.text = "Connect your glucose source first (Connect tab): there is nothing to stream yet."; return@button }
+                if (!own.connected && entry.trial.track(TrialRunner.GLUCOSE) != null) { streamNote.text = "Connect your glucose source first (Connect tab): there is nothing to stream yet."; return@button }
                 if (own.demo && !BuildConfig.DEBUG) { streamNote.text = "This phone shows demo data, which is made up. Choose your real source under Connect to stream."; return@button }
                 // The host writes their own branch with the host login; no invitation is made for it.
                 entry.mine = host
@@ -1267,13 +1267,14 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
     /**
      * Heart rate read with the screen closed needs Health Connect's background permission (Android 14+): asked when a
      * trial that sends this phone's heart rate starts or gets an interval. A follower sends none, so it is not asked.
+     * Heart rate itself is asked in the same dialog when it was never allowed: without it the trial would get none.
      */
     private fun askBackgroundHealth(entry: TrialEntry) {
         val session = entry.session ?: return
-        if (entry.backgroundSeconds > 0 && !session.follows && android.os.Build.VERSION.SDK_INT >= 34 &&
-            session.choices[TrialRunner.HEART]?.share == true &&
-            checkSelfPermission(BACKGROUND_HEALTH) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-            requestPermissions(arrayOf(BACKGROUND_HEALTH), 74)
+        if (session.follows || session.choices[TrialRunner.HEART]?.share != true || android.os.Build.VERSION.SDK_INT < 34) return
+        val wanted = listOfNotNull(android.health.connect.HealthPermissions.READ_HEART_RATE, BACKGROUND_HEALTH.takeIf { entry.backgroundSeconds > 0 })
+            .filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (wanted.isNotEmpty()) requestPermissions(wanted.toTypedArray(), 74)
     }
 
     /** A consent form in plain words, as a participant reads it before joining and on the trial's page. */
@@ -1396,10 +1397,14 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             if (session.running) { session.stop(now); entry.endsAtMs = null } else {
                 if (!entry.localOnly && !session.follows && !trial.questionsOnly) {
                     // Only the person's own, connected source is shared (D23), and the trial keeps to it from here on.
-                    if (!settings.connected || settings.demo && !BuildConfig.DEBUG) {
+                    // A trial this person gives no glucose to needs no source and is tied to none (#58).
+                    if (settings.demo && !BuildConfig.DEBUG) {
+                        statusView?.text = "⚠ This phone shows demo data, which is never shared. Choose your real source under Connect."; return@button
+                    }
+                    if (session.sharesGlucose && !settings.connected) {
                         statusView?.text = "⚠ Connect your own glucose source first: demo data is never shared."; return@button
                     }
-                    entry.sourceKey = settings.accountKey
+                    entry.sourceKey = settings.accountKey.takeIf { session.sharesGlucose }
                 } else if (!entry.acceptsSource(settings.accountKey)) return@button
                 session.start(now)
                 entry.began(now)
