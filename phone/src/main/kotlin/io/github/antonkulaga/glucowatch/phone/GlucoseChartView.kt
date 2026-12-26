@@ -134,6 +134,18 @@ class GlucoseChartView(context: Context) : View(context) {
         changed()
     }
 
+    /**
+     * Moves the window so that [at] stands three quarters of the way across, or back to now when it is null: as a drag
+     * would, but asked by Home's list when the person scrolls it (D46).
+     */
+    fun showAt(at: Long?) {
+        scroller.forceFinished(true)
+        endMs = at?.let { it + windowMs / 4 }
+        inspectMs = null
+        clampEnd()
+        changed()
+    }
+
     private fun changed() {
         invalidate()
         onWindowChanged(live, hours)
@@ -1044,7 +1056,7 @@ class GlucoseChartView(context: Context) : View(context) {
                 if (t.isExtended) {
                     add(t.extendedDescription(now).substringBefore(", "))
                     val span = t.extendedAt(now)
-                    add(if (span.running || t.plan != null) span.label(t.plan) else "${clock.format(Date(t.timeMillis))}–${clock.format(Date(span.until))}")
+                    add(if (span.running || t.plan != null) span.label(t.plan) else clock.format(Date(t.timeMillis)) + (if (t.length == null) "–" else " to about ") + clock.format(Date(span.until)))
                 }
                 else if (t.isBasal) add(t.basalDescription())
                 else if (t.isBolus) add("${if (t.automatic) "Auto bolus" else "Bolus"} ${formatAmount(t.insulin, 1)} U")

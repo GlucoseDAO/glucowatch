@@ -24,6 +24,17 @@ class LogFollowTest {
     }
 
     @Test
+    fun `the list scrolled by hand takes the chart to its top row, sliding to the next older one`() {
+        assertNull(LogFollow.scrolledTo(times, 0, 0f))
+        assertNull(LogFollow.scrolledTo(emptyList(), 2, 0.5f))
+        assertEquals(13 * h - 150_000, LogFollow.scrolledTo(times, 0, 0.5f))
+        assertEquals(5 * h, LogFollow.scrolledTo(times, 2, 0f))
+        assertEquals(0L, LogFollow.scrolledTo(times, 2, 0.5f))
+        assertEquals(-5 * h, LogFollow.scrolledTo(times, 3, 0.7f))
+        assertEquals(-5 * h, LogFollow.scrolledTo(times, 9, 0f))
+    }
+
+    @Test
     fun `hours with nothing logged show nothing, not the nearest entry`() {
         assertNull(LogFollow.top(times, 6 * h..12 * h, live = false))
         assertNull(LogFollow.top(times, -20 * h..-14 * h, live = false))

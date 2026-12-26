@@ -22,7 +22,7 @@ object TrialArchive {
     const val PRIVATE_SOURCE = "trial_session"
 
     /** The columns a trial row can carry, each its own signal in the store, the trial's track as the label. */
-    val COLUMNS = listOf(TrialLayout.VALUE, TrialLayout.GUESS, TrialLayout.GUESS_MADE, TrialLayout.TRUTH, TrialLayout.ERROR, TrialLayout.BASE_ERROR)
+    val COLUMNS = listOf(TrialLayout.VALUE, TrialLayout.GUESS, TrialLayout.GUESS_MADE, TrialLayout.TRUTH, TrialLayout.ERROR, TrialLayout.BASE_ERROR, TrialLayout.ASKED_FOR)
 
     fun signal(column: String) = "trial_$column"
 

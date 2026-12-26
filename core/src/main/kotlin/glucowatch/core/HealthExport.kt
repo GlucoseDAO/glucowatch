@@ -141,11 +141,14 @@ data class ExportRow(
                 when {
                     treatment.isBolus -> ExportRow(
                         treatment.timeMillis, SOURCE_CARELINK, KIND_BOLUS,
-                        insulinU = treatment.insulin, insulinKind = InsulinKind.BOLUS.name,
+                        // A direct part that is only set, not reported yet, is no given insulin in an export.
+                        insulinU = treatment.insulin.takeIf { treatment.length == null || treatment.isExtended }, insulinKind = InsulinKind.BOLUS.name,
+                        programmedFastU = treatment.insulin.takeIf { treatment.length != null && !treatment.isExtended },
                         automatic = treatment.automatic, markerType = "INSULIN",
                         deliveredExtendedU = treatment.insulin.takeIf { treatment.isExtended },
                         programmedExtendedU = treatment.plan?.units,
-                        durationMin = treatment.plan?.minutes ?: treatment.durationMinutes,
+                        // Only a length the pump reported: one assumed or seen is no value of an export.
+                        durationMin = (treatment.plan?.minutes ?: treatment.durationMinutes).takeIf { treatment.length == null },
                     )
                     treatment.durationMinutes != null -> ExportRow(
                         treatment.timeMillis, SOURCE_CARELINK, KIND_TEMP_BASAL,
@@ -626,7 +629,7 @@ internal fun num(value: Double?): String {
     return BigDecimal.valueOf(value).setScale(4, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 }
 
-private fun csvField(value: String): String {
+internal fun csvField(value: String): String {
     val first = value.firstOrNull()
     val safe = if (first != null && first in "=+-@\t") "'$value" else value
     val escaped = safe.replace("\"", "\"\"")

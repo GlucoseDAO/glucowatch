@@ -62,6 +62,8 @@ data class GlucoseState(
     val fetchedWithoutPhone: Long = 0L,
     /** "Dexcom" or "Nightscout": what [fetchedWithoutPhone] read. */
     val withoutPhoneFrom: String = "",
+    /** How far the last request to the phone came ([glucowatch.core.link.LinkTiming]), for the refresh log; empty when none was made. */
+    val linkSteps: String = "",
 ) {
     val latest get() = readings.lastOrNull()
     val forecastMinutes get() = prediction?.points?.lastOrNull()?.let { point ->
@@ -123,6 +125,7 @@ class GlucoseRepository(context: Context) {
                 .joinToString("\n").ifEmpty { null },
             lastFetchMillis = cache.getLong("fetchedAt", 0),
             linkFailures = if (settings.source == DataSource.PHONE) cache.getInt(LINK_FAILURES, 0) else 0,
+            linkSteps = if (settings.source == DataSource.PHONE) cache.getString(LINK_STEPS, null).orEmpty() else "",
             // Readings the watch fetched itself since the phone last answered, and from where.
             fetchedWithoutPhone = cache.getLong(FALLBACK_AT, 0L).takeIf { settings.source == DataSource.PHONE && it > cache.getLong(PHONE_OK_AT, 0L) } ?: 0L,
             withoutPhoneFrom = PhoneFallbackStore(appContext).label,
@@ -147,6 +150,7 @@ class GlucoseRepository(context: Context) {
             val phone = settings.source == DataSource.PHONE
             val started = System.currentTimeMillis()
             val fallback = phone && pairing != null && fallbackActive(settings, started)
+            if (phone) cache.edit().remove(LINK_STEPS).apply()
             when {
                 settings.source == DataSource.DEMO -> Unit
                 missing != null -> saveError(missing)
@@ -410,8 +414,13 @@ class GlucoseRepository(context: Context) {
     private fun fetchPhone(settings: Settings, pairing: PhonePairing?): String? {
         val horizon = if (settings.predictionEnabled && settings.predictorId == PhoneLink.MODEL_ID) settings.forecastHorizonMinutes else 0
         val watchId = PhonePairingStore(appContext).watchId
-        val snapshot = DebugPhoneSnapshot.read(appContext) ?: PhoneConnection(appContext).open(requireNotNull(pairing).address) { _, input, output ->
-            WatchLinkClient(watchId).sync(input, output, requireNotNull(pairing).key, horizon)
+        val connection = PhoneConnection(appContext)
+        val snapshot = DebugPhoneSnapshot.read(appContext) ?: try {
+            connection.open(requireNotNull(pairing).address) { _, input, output ->
+                WatchLinkClient(watchId).sync(input, output, requireNotNull(pairing).key, horizon)
+            }
+        } finally {
+            connection.timing?.let { cache.edit().putString(LINK_STEPS, it.toString()).apply() }
         }
         val now = System.currentTimeMillis()
         val old = if (cached(settings, UPSTREAM) == snapshot.upstream) CacheFormat.decodeReadings(cached(settings, SourceSync.READINGS)) else emptyList()
@@ -601,6 +610,7 @@ class GlucoseRepository(context: Context) {
         private const val FALLBACK_ATTEMPT = "fallbackAttempt"
         private const val FAILURES = "failures"
         private const val LINK_FAILURES = "linkFailures"
+        private const val LINK_STEPS = "linkSteps"
         private const val PHONE_OK_AT = "phoneOkAt"
         private const val PHONE_TRY_AT = "phoneTryAt"
         private const val FALLBACK = "withoutPhone:"

@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.util.Log
 import glucowatch.core.link.LinkCrypto
 import glucowatch.core.link.LinkException
+import glucowatch.core.link.LinkTiming
 import glucowatch.core.link.PhoneLink
 import java.io.IOException
 import java.io.InputStream
@@ -61,6 +62,9 @@ class PhoneConnection(context: Context) {
     private val activeSocket = AtomicReference<BluetoothSocket?>()
     @Volatile private var cancelled = false
     private var discoveryOffset = 0
+    /** How far the last connection of this object came; null before the first. */
+    @Volatile var timing: LinkTiming? = null
+        private set
 
     /** Close a blocked pairing connect/read immediately when its screen cancels the search. */
     fun cancel() {
@@ -129,11 +133,15 @@ class PhoneConnection(context: Context) {
     }
 
     private fun <T> tcp(at: Pair<String, Int>, timeoutMs: Long, block: (String, InputStream, OutputStream) -> T): T {
-        java.net.Socket().use { socket ->
-            socket.connect(java.net.InetSocketAddress(at.first, at.second), timeoutMs.toInt())
-            socket.soTimeout = timeoutMs.toInt()
-            return block("tcp:${at.first}:${at.second}", socket.getInputStream(), socket.getOutputStream())
-        }
+        val steps = LinkTiming(SystemClock::elapsedRealtime).also { timing = it }
+        try {
+            java.net.Socket().use { socket ->
+                socket.connect(java.net.InetSocketAddress(at.first, at.second), timeoutMs.toInt())
+                steps.connected()
+                socket.soTimeout = timeoutMs.toInt()
+                return block("tcp:${at.first}:${at.second}", socket.getInputStream(), socket.getOutputStream()).also { steps.answered() }
+            }
+        } finally { steps.ended() }
     }
 
     private fun <T> connect(device: BluetoothDevice, timeoutMs: Long, block: (String, InputStream, OutputStream) -> T): T {
@@ -143,15 +151,18 @@ class PhoneConnection(context: Context) {
             throw IOException("Allow Nearby devices for GlucoWatch in Settings")
         }
         activeSocket.set(socket)
+        val steps = LinkTiming(SystemClock::elapsedRealtime).also { timing = it }
         // RFCOMM sockets have no timeouts of their own: closing the socket ends a blocked connect or read.
         val watchdog = Timer("phone-link", true).apply { schedule(timeoutMs) { runCatching { socket.close() } } }
         try {
             if (cancelled) throw IOException("Pairing cancelled")
             socket.connect()
-            return block(device.address, socket.inputStream, socket.outputStream)
+            steps.connected()
+            return block(device.address, socket.inputStream, socket.outputStream).also { steps.answered() }
         } catch (e: SecurityException) {
             throw IOException("Allow Nearby devices for GlucoWatch in Settings")
         } finally {
+            steps.ended()
             watchdog.cancel()
             activeSocket.compareAndSet(socket, null)
             runCatching { socket.close() }

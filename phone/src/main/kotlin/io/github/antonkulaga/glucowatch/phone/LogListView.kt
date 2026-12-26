@@ -38,8 +38,8 @@ fun logRows(log: List<FoodEntry>, reported: List<Treatment>, source: String): Li
         val name = entry.note.ifEmpty { entry.label }.ifEmpty { if (entry.isMeal) "Meal" else "" }
         LogRow(entry.timeMillis, entry.carbs, entry.insulin, listOfNotNull(insulin, name.ifEmpty { null }).joinToString(" · "), entry)
     } + LogFollow.reported(reported, log.map { Treatment(it.timeMillis, it.insulin, it.carbs, insulinKind = it.insulinKind) }).map {
-        val what = listOfNotNull(if (it.carbs > 0) "Meal" else null, if (it.isExtended) (it.plan?.let { p -> "of ${formatAmount(p.units)} U, extended" } ?: "Extended, ${formatAmount(it.durationMinutes!!, 0)} min") else if (it.insulin > 0) "Bolus" else null).joinToString(", ")
-        LogRow(it.timeMillis, it.carbs, it.insulin, "$what · $source")
+        val what = listOfNotNull(if (it.carbs > 0) "Meal" else null, if (it.isExtended) (it.plan?.let { p -> if (it.length != null) "set, extended" else "of ${formatAmount(p.units)} U, extended" } ?: "Extended, ${if (it.length != null) "about " else ""}${formatAmount(it.durationMinutes!!, 0)} min") else if (it.insulin > 0) (if (it.length != null) "Bolus, set" else "Bolus") else null).joinToString(", ")
+        LogRow(it.timeMillis, it.carbs, it.plan?.units?.takeIf { _ -> it.length != null } ?: it.insulin, "$what · $source")
     }).sortedByDescending { it.timeMillis }
 
 /**
@@ -50,6 +50,11 @@ fun logRows(log: List<FoodEntry>, reported: List<Treatment>, source: String): Li
  */
 class LogListView(context: Context) : FrameLayout(context) {
     var onTapped: (LogRow) -> Unit = {}
+    /**
+     * Told when the person scrolls the list by hand: the time the chart should go to, or null for now (Livia,
+     * 2026-12-25: "if i scroll the list the graph moves as well"). Not told when the list moves for the chart.
+     */
+    var onScrolledByHand: (Long?) -> Unit = {}
 
     private var entries = emptyList<LogRow>()
     /** At large text a row has two lines, the time and the name above the amount, so that no dose is cut off. */
@@ -61,6 +66,8 @@ class LogListView(context: Context) : FrameLayout(context) {
     private val step = rowHeight + gap
     /** Where to stand once the rows are laid out, in pixels. */
     private var pending: Int? = null
+    /** True while the list places itself (for the chart or after a refresh), so that the chart is not moved back. */
+    private var placing = false
 
     private val column = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -73,6 +80,7 @@ class LogListView(context: Context) : FrameLayout(context) {
         // The page scrolls too: the list takes the drag first, and the page goes on where the list ends.
         isNestedScrollingEnabled = true
         addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        setOnScrollChangeListener { _, _, y, _, _ -> if (!placing) handScrolled(y) }
     }
     private val nothing = TextView(context).apply { textSize = 15f; setTextColor(Brand.MUTED); gravity = Gravity.CENTER }
 
@@ -105,14 +113,23 @@ class LogListView(context: Context) : FrameLayout(context) {
         if (top == null) return
         pending = if (moved || wasEmpty) top * step else LogFollow.kept(before.map { it.timeMillis }, rows.map { it.timeMillis }, at / step) * step + at % step
         // A fling would carry the list on from its old place. The first call may start an empty glide there; the second ends it.
-        if (moved) repeat(2) { scroll.smoothScrollBy(0, 0) }
+        if (moved) { placing = true; try { repeat(2) { scroll.smoothScrollBy(0, 0) } } finally { placing = false } }
         requestLayout()
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.onLayout(changed, left, top, right, bottom)
-        pending?.let { scroll.scrollTo(0, it) }
-        pending = null
+        // Laying out may also clamp the scroll (the room below the last entry changes): neither is the person's.
+        placing = true
+        try {
+            super.onLayout(changed, left, top, right, bottom)
+            pending?.let { scroll.scrollTo(0, it) }
+            pending = null
+        } finally { placing = false }
+    }
+
+    private fun handScrolled(y: Int) {
+        if (entries.isEmpty() || scroll.visibility != View.VISIBLE) return
+        onScrolledByHand(LogFollow.scrolledTo(entries.map { it.timeMillis }, y / step, (y % step).toFloat() / step))
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =

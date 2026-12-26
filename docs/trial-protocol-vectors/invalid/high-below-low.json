@@ -1,0 +1,13 @@
+{
+ "file": {
+  "title": "x",
+  "x-tracks": [
+   {
+    "track": "glucose",
+    "low": 100,
+    "high": 50
+   }
+  ]
+ },
+ "refused": "above"
+}

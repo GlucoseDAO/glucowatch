@@ -1618,6 +1618,7 @@ open class MainActivity : Activity() {
         }
         logList = LogListView(this).apply {
             onTapped = ::openLogged
+            onScrolledByHand = ::followList
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
         }
 
@@ -1741,7 +1742,17 @@ open class MainActivity : Activity() {
     private fun onChartMoved(live: Boolean, hours: Double) {
         nowChip.visibility = if (live) View.GONE else View.VISIBLE
         highlightPeriod(hours)
-        updateLogList(moved = true)
+        // Moved by the list, the list keeps the place the person scrolled it to.
+        updateLogList(moved = !followingList)
+    }
+
+    /** True while the chart moves because the person scrolled the list (D46, both ways). */
+    private var followingList = false
+
+    private fun followList(at: Long?) {
+        if (at == null && chart.live) return
+        followingList = true
+        try { chart.showAt(at) } finally { followingList = false }
     }
 
     // ---------------------------------------------------------------- meals
@@ -4029,7 +4040,7 @@ open class MainActivity : Activity() {
         cobNote.text = "Log estimate · ${glucowatch.core.LoggedCarbs.ABSORB_MINUTES / 60} h"
         cobNote.visibility = if (logged != null) View.VISIBLE else View.GONE
         val parts = listOfNotNull(
-            bolus?.let { "last bolus ${formatAmount(it.insulin, 1)} U, ${formatAge((now - it.timeMillis) / 60_000)} ago" },
+            bolus?.let { "last bolus ${formatAmount(it.insulin, 1)} U${if (it.plan != null) " set, running" else ""}, ${formatAge((now - it.timeMillis) / 60_000)} ago" },
             // A temporary basal that still runs is said first: a later pulse or reported rate does not hide it (#41).
             chart.treatments.basalNow(now, state.therapy.profiles.lastOrNull { it.effective <= now }?.rate(now)?.toDouble())
                 ?: chart.treatments.lastBasal(now)?.let { "${it.basalDescription()}, ${formatAge((now - it.timeMillis) / 60_000)} ago" },

@@ -26,9 +26,12 @@ data class Treatment(
     val percentOfProfile: Boolean = false,
     /** What an extended bolus that still runs was set to; null for everything else. */
     val plan: ExtendedPlan? = null,
+    /** Set when the pump did not report how long an extended bolus runs or ran; null when it did, and for everything else. */
+    val length: ExtendedLength? = null,
 ) {
     val isBasal get() = insulinKind == InsulinKind.BASAL
-    val isBolus get() = !isBasal && insulin > 0
+    /** A dose, or an extended one ([plan]) of which nothing was reported as given yet. */
+    val isBolus get() = !isBasal && (insulin > 0 || plan != null)
 
     fun basalValue(): String = when {
         durationMinutes == 0.0 -> "ended"
@@ -99,12 +102,17 @@ fun mergeTreatments(sources: List<List<Treatment>>): List<Treatment> {
     return kept.sortedBy { it.timeMillis }
 }
 
-/** The last bolus the person gave. The direct and the extended part of one bolus count as one, with what they gave so far. */
+/**
+ * The last bolus the person gave. The direct and the extended part of one bolus count as one, with what they gave so far.
+ * Where the pump reports nothing until the end, the amount is what was set, and [Treatment.plan] stays while it runs.
+ */
 fun List<Treatment>.lastManualBolus(now: Long = System.currentTimeMillis()): Treatment? {
     val last = lastOrNull { it.isBolus && !it.automatic && it.timeMillis <= now } ?: return null
     val parts = filter { it.isBolus && !it.automatic && it.timeMillis == last.timeMillis }
-    return if (parts.none { it.isExtended }) last
-        else last.copy(insulin = parts.sumOf { it.insulin }, durationMinutes = null, plan = null)
+    if (parts.none { it.isExtended }) return last
+    val open = parts.firstOrNull { it.plan != null && it.length != null }
+        ?: return last.copy(insulin = parts.sumOf { it.insulin }, durationMinutes = null, plan = null, length = null)
+    return last.copy(insulin = parts.sumOf { it.plan?.units ?: it.insulin }, durationMinutes = null, plan = open.plan.takeIf { open.extendedAt(now).running }, length = null)
 }
 
 fun List<Treatment>.lastBasal(now: Long = System.currentTimeMillis()): Treatment? =

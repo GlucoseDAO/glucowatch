@@ -16,19 +16,32 @@ command line. Nothing secret is on the screenshots: the host's own pages and the
 Screenshots go to the gitignored data/output/screenshots/phone-galaxy-s22/ as stream-*.png and stream-overview.png.
 """
 import argparse
+import base64
+import json
 import os
 import urllib.parse
 import sys
 import time
+import zlib
 from pathlib import Path
 
 import phone_screenshots as phone
 from trial_iotdb import DEFAULT_URL, Failed, Iotdb, find_trial, invitation, trial_path
+from trial_rules import canonical, normal_trial
 from trial_screenshots import open_trials
 
 HOST = ('glucowatch_phone', 5554)
 # Android 10 and a second Android 16 phone; the console ports stay even and inside 5554-5584 (AGENTS.md).
 GUESTS = [('glucowatch_phone10', 5556), ('glucowatch_phone_b', 5558), ('glucowatch_phone_c', 5560)]
+
+
+def file_link(path, title):
+    """The trial file at [path] as the link the app opens (docs/trial-protocol.md), under [title] and a nonce of this run,
+    so every run is a trial of its own."""
+    trial = normal_trial(json.loads(path.read_text()) | {'title': title, 'x-nonce': f'run{int(time.time())}'})
+    pack = zlib.compressobj(9, zlib.DEFLATED, -15)
+    packed = pack.compress(canonical(trial)) + pack.flush()
+    return trial, 'glucowatch://trial-file?f=' + base64.urlsafe_b64encode(packed).decode().rstrip('=')
 
 
 def use(device):
@@ -55,6 +68,8 @@ def network(through):
     for key in PROXY_KEYS + ('http_proxy',):
         phone.adb('shell', 'settings', 'delete', 'global', key, check=False)
     if not through:
+        # Deleting the settings leaves a running phone on its old proxy; ":0" takes it off at once.
+        phone.adb('shell', 'settings', 'put', 'global', 'http_proxy', ':0')
         return
     host, _, port = through.rpartition(':')
     for key, value in zip(PROXY_KEYS, (host, port, 'localhost,127.0.0.1')):
@@ -94,6 +109,8 @@ def online():
 
 def awake():
     """Keeps the screen on, and with it the Trials screen's sharing loop, while other phones are set up."""
+    phone.adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP', check=False)
+    phone.adb('shell', 'wm', 'dismiss-keyguard', check=False)
     phone.adb('shell', 'svc', 'power', 'stayon', 'true', check=False)
     phone.adb('shell', 'settings', 'put', 'system', 'screen_off_timeout', '1800000', check=False)
 
@@ -107,8 +124,11 @@ def counts(db, tid):
     for row in rows:
         record = dict(zip(columns, row))
         device = str(record.get('Device', ''))
-        branch = device.removeprefix(trial_path(tid) + '.').split('.')[0]
+        branch, _, series = device.removeprefix(trial_path(tid) + '.').partition('.')
         counted = {k: int(record.get(f'count({k})') or 0) for k in ('value', 'guess', 'error', 'given')}
+        # An answer and the counts of answered questions are values too: only the glucose track holds readings.
+        if series != 'glucose':
+            counted['value'] = 0
         found[branch] = {k: found.get(branch, {}).get(k, 0) + v for k, v in counted.items()}
     return found
 
@@ -131,8 +151,10 @@ def main():
     parser.add_argument('--app-url', default='http://10.0.2.2:18080', help='the same IoTDB as the emulators reach it')
     parser.add_argument('--host-password-file', type=Path, required=True, help='a file holding the host login\'s password')
     parser.add_argument('--guests', type=int, default=2, choices=(1, 2, 3), help='how many participant phones')
+    parser.add_argument('--guest-avds', default='', help='other virtual phones for the participants, by name with commas, up to three')
     parser.add_argument('--minutes', type=int, default=30, help='how long to wait for the guesses to be scored')
     parser.add_argument('--consent', action='store_true', help='the host adds a test consent form; participants agree, and the server must hold each agreement')
+    parser.add_argument('--trial-file', type=Path, help='host this streamed trial file, with its questions, consent form and leaderboard choice, instead of the made-up one')
     parser.add_argument('--background', action='store_true',
                         help='every phone goes to its home screen once set up: streaming, reading and scoring must go on with the Trials screen closed')
     parser.add_argument('--no-build', action='store_true')
@@ -151,12 +173,20 @@ def main():
     host_db = Iotdb(args.url, 'host', password)
     title = f'Emulator check {time.strftime("%Y-%m-%d %H:%M")}'
     as_host = {'trialServer': args.app_url, 'trialUser': 'host', 'trialPassword': password, 'trialTitle': title}
-    guests = GUESTS[:args.guests]
+    if args.trial_file:
+        trial, as_host['trialFile'] = file_link(args.trial_file, title)
+        if trial.get('x-subject') != 'host':
+            sys.exit('This check needs a trial whose host streams: "x-subject": "host"')
+        args.consent = 'x-consent' in trial
+    guests = [(avd, port) for avd, (_, port) in zip(args.guest_avds.split(','), GUESTS)] if args.guest_avds else GUESTS[:args.guests]
     captured = []
     phone.OUT.mkdir(parents=True, exist_ok=True)
 
     def shot(device, name):
         use(device)
+        if 'mWakefulness=Awake' not in phone.adb('shell', 'dumpsys', 'power', check=False):
+            awake()   # the phone counts as unplugged, so "stay on" alone does not keep its screen lit
+            time.sleep(3)
         phone.shot(name)
         captured.append(name)
 

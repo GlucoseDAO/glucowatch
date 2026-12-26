@@ -1,0 +1,26 @@
+{
+ "file": {
+  "title": "x",
+  "x-tracks": [
+   {
+    "track": "glucose"
+   },
+   {
+    "track": "heart_rate",
+    "predict": false
+   }
+  ],
+  "x-models": [
+   {
+    "track": "glucose",
+    "name": "Koopman"
+   },
+   {
+    "track": "glucose",
+    "name": "koopman",
+    "sha256": "abababababababababababababababababababababababababababababababab"
+   }
+  ]
+ },
+ "refused": "different names"
+}

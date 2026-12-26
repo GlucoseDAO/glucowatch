@@ -104,6 +104,41 @@ class TrialIotdbTest {
         assertTrue("Anna''s lunch" in sql)
     }
 
+    private fun leaderboardOff(name: String, subject: String = "") =
+        TrialProtocol.parse("""{"title":"$name","x-leaderboard":"off",$subject"x-tracks":[{"track":"glucose"}]}""")
+
+    @Test fun `with the leaderboard off an invitation reads its own branch, and the host's only when the host streams`() {
+        fun reads(trial: TrialProtocol): List<String> {
+            val fake = Fake { ok }; IotdbClient(endpoint, fake).invite(trial, "a1", "T-abc-9x")
+            return fake.seen.mapNotNull { Regex("grant read_data, read_schema on (root\\.trials\\S*) ").find(it.body!!)?.groupValues?.get(1) }
+        }
+        val own = leaderboardOff("Own"); val streamed = leaderboardOff("Streamed", "\"x-subject\":\"host\",")
+        assertEquals(listOf("${TrialLayout.personPath(own.id, "a1")}.**"), reads(own))
+        assertEquals(listOf("${TrialLayout.personPath(streamed.id, "a1")}.**", "${TrialLayout.personPath(streamed.id, TrialProtocol.HOST)}.**"), reads(streamed))
+    }
+
+    /** Against a real server, only when one is named: IOTDB_TEST_URL, with its first login root / root. */
+    @Test fun `a real IoTDB keeps other people's data from an invitation when the leaderboard is off`() {
+        val url = System.getenv("IOTDB_TEST_URL") ?: return
+        val root = IotdbClient(TrialEndpoint(url, "root", "root")); val run = System.nanoTime().toString(36)
+        for (streamed in listOf(true, false)) for (board in listOf(true, false)) {
+            val trial = leaderboardOff("Rights $run", if (streamed) "\"x-subject\":\"host\"," else "").let { if (board) it.copy(leaderboard = true) else it }
+            val what = "streamed $streamed, leaderboard $board"
+            root.register(trial, 1_000)
+            root.claim(trial.id, "setup", "ab12", 1_000)   // as the server's setup, makes the claims database an invitation may not make
+            val a = "a$run${if (streamed) 1 else 0}${if (board) 1 else 0}"; val b = "b$a"
+            val (mine, other) = listOf(a, b).map { IotdbClient(root.invite(trial, it, "T-abcdefgh-9x")) }
+            root.insert(trial.id, TrialProtocol.HOST, "glucose", listOf(TrialRow(2_000, mapOf("value" to 99.0))))
+            assertTrue(mine.claim(trial.id, a, "ab12", 1_000), what)
+            for ((client, person) in listOf(mine to a, other to b)) client.insert(trial.id, person, "glucose", listOf(TrialRow(3_000, mapOf("value" to 100.0))))
+            assertEquals(trial, mine.protocol(trial.id), what)
+            fun sees(person: String) = runCatching { mine.readings(trial.id, person, "glucose", 0) }.getOrDefault(emptyList()).isNotEmpty()
+            assertEquals(listOf(true, board || streamed, board), listOf(sees(a), sees(TrialProtocol.HOST), sees(b)), "$what: own, host's, other's")
+            assertEquals(board, b in runCatching { mine.participants(trial.id) }.getOrDefault(emptySet()), "$what: who else takes part")
+            assertEquals(setOf(a, b), root.participants(trial.id) - TrialProtocol.HOST, what)
+        }
+    }
+
     @Test fun `an invitation makes a login held to the person's branch, in the order the server needs`() {
         val fake = Fake { ok }
         val made = IotdbClient(endpoint, fake).invite(trial, "a1b2c3d4", "T-abc-9x")
@@ -113,7 +148,7 @@ class TrialIotdbTest {
             "create user ua1b2c3d4 'T-abc-9x'",
             "grant write_data, write_schema on root.trials.t619bf7c9bde5.pa1b2c3d4.** to user ua1b2c3d4",
             "grant read_data, read_schema on root.trials.t619bf7c9bde5.** to user ua1b2c3d4",
-            "grant read_data, read_schema on root.trial_info.** to user ua1b2c3d4",
+            "grant read_data, read_schema on root.trial_info.t619bf7c9bde5.** to user ua1b2c3d4",
             "grant write_data, write_schema, read_data, read_schema on root.trial_claims.t619bf7c9bde5.pa1b2c3d4.** to user ua1b2c3d4"), sent)
         assertTrue(fake.seen.all { it.headers["Authorization"] == "Basic cGhvbmU6czNjcmV0" })
         assertFailsWith<IllegalArgumentException> { IotdbClient(endpoint, Fake { ok }).invite(trial, "a1b2c3d4", "it's") }
@@ -129,12 +164,54 @@ class TrialIotdbTest {
 
     @Test fun `the first phone to claim an invitation holds it and a second one does not`() {
         fun first(device: String) = HttpResponse(200, """{"expressions":["root.trial_claims.t619bf7c9bde5.pa1b2c3d4.device"],"timestamps":[5],"values":[["$device"]]}""")
-        val mine = Fake { if ("nonQuery" in it.url) ok else first("00aa11bb22cc33dd") }
+        val mark = TrialLayout.claimMark(trial.id, "00aa11bb22cc33dd")
+        val mine = Fake { if ("nonQuery" in it.url) ok else first(mark) }
         assertTrue(IotdbClient(endpoint, mine).claim(trial.id, "a1b2c3d4", "00aa11bb22cc33dd", 9))
-        assertTrue("insert into root.trial_claims.t619bf7c9bde5.pa1b2c3d4(timestamp, device) values(9, '00aa11bb22cc33dd')" in mine.seen.first().body!!)
+        assertTrue("insert into root.trial_claims.t619bf7c9bde5.pa1b2c3d4(timestamp, device) values(9, '$mark')" in mine.seen.first().body!!)
+        assertEquals(2, mine.seen.size)
         assertTrue("order by time limit 1" in mine.seen.last().body!!)
         assertFalse(IotdbClient(endpoint, Fake { if ("nonQuery" in it.url) ok else first("ffff000011112222") }).claim(trial.id, "a1b2c3d4", "00aa11bb22cc33dd", 9))
         assertFailsWith<IllegalArgumentException> { IotdbClient(endpoint, Fake { ok }).claim(trial.id, "a1b2c3d4", "x'; drop", 9) }
+    }
+
+    @Test fun `one phone leaves another mark in every trial, and never its own token`() {
+        val token = "00aa11bb22cc33dd"
+        val marks = listOf(trial.id, "f".repeat(64)).map { TrialLayout.claimMark(it, token) }
+        assertEquals(2, marks.toSet().size)
+        assertTrue(marks.all { it.length == 32 && token !in it })
+        assertEquals(marks[0], TrialLayout.claimMark(trial.id, token))
+    }
+
+    @Test fun `a claim made with the bare token by an older version stays this phone's, and the mark replaces it`() {
+        val old = """{"expressions":["root.trial_claims.t619bf7c9bde5.pa1b2c3d4.device"],"timestamps":[5],"values":[["00aa11bb22cc33dd"]]}"""
+        val fake = Fake { if ("nonQuery" in it.url) ok else HttpResponse(200, old) }
+        assertTrue(IotdbClient(endpoint, fake).claim(trial.id, "a1b2c3d4", "00aa11bb22cc33dd", 9))
+        assertTrue("values(5, '${TrialLayout.claimMark(trial.id, "00aa11bb22cc33dd")}')" in fake.seen.last().body!!)
+        assertFalse(IotdbClient(endpoint, fake).claim(trial.id, "a1b2c3d4", "ffff000011112222", 9))
+    }
+
+    /** Against a real server, only when one is named (IOTDB_TEST_URL). */
+    @Test fun `a real IoTDB refuses an invitation another trial's file, and keeps an old claim for the same phone`() {
+        val url = System.getenv("IOTDB_TEST_URL") ?: return
+        val root = IotdbClient(TrialEndpoint(url, "root", "root")); val run = System.nanoTime().toString(36)
+        val (first, second) = listOf("One $run", "Two $run").map { leaderboardOff(it) }
+        root.register(first, 1_000); root.register(second, 1_000)
+        root.claim(first.id, "setup", "ab12", 1_000)
+        val person = "c$run"; val mine = IotdbClient(root.invite(first, person, "T-abcdefgh-9x"))
+        assertEquals(first, mine.protocol(first.id))
+        assertEquals(second, root.protocol(second.id))
+        assertNull(runCatching { mine.protocol(second.id) }.getOrNull(), "another trial's file")
+        assertTrue(second.title !in runCatching { mine.query("select last protocol from root.trial_info.*").toString() }.getOrDefault(""), "all trials' files")
+        // A claim as an older version wrote it: the token itself.
+        val path = TrialLayout.claimPath(first.id, person)
+        val old = kotlinx.serialization.json.buildJsonObject { put("sql", kotlinx.serialization.json.JsonPrimitive("insert into $path(timestamp, device) values(500, 'ab12')")) }
+        val auth = "Basic " + java.util.Base64.getEncoder().encodeToString("root:root".toByteArray())
+        glucowatch.core.UrlConnectionTransport(8_000, 15_000).execute(glucowatch.core.HttpRequest("POST", "$url/rest/v2/nonQuery", mapOf("Authorization" to auth, "Content-Type" to "application/json"), old.toString()))
+        assertTrue("ab12" in root.query("select device from $path").toString())
+        assertTrue(mine.claim(first.id, person, "ab12", 2_000), "the same phone")
+        assertTrue("\"ab12\"" !in root.query("select device from $path").toString(), "the token is gone")
+        assertTrue(mine.claim(first.id, person, "ab12", 3_000), "the same phone again")
+        assertFalse(mine.claim(first.id, person, "cd34", 4_000), "another phone")
     }
 
     @Test fun `the people who sent something are read from the trial's devices`() {
@@ -143,6 +220,45 @@ class TrialIotdbTest {
         assertEquals(setOf("a1b2c3d4", "e5f6a7b8"), IotdbClient(endpoint, fake).participants(trial.id))
         assertTrue("show devices $root.**" in fake.seen.single().body!!)
         assertEquals(emptySet(), IotdbClient(endpoint, Fake { HttpResponse(200, """{"column_names":[],"values":[]}""") }).participants(trial.id))
+    }
+
+    @Test fun `each person's completion is read from the latest rows their phone sent, all three at one time`() {
+        val root = "root.trials.t619bf7c9bde5"
+        val fake = Fake { HttpResponse(200, """{"expressions":null,"column_names":["Timeseries","Value","DataType"],"timestamps":[6000,6000,6000],""" +
+            """"values":[["$root.pa1.completion_asked.value","$root.pa1.completion_answered.value","$root.pa1.completion_skipped.value"],["12.0","7.0","2.0"],["FLOAT","FLOAT","FLOAT"]]}""") }
+        val read = IotdbClient(endpoint, fake).completions(trial.id)
+        assertEquals(mapOf("a1" to ReportedCompletion(Completion(12, 7, 2), 6000)), read)
+        assertEquals(58, read.getValue("a1").completion.percent)
+        assertTrue("select last value from $root.*.completion_asked, $root.*.completion_answered, $root.*.completion_skipped" in fake.seen.single().body!!)
+        assertEquals(emptyMap(), IotdbClient(endpoint, Fake { HttpResponse(200, """{"expressions":null,"column_names":["Timeseries","Value","DataType"],"timestamps":[],"values":[[],[],[]]}""") }).completions(trial.id))
+    }
+
+    @Test fun `a report cut short after any of its three writes is never mixed with the one before (gluco-astra 654769485)`() {
+        val root = "root.trials.t619bf7c9bde5"
+        val branch = "$root.pa1"
+        val names = listOf("completion_asked", "completion_answered", "completion_skipped")
+        // The earlier report at 5000 was 10 asked, 6 answered, 1 skipped; the new one at 9000 is 12, 7, 2, written in this order.
+        val old = listOf(10, 6, 1); val new = listOf(12, 7, 2)
+        for (written in 1..3) {
+            val latestTime = names.indices.map { if (it < written) 9000 else 5000 }
+            val latestValue = names.indices.map { if (it < written) new[it] else old[it] }
+            val history = """{"expressions":[${names.joinToString(",") { "\"$branch.$it.value\"" }}],"column_names":null,"timestamps":[9000,5000],""" +
+                """"values":[${names.indices.joinToString(",") { "[${if (it < written) new[it].toString() + ".0" else "null"},${old[it]}.0]" }}]}"""
+            val fake = Fake { request ->
+                if ("select last" in request.body!!) HttpResponse(200, """{"expressions":null,"column_names":["Timeseries","Value","DataType"],"timestamps":[${latestTime.joinToString(",")}],""" +
+                    """"values":[[${names.joinToString(",") { "\"$branch.$it.value\"" }}],[${latestValue.joinToString(",") { "\"$it.0\"" }}],["FLOAT","FLOAT","FLOAT"]]}""")
+                else HttpResponse(200, history)
+            }
+            val expected = if (written == 3) ReportedCompletion(Completion(12, 7, 2), 9000) else ReportedCompletion(Completion(10, 6, 1), 5000)
+            assertEquals(mapOf("a1" to expected), IotdbClient(endpoint, fake).completions(trial.id), "after write $written")
+        }
+    }
+
+    @Test fun `a participant's completion goes as three small devices with its counts`() {
+        val rows = Completion(12, 7, 2).rows(9000)
+        assertEquals(listOf("completion_asked", "completion_answered", "completion_skipped"), rows.map { it.track })
+        assertEquals(listOf(12.0, 7.0, 2.0), rows.map { it.rows.single().values.getValue(TrialLayout.VALUE) })
+        assertTrue(rows.all { it.rows.single().timeMs == 9000L })
     }
 
     @Test fun `reachable is true only when IoTDB answers its ping`() {

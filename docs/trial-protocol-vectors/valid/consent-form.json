@@ -1,0 +1,18 @@
+{
+ "file": {
+  "title": "Workshop",
+  "x-prediction": {
+   "track": "glucose"
+  },
+  "x-consent": {
+   "controller": "Example University",
+   "contact": "trials@example.org",
+   "purpose": "Teaching",
+   "retention_days": 90,
+   "legal_basis": "consent",
+   "link": "https://example.org/sheet"
+  }
+ },
+ "canonical": "{\"dot\":\"0.1\",\"organizer\":\"\",\"summary\":\"\",\"title\":\"Workshop\",\"type\":\"Protocol\",\"x-consent\":{\"contact\":\"trials@example.org\",\"controller\":\"Example University\",\"legal_basis\":\"consent\",\"link\":\"https://example.org/sheet\",\"purpose\":\"Teaching\",\"retention_days\":90},\"x-nonce\":\"\",\"x-tracks\":[{\"high\":450,\"horizon_s\":3600,\"low\":30,\"predict\":true,\"smooth_s\":0,\"start_in_s\":0,\"step_s\":300,\"track\":\"glucose\",\"unit\":\"mg/dL\"}]}",
+ "id": "6416449feb6d6ace2452560234e1a0544bb8bb1e81b7d7f0d0fb5de94811645f"
+}

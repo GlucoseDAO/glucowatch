@@ -14,7 +14,7 @@ maintainer may reorder, change or strike any item.
 
 ## RM3 — The phone link tried on a real watch and phone
 
-**State:** after 0.1.46 (ETA 2026-12-28): Livia's refresh logs from a day on 0.1.46 are the first real-hardware check of the link since a914a0e (the phone kept awake while it answers the watch); the lead reads them
+**State:** waits until 2026-12-28: Livia's refresh logs from a day on 0.1.46 are the first real-hardware check of the link since a914a0e (the phone kept awake while it answers the watch); the lead reads them
 **Owner:** a maintainer (the hardware), the lead (checklist and logs)
 
 `docs/phone-link.md` lists what only hardware shows: collection across real G6 app versions, with the
@@ -55,7 +55,7 @@ the condition: the index publisher's support for images in a subdirectory, confi
 
 ## RM7 — Workout downloads tried on a real phone
 
-**State:** blocked: a maintainer's run on a real phone; the lead asks Livia once 0.1.46 is out (ETA of the ask 2026-12-27)
+**State:** waits until 2026-12-27: the lead asks Livia for a run on a real phone (0.1.46 is out)
 **Owner:** a maintainer
 
 `docs/workouts.md`: the live Strava and Google login, the browser's download completing, and the
@@ -76,7 +76,7 @@ build too). Whether anything is sent at all has not been established.
 
 ## RM13 — Models run on an endpoint the user names, beside models run on the phone
 
-**State:** unattended (RM11, its blocker, is done); ETA 2027-01-23 (the builder's estimate, 2026-12-25), after the lead's consent screen design and correspondence's answer on F-Droid
+**State:** unattended (RM11, its blocker, is done); ETA 2027-01-23 (the builder's estimate, 2026-12-25), after correspondence's answer on F-Droid; the lead's consent screen mockup is posted (message 655105928, branch `mockup/endpoint-consent`) and becomes the builder's spec on 2026-12-28 unless Anton or Livia say otherwise
 **Owner:** builder (the manifest and the run), with lead (the consent screen, the check) and correspondence (what F-Droid says)
 
 The owner, 2026-12-08: "we should also allow running hf endpoints for models even though we prefer
@@ -99,7 +99,7 @@ published models only.
 
 ## RM16 — A trial where participants predict the host's streamed track
 
-**State:** unattended: the live stream and background trials are done; left are the host's track file upload and the hour-long screen-off check. ETA 2027-01-05 (the builder's estimate, 2026-12-25), after RM19 lands
+**State:** unattended: the live stream and background trials are done; left are the host's track file upload and the hour-long screen-off check. ETA 2027-01-05 (the builder's estimate, 2026-12-25), RM19 landed 2026-12-26
 **Owner:** builder
 
 The owner, 2026-12-11, in `general chat`, when the builder said a participant can only guess their own
@@ -155,7 +155,7 @@ readings.
 
 ## RM19 — Trials for research: a study a scientist can run and hand in
 
-**State:** building on the branch `trial/protocol-v2` (pre-release `trial-0.1.46-1`); lands on `main` after 0.1.46. ETA 2026-12-30 (the builder's estimate, 2026-12-25)
+**State:** done in 06677d1 (protocol-v2, private-results, one-code-per-trial landed on main 2026-12-26 after gluco-astra's review and an independent read of the two fixes), residuals: none filed; the builder has the review's small points (my post of 26 Dec, 22:30 CET, in #glucowatch > distributed citizen trials). Not yet tried on a real phone.
 **Owner:** builder, with lead (what a study needs)
 
 The scientist in the D24 user reviews of background trials (the builder, 2026-12-11, `#glucowatch > ui`) could
@@ -167,7 +167,7 @@ everyone's guesses and scores and no leaderboard shown to them.
 
 ## RM20 — The full build: closed SDKs and a phone that updates the watch, beside the F-Droid build
 
-**State:** waits on F-Droid's review of !49898 and !61618, and on a real Garmin watch. Done: two builds every release since 0.1.27, the watch updated from the phone (D36), Garmin both ways in the simulator. The lead checks both requests each Monday
+**State:** waits until 2026-12-28: F-Droid's review of !49898 and !61618, and on a real Garmin watch. Done: two builds every release since 0.1.27, the watch updated from the phone (D36), Garmin both ways in the simulator. The lead checks both requests each Monday
 **Owner:** lead (the design), builder (the build and the release)
 
 D17 (2026-12-10) decided on two builds, the F-Droid one and a full one that may carry closed SDKs (Garmin's Connect
@@ -236,7 +236,7 @@ an hour of batched readings arrives complete; the battery cost of each mode meas
 
 ## RM25 — One model library: every model by what it reads and what it gives, active or only downloaded
 
-**State:** blocked: the owner's verdict on gluco-astra's Models mockup (message 650437308, asked 2026-12-15); asked again in `human decisions` 2026-12-25
+**State:** blocked: desk #260 (the owner's verdict on gluco-astra's Models mockup, message 650437308, asked 2026-12-15; again in `human decisions` 2026-12-25)
 **Owner:** lead (the design and the tab bar), builder (the build), gluco-astra (the review and the user reviews, D24)
 
 The phone keeps models in two places that do not know of each other. The **Model** tab picks the glucose forecast,
@@ -353,7 +353,7 @@ item is not done until it arrives.
 
 ## RM30 — CareLink treatments read right from a real MiniMed 780G
 
-**State:** after 0.1.46 (ETA 2026-12-28): the Medtronic log ([#52](https://github.com/GlucoseDAO/glucowatch/issues/52)) ships in 0.1.46; Livia's first shared log with a temporary basal and a dual bolus decides the next fixes
+**State:** waits until 2026-12-28: the Medtronic log ([#52](https://github.com/GlucoseDAO/glucowatch/issues/52)) ships in 0.1.46; Livia's first shared log with a temporary basal and a dual bolus decides the next fixes
 **Owner:** builder (the reading), lead (reading the log with Livia)
 
 Livia, 2026-12-25: the temporary basal still did not reach the analysis after many releases, because every fix was

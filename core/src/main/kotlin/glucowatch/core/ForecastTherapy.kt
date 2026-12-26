@@ -61,7 +61,7 @@ object ForecastFeatures {
         val basal = FloatArray(steps) { Float.NaN }
         val bolus = FloatArray(steps) { Float.NaN }
         val carbs = FloatArray(steps) { Float.NaN }
-        val known = treatments.filter { it.timeMillis <= origin }.sortedBy { it.timeMillis }
+        val known = treatments.filter { it.timeMillis <= origin }.map { it.countedAt(origin) }.sortedBy { it.timeMillis }
         // Each temporary basal with the end it really had: a cancel, a newer one or a suspend may come before the planned end.
         val temps = known.tempBasals()
         val profiles = context.profiles.filter { it.effective <= origin }

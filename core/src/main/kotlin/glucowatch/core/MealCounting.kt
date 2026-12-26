@@ -120,6 +120,21 @@ object MealCounting {
     /** Entries of two places this close together are taken for one meal, unless the person said otherwise. */
     const val SAME_MEAL_MS = 15 * 60_000L
 
+    /**
+     * How long after a meal logged on the phone a pump entry may still be that meal's bolus. Without a loop a person
+     * may photograph a meal and bolus 30 to 60 minutes later, telling the pump the carbohydrates still on board, which
+     * the pump then reports as a meal of its own (Livia, 2026-12-26). Only in that order: a pump entry before the
+     * phone's, or two other places, keep [SAME_MEAL_MS].
+     */
+    const val LATE_BOLUS_MS = 2 * 60 * 60_000L
+
+    /** Whether two entries are close enough in time to be guessed one meal: [SAME_MEAL_MS], or [LATE_BOLUS_MS]. */
+    private fun near(a: MealEntry, b: MealEntry): Boolean {
+        val (first, second) = if (ORDER.compare(a, b) <= 0) a to b else b to a
+        val window = if (first.source.place == "phone" && second.source == MealSource.PUMP) LATE_BOLUS_MS else SAME_MEAL_MS
+        return second.timeMillis - first.timeMillis <= window
+    }
+
     /** One order for everything, so that neither the order of a list nor an equal time decides a result. */
     private val ORDER = compareBy<MealEntry>({ it.timeMillis }, { it.source.ordinal }, { it.account }, { it.id })
 
@@ -163,7 +178,7 @@ object MealCounting {
      *
      * 1. the person said in history that they are the same meal ([MealCorrections.same]);
      * 2. the source says one repeats the other ([MealEntry.copyOf]);
-     * 3. they lie within [SAME_MEAL_MS] of each other. This is a guess, and the meal says so ([MealMatch.NEAR]).
+     * 3. they lie within [SAME_MEAL_MS] of each other, or a pump entry follows a phone entry by up to [LATE_BOLUS_MS]. This is a guess, and the meal says so ([MealMatch.NEAR]).
      *    Where one entry has several partners to choose from (a meal and a snack on the phone, one amount on the
      *    pump), the partner nearest in amount is taken, then the nearest in time.
      *
@@ -189,8 +204,8 @@ object MealCounting {
         for (entry in records) entry.copyOf?.let { pair(entry, byKey[it], MealMatch.LINKED) }
         for ((i, a) in records.withIndex()) {
             for (b in records.subList(i + 1, records.size)) {
-                if (b.timeMillis - a.timeMillis > SAME_MEAL_MS) break
-                pair(a, b, MealMatch.NEAR)
+                if (b.timeMillis - a.timeMillis > maxOf(SAME_MEAL_MS, LATE_BOLUS_MS)) break
+                if (near(a, b)) pair(a, b, MealMatch.NEAR)
             }
         }
         pairs.sortWith(
@@ -206,7 +221,7 @@ object MealCounting {
             val fits = one.entries.all { a ->
                 other.entries.all { b ->
                     a.source.place != b.source.place && !parted(a, b) &&
-                        (p.match != MealMatch.NEAR || abs(a.timeMillis - b.timeMillis) <= SAME_MEAL_MS)
+                        (p.match != MealMatch.NEAR || near(a, b))
                 }
             }
             if (!fits) continue

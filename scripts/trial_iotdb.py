@@ -21,11 +21,12 @@ How a trial is laid out, so every tool finds the same thing. Each person has one
     root.trials.t<id>.p<person>.<track>.value        a reading (heart_rate in beats/min, glucose in mg/dL)
     root.trials.t<id>.p<person>.<track>.guess        one point of a drawn curve, stored at the moment it is ABOUT
     root.trials.t<id>.p<person>.<track>.guess_made   beside each such point: when the curve was locked, epoch ms
+    root.trials.t<id>.p<person>.<task>.asked_for     beside an answer: the time of day or the event it answers, epoch ms
     root.trials.t<id>.p<person>.<track>.truth        what really was at that moment, by the track's smoothing rule
     root.trials.t<id>.p<person>.<track>.error        |guess - truth| at that moment
     root.trials.t<id>.p<person>.<track>.base_error   the same for "no change", a flat line at the last value seen
     root.trial_info.t<id>.protocol                   the trial file itself, as text
-    root.trial_claims.t<id>.p<person>.device         which phone took a per-person invitation
+    root.trial_claims.t<id>.p<person>.device         which phone took a per-person invitation, as a mark of its own in every trial
 <id> is the first 12 hex digits of the trial file's SHA-256. A guess sits on the same time axis as the
 readings, so a chart overlays the drawn curve and the real line with no extra work. One device template,
 set once on `root.trials`, gives every track of every trial the same typed series, so a phone can start a new
@@ -91,20 +92,27 @@ def track_path(tid, who, track):
 
 
 TEMPLATE = 'trial_track'
-TEMPLATE_SQL = f'create device template {TEMPLATE} (value FLOAT, guess FLOAT, guess_made INT64, truth FLOAT, error FLOAT, base_error FLOAT)'
+# Every series the app writes under root.trials. An invited person may write to their own branch but may not extend the
+# template, so IoTDB refuses a series that is missing here: without `given` nobody could join a trial with a consent form.
+TEMPLATE_FIELDS = {'value': 'FLOAT', 'guess': 'FLOAT', 'guess_made': 'INT64', 'truth': 'FLOAT', 'error': 'FLOAT', 'base_error': 'FLOAT',
+                   'asked_for': 'INT64', 'given': 'FLOAT'}
+TEMPLATE_SQL = f'create device template {TEMPLATE} (' + ', '.join(f'{name} {kind}' for name, kind in TEMPLATE_FIELDS.items()) + ')'
+# A server set up by an earlier version gets the later series, one statement each: one that is there already refuses only itself.
+TEMPLATE_ADD_SQL = [f'alter device template {TEMPLATE} add ({name} {TEMPLATE_FIELDS[name]})' for name in ('asked_for', 'given')]
+WHOLE = ('guess_made', 'asked_for')
 
 
 def insert_body(device, rows):
-    """The REST `insertRecords` body for one device. [rows] are (epoch ms, {series: number}); `guess_made` is
-    a whole number of milliseconds and everything else a decimal, as the template says."""
+    """The REST `insertRecords` body for one device. [rows] are (epoch ms, {series: number}); `guess_made` and
+    `asked_for` are whole numbers of milliseconds and everything else a decimal, as the template says."""
     kept = [(int(t), {k: v for k, v in values.items() if v is not None}) for t, values in rows]
     kept = [(t, values) for t, values in kept if values]
     return {
         'devices': [device] * len(kept),
         'timestamps': [t for t, _ in kept],
         'measurements_list': [list(values) for _, values in kept],
-        'data_types_list': [['INT64' if name == 'guess_made' else 'FLOAT' for name in values] for _, values in kept],
-        'values_list': [[int(v) if name == 'guess_made' else float(v) for name, v in values.items()] for _, values in kept],
+        'data_types_list': [['INT64' if name in WHOLE else 'FLOAT' for name in values] for _, values in kept],
+        'values_list': [[int(v) if name in WHOLE else float(v) for name, v in values.items()] for _, values in kept],
         'is_aligned': False,
     }
 
@@ -250,6 +258,8 @@ def setup(args):
     db.run('create database root.trial_info', exists)
     db.run('create database root.trial_claims', exists)
     db.run(TEMPLATE_SQL, exists + ('Duplicated',))
+    for sql in TEMPLATE_ADD_SQL:
+        db.run(sql, exists + ('Duplicated', 'duplicated'))
     db.run(f'set device template {TEMPLATE} to root.trials', exists + ('Template',))
     host = args.host_password or 'Host-' + secrets.token_urlsafe(9)
     for name, password in (('host', host), ('phone', phone), ('student', student)):
@@ -303,6 +313,14 @@ def claim_path(tid, who):
     return f'root.trial_claims.{short(tid)}.p{who}'
 
 
+def readable(tid, spec, who):
+    """What an invited person may read (core, IotdbClient.readable): the whole trial, or with the leaderboard off only their
+    own branch, and the host's where everyone guesses the host's readings."""
+    if spec.get('x-leaderboard') != 'off':
+        return [trial_path(tid)]
+    return [person_path(tid, who)] + ([person_path(tid, spec['x-subject'])] if spec.get('x-subject') else [])
+
+
 def invitation(db, tid, app_url, who=None, password=None):
     """A host's step: a login for one invited person, held to that person's branch of the trial, and the one
     string that carries it. The same statements the app's host view sends (core, IotdbClient.invite)."""
@@ -311,8 +329,9 @@ def invitation(db, tid, app_url, who=None, password=None):
     user, branch = f'u{who}', person_path(tid, who)
     db.run(f"create user {user} '{password}'")
     db.run(f'grant write_data, write_schema on {branch}.** to user {user}')
-    db.run(f'grant read_data, read_schema on {trial_path(tid)}.** to user {user}')
-    db.run(f'grant read_data, read_schema on root.trial_info.** to user {user}')
+    for path in readable(tid, find_trial(db, tid)[1], who):
+        db.run(f'grant read_data, read_schema on {path}.** to user {user}')
+    db.run(f'grant read_data, read_schema on root.trial_info.{short(tid)}.** to user {user}')
     db.run(f'grant write_data, write_schema, read_data, read_schema on {claim_path(tid, who)}.** to user {user}')
     quote = lambda text: urllib.parse.quote(text, safe='')
     return f'glucowatch://trial?s={quote(app_url)}&t={tid}&u={quote(user)}&p={quote(password)}&w={who}'
@@ -487,7 +506,7 @@ def demo(args):
 # ---- a board to start from ----
 
 def standings(db, tid, track):
-    """Per person, for one track: how many points were scored, the mean error, the mean error of "no change",
+    """Per person but the host, who streams and does not play, for one track: how many points were scored, the mean error, the mean error of "no change",
     the latest reading."""
     devices = f'{trial_path(tid)}.*.{track}'
     table = db.query(f'select count(error), avg(error), avg(base_error) from {devices} align by device')
@@ -495,14 +514,38 @@ def standings(db, tid, track):
     last = {series.rsplit('.', 1)[0]: float(value) for series, value in zip(*(latest.get('values') or [[], []])[:2])}
     rows = []
     for device, count, error, base in zip(*(table.get('values') or [[], [], [], []])):
+        if device.split('.')[-2] == 'phost':
+            continue
         rows.append({'who': device.split('.')[-2], 'scored': count or 0, 'error': error, 'base_error': base, 'latest': last.get(device)})
     return sorted(rows, key=lambda r: (r['error'] is None, r['error'] or 0))
+
+
+COMPLETION = ('completion_asked', 'completion_answered', 'completion_skipped')
+
+
+def completions(db, tid):
+    """Per person, how much of the trial's questions they did, as their phone last reported it: asked, answered,
+    skipped, and when. Skips reach the server only as this count. A report cut short is left out, never mixed with an
+    older one: the three counts of one report share one time."""
+    root = trial_path(tid)
+    answer = db.query('select last value from ' + ', '.join(f'{root}.*.{device}' for device in COMPLETION))
+    found = {}
+    for when, series, value in zip(answer.get('timestamps') or [], *(answer.get('values') or [[], []])[:2]):
+        who, device = series[len(root) + 1:].split('.')[:2]
+        found.setdefault(who, {})[device] = (int(float(value)), when)
+    rows = []
+    for who, got in found.items():
+        if len(got) == len(COMPLETION) and len({when for _, when in got.values()}) == 1:
+            asked, answered = got['completion_asked'][0], got['completion_answered'][0]
+            rows.append({'who': who, 'asked': asked, 'answered': answered, 'skipped': got['completion_skipped'][0],
+                         'percent': answered * 100 // asked if asked else None, 'at': max(v[1] for v in got.values())})
+    return sorted(rows, key=lambda r: -(r['percent'] if r['percent'] is not None else -1))
 
 
 def board(args):
     db = Iotdb(args.url, args.user, args.password)
     tid, spec = find_trial(db, args.trial)
-    shown = [track_rules(spec, args.track)] if args.track else (predicted(spec) or spec['x-tracks'])
+    shown = [track_rules(spec, args.track)] if args.track else (predicted(spec) or spec.get('x-tracks') or [])
     number = lambda value: '-' if value is None else f'{value:.1f}'
     while True:
         print(f'\n{spec["title"]}  ({trial_path(tid)})  {time.strftime("%H:%M:%S")}')
@@ -513,6 +556,13 @@ def board(args):
             print(f'  {"":>3} {"who":<10} {"off by":>8} {"no change":>10} {"scored":>7} {"now":>7}')
             for place, row in enumerate(rows, 1):
                 print(f'  {place:>3} {row["who"]:<10} {number(row["error"]):>8} {number(row["base_error"]):>10} {row["scored"]:>7} {number(row["latest"]):>7}')
+        if spec.get('x-tasks'):
+            done = result['completion'] = completions(db, tid)
+            print('  questions completed')
+            print(f'  {"who":<10} {"done":>6} {"answered":>9} {"of":>4} {"skipped":>8}  as of')
+            for row in done:
+                percent = '-' if row['percent'] is None else f'{row["percent"]} %'
+                print(f'  {row["who"]:<10} {percent:>6} {row["answered"]:>9} {row["asked"]:>4} {row["skipped"]:>8}  {time.strftime("%d %b %H:%M", time.localtime(row["at"] / 1000))}')
         if args.once:
             return result
         time.sleep(args.every)

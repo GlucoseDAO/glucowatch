@@ -44,7 +44,7 @@ class HealthExportTest {
         assertEquals("WARM_UP", gap.sensorState)
         assertEquals(110, rows.single { it.glucoseMgdl == 110 }.glucoseMgdl)
         val bolus = rows.single { it.kind == ExportRow.KIND_BOLUS }
-        assertEquals(data.treatments.single { it.isBolus }.timeMillis, bolus.timeMillis)
+        assertEquals(listOf(bolus.timeMillis, bolus.timeMillis), data.treatments.filter { it.isBolus }.map { it.timeMillis }, "its direct and its extended part")
         assertEquals(3.0, bolus.insulinU)
         assertEquals(3.0, bolus.programmedFastU)
         assertEquals(2.5, bolus.deliveredFastU)

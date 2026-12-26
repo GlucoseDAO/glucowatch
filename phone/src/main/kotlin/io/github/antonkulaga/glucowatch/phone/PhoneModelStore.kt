@@ -70,6 +70,13 @@ class PhoneModelStore(context: Context) {
         val revision="sha256:"+digest.digest().joinToString(""){"%02x".format(it)}
         revisionCache=stamp to revision;revision
     }
+    /** The SHA-256 of the imported model's graph file alone, in lowercase hex: what a trial's `x-models` names it by. */
+    fun modelFileSha256(): String? = synchronized(PhoneModelStore::class.java) {
+        if (!available) return@synchronized null
+        val stamp = version()
+        fileHashCache?.takeIf { it.first == stamp }?.let { return@synchronized it.second }
+        HuggingFaceDownload.sha256(file).lowercase().also { fileHashCache = stamp to it }
+    }
     private fun version() = listOf(file, folder.resolve("history.onnx"), folder.resolve("onnx_meta.json"), folder.resolve("scalers.json"))
         .joinToString { "${it.absolutePath}:${it.lastModified()}:${it.length()}" }
 
@@ -411,6 +418,7 @@ class PhoneModelStore(context: Context) {
 
     private companion object {
         private var revisionCache:Pair<String,String>?=null
+        private var fileHashCache: Pair<String, String>? = null
         private var cached: Pair<String, GlucosePredictor>? = null
         private val defaultLock = Mutex()
         private val defaultScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

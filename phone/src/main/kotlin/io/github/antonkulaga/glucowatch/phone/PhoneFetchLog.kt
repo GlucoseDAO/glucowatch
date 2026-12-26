@@ -113,7 +113,7 @@ object PhoneFetchLog {
             FetchLogText.format(started), trigger, state.settings.source.name.lowercase(), result, age,
             network(context), level, plugged, power?.isDeviceIdleMode ?: false, power?.isPowerSaveMode ?: false,
             "", "", state.latest?.let { FetchLogText.format(it.timeMillis) }.orEmpty(),
-            state.settings.extras.joinToString("+") { it.name.lowercase() }, "", "", ((now - started) / 1000).toString(),
+            state.settings.extras.joinToString("+") { it.name.lowercase() }, "", "", ((now - started) / 1000).toString(), "",
         ).joinToString(",")
     }
 

@@ -115,7 +115,10 @@ answer, which is enough for a Dexcom or Nightscout round trip.
 The phone holds a partial wake lock from the moment it accepts a watch's connection until its answer is written,
 at most a minute (`WAKE_LOCK`). Without it a phone in doze accepted the request and then slept: in one person's
 refresh logs of 24 Dec 2026, in 140 of the watch's 158 "GlucoPhone did not answer" failures the phone did answer,
-starting a median 48 s after the watch asked, after the watch had given up.
+starting a median 48 s after the watch asked, after the watch had given up. With the wake lock (0.1.46), the same
+person's log of 25 and 26 Dec 2026 has 6 such failures in 203 requests over 16 hours and no gap above 30 minutes; before
+the update it was 308 of 505. Whether the six had no connection or no answer the log could not tell; its `link` column
+now does.
 
 ## Night beats from the watch
 

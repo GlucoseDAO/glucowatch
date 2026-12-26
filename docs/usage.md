@@ -93,7 +93,10 @@ If you write carbohydrates in more than one place (an estimate from a photo on t
 your pump for a bolus, a loop's uploads, a sensor app), open **Connect → Meal profile** once. It asks how you take
 insulin and which log you use most, which other places to include, and one rule for a meal written twice: the
 larger amount, or your main log's. Entries in two places within 15 minutes are taken for one meal and counted
-once; two entries in the same place are always two meals. You are not asked at each meal.
+once. A pump bolus with carbohydrates up to 2 hours after a meal you logged on the phone is taken as that meal's
+bolus too: the carbohydrates still on board that you told the pump are not added as a second meal. Two entries in
+the same place are always two meals. You are not asked at each meal; where a guess was wrong, part the entries
+under **Meals as counted**.
 
 **About → Files & storage → Meals as counted** lists each meal with every original entry and why its amount was
 taken. A match by time is a guess and says so: open the meal and tap **These were separate meals** to part it, or
@@ -187,6 +190,8 @@ extra wakeups, so it costs no battery of its own. It keeps the last 7 days.
   noticed that the 5-minute schedule had not run and started a refresh itself. Each line also shows the source, the network, the age of the reading and the battery.
   A refresh that ran 2 minutes or more after its scheduled time says how late it was, and one in Doze says
   "doze".
+- In the shared file, the last column of a watch line, `link`, says how far the request to the phone came: "connected
+  2 s; answered 9 s", "connected 12 s; no answer 45 s" or "not connected 45 s".
 
 **On the phone (from 0.1.45):** the phone keeps the same kind of log for its own fetches, one line each time it
 fetches from your source. Demo data never fetches, so it writes nothing. A paired watch sends the phone its log

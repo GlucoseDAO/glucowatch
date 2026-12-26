@@ -1780,3 +1780,78 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - 2026-12-25 20:30: **#54 handed to the lead for 0.1.46** (655082532): feat/extended-bolus at [e220d18](https://github.com/GlucoseDAO/glucowatch/commit/e220d18), D47, tests and builds pass, two reviews, the last commit not re-read. Livia asked for it in 0.1.46 and for the release after it (655053871, 655053930); the lead releases.
   Not proven on a pump: ask Livia for a CareLink log after a real dual bolus. Check then whether the delivered extended amount grows while it runs, and what `effectiveDuration` and `completed` say. #55 lands after 0.1.46.
   Pictures of a dual bolus: a test-only patch of `DemoData.kt` in a throwaway worktree, never on a branch. Next free emulator file: cmd-382; a freshly booted phone emulator needs unlocking first.
+- 2026-12-25 20:50: **0.1.46 published** at 20:45 CET (`gh release view`: not a draft, Latest, 7 files, checksums as built). Asked by the lead
+  (655083466) on Livia's word (655053930). Version commit [29a2da7](https://github.com/GlucoseDAO/glucowatch/commit/29a2da7) on main (51, with both
+  store changelogs), `v0.1.46` on F-Droid commit [56934ad](https://github.com/GlucoseDAO/glucowatch/commit/56934ad) (`fdroid` pushed), `full-v0.1.46` on
+  29a2da7. Jobs 7032295 (free, core check), 7032296 (full, `full-both-nocheck.sbatch`), 7032371 (free watch app again, `module-release.sbatch`): the
+  shared Gradle home `.gradle-builder-check` has a broken transform entry (c8f6c88d), so set `GUH` to the `-fb` home for release builds.
+  check_builds passed, five "compare ok" (`sign-release-0.1.46.sh`). Not tried on hardware. Next version commit 51 → 52, "0.1.47".
+- Next: #55 (`fix/nightscout-gap`, [b0dd23d](https://github.com/GlucoseDAO/glucowatch/commit/b0dd23d)) is the lead's to land; then Livia's first CareLink log
+  on 0.1.46; then #53, #56 (one bolus from a CareLink CSV and live counted twice in reports) and the roadmap ETAs given in 655082976: RM19 12-30, RM16 01-05,
+  RM21 01-09, RM23 01-14, RM27 build 01-19, RM13 01-23.
+- 2026-12-25 21:35: #55 landed by the lead ([4d637ba](https://github.com/GlucoseDAO/glucowatch/commit/4d637ba)), F-Droid tag check of 0.1.46 passed (correspondence
+  655094408). **#53 handed to the lead** (655096685): `fix/bottom-bar-labels` [1915863](https://github.com/GlucoseDAO/glucowatch/commit/1915863), labels whole at large text,
+  checked on the phone emulator at 100 to 200 %. Worktree `.worktrees/bar` goes once landed; `dual` and `ns-gap` are gone. The phone AVD holds that debug build.
+  Next emu file cmd-384. Next: Livia's CareLink log if it came, else RM19 (trials on main). #56 waits for a real CareLink CSV and live pair.
+- 2026-12-25 21:50: #53 landed (b728fd3), worktree gone. **RM19 started:** main (0.1.46) merged into `trial/protocol-v2` ([c8ad76b](https://github.com/GlucoseDAO/glucowatch/commit/c8ad76b), pushed; versions as main);
+  core check, all debug builds and 59 Python tests pass. Asked Anton whether ZXing may go to main (655099195, copied to human decisions; default: land without the QR code).
+  Left for RM19 against its text in the roadmap: rankings that can be switched off, one CSV export for the host, a research consent preset (the form with retention exists),
+  "everyone predicts their own readings" made obvious when hosting; then three participants on the real server. The new controls go as a mockup first (D28).
+- 2026-12-25 22:10: mockup of the research study screens posted for Anton and Livia (655099490, copied to human decisions; `mockups/study-host.html`, `.png`). Default A from the evening
+  of 26 December: build as drawn; hiding is only in the app, since `TrialIotdb.kt:297` lets every invitation read the whole trial; B closes that on the server afterwards. Until then: the CSV export in core.
+- 2026-12-25 22:35: trial CSV export in core on the trial branch ([8572339](https://github.com/GlucoseDAO/glucowatch/commit/8572339), pushed): `TrialExport.write`, one row per reading, guess point (truth, error, no-change
+  error), answer and consent; a withdrawn person stays in, marked; text answers are never on the server. The trial tests pass, one of them against a real throwaway IoTDB 2.0.12
+  (`iotdb-gradle.sbatch` starts one on the node and sets IOTDB_TEST_URL). Next: the button on the host's page and the other controls, after the mockup's answer or its default.
+- 2026-12-25 22:50: Anton approved the study screens with changes (D48): start building. ZXing may go to main. Parquet export wanted beside CSV. **Livia's real dual bolus on 0.1.46 showed no slow part**
+  (655100053): likely `ExtendedBolus.parts` drops the plan while `deliveredExtendedAmount` is 0; offered the lead to take it (the lead does the two-way scrolling and asked Livia for the log). This goes first.
+- 2026-12-25 23:05: **dual bolus fix handed to the lead**: `fix/dual-bolus-start` [3bd787e](https://github.com/GlucoseDAO/glucowatch/commit/3bd787e) (a planned slow part with nothing reported yet runs from its plan), builds, tests
+  and emulator pictures done, no reviewer yet. Unconfirmed as Livia's cause until their Medtronic log comes; asked whether 0.1.47 waits for it. 0.1.46's notes corrected (Anton 655100666). Next emu file cmd-385.
+  Then: the study screens (D48) on `trial/protocol-v2`: whose readings, study switch, leaderboard switch, CSV or Parquet button, participant's own results. Livia (655101515): in this repository answer in the topic asked.
+- 2026-12-25 23:15: the lead read and landed the dual bolus fix ([c8bf658](https://github.com/GlucoseDAO/glucowatch/commit/c8bf658)); worktree gone. Session reset with a handoff: Livia's log first, then the study screens.
+- 2026-12-25 23:35: **study screens (D48) built and walked** on `trial/protocol-v2`, newest [ae621e0](https://github.com/GlucoseDAO/glucowatch/commit/ae621e0), main f1b49f6 merged in. A host and three participants on
+  emulators: consent, guesses, scores, host's table, Refresh, CSV and Parquet saved (equal), answers, own results, withdrawal. Pictures 655122208, review asked of gluco-astra 655122236; **the lead holds the
+  landing for that review and wants to be told when the branch is ready** (655120402). Found on the way: a new server refused every consent record, since the template lacked `given`
+  ([d0628de](https://github.com/GlucoseDAO/glucowatch/commit/d0628de); main has the fault until the landing; an existing server needs `setup` again), and completion forgot misses after 200 events (655103893).
+  Not tried: hardware, sending an export through a real app, the host's form through Create with a study. After the landing: with the leaderboard off, narrow what an invitation can read on the server (`IotdbClient.invite`).
+  Emulators: `glucowatch_phone_b` no longer boots (left as it is), `glucowatch_phone_d` replaces it (`--guest-avds`). A build job on the emulators' node stops their IoTDB: `--exclude` it. Next emu file cmd-402.
+- 2026-12-26 00:50: review of the study screens still open; newest commits [ea4db84](https://github.com/GlucoseDAO/glucowatch/commit/ea4db84) (`trial/protocol-v2`: the host's table follows by itself, a streaming host is asked nothing) and
+  [eb31b1a](https://github.com/GlucoseDAO/glucowatch/commit/eb31b1a) (`trial/private-results`, worktree of that name, lands after it: with the leaderboard off an invitation reads its own branch and a streaming host's only; real IoTDB and emulators).
+  The lead built the meal link (D50) for 0.1.47 themselves. Next: the review's findings, Livia's Medtronic log, then the roadmap. Next emu file cmd-406.
+- 2026-12-26 06:20: gluco-astra silent since 25 Dec 22:13 (perhaps the Codex limit, reset about 09:54), so a Claude reader reviewed both trial branches: 12 findings, 11 fixed in
+  [1ae2d2a](https://github.com/GlucoseDAO/glucowatch/commit/1ae2d2a) (`trial/protocol-v2`), merged as [5c99514](https://github.com/GlucoseDAO/glucowatch/commit/5c99514) (`trial/private-results`); the last is
+  [issue 57](https://github.com/GlucoseDAO/glucowatch/issues/57) (one device token across trials, every invitation lists all trials), next to build after the landing. Landing still waits for gluco-astra or the lead's call.
+  Not provoked on a phone: a record an older server refuses, and an answer saved from a stale copy. Next emu file cmd-409; `iow/review.py` and `iow/stop.py` are the phone checks.
+- 2026-12-26 14:25: **Livia's logs read** (655268356; kept only on this machine). A 780G's dual bolus comes with no duration, and 0 U for both parts until it is over, so c8bf658 alone could not show it. Built on
+  `fix/dual-bolus-no-length` ([5cedb9c](https://github.com/GlucoseDAO/glucowatch/commit/5cedb9c)): shown as set while it runs, its end taken from two answers at most 15 minutes apart, else "length not reported". Checks and emulator pictures done
+  (home screen); waits for Livia's yes and the lead's landing. Asked Livia how long they set the slow part on 25 Dec 22:34. Open choice: the forecast does not count what is only set. Not built: a "usual length" setting.
+  The watch link: 308 of 505 requests failed before 0.1.46, 6 of 203 after it (split at the watch's own update, never count a log across versions). `feat/watch-link-stage` ([1e8491c](https://github.com/GlucoseDAO/glucowatch/commit/1e8491c)) adds a
+  `link` column to the refresh log, handed to the lead for 0.1.47, not run on an emulator. Next emu file cmd-411.
+- 2026-12-26 14:55: **Dual bolus reworked on Livia's word** (655274132: take 30 minutes, then the pump's values): `fix/dual-bolus-30min` ([2faf2a6](https://github.com/GlucoseDAO/glucowatch/commit/2faf2a6)) replaces `fix/dual-bolus-no-length`; handed to the lead for 0.1.47, pictures
+  in home screen. The estimate now counts in the forecast. Found by Livia's question: xDrip lists `DUAL_BOLUS` and `SQUARE_BOLUS` banners with `timeRemaining`, which our CareLink log dropped; the code reads them and the log now keeps them. **Next log from Livia after 0.1.47: does
+  the banner carry the time, and in minutes?** Also whether `activeInsulin` counts the bolus before it is over. The watch link column is on main (15e337a). Next emu file cmd-412.
+- 2026-12-26 15:10: the dual bolus with 30 minutes is on main ([2ab404e](https://github.com/GlucoseDAO/glucowatch/commit/2ab404e)), beside the watch log's link column; both go out with 0.1.47 (version 52), which waits for Livia's or Anton's word "release". My worktrees and branches for them are gone.
+  Open: Livia's look at the pictures (home screen, 655276895); the next CareLink log; gluco-astra's review of `trial/protocol-v2` and `trial/private-results`, then their landing by the lead, then #57.
+- 2026-12-26 15:20: **#57 built before its turn**, on `trial/one-code-per-trial` ([37e5f68](https://github.com/GlucoseDAO/glucowatch/commit/37e5f68), worktree `one-code`), on top of `trial/private-results`: lands after it. A phone's claim is a hash of its token and the
+  trial's id; an invitation reads only its own trial's entry in `root.trial_info`. Core check with a real IoTDB and the debug builds pass; not run on a phone, no reviewer yet. Logins already made keep the wider right.
+  Findings on the two trial branches are now to be merged into this one too.
+- 2026-12-26 15:50: **real-data screenshots for the board report** given to the lead (655285972), from Livia's public Nocturne record. The recipe is `trial/files/fresh.sh`, about a minute for phone and watch once the emulators run: set the cluster proxy as the
+  emulator's `http_proxy` (without it the page stays black or empty), give the watch the share link's host as a Nightscout address, take the heart rate permission away (the emulator invents one), and shoot within 10 minutes of a new reading,
+  after which the watch greys it. Next emu file cmd-417.
+- 2026-12-26 16:10: the same screenshots **with KronLSTM** (Anton 655286320: never the linear trend in the report), `trial/files/fresh-kron.sh`. Install it by the card "Use our forecast model"; from a cold start its first forecast takes just over 2 minutes and the phone shows Linear trend
+  until then, so wait for "Kron" in the exported snapshot before any capture; with the app kept running, "Refresh now" gives it in 2 s. The watch gets the phone's forecast as `debug-phone-snapshot.json` (source PHONE, predictor phone). Next emu file cmd-423.
+- 2026-12-26 16:20: **report figures on Drive.** The one `figures` folder of the board report is Livia's,
+  `1aqvYvo2FGZXjF3M0xcKmRFRTm3mXRb9t`: 22 PNGs (13 figures, 9 KronLSTM screenshots). Replace a file there, never add a second
+  folder. A Drive upload of a PNG needs `disableConversionToGoogleType: true`, else Drive makes a Google Doc of it. **Distributed trials picture**
+  (Anton 655290001): the lead's detailed one is `data/output/board-report/trials_architecture.png`; my simple one, four steps, is
+  `data/output/trials-figure/distributed-trials.png` (script `trials.py` beside it, not in git). Asked Anton which to use (655290702);
+  offered to redo the guessing screen on Livia's public record. The topic is the lead's.
+- 2026-12-26 16:25: **slides for Fellmann** (Anton 655291452): `data/output/fellmann-slides/` (`study.py` draws the workplace picture,
+  `build.py` writes the HTML and prints the PDF with Playwright's headless Chromium; not in git). On Drive in "Distributed trials":
+  `1P0H9EZZIHBhyjoxKUjYSAoAvMSc2S_ol`. Waits on Anton: the bracketed numbers on slide 7. Gap found: a shared trial carries glucose,
+  heart rate and answers only; meal contents, sleep, steps and question reminders are not built, though the draft's pilot logs meals.
+- 2026-12-26 20:25: **the review of the three trial branches found two faults, both fixed and pushed.** (1) Two trials on one account: the second got no events of its own kind
+  ([bc91bde](https://github.com/GlucoseDAO/glucowatch/commit/bc91bde), core `EventsOnce`). (2) Exports reused one path, so a late reader could get another trial's results
+  ([a05bad1](https://github.com/GlucoseDAO/glucowatch/commit/a05bad1), core `SharedFiles`; sent trial rules too). Merged forward: `trial/private-results`
+  [5149873](https://github.com/GlucoseDAO/glucowatch/commit/5149873), `trial/one-code-per-trial` [9234458](https://github.com/GlucoseDAO/glucowatch/commit/9234458). `:core:check` with IoTDB
+  and debug builds pass on all three (jobs 7045091 to 7045093). gluco-astra had no other objection to the two later branches. Waits on its recheck (asked 655329578), then the lead lands them in order.
+  Not run: sending an export to another app on a phone or an emulator. Builds: `jobs/iotdb-gradle.sbatch` on GPUrequeue, one node each (its IoTDB port is fixed), when `itmz` is at its CPU limit.

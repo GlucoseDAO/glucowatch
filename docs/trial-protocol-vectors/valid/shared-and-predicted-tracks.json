@@ -1,0 +1,19 @@
+{
+ "file": {
+  "title": "Lunch and pulse",
+  "summary": "Guess glucose, share heart rate",
+  "organizer": "Workshop",
+  "x-nonce": "k3j9x0q2ab",
+  "x-tracks": [
+   {
+    "track": "glucose"
+   },
+   {
+    "track": "heart_rate",
+    "predict": false
+   }
+  ]
+ },
+ "canonical": "{\"dot\":\"0.1\",\"organizer\":\"Workshop\",\"summary\":\"Guess glucose, share heart rate\",\"title\":\"Lunch and pulse\",\"type\":\"Protocol\",\"x-nonce\":\"k3j9x0q2ab\",\"x-tracks\":[{\"high\":450,\"horizon_s\":3600,\"low\":30,\"predict\":true,\"smooth_s\":0,\"start_in_s\":0,\"step_s\":300,\"track\":\"glucose\",\"unit\":\"mg/dL\"},{\"high\":230,\"horizon_s\":3600,\"low\":30,\"predict\":false,\"smooth_s\":300,\"start_in_s\":0,\"step_s\":300,\"track\":\"heart_rate\",\"unit\":\"beats/min\"}]}",
+ "id": "ab7043ff40129b692a26be6a917eb04147c26c35f629762af05b16e6d56d80cf"
+}

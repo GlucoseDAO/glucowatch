@@ -24,8 +24,17 @@ data class TrialStanding(val person: String, val scored: Int, val meanError: Dou
     val beatNoChange: Boolean get() = meanError != null && meanBaseError != null && meanError < meanBaseError
 }
 
-/** The trial's server refused or could not be reached; the text is for the person. */
-open class TrialFailure(message: String) : IOException(message)
+/**
+ * How much one person of a trial has done, for its host: guesses locked, how many of them have a score, the questions
+ * their phone reported ([Completion]), when they last sent anything, and whether they withdrew their consent.
+ */
+data class TrialProgress(val person: String, val guesses: Int, val scored: Int, val completion: Completion?, val lastMs: Long?, val withdrawn: Boolean = false)
+
+/**
+ * The trial's server refused or could not be reached; the text is for the person. [refused] when the server answered
+ * and would not take this one thing: others may still go through.
+ */
+open class TrialFailure(message: String, val refused: Boolean = false) : IOException(message)
 
 /**
  * What a trial needs from the place its records go (docs/citizen-trials.md). The rules of a trial, what may
@@ -68,6 +77,27 @@ interface TrialBackend {
      */
     fun standings(trialId: String, track: String): List<TrialStanding>
 
+    /**
+     * How much of the trial's questions each person did, as their phone last reported it ([Completion.rows]), by
+     * made-up id; a person whose phone reported nothing yet is not in it.
+     */
+    fun completions(trialId: String): Map<String, ReportedCompletion> = emptyMap()
+
+    /**
+     * How much each person who has sent anything has done, by made-up id; the host's own stream is left out. A streamed
+     * trial's players send no readings, so [TrialProgress.lastMs] also counts the moment a guess was locked.
+     */
+    fun progress(trial: TrialProtocol): List<TrialProgress> = throw TrialFailure("This trial's server cannot say who has done how much")
+
+    /** What each person of the trial has sent anything under, as (made-up id, track, question or [TrialLayout.CONSENT]). */
+    fun devices(trialId: String): List<Pair<String, String>> = throw TrialFailure("This trial's server cannot export its results")
+
+    /**
+     * Up to [limit] rows of one [device] of a person ([devices]) later than [afterMs] (null: from the first), oldest
+     * first, each with the series it holds ([TrialExport.SERIES]). Fewer rows than [limit] means there are no more.
+     */
+    fun rows(trialId: String, person: String, device: String, afterMs: Long?, limit: Int): List<TrialRow> = throw TrialFailure("This trial's server cannot export its results")
+
     /** The made-up ids of the people who have sent something to the trial so far. */
     fun participants(trialId: String): Set<String>
 
@@ -79,7 +109,8 @@ interface TrialBackend {
     fun invite(trial: TrialProtocol, person: String, password: String): TrialEndpoint
 
     /**
-     * Marks an invitation as taken by this phone ([device], a random token the phone keeps) and says whether
+     * Marks an invitation as taken by this phone ([device], a random token the phone keeps; the server gets only a
+     * mark made from it, another one in every trial) and says whether
      * this phone holds it: the first phone to claim an invitation does, a second one does not. It guards
      * against one string used on two phones by mistake, not against a person who means to cheat.
      */
