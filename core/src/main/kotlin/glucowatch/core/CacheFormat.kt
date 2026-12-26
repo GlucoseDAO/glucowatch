@@ -23,9 +23,8 @@ object CacheFormat {
             if (it.percentOfProfile) fields += 1
             // The plan of an extended bolus stands in the same ninth field: a version before it on the other end of the phone
             // link takes nine fields and reads only "1" there, so it shows the dose and skips the plan.
-            // One of unknown length has words of its own there, which such a version skips as well: "run:" for what was set
-            // while it runs, and what is known of its length once it is over.
-            else it.plan?.let { plan -> fields += if (plan.minutes != null) "of:${plan.units}:${plan.minutes}" else "run:${plan.units}:${plan.direct}" }
+            // Where the pump reports no length, what is known of it stands there too, and such a version skips it as well.
+            else it.plan?.let { plan -> fields += "of:${plan.units}:${plan.minutes}" + it.length?.let { length -> ":${length.name}" }.orEmpty() }
                 ?: it.length?.let { length -> fields += length.name }
             fields.joinToString(",") { field -> field?.toString().orEmpty() }
         }
@@ -46,12 +45,10 @@ object CacheFormat {
                 basalPercent = p.getOrNull(6)?.toDoubleOrNull(),
                 durationMinutes = p.getOrNull(7)?.toDoubleOrNull(),
                 percentOfProfile = p.size == 9 && p[8] == "1",
-                plan = p.getOrNull(8)?.split(':')?.takeIf { it.size == 3 && it[0] in setOf("of", "run") }?.let {
-                    val units = it[1].toDoubleOrNull() ?: return@let null
-                    val second = it[2].toDoubleOrNull() ?: return@let null
-                    if (it[0] == "of") ExtendedPlan(units, second) else ExtendedPlan(units, null, second)
+                plan = p.getOrNull(8)?.split(':')?.takeIf { it.size in 3..4 && it[0] == "of" }?.let {
+                    ExtendedPlan(it[1].toDoubleOrNull() ?: return@let null, it[2].toDoubleOrNull() ?: return@let null)
                 },
-                length = ExtendedLength.entries.firstOrNull { it.name == p.getOrNull(8) },
+                length = p.getOrNull(8)?.substringAfterLast(':')?.let { name -> ExtendedLength.entries.firstOrNull { it.name == name } },
             )
         }
 

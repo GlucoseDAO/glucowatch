@@ -240,7 +240,7 @@ class TempBasalTest {
         fun marker(over: Boolean) = """"markers":[{"type":"INSULIN","timestamp":"${iso(t0)}","data":{"dataValues":{"programmedFastAmount":1.5,"programmedExtendedAmount":2.0,
             "deliveredFastAmount":${if (over) 1.5 else 0.0},"deliveredExtendedAmount":${if (over) 2.0 else 0.0},"completed":$over,"bolusType":"MULTIWAVE"}}}]"""
         fun slow() = treatments(cache).single { it.isExtended }
-        sync(cache, t0 + 4 * minute, marker(false)); assertEquals(ExtendedPlan(2.0, null, 1.5), slow().plan)
+        sync(cache, t0 + 4 * minute, marker(false)); assertEquals(ExtendedPlan(2.0, 30.0), slow().plan)
         sync(cache, t0 + 30 * minute, marker(false)); assertEquals(30.0, slow().durationMinutes)
         sync(cache, t0 + 35 * minute, marker(true))
         assertEquals(Treatment(t0, insulin = 2.0, durationMinutes = 32.5, length = ExtendedLength.SEEN), slow())

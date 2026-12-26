@@ -61,7 +61,7 @@ object ForecastFeatures {
         val basal = FloatArray(steps) { Float.NaN }
         val bolus = FloatArray(steps) { Float.NaN }
         val carbs = FloatArray(steps) { Float.NaN }
-        val known = treatments.filter { it.timeMillis <= origin }.sortedBy { it.timeMillis }
+        val known = treatments.filter { it.timeMillis <= origin }.map { it.countedAt(origin) }.sortedBy { it.timeMillis }
         // Each temporary basal with the end it really had: a cancel, a newer one or a suspend may come before the planned end.
         val temps = known.tempBasals()
         val profiles = context.profiles.filter { it.effective <= origin }
@@ -88,9 +88,8 @@ object ForecastFeatures {
         known.forEach { t ->
             val slot = kotlin.math.ceil((t.timeMillis - first).toDouble() / STEP).toInt()
             // An extended bolus is spread over the time it ran, as the pump gave it; what falls after the origin is not known yet.
-            // One of unknown length counts at its start, as every bolus without a length does.
-            if (t.isExtended && t.durationMinutes != null) {
-                val length = t.durationMinutes * 60_000
+            if (t.isExtended) {
+                val length = t.durationMinutes!! * 60_000
                 for (i in 0 until steps) {
                     val end = minOf(first + i * STEP, origin).toDouble()
                     val share = (minOf(end, t.timeMillis + length) - maxOf(first + (i - 1) * STEP, t.timeMillis)) / length

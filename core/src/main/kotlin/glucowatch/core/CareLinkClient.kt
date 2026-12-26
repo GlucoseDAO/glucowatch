@@ -303,7 +303,7 @@ class CareLinkClient(
             val treatments = (patient["markers"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().flatMap { marker ->
                 val values = ((marker["data"] as? JsonObject)?.get("dataValues") as? JsonObject) ?: marker
                 val time = marker.at("timestamp", "displayTime", "dateTime") ?: return@flatMap emptyList()
-                read(markerType(marker), values, marker, time, markersUpload)?.let { listOfNotNull(it.treatment, it.extended) }.orEmpty()
+                read(markerType(marker), values, marker, time, markersUpload, bolusLeft(patient))?.let { listOfNotNull(it.treatment, it.extended) }.orEmpty()
             }.toMutableList()
 
             // A running temp, when the upload carries one, as well as the marker that started it.
@@ -362,14 +362,14 @@ class CareLinkClient(
                 marker = { m ->
                     val values = ((m["data"] as? JsonObject)?.get("dataValues") as? JsonObject) ?: m
                     val eventTime = m.at("timestamp", "displayTime", "dateTime")
-                    read(markerType(m), values, m, eventTime ?: 0, markersUpload)?.let { if (eventTime == null) "not used: it has no time" else it.said }
+                    read(markerType(m), values, m, eventTime ?: 0, markersUpload, bolusLeft(patient))?.let { if (eventTime == null) "not used: it has no time" else it.said }
                 },
                 running = { key, obj -> if (key == "basal") inBasal?.said?.let { if (started) "used: the one its marker started" else it } else obj.tempObject().said }) }.getOrDefault(emptyList())
             return CareLinkData(withTrend, sorted, loop, uploaded, exportRows, notes, basalTime?.takeIf { !markerRuns && noTemp(patient) })
         }
 
         /** What a marker about insulin or carbs becomes; null for every other type. */
-        private fun read(type: String?, values: JsonObject, marker: JsonObject, time: Long, upload: Long?): MarkerRead? = when (type) {
+        private fun read(type: String?, values: JsonObject, marker: JsonObject, time: Long, upload: Long?, left: Double?): MarkerRead? = when (type) {
             "INSULIN" -> {
                 val units = listOfNotNull(values.double("deliveredFastAmount"), values.double("deliveredExtendedAmount")).sum()
                     .takeIf { it > 0 } ?: values.double("insulinUnits")
@@ -379,18 +379,19 @@ class CareLinkClient(
                 val planned = values.double("programmedExtendedAmount")
                 val parts = if (slow == null && (planned ?: 0.0) <= 0) emptyList() else ExtendedBolus.parts(
                     time, values.double("deliveredFastAmount"), slow, planned, values.double("programmedDuration"), values.double("effectiveDuration"),
-                    values.string("completed")?.toBooleanStrictOrNull(), upload, automatic, values.double("programmedFastAmount"))
+                    values.string("completed")?.toBooleanStrictOrNull(), upload, automatic, values.double("programmedFastAmount"), left)
                 val doses = parts.ifEmpty { listOfNotNull(units?.takeIf { it.isFinite() && it > 0 }?.let { Treatment(time, insulin = it, automatic = automatic) }) }
                 if (doses.isEmpty()) MarkerRead(null, "not used: no insulin was delivered")
-                else if (doses.last().plan?.minutes == null && doses.last().plan != null) doses.last().let { p ->
-                    MarkerRead(doses.first(), "used: runs, set to " + listOfNotNull(p.plan!!.direct.takeIf { it > 0 }?.let { "bolus ${formatAmount(it, 3)} U" },
-                        "extended bolus ${formatAmount(p.plan.units, 3)} U").joinToString(" and ") + "; reported as given ${formatAmount(doses.sumOf { it.insulin }, 3)} U, no duration", doses.getOrNull(1))
-                } else {
+                else {
                     MarkerRead(doses.first(), "used: " + doses.joinToString(" and ") { p ->
                         "${if (p.isExtended) "extended bolus" else if (automatic) "automatic bolus" else "bolus"} ${formatAmount(p.insulin, 3)} U" +
-                            (p.durationMinutes?.takeIf { p.isExtended }?.let { " over ${formatAmount(it, 0)} min" }.orEmpty()) +
-                            (p.plan?.let { " so far, of ${formatAmount(it.units, 3)} U in ${formatAmount(it.minutes!!, 0)} min" }.orEmpty())
-                    } + (if (doses.any { it.length != null }) ", with no duration" else ""), doses.getOrNull(1))
+                            (if (p.isExtended) " over ${formatAmount(p.durationMinutes!!, 0)} min" else if (p.length != null) ", set and not reported yet" else "") +
+                            (p.plan?.let { " so far, of ${formatAmount(it.units, 3)} U in ${formatAmount(it.minutes, 0)} min" }.orEmpty())
+                    } + when (doses.last().length) {
+                        ExtendedLength.BANNER -> "; the length is from the pump's banner"
+                        null -> ""
+                        else -> "; no duration in it, ${formatAmount(ExtendedBolus.USUAL_MINUTES, 0)} min assumed"
+                    }, doses.getOrNull(1))
                 }
             }
             "MEAL" -> values.double("amount")?.takeIf { it.isFinite() && it > 0 }.let { MarkerRead(it?.let { g -> Treatment(time, carbs = g) }, if (it == null) "not used: no carbs in it" else "used: ${formatAmount(it)} g") }
@@ -433,6 +434,10 @@ class CareLinkClient(
             // `basal.basalRate` is the pattern's own rate, never the temporary one's.
             return temp(at, left, percentMode, percent, rate)
         }
+
+        /** Minutes left on the banner a pump shows while a dual or square wave bolus runs, when it says so. */
+        private fun bolusLeft(patient: JsonObject): Double? = CareLinkLog.banners(patient)
+            .firstOrNull { markerType(it) in setOf("DUAL_BOLUS", "SQUARE_BOLUS") }?.let { tempDurationMinutes(it, it, "timeRemaining") }?.takeIf { it > 0 }
 
         private fun stopped(patient: JsonObject) = patient.string("pumpSuspended").equals("true", ignoreCase = true) ||
             CareLinkLog.banners(patient).any { markerType(it) in setOf("DELIVERY_SUSPEND", "SUSPENDED_ON_LOW", "SUSPENDED_BEFORE_LOW", "NO_DELIVERY") }
