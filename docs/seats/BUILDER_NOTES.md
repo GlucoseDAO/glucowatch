@@ -1821,3 +1821,8 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   [1ae2d2a](https://github.com/GlucoseDAO/glucowatch/commit/1ae2d2a) (`trial/protocol-v2`), merged as [5c99514](https://github.com/GlucoseDAO/glucowatch/commit/5c99514) (`trial/private-results`); the last is
   [issue 57](https://github.com/GlucoseDAO/glucowatch/issues/57) (one device token across trials, every invitation lists all trials), next to build after the landing. Landing still waits for gluco-astra or the lead's call.
   Not provoked on a phone: a record an older server refuses, and an answer saved from a stale copy. Next emu file cmd-409; `iow/review.py` and `iow/stop.py` are the phone checks.
+- 2026-12-26 14:25: **Livia's logs read** (655268356; kept only on this machine). A 780G's dual bolus comes with no duration, and 0 U for both parts until it is over, so c8bf658 alone could not show it. Built on
+  `fix/dual-bolus-no-length` ([5cedb9c](https://github.com/GlucoseDAO/glucowatch/commit/5cedb9c)): shown as set while it runs, its end taken from two answers at most 15 minutes apart, else "length not reported". Checks and emulator pictures done
+  (home screen); waits for Livia's yes and the lead's landing. Asked Livia how long they set the slow part on 25 Dec 22:34. Open choice: the forecast does not count what is only set. Not built: a "usual length" setting.
+  The watch link: 308 of 505 requests failed before 0.1.46, 6 of 203 after it (split at the watch's own update, never count a log across versions). `feat/watch-link-stage` ([1e8491c](https://github.com/GlucoseDAO/glucowatch/commit/1e8491c)) adds a
+  `link` column to the refresh log, handed to the lead for 0.1.47, not run on an emulator. Next emu file cmd-411.
