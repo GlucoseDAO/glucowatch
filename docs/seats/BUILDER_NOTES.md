@@ -1864,8 +1864,8 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   `TrialsActivity.export`; (2) `SharedFiles.create` refuses a name with `/` or `..`; (3) tidy old flat rule files in `cacheDir/trials/`; (4) rename the local `events` in `TrialRunner.round`; (5) a tidy test with an
   old folder holding a recent file. Then #56. Endpoint consent mockup comes on 28 Dec from the lead.
 - 2026-12-26 23:35: **Fellmann slides, second version** (Anton 655356986, answered 655357726): 9 slides, HRV, heart rate and sleep first, glucose optional, a trial shown on one example study (slide 3).
-  Drive `1w1qE878HlX78_PQwv9Al-nr4kYVRZUpV` (the first file is in the trash; its copy is in `data/output/fellmann-slides/v1/`). Waits on Anton: people, weeks and ratings a day on slide 7.
+  Drive `1UVtDWgHk8FoAHJzBPwBWF8g5CHFAtDWV` (corrected 23:30; the two earlier files are in the trash; its copy is in `data/output/fellmann-slides/v1/`). Waits on Anton: people, weeks and ratings a day on slide 7.
   Label for the real app on made-up data, his words: "Real app, simulated data" (in the person's corrections).
-- **Next to build, offered to Anton as the default (not started):** night HRV and sleep as tracks a shared trial can collect (today glucose, heart rate and answers only), and sleep read from Health Connect
-  (new permission `READ_SLEEP`; today sleep comes only from a Samsung Health export). Then reminders for due questions. #58 onwards: file an issue first.
+- **Next to build, issue #58 (told Anton, not started):** first, a trial without glucose must send heart rate with no glucose source connected (today `TrialRunner.round` line 102, `TrialsActivity` 1399 and `acceptsSource` pause it; demo data still never leaves). Then, after a picture to Anton (D28), night HRV and sleep as tracks a shared trial can collect (today glucose, heart rate and answers only), and sleep read from Health Connect
+  (new permission `READ_SLEEP`; today sleep comes only from a Samsung Health export). Then reminders for due questions.
 - `fix/export-cleanup` is on main (561357c) for 0.1.48, branch gone.
