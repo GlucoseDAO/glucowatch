@@ -5,12 +5,12 @@
 
 | | |
 |---|---|
-| In use | 3.6.0, **on the trial branch only** (`trial/protocol-v2`), not on main or in any release |
-| Where | `phone/build.gradle.kts:122` on that branch (`implementation`), added in `fe62d1a` (2026-12-24) |
-| Decision | Anton approved ZXing over an encoder of our own, on the trial branch, 2026-12-24 (Zulip 654511306) |
+| In use | 3.6.0, on main since the trial merge `74a92c7`, first released in [0.1.47](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.47) (2026-12-26) |
+| Where | `phone/build.gradle.kts` (`implementation`; line 120 at the `v0.1.47` tag), added in `fe62d1a` (2026-12-24) |
+| Decision | Anton approved ZXing over an encoder of our own, 2026-12-24 (Zulip 654511306), and confirmed it for main on 2026-12-25 |
 | Read mark | 3.6.0, opened at the version in use with no backlog (2026-12-24) |
-| Newest published | 3.6.0, 2026-12-19 (GitHub and Maven Central, read 2026-12-24) |
-| Last checked | 2026-12-24 |
+| Newest published | 3.6.0, 2026-12-19 (Maven Central, read 2026-12-26) |
+| Last checked | 2026-12-26, at the `v0.1.47` tag check |
 
 ## Upkeep (read 2026-12-24)
 
@@ -34,8 +34,8 @@ free-licensed binary from Maven Central.
 
 ## Watch for
 
-- The trial branch reaching main: from then on this line is in an F-Droid tag, and this ledger is
-  read at every release like the others.
+- Every release: this line is in each F-Droid tag from `v0.1.47` on, so the tag check reads it like the
+  other dependencies.
 - A release that adds a dependency or native code to `core`.
 
 ## Verdicts
