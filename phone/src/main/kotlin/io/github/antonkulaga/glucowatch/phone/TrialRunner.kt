@@ -5,6 +5,7 @@ import glucowatch.core.DemoData
 import glucowatch.core.link.LinkSource
 import glucowatch.core.LoggedTreatments
 import glucowatch.core.Treatment
+import glucowatch.core.trial.EventsOnce
 import glucowatch.core.trial.TrialArchive
 import glucowatch.core.trial.TrialBackends
 import glucowatch.core.trial.TrialBackend
@@ -88,7 +89,7 @@ internal class TrialRunner(
         // another account never gets them.
         val read = mutableMapOf<Pair<String, String>, List<TrialReading>>()
         val result = mutableMapOf<String, Round>()
-        val events = mutableMapOf<String, Map<String, List<Long>>>()
+        val events = EventsOnce()
         for (entry in running) {
             val session = entry.session ?: continue
             // A copy behind the store (the screen's, after a background round; a background round's, after Stop on the
@@ -159,8 +160,10 @@ internal class TrialRunner(
             if (kinds.isNotEmpty() && !sourceChanged && session.running && !session.follows) {
                 val key = PhoneSettingsStore(context).load().accountKey
                 if (entry.acceptsSource(key)) {
-                    val got = runCatching { events.getOrPut(key) { events(kinds, nowMs) } }.getOrNull()
-                    if (got != null && PhoneSettingsStore(context).load().accountKey == key) got.forEach { (kind, times) -> session.noteEvents(kind, times, at) }
+                    val got = runCatching { events.get(key, kinds) { events(it, nowMs) } }.getOrNull()
+                    // The account switched while they were read: no trial gets them, this one or a later one.
+                    if (PhoneSettingsStore(context).load().accountKey != key) events.forget(key)
+                    else got?.forEach { (kind, times) -> session.noteEvents(kind, times, at) }
                 }
             }
             val ended = cut != null && session.running
