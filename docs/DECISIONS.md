@@ -617,3 +617,18 @@ the phone's, keeps 15 minutes. Rejected: asking at each such bolus whether it is
 which D41 already ruled out), and reading the pump's amount as a correction of the photo's estimate (it is what was
 still on board, smaller by what was absorbed). Only the window is new; a pump bolus with no phone meal before it
 counts as a meal, as before, which covers a meal not logged.
+
+## D51 — GlucoWatch Suite is the public demonstration; pilot partners get customised solutions (2026-12-26)
+
+Anton, in `#glucowatch > advisory board report` (655290437), typos corrected: "I think the current strategy of the
+GlucoSuite is to be a public demo of capabilities, focused on hardcore open people, and the way to get grants; and for
+pilots with partners like longevity clinics we can have customised solutions."
+
+What it means: the open app is made for people who want full control over their own data and software, and for grant
+reviewers who can try what we claim. It is how the project wins grants. A partner who runs a pilot (the Bucharest
+longevity clinic first: iOS, a dashboard for its medical team, a Romanian interface) gets a solution built for it on
+the same open core, not a change that every user of the open app must take.
+
+Why: it is the strategy the 2026 advisory board report states. Rejected: turning the open app into the clinics'
+product, which would load it with partner-specific features. The open/private split of the models (KronSugar-Physio
+and KronSugar-WhatIf stay private) is unchanged.
