@@ -5,6 +5,7 @@ import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -49,5 +50,17 @@ class SharedFilesTest {
         val other = File(base, "other.csv").apply { writeText("x") }
         shares.remove(other)
         assertTrue(other.exists())
+    }
+
+    @Test fun `an old folder with a recent file is kept`() {
+        val now = System.currentTimeMillis(); val file = share("recent")
+        file.parentFile.setLastModified(now - SharedFiles.KEEP_MS - 60_000L)
+        shares.tidy(now)
+        assertTrue(file.exists())
+    }
+
+    @Test fun `a name that would leave the folder is refused`() {
+        for (name in listOf("../other.csv", "a/b.csv", "a\\b.csv", "..", ".", " ")) assertFailsWith<IllegalArgumentException>(name) { shares.create(name) }
+        assertFalse(root.exists())
     }
 }

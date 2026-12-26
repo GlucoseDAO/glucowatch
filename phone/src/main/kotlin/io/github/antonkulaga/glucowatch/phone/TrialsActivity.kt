@@ -122,6 +122,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         resultsToSave = state?.getString("results")?.let { java.io.File(it) }
         // A results file that was sent stays readable for the app that took it; an old one is not kept.
         results.tidy(System.currentTimeMillis(), keep = resultsToSave); trialFiles.tidy(System.currentTimeMillis())
+        // Before 0.1.47 a sent trial file lay beside these two folders.
+        java.io.File(cacheDir, "trials").listFiles()?.filter { it.isFile }?.forEach { it.delete() }
         entries = store.all().toMutableList()
         page = state?.getString("page") ?: "list"
         current = state?.getString("trial")?.let { id -> entries.firstOrNull { it.id == id } }
@@ -383,7 +385,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         if (page == "trial" && current == null) page = "list"
         if (page == "list" || page == "trial") show()
     }
-    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+    override fun onDestroy() { resultsUndecided.forEach(results::remove); scope.cancel(); super.onDestroy() }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
@@ -823,8 +825,9 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 runCatching {
                     val day = java.time.LocalDate.now()
                     val file = results.create("${fileName(entry.trial).removeSuffix(".json")}-results-$day.${if (parquet) "parquet" else "csv"}")
-                    val backend = TrialBackends.open(host)
                     try {
+                        resultsUndecided += file
+                        val backend = TrialBackends.open(host)
                         file to if (parquet) file.outputStream().buffered().use { TrialExport.writeParquet(backend, entry.trial, it) }
                             else file.bufferedWriter().use { TrialExport.write(backend, entry.trial, it) }
                     } catch (e: Throwable) { results.remove(file); throw e }
@@ -835,10 +838,10 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             made.onSuccess { (file, rows) ->
                 if (rows == 0) { results.remove(file); said.text = "Nobody has sent anything yet, so there is nothing to export."; return@launch }
                 said.text = "${file.name}: $rows rows, read at ${clock.format(Instant.now())}."
-                if (isFinishing || isDestroyed) return@launch
+                if (isFinishing || isDestroyed) { results.remove(file); return@launch }
                 AlertDialog.Builder(this@TrialsActivity).setTitle("The results are ready").setMessage("${file.name}, $rows rows.\n\nIt holds other people's health data: keep it as you told them you would.")
-                    .setPositiveButton("Save") { _, _ -> saveResults(file) }
-                    .setNeutralButton("Send") { _, _ -> sendResults(entry, file) }
+                    .setPositiveButton("Save") { _, _ -> resultsUndecided -= file; saveResults(file) }
+                    .setNeutralButton("Send") { _, _ -> resultsUndecided -= file; sendResults(entry, file) }
                     .setNegativeButton("Cancel") { dialog, _ -> dialog.cancel() }
                     .setOnCancelListener { results.remove(file); said.text = "" }.show()
             }
@@ -847,6 +850,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
 
     /** Exported results and sent trial files: each share has a path of its own, so a late reader never gets another's. */
     private val results by lazy { SharedFiles(java.io.File(cacheDir, "trials/results")) }
+    /** An export being written, or waiting for Save or Send: other people's health data, removed when this screen goes. */
+    private val resultsUndecided: MutableSet<java.io.File> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val trialFiles by lazy { SharedFiles(java.io.File(cacheDir, "trials/files")) }
 
     private fun mime(file: java.io.File) = if (file.extension == "csv") "text/csv" else "application/vnd.apache.parquet"

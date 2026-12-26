@@ -89,7 +89,7 @@ internal class TrialRunner(
         // another account never gets them.
         val read = mutableMapOf<Pair<String, String>, List<TrialReading>>()
         val result = mutableMapOf<String, Round>()
-        val events = EventsOnce()
+        val eventsRead = EventsOnce()
         for (entry in running) {
             val session = entry.session ?: continue
             // A copy behind the store (the screen's, after a background round; a background round's, after Stop on the
@@ -160,9 +160,9 @@ internal class TrialRunner(
             if (kinds.isNotEmpty() && !sourceChanged && session.running && !session.follows) {
                 val key = PhoneSettingsStore(context).load().accountKey
                 if (entry.acceptsSource(key)) {
-                    val got = runCatching { events.get(key, kinds) { events(it, nowMs) } }.getOrNull()
+                    val got = runCatching { eventsRead.get(key, kinds) { events(it, nowMs) } }.getOrNull()
                     // The account switched while they were read: no trial gets them, this one or a later one.
-                    if (PhoneSettingsStore(context).load().accountKey != key) events.forget(key)
+                    if (PhoneSettingsStore(context).load().accountKey != key) eventsRead.forget(key)
                     else got?.forEach { (kind, times) -> session.noteEvents(kind, times, at) }
                 }
             }

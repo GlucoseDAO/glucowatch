@@ -9,7 +9,10 @@ import java.util.UUID
  */
 class SharedFiles(private val root: File) {
     /** A new path for a file the person sees as [name]; nothing is written yet. */
-    fun create(name: String): File = File(File(root, UUID.randomUUID().toString()).apply { mkdirs() }, name)
+    fun create(name: String): File {
+        require(name.isNotBlank() && name != "." && name != ".." && name.none { it == '/' || it == '\\' }) { "Not a file name: $name" }
+        return File(File(root, UUID.randomUUID().toString()).apply { mkdirs() }, name)
+    }
 
     /** Removes this file and its folder, and no other share. A file outside [root] is left alone. */
     fun remove(file: File) {
