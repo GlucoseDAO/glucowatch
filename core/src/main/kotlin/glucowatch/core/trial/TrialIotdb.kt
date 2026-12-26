@@ -16,7 +16,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /** IoTDB refused or could not be reached; the text is for the person. */
-class IotdbFailure(message: String) : TrialFailure(message)
+class IotdbFailure(message: String, refused: Boolean = false) : TrialFailure(message, refused)
 
 /**
  * How a trial is laid out in IoTDB, the same for every tool (`scripts/trial_iotdb.py` holds the same layout).
@@ -144,7 +144,7 @@ class IotdbClient(private val endpoint: TrialEndpoint, private val transport: Ht
 
     private fun accepted(answer: JsonObject, what: String) {
         val code = (answer["code"] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toIntOrNull()
-        if (code != 200) throw IotdbFailure("$what: ${said(answer) ?: "refused"}")
+        if (code != 200) throw IotdbFailure("$what: ${said(answer) ?: "refused"}", refused = true)
     }
 
     /**

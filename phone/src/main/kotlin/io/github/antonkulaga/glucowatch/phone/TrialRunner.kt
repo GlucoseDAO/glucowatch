@@ -38,7 +38,8 @@ internal class TrialRunner(
 
     /** What happened in one round, in words for the screen. */
     /** [ended]: the trial's time was up, and this round was its last: it took what there was up to that time and stopped it. */
-    data class Round(val sent: Int, val waiting: Int, val problem: String?, val ended: Boolean = false)
+    /** [kept] is false when the copy sent from was behind the store: nothing of it was saved or sent. */
+    data class Round(val sent: Int, val waiting: Int, val problem: String?, val ended: Boolean = false, val kept: Boolean = true)
 
     /** The latest readings of [track] this phone has, oldest first, from [fromMs] on. */
     suspend fun readings(track: String, fromMs: Long): List<TrialReading> = when (track) {
@@ -173,8 +174,8 @@ internal class TrialRunner(
 
     /** Sends rows a session produced outside a round (a curve that was just locked), behind whatever waits. */
     suspend fun send(entry: TrialEntry, out: Outgoing): Round = sending.withLock {
-        keep(entry, listOf(out), System.currentTimeMillis())
-        deliver(entry)
+        if (keep(entry, listOf(out), System.currentTimeMillis())) deliver(entry)
+        else Round(0, 0, "Not saved: this trial was updated in the background at the same moment. Try again.", kept = false)
     }
 
     /**
@@ -194,8 +195,8 @@ internal class TrialRunner(
      * that produced them. Should the app stop between these, the rows are kept or sent again, which the server
      * takes as the same rows; the other order could lose them. A solo trial keeps its rows and sends nothing.
      */
-    private suspend fun keep(entry: TrialEntry, fresh: List<Outgoing>, nowMs: Long) {
-        if (!store.active(entry) || store.rev(entry.id) != entry.rev) return
+    private suspend fun keep(entry: TrialEntry, fresh: List<Outgoing>, nowMs: Long): Boolean {
+        if (!store.active(entry) || store.rev(entry.id) != entry.rev) return false
         val session = entry.session
         if (session != null) withContext(Dispatchers.IO) {
             val owner = TrialArchive.owner(entry.id, session.person)
@@ -210,7 +211,7 @@ internal class TrialRunner(
                 store.finishLegacyMigration(entry.id)
             }
         }
-        store.saveIfCurrent(entry)
+        return store.saveIfCurrent(entry)
     }
 
     /** Waits for a round or send in progress to finish: the screen reloads its trials after it. */
@@ -231,10 +232,15 @@ internal class TrialRunner(
             val batches = TrialArchive.readBatches(tracks.store, owner, left)
             waiting = left.sumOf { id -> batches[id]?.rows?.size ?: 0 }
             val client = try { backend(endpoint) } catch (e: TrialFailure) { problem = e.message; return@withContext }
-            while (left.isNotEmpty()) {
+            // What the server will not take (a server set up before a series existed) waits, and holds up nothing else:
+            // the rest of its track is not tried again this round, the other tracks go on.
+            val refused = mutableSetOf<String>()
+            var next = 0
+            while (next < left.size) {
                 if (!store.active(entry)) break
-                val batch = batches[left.first()]
-                if (batch == null) { left.removeAt(0); continue } // nothing usable was kept for it
+                val batch = batches[left[next]]
+                if (batch == null) { left.removeAt(next); continue } // nothing usable was kept for it
+                if (batch.track in refused) { next++; continue }
                 try {
                     // Checked before every chunk: a withdrawal or removal while a batch goes out stops it there.
                     for (chunk in batch.rows.chunked(400)) {
@@ -243,14 +249,15 @@ internal class TrialRunner(
                     }
                     if (!store.active(entry)) break
                     sent += batch.rows.size
-                    store.acknowledge(entry.id, left.first(), session.person, entry.rev)
-                    left.removeAt(0)
+                    store.acknowledge(entry.id, left[next], session.person, entry.rev)
+                    left.removeAt(next)
                 } catch (e: TrialFailure) {
-                    problem = e.message
-                    break
+                    problem = problem ?: e.message
+                    if (!e.refused) break
+                    refused += batch.track; next++
                 } catch (e: IllegalArgumentException) {
                     // A row the layout refuses can never be sent: it leaves the queue but stays kept on the phone.
-                    store.acknowledge(entry.id, left.removeAt(0), session.person, entry.rev)
+                    store.acknowledge(entry.id, left.removeAt(next), session.person, entry.rev)
                 }
             }
             waiting = left.sumOf { id -> batches[id]?.rows?.size ?: 0 }

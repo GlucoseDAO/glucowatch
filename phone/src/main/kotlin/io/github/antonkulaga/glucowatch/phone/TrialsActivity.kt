@@ -763,6 +763,13 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 val again = warned
                 warned = false
                 scope.launch {
+                    // A trial with a data protection notice is joined like anyone else's: the notice, the box and what Join sends.
+                    if (entry.trial.consent != null) {
+                        val mine = entry.invitations.lastOrNull { it.label == "You" } ?: invite(entry, 1, label = "You").let { (made, problem) ->
+                            made.firstOrNull() ?: run { own.text = "⚠ ${problem ?: "No invitation was made"}"; return@launch } }
+                        if (current === entry) showJoin(mine.link)
+                        return@launch
+                    }
                     val (made, problem) = invite(entry, 1, label = "You")
                     val invite = made.firstOrNull()?.let { TrialInvite.parse(it.link) }
                     if (invite == null) { own.text = "⚠ ${problem ?: "No invitation was made"}"; return@launch }
@@ -1003,7 +1010,8 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
      * row marked, other people as "Player N" by rank; the host's stream is not a player.
      */
     private fun showLeaderboard(entry: TrialEntry) {
-        val endpoint = entry.mine ?: entry.host ?: return
+        // A host who takes part too reads with the host's login: their own invitation may not see the others.
+        val endpoint = entry.host ?: entry.mine ?: return
         val tracks = entry.trial.predicted.ifEmpty { return }
         body.addView(caption(if (entry.trial.leaderboard) "Leaderboard" else "Leaderboard, only you see it"))
         if (!entry.trial.leaderboard) body.addView(note("You turned the leaderboard off: in the app, each person sees only their own results."))
@@ -1364,8 +1372,10 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         } else if (session.running) "Sharing since ${clock.format(Instant.ofEpochMilli(session.sharingSince ?: session.startedMs!!))} · ${TrialRounds.label(entry.backgroundSeconds).lowercase()} · $seen"
             else "Not sharing: nothing leaves this phone · $seen"))
         val sameSource = entry.acceptsSource(PhoneSettingsStore(this).load().accountKey)
-        if (!sameSource) body.addView(note("This solo trial belongs to your previous data source. Switch back to continue, or create a new solo trial. Its saved results remain here."))
-        body.addView(note(if (session.follows) "Only your guesses${if (trial.tasks.isEmpty()) " and scores" else ", scores and answers"} go to this trial's server. Your own glucose and heart rate stay on this phone, " +
+        if (!sameSource) body.addView(note(if (!entry.localOnly) "Your data source changed since you started sharing. " +
+            (if (session.running) "Switch back, or stop and start again to share the new one." else "Start shares the new one.")
+            else "This solo trial belongs to your previous data source. Switch back to continue, or create a new solo trial. Its saved results remain here."))
+        body.addView(note(if (session.follows) "Only your guesses${if (trial.tasks.isEmpty()) " and scores" else ", scores and answers"} go to this trial's server. The glucose and heart rate this phone records stay on it, " +
             "and your alarms and forecasts work as before." else "This changes nothing else in the app: your glucose, alarms and forecasts work as before."))
         val action = when {
             trial.questionsOnly -> if (session.running) "Stop the questionnaire" else "Start the questionnaire"
@@ -1394,7 +1404,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             status.remove(entry.id)
             TrialRounds.schedule(this)
             show(); startLoop()
-        }.apply { isEnabled = session.running || sameSource })
+        }.apply { isEnabled = session.running || sameSource || !entry.localOnly })
         showLength(entry, session)
         showQuestions(entry, session)
         val known = TrialRunner.available.toMap()
@@ -1484,10 +1494,11 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         shownDue = due.map { it.key }
         // How much of the questionnaire the person has done so far, and until when it runs (Livia 654754003).
         val completion = session.completion(System.currentTimeMillis())
-        // A shared trial's study team sees the same count, sent when it changes (Livia 654754003); a solo trial sends nothing.
-        if (!entry.localOnly && session.person != TrialProtocol.HOST && session.startedMs != null && sentCompletion[entry.id] != completion) {
+        // A shared trial's study team sees the same count, sent when it changes while the trial runs (Livia 654754003): nothing
+        // goes out after Stop, nor in a trial that asks no questions; a solo trial sends nothing.
+        if (!entry.localOnly && session.running && entry.trial.tasks.isNotEmpty() && session.person != TrialProtocol.HOST && sentCompletion[entry.id] != completion) {
             sentCompletion[entry.id] = completion
-            scope.launch { completion.rows(System.currentTimeMillis()).forEach { runner.send(entry, it) } }
+            scope.launch { completion.rows(System.currentTimeMillis()).forEach { if (!runner.send(entry, it).kept) sentCompletion.remove(entry.id) } }
         }
         completion.takeIf { session.startedMs != null && it.asked > 0 }?.let { c ->
             val end = entry.endsAtMs?.takeIf { session.running }?.let { ", until ${stamp.format(Instant.ofEpochMilli(it))}" }.orEmpty()
@@ -1495,7 +1506,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
             body.addView(note("Answered ${c.answered} of the ${c.asked} questions asked$end" +
                 (if (c.skipped > 0) ". Skipped ${c.skipped}" else "") + "." +
                 (if (entry.trial.tasks.any { it.answer == TrialTask.TEXT }) " Written notes are not counted." else "") +
-                (if (!entry.localOnly) " The study team sees these numbers and your answers under your number, never your name." else "")).apply { tag = "completion" })
+                (if (!entry.localOnly) " The study team ${if (entry.trial.leaderboard) "and the others in the trial can see" else "sees"} these numbers and your answers under your number, never your name." else "")).apply { tag = "completion" })
         }
         if (due.isNotEmpty()) {
             body.addView(caption(if (due.size == 1) "A question for you" else "${due.size} questions for you"))
@@ -1527,27 +1538,38 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
                 readers += asked to answerInput(card, task, key)
                 val skipWords = if (asked.guessMs != null) "Skip this question (your guess stays locked)" else "Skip this question"
                 card.addView(button(skipWords, tag = "skip:${asked.key}") {
+                    // This copy must be the saved one, or the skip would be forgotten.
+                    if (store.rev(entry.id) != entry.rev) { reloadIfBehind(); return@button }
                     try { session.skip(task.id, System.currentTimeMillis(), asking = asked.key) }
                     catch (e: GuessRefused) { answerDrafts.remove(key); status[entry.id] = "⚠ \"${task.prompt}\": ${e.message}"; show(); return@button }
-                    answerDrafts.remove(key)
-                    scope.launch { runner.send(entry, Outgoing(task.id, emptyList())); if (current === entry) show() }
+                    scope.launch {
+                        val round = runner.send(entry, Outgoing(task.id, emptyList()))
+                        if (round.kept) answerDrafts.remove(key) else { status[entry.id] = "⚠ ${round.problem}"; reloadIfBehind() }
+                        if (current === entry) show()
+                    }
                 })
             }
             body.addView(button("Save answers", primary = true, tag = "save-answers") {
                 val now = System.currentTimeMillis()
                 val filled = readers.map { (asked, read) -> asked to read() }.filter { it.second.isNotBlank() }
                 if (filled.isEmpty()) { said.text = "Nothing to save yet: every answer is still blank. Type or pick one, or skip it."; return@button }
-                val outs = mutableListOf<Outgoing>()
+                // This copy must be the saved one, or the answers would be lost; what was typed stays in the drafts.
+                if (store.rev(entry.id) != entry.rev) { reloadIfBehind(); return@button }
+                val outs = mutableListOf<Pair<String, Outgoing>>()
                 val problems = mutableListOf<String>()
                 for ((asked, typed) in filled) {
                     val task = asked.task
-                    try { outs += session.answer(task.id, inTaskUnit(task, typed), now, asking = asked.key); answerDrafts.remove("${entry.id}/${asked.key}") }
+                    try { outs += "${entry.id}/${asked.key}" to session.answer(task.id, inTaskUnit(task, typed), now, asking = asked.key) }
                     catch (e: GuessRefused) { problems += "\"${task.prompt}\": ${e.message}" }
                 }
                 said.text = problems.joinToString("\n") { "⚠ $it" }
                 if (outs.isEmpty()) return@button
                 scope.launch {
-                    outs.forEach { runner.send(entry, it) }
+                    for ((key, out) in outs) {
+                        val round = runner.send(entry, out)
+                        if (!round.kept) { status[entry.id] = "⚠ ${round.problem}"; reloadIfBehind(); return@launch }
+                        answerDrafts.remove(key)
+                    }
                     status[entry.id] = "Saved ${outs.size} answer${if (outs.size == 1) "" else "s"} at ${clock.format(Instant.now())}" +
                         if (problems.isNotEmpty()) "; ${problems.size} not saved" else ""
                     if (current === entry) { show(); if (problems.isNotEmpty()) statusView?.text = status[entry.id] + "\n" + problems.joinToString("\n") { "⚠ $it" } }
@@ -1990,7 +2012,7 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val kept = mutableListOf<String>()
         if (trial.streamed) {
             if (ticked.values.any { it.share }) sent += "the guesses you draw and how close they came"
-            kept += "your own glucose and heart rate"
+            kept += "the glucose and heart rate this phone records"
         } else trial.tracks.forEach { rules ->
             val choice = ticked[rules.track]
             when {
@@ -2004,8 +2026,13 @@ class TrialsActivity : PhoneScreenActivity(PhoneDestination.TRIALS) {
         val written = trial.tasks.filter { it.answer == TrialTask.TEXT }
         if (answered.isNotEmpty()) sent += "your answers, when you save them, to " + answered.joinToString(", ") { "\"${it.prompt}\"" } + ". You can skip any of them"
         if (trial.tasks.isNotEmpty()) sent += "how many of the questions asked so far you answered and skipped"
+        // An answer about a meal, a dose or a workout carries that event's time (asked_for).
+        val about = if (trial.streamed) emptyList() else answered.filter { it.`when` == TrialTask.AFTER }.mapNotNull { when (it.after) {
+            TrialTask.MEAL -> "meal"; TrialTask.BOLUS -> "insulin dose"; TrialTask.WORKOUT -> "workout"; else -> null } }.distinct()
+        if (about.isNotEmpty()) sent += "with an answer about a ${about.joinToString(" or ")}, the time of it"
         if (written.isNotEmpty()) kept += "your written answers"
-        append("Join sends to the trial's server, $server. The host and the people with its dashboard see it under a made-up id, never your name.\n")
+        append("Join sends to the trial's server, $server. The host and the people with its dashboard see it under a made-up id, never your name." +
+            (if (trial.leaderboard) " The leaderboard is on, so the other people in the trial can read it on the server too." else "") + "\n")
         append(if (sent.isEmpty()) "• Nothing yet: tick something above to take part.\n" else sent.joinToString("") { "• " + it.replaceFirstChar(Char::uppercase).trimEnd('.') + ".\n" })
         if (kept.isNotEmpty()) append("\nStays on this phone: ${kept.joinToString(", ")}.")
     }.trim()

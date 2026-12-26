@@ -30,8 +30,11 @@ data class TrialStanding(val person: String, val scored: Int, val meanError: Dou
  */
 data class TrialProgress(val person: String, val guesses: Int, val scored: Int, val completion: Completion?, val lastMs: Long?, val withdrawn: Boolean = false)
 
-/** The trial's server refused or could not be reached; the text is for the person. */
-open class TrialFailure(message: String) : IOException(message)
+/**
+ * The trial's server refused or could not be reached; the text is for the person. [refused] when the server answered
+ * and would not take this one thing: others may still go through.
+ */
+open class TrialFailure(message: String, val refused: Boolean = false) : IOException(message)
 
 /**
  * What a trial needs from the place its records go (docs/citizen-trials.md). The rules of a trial, what may

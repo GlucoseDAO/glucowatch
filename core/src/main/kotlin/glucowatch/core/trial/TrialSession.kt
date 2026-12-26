@@ -144,6 +144,13 @@ class TrialSession(
      * [completion] counts what was asked from this list, so a shortened one would forget a question left unanswered.
      */
     private val events = mutableMapOf<String, java.util.TreeSet<Long>>()
+    /**
+     * The askings of "at" and "after" tasks that came due while the session shared, by task (an [DueTask.forMs] each),
+     * written down at every answer, skip and stop, and how far they are written. What was asked is then a record, not
+     * worked out again later: a pause between two starts asks nothing, and another time zone changes no past asking.
+     */
+    private val askings = mutableMapOf<String, java.util.TreeSet<Long>>()
+    private var askingsToMs: Long? = null
 
     /**
      * Hands the session the times of [kind] events the phone knows of (a meal: carbs logged; a bolus: an insulin dose
@@ -210,9 +217,32 @@ class TrialSession(
         })
     }
 
+    /** The askings of an "at" or "after" [task] that came due by [end]: the ones written down, and those since then. */
+    private fun cameDue(task: TrialTask, end: Long, zone: java.time.ZoneId): Set<Long> {
+        val delayMs = if (task.`when` == TrialTask.AFTER) task.delayS * 1000L else 0L
+        val written = askings[task.id].orEmpty().filter { it + delayMs <= end }
+        val since = sharingSince ?: return written.toSet()
+        if (task.`when` == TrialTask.AFTER) return written.toSet() + events(task.after).filter { it >= since && it + delayMs <= end }
+        val from = maxOf(since, askingsToMs?.plus(1) ?: since)
+        val last = java.time.Instant.ofEpochMilli(end).atZone(zone).toLocalDate()
+        return written.toSet() + generateSequence(java.time.Instant.ofEpochMilli(from).atZone(zone).toLocalDate()) { it.plusDays(1) }
+            .takeWhile { !it.isAfter(last) }
+            .flatMap { day -> task.times.asSequence().map { day.atTime(it).atZone(zone).toInstant().toEpochMilli() } }.filter { it in from..end }
+    }
+
+    /** Writes down what came due by [nowMs], while the session runs. */
+    private fun writeAskings(nowMs: Long, zone: java.time.ZoneId) {
+        if (!running) return
+        for (task in asks) if (task.`when` == TrialTask.AT || task.`when` == TrialTask.AFTER) {
+            val due = cameDue(task, nowMs, zone)
+            if (due.isNotEmpty()) askings.getOrPut(task.id) { java.util.TreeSet() } += due
+        }
+        askingsToMs = maxOf(askingsToMs ?: nowMs, nowMs)
+    }
+
     /**
      * How much of what the trial asked the person they answered, from the start to [nowMs] (or to the stop): every
-     * asking of a "join", "at" or "after" task that came due, each counted once whether it was answered, skipped or
+     * asking of a "join", "at" or "after" task that came due while the session shared, each counted once whether it was answered, skipped or
      * left; an "every" or "guess" task by its answers and skips, plus one still due. Before the start only "join"
      * tasks count. A written answer ([TrialTask.TEXT]) never leaves the phone, so a text question is not counted: a
      * private note cannot make the phone's count differ from what the study team reads. Answers dropped past
@@ -238,14 +268,7 @@ class TrialSession(
             }
             when (task.`when`) {
                 TrialTask.JOIN -> { asked += 1; if (mine.any { !it.skipped }) done += 1 else if (mine.isNotEmpty()) skipped += 1 }
-                TrialTask.AT -> if (start != null) {
-                    val first = java.time.Instant.ofEpochMilli(start).atZone(zone).toLocalDate()
-                    val last = java.time.Instant.ofEpochMilli(end).atZone(zone).toLocalDate()
-                    count(generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.flatMap { day ->
-                        task.times.asSequence().map { day.atTime(it).atZone(zone).toInstant().toEpochMilli() }
-                    }.filter { it in start..end }.toList())
-                }
-                TrialTask.AFTER -> if (start != null) count(events(task.after).filter { it >= start && it + task.delayS * 1000L <= end })
+                TrialTask.AT, TrialTask.AFTER -> if (start != null) count(cameDue(task, end, zone))
                 else -> if (start != null) {
                     asked += mine.size + (gone?.let { it.answered + it.skipped } ?: 0) + if (task.id in dueNow) 1 else 0
                     done += mine.count { !it.skipped }; skipped += mine.count { it.skipped }
@@ -305,6 +328,7 @@ class TrialSession(
         // out in the row, so a retry of the send carries the same one.
         val atMs = freeTime(task.id, nowMs)
         answered += TaskAnswer(task.id, atMs, value, text, asked.guessMs, forMs = asked.forMs)
+        writeAskings(nowMs, zone)
         trimAnswers()
         if (value == null) return Outgoing(task.id, emptyList())
         val columns = buildMap<String, Double?> { put(TrialLayout.VALUE, value); asked.guessMs?.let { put(TrialLayout.GUESS_MADE, it.toDouble()) }; asked.forMs?.takeIf { it != asked.guessMs }?.let { put(TrialLayout.ASKED_FOR, it.toDouble()) } }
@@ -318,6 +342,7 @@ class TrialSession(
     fun skip(taskId: String, nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault(), asking: String? = null) {
         val asked = try { asking(taskId, asking, nowMs, zone) } catch (e: GuessRefused) { if (asking != null) throw e else return }
         answered += TaskAnswer(asked.task.id, freeTime(asked.task.id, nowMs), null, null, asked.guessMs, skipped = true, forMs = asked.forMs)
+        writeAskings(nowMs, zone)
         trimAnswers()
     }
 
@@ -362,7 +387,8 @@ class TrialSession(
     }
 
     /** Stops sharing and guessing. An open curve is dropped: its truth would have to be sent after the stop. */
-    fun stop(nowMs: Long) {
+    fun stop(nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()) {
+        writeAskings(nowMs, zone)
         if (running) stoppedMs = nowMs
         open.clear()
         modelOpen.clear()
@@ -523,6 +549,8 @@ class TrialSession(
             put(task, buildJsonArray { add(JsonPrimitive(d.answered)); add(JsonPrimitive(d.skipped)); add(JsonPrimitive(d.upToMs)); add(JsonPrimitive(d.recordedMs)) })
         } })
         if (events.isNotEmpty()) put("events", buildJsonObject { events.forEach { (kind, times) -> put(kind, buildJsonArray { times.forEach { add(JsonPrimitive(it)) } }) } })
+        if (askings.isNotEmpty()) put("askings", buildJsonObject { askings.forEach { (task, times) -> put(task, buildJsonArray { times.forEach { add(JsonPrimitive(it)) } }) } })
+        askingsToMs?.let { put("askingsTo", it) }
     }.toString()
 
     companion object {
@@ -588,6 +616,8 @@ class TrialSession(
                     o["for"]?.jsonPrimitive?.long)
             }
             entries("events").forEach { (kind, v) -> session.events[kind] = java.util.TreeSet((v as? JsonArray).orEmpty().map { it.jsonPrimitive.long }) }
+            entries("askings").forEach { (task, v) -> session.askings[task] = java.util.TreeSet((v as? JsonArray).orEmpty().map { it.jsonPrimitive.long }) }
+            session.askingsToMs = json["askingsTo"]?.jsonPrimitive?.long
             entries("dropped").forEach { (task, v) -> (v as? JsonArray)?.map { it.jsonPrimitive.long }?.takeIf { it.size == 4 }?.let { n ->
                 session.dropped[task] = Dropped(n[0].toInt(), n[1].toInt(), n[2], n[3])
             } }

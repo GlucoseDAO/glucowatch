@@ -63,8 +63,11 @@ internal class TrialEntry(
     /** The store's revision this copy was read at or last saved as; a copy behind the store is never saved over it. */
     var rev: Long = 0L
 
-    /** Whether readings from the source [key] may go into this trial. A follower sends none of its own, so any source. */
-    fun acceptsSource(key: String): Boolean = session?.follows == true || sourceKey == null && !localOnly || sourceKey == key
+    /**
+     * Whether readings from the source [key] may go into this trial. A follower sends none of its own, and a shared
+     * questionnaire shares no readings, so any source.
+     */
+    fun acceptsSource(key: String): Boolean = session?.follows == true || trial.questionsOnly && !localOnly || sourceKey == null && !localOnly || sourceKey == key
 
     companion object {
         fun solo(title: String, tracks: List<TrialRules>, sourceKey: String): TrialEntry =
