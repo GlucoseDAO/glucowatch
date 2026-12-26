@@ -35,7 +35,7 @@
   .sec { color: #9AA3A8; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 14px 0 4px; }
   ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; }
   .btns { display: flex; gap: 10px; margin-top: 16px; }
-  .btn { flex: 1; text-align: center; padding: 11px 0; border-radius: 22px; font-size: 15px; }
+  .btn { flex: 1; text-align: center; padding: 11px 4px; border-radius: 22px; font-size: 14px; }
   .btn.ghost { border: 1px solid #444; color: #fff; }
   .btn.go { background: #fff; color: #000; }
   .stamp { position: absolute; bottom: 14px; left: 10px; right: 10px; color: #F0525A; font-weight: bold; font-size: 12px;
@@ -47,8 +47,8 @@
 <div class="row">
 
   <div class="col">
-    <div class="cap"><b>1. Models tab, one model opened.</b> Today's card is unchanged. "Run on an endpoint"
-      is folded away and off; nothing about endpoints shows until the person opens it.</div>
+    <div class="cap"><b>1. Models tab, one model opened.</b> Today's card is unchanged. "Use a remote server"
+      is folded away and off; nothing about remote servers shows until the person opens it.</div>
     <div class="phone">
       <div class="stamp">Mockup, not real data: invented</div>
       <div class="bar">22:40</div>
@@ -57,7 +57,7 @@
         <div class="title">Runs on this phone</div>
         <div class="muted">Reads glucose of the last 6 hours. Gives a forecast for the next hour.</div>
         <div class="line"><span>Use this model</span><span class="sw on"></span></div>
-        <div class="fold">&#9656; Run on an endpoint instead</div>
+        <div class="fold">&#9656; Use a remote server instead<br><span style="font-size:12px">Run this model on a server you name (an "endpoint")</span></div>
       </div>
       <div class="card">
         <div class="muted">Downloaded from the Hugging Face Hub, 4.1 MB. Last run 22:35.</div>
@@ -75,26 +75,27 @@
       <div class="card">
         <div class="title">Runs on this phone</div>
         <div class="line"><span>Use this model</span><span class="sw on"></span></div>
-        <div class="fold">&#9662; Run on an endpoint instead</div>
-        <div class="field"><small>Endpoint address (Hugging Face or OpenAI-compatible)</small>https://my-model.endpoints.example.org/v1</div>
+        <div class="fold">&#9662; Use a remote server instead<br><span style="font-size:12px">Run this model on a server you name (an "endpoint")</span></div>
+        <div class="field"><small>Server address (Hugging Face or OpenAI-compatible endpoint)</small>https://my-model.endpoints.example.org/v1</div>
         <div class="field"><small>Key</small>&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
-        <div class="muted" style="margin-top:6px">Kept only in this app's storage on the phone. Sent only to the address above.</div>
-        <div class="line"><span>Run on this endpoint</span><span class="sw"></span></div>
+        <div class="muted" style="margin-top:6px">Kept only in this app's storage on the phone. Sent only to the address above, to log in.</div>
+        <div class="line"><span>Run on this server</span><span class="sw"></span></div>
       </div>
     </div>
   </div>
 
   <div class="col">
-    <div class="cap"><b>3. Switching it on, the first time.</b> Says exactly what leaves the phone, how much, where and
-      how often, read from the model's manifest. "Not now" leaves it off.</div>
+    <div class="cap"><b>3. Switching it on, the first time.</b> Full address, who can read the data, what leaves the phone
+      and how often. "Not now" or Back keeps the model on the phone. Asked again if the address or data changes.</div>
     <div class="phone">
       <div class="stamp">Mockup, not real data: invented</div>
       <div class="bar">22:42</div>
       <div class="top"><span class="back">&larr;</span>Glucose forecast (example model)</div>
       <div class="dim"></div>
-      <div class="sheet" style="padding-bottom:48px">
+      <div class="sheet" style="padding-bottom:44px">
         <div class="h">Send your data to this address?</div>
-        <div class="host">my-model.endpoints.example.org</div>
+        <div class="host">https://my-model.endpoints.example.org/v1</div>
+        <div style="font-size:15px;color:#fff;margin-top:10px">The server's operator can read your glucose readings.</div>
         <div class="sec">What is sent, each run</div>
         <ul>
           <li>Glucose readings of the last 6 hours (about 72 values, with their times)</li>
@@ -102,10 +103,12 @@
         </ul>
         <div class="sec">How often</div>
         <ul><li>Each new reading, about every 5 minutes, while forecasts are on</li></ul>
+        <div class="sec">Also sent</div>
+        <ul><li>Your key, to log in to this server</li></ul>
         <div class="sec">What comes back</div>
         <ul><li>The forecast, stored on the phone and marked with this address</li></ul>
-        <div class="muted" style="margin-top:12px">Whoever runs this address can read what is sent. Turn it off any time here; the phone model runs again.</div>
-        <div class="btns"><div class="btn ghost">Not now</div><div class="btn go">Send and run</div></div>
+        <div style="font-size:14px;color:#fff;margin-top:12px">Turn it off any time here; the phone model runs again. We ask again if the address or the data sent changes.</div>
+        <div class="btns"><div class="btn ghost">Not now</div><div class="btn go">Start sending every 5 minutes</div></div>
       </div>
     </div>
   </div>
