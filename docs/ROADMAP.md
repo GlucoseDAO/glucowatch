@@ -350,3 +350,16 @@ built from documentation and never from a real CareLink answer. Covers [#41](htt
 [#48](https://github.com/GlucoseDAO/glucowatch/issues/48) (basal, ISF and ICR analysis) and
 [#51](https://github.com/GlucoseDAO/glucowatch/issues/51) (insulin analysis, fixed on `main`, to be confirmed on her data).
 Done when her log shows every temporary basal and dual bolus she set read as she set it.
+
+## RM31 — Insulin analysis that works with an automatic loop (SmartGuard), and says why it is empty
+
+**State:** urgent, asked of the builder on 2026-12-27 (Livia, `#glucowatch > general chat`, 655505902 and 655506913)
+**Owner:** builder
+
+Livia's Analysis screen has no point since 11 Dec, although the saved history holds her CareLink data.
+`InsulinResponse.analyse` drops every window with more than one reported basal rate (line 90) or a suspend
+(line 93) in the 6 h before it. A 780G in SmartGuard changes the rate all day and logs low-glucose suspends
+(her 26 Dec log: five rates, 233 suspend entries), so no window qualifies. Count the delivered basal above or
+below the scheduled rate as insulin instead of dropping the window, and have the screen say what it read
+and which rule excluded the windows when the graph is empty (`InsulinAnalysisActivity` hides it then).
+Checked on her saved record before release; emulator only until she runs it.
