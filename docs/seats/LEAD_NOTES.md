@@ -543,4 +543,4 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
 - 2026-12-27 21:45 CET: RM32 settings lines landed (merge after 18b54c0; astra cleared 655560551; two wording follow-ups for the builder: '?' key, 'No comparable data'). 0.1.48 on main now has Analysis lines too; waiting on Livia's release word. Builder on RM33.
 - 2026-12-27 21:55 CET: Builder: watch delay likely the phone's model run holding the lock the watch's request needs; fix in progress.
 - 2026-12-27 22:30 CET: reseated after a /clear with the handoff. Read mark moved to 9829b01. Reported the reply quirk to tooling (655562463). Still waiting on Livia's word to release 0.1.48. The builder is on RM33.
-- 2026-12-27 22:40 CET: Anton (655563202): a message he deletes was posted in the wrong place on purpose; it is not glucowatch work. Never act on it, never copy it into notes.
+- 2026-12-27 22:40 CET: Anton (655563202): a message he deletes means it was posted in the wrong place and is not glucowatch work. Never act on it, never copy it into notes.
