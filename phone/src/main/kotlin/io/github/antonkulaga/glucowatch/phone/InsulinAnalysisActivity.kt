@@ -28,11 +28,11 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
     private lateinit var body: LinearLayout
     private lateinit var status: TextView
     /**
-     * How far back points are shown: the last 24 hours unless the person picks more, in whole days. The points are
+     * How far back is shown, in whole days: a fortnight unless the person picks less, since a line over the day needs several days. The points are
      * always worked out from the same history (the longest span and a fortnight of context before it), since a point depends on settings, exercise and earlier
      * responses well before it; the span only chooses which of them are on screen, so a point is the same in every span.
      */
-    private var days=1
+    private var days=14
     private val spans=listOf(1 to "24 h",3 to "3 days",7 to "7 days",14 to "14 days")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -40,7 +40,7 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         status=TextView(this).apply { setTextColor(Brand.MUTED); setPadding(24,12,24,12); text="Reading live sensor and pump history..." }
         root.addView(status)
         root.addView(Button(this).apply { text="Refresh response points"; Brand.style(this,true); setOnClickListener { startUpdates() } })
-        days=state?.getInt("days",1)?.takeIf {d->spans.any {it.first==d}}?:1
+        days=state?.getInt("days",14)?.takeIf {d->spans.any {it.first==d}}?:14
         val choice=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; setPadding(16,0,16,0) }
         val buttons=spans.map { (span,label)->Button(this).apply {
             text=label; isAllCaps=false; contentDescription="Show the last $label"
@@ -119,12 +119,33 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         body.removeAllViews()
         fun text(s: String,size: Float=15f,muted: Boolean=false) {body.addView(TextView(this).apply {text=s;textSize=size;setTextColor(if(muted)Brand.MUTED else Brand.TEXT);setPadding(0,10,0,10)})}
         text("Observed insulin response",24f)
-        text("Calculated from CGM change, confirmed pump insulin and logged food. Each point stands at its time of day, beside the value set in the pump for that hour.",muted=true)
+        text("Calculated from CGM change, confirmed pump insulin and logged food. Everything stands at its time of day, beside the value set in the pump for that hour.",muted=true)
         val since=now-days*InsulinAnalytics.DAY
         val all=data.response.estimates
         val points=all.filter {it.time in since..now}
         val known=(settings+data.rows).filter {it.timeMillis<=now}
         val set=mapOf(true to InsulinComparison.setByHour(known,zone,InsulinComparison.Parameter.ISF),false to InsulinComparison.setByHour(known,zone,InsulinComparison.Parameter.ICR))
+        val rates=BasalDelivery.rates(data.rows)
+        val few="Too few in the last $span for a line"
+        val panels=listOf(
+            InsulinDayChart.Panel("Basal delivered","U/h",DayLines.scheduled(rates,zone,now),DayLines.delivered(rates,data.response.basalChanges,zone,since,now),null,"No basal rate in this span"),
+            InsulinDayChart.Panel("ISF estimated","mg/dL per U",set.getValue(true),DayLines.estimated(points,zone) {it.isf},{it.isf},few),
+            InsulinDayChart.Panel("ICR estimated","g per U",set.getValue(false),DayLines.estimated(points,zone) {it.icr},{it.icr},few))
+        // The key stands above the graphs: a first look needs it. They are there without points too, for the set values and the basal.
+        text("Dashed line: set in the pump. White line: what the pump gave on average, and what your ISF and ICR came out as. Grey band: the middle half of the days, boluses or meals.",14f)
+        body.addView(InsulinDayChart(this,points,panels,data.response.basalChanges,since,now,zone),LinearLayout.LayoutParams(-1,(660*resources.displayMetrics.density).toInt()))
+        text("An ISF or ICR line needs ${DayLines.ENOUGH} boluses or meals in an hour and the ones beside it; each counts once. Behind the lines: circles are single estimates, ▲ or ▼ those made while the basal ran above or below the pump's pattern, hollow ones are still changing. Up to 3 days, short grey bars are the single basal changes. A mark with ? is a change of unknown length.",14f,true)
+        if(set.values.all {hours->hours.all {it==null}})text("The set ISF and ICR are not in your data: GlucoWatch does not get them from CareLink's live connection. Import a CareLink CSV report to see them (Export, CareLink).",14f)
+        else if(set.values.any {hours->hours.any {it==null}})text("The set ISF and ICR come from your Bolus Wizard entries. An hour in which you never used it has no set value.",14f,true)
+        // A stop whose end nobody saw is said with its start: it is not in any sum.
+        data.response.basalChanges.filter {it.stopped&&it.end>since&&it.start<now}.let { stops->
+            stops.filterIndexed { i,s->s.openEnd&&stops.getOrNull(i-1)?.let {it.end==s.start&&it.openEnd}!=true }.map { s->
+                // Seen for a while before the answers ended: said from its first moment.
+                var i=stops.indexOf(s);while(i>0&&stops[i-1].end==stops[i].start)i--
+                stops[i].start
+            }.distinct().filter {it>=since}.takeLast(5).forEach {text("Pump stopped ${stamp(it)}, length unknown.",14f)}
+            stops.filter {!it.openEnd&&it.scheduled==null}.takeLast(5).forEach {text("Pump stopped ${stamp(it.start)} to ${stamp(it.end)}, scheduled rate unknown: the units left out are not counted.",14f)}
+        }
         for(isf in listOf(true,false)) {
             val point=points.lastOrNull {if(isf)it.isf!=null else it.icr!=null}
             val name=if(isf)"ISF" else "ICR";val unit=if(isf)"mg/dL/U" else "g/U"
@@ -140,19 +161,6 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         if(points.isEmpty())text(all.lastOrNull()?.let {"No response point in the last $span; the latest is from ${stamp(it.time)}."+
                 if(it.time>=now-spans.maxOf {s->s.first}*InsulinAnalytics.DAY&&days<spans.maxOf {s->s.first})" Pick more days above to see it." else ""}
             ?:data.response.noPointsReason?:"Waiting for observations.",muted=true)
-        // The chart is there without points too: the set values and the basal are worth seeing by themselves.
-        body.addView(InsulinDayChart(this,points,set.getValue(true),set.getValue(false),BasalDelivery.rates(data.rows),data.response.basalChanges,since,now,zone),
-            LinearLayout.LayoutParams(-1,(480*resources.displayMetrics.density).toInt()))
-        text("Line: set in the pump. Circle: measured. ▲ or ▼: measured while the basal ran above or below the pump's pattern. Hollow: still changing. In the basal panel the thin line is the pattern and the thick line is what ran.",14f,true)
-        if(set.values.all {hours->hours.all {it==null}})text("The set ISF and ICR are not in your data. CareLink's live connection does not send them; a CareLink CSV report has them (Export, CareLink).",14f,true)
-        // A stop whose end nobody saw is said with its start: it is not in any sum.
-        data.response.basalChanges.filter {it.stopped&&it.end>since&&it.start<now}.let { stops->
-            stops.filterIndexed { i,s->s.unknown&&stops.getOrNull(i-1)?.let {it.end==s.start&&it.unknown}!=true }.map { s->
-                // Seen for a while before the answers ended: said from its first moment.
-                var i=stops.indexOf(s);while(i>0&&stops[i-1].end==stops[i].start)i--
-                stops[i].start
-            }.distinct().filter {it>=since}.takeLast(5).forEach {text("Pump stopped ${stamp(it)}, length unknown.",14f)}
-        }
         read(data,since,now,span).forEach {text(it,14f)}
         if(points.isNotEmpty()) {
             text("Latest value of each bolus or meal",18f)
