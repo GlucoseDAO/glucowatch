@@ -93,6 +93,8 @@ class GlucoseChartView(context: Context) : View(context) {
     private var nowInsideLow = 0f
     /** The newest reading's ring and number in this drawing, which the inside "Now" must not cover. */
     private var latestMark: List<android.graphics.RectF> = emptyList()
+    /** Where the doses' amounts stand in this drawing, which a basal label must not cover. */
+    private var doseLabels: List<android.graphics.RectF> = emptyList()
 
     /** Told whenever the window moves, so the screen can show "Now" and the right period. */
     var onWindowChanged: (live: Boolean, hours: Double) -> Unit = { _, _ -> }
@@ -323,6 +325,7 @@ class GlucoseChartView(context: Context) : View(context) {
         canvas.save()
         canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
         drawBand(canvas, left, right, ::y)
+        drawBasalSectors(canvas, left, right, top, bottom, start, end, now, ::x)
         drawExtendedTimes(canvas, left, right, top, bottom, start, end, now, ::x)
         if (points.isNotEmpty() && samples.isNotEmpty()) {
             val origin = samples.last().timeMillis
@@ -346,6 +349,7 @@ class GlucoseChartView(context: Context) : View(context) {
         // Cleared every frame: a window that does not hold now (history, a stale chart) must not keep the last frame's label.
         nowInside = null
         latestMark = emptyList()
+        doseLabels = emptyList()
         if (now in start..end) drawNow(canvas, now, left, right, top, bottom, ::x)
         if (lanes > 0f) {
             drawGrid(canvas, left, right, bottom + laneGap, laneBottom, start, end, ::x)
@@ -365,6 +369,7 @@ class GlucoseChartView(context: Context) : View(context) {
         drawExtended(canvas, left, right, bottom, start, end, now, ::x)
         drawForecast(canvas, samples.lastOrNull(), points, ::x, ::y)
         if (live) drawLatest(canvas, samples.lastOrNull(), ::x, ::y)
+        drawBasalLabels(canvas, left, right, top, start, end, ::x)
         drawNowInside(canvas)
         drawClock(canvas, start, end, laneBottom + dp(16f), ::x)
         if (!live) drawDate(canvas, windowEnd(now))
@@ -684,6 +689,7 @@ class GlucoseChartView(context: Context) : View(context) {
                 labelBounds += bounds
             }
         }
+        doseLabels = labelBounds.toList()
     }
 
     private fun extendedIn(start: Long, end: Long, now: Long) = treatments.filter { it.isExtended }
@@ -767,50 +773,68 @@ class GlucoseChartView(context: Context) : View(context) {
 
     private fun directOf(dose: Treatment) = treatments.filter { it.isBolus && !it.isExtended && it.timeMillis == dose.timeMillis }.sumOf { it.insulin }
 
-    /** Basal settings/doses occupy their own row, with square markers and explicit rate units. */
-    private fun drawBasal(canvas: Canvas, left: Float, right: Float, start: Long, end: Long, x: (Long) -> Float) {
-        var free = left
-        var said: String? = null
-        val row = dp(18f)
-        paint.textSize = dp(10f)
-        // A temporary basal is a bar from its start to the end it really had, with its setting written out (#41).
-        with(glucowatch.core.TempBasals) { treatments.bars(basalProfiles) }.filter { it.first.start <= end && it.first.end >= start }.forEach { (temp, text) ->
-            val from = x(temp.start.coerceAtLeast(start)).coerceIn(left, right)
-            val to = x(temp.end.coerceAtMost(end)).coerceIn(left, right)
+    /**
+     * A temporary basal as a shaded sector over its time (Livia, 2026-12-27, version A): plain when raised, hatched when
+     * lowered, hatched close at 0 %. Grey, since colour is the glucose's; what is still to come is fainter.
+     */
+    private fun drawBasalSectors(canvas: Canvas, left: Float, right: Float, top: Float, bottom: Float, start: Long, end: Long, now: Long, x: (Long) -> Float) {
+        paint.pathEffect = null
+        sectorsIn(start, end).forEach { sector ->
+            val from = x(sector.start).coerceIn(left, right)
+            val to = x(sector.end).coerceIn(left, right).coerceAtLeast(from + dp(2f))
+            val done = x(now).coerceIn(from, to)
             paint.style = Paint.Style.FILL
-            paint.color = Brand.MUTED
-            canvas.drawRect(from, row - dp(1.5f), to.coerceAtLeast(from + dp(2f)), row + dp(1.5f), paint)
-            canvas.drawRect(from - dp(1f), row - dp(4f), from + dp(1f), row + dp(4f), paint)
-            // Written where the setting changes: one temporary basal after another at the same setting is one label.
-            val label = "Temp $text"
-            if (label == said) return@forEach
-            val labelX = (from + dp(5f)).coerceAtMost(right - paint.measureText(label))
-            if (labelX >= free && labelX + paint.measureText(label) <= right) {
-                canvas.drawText(label, labelX, row - dp(5f), paint)
-                free = labelX + paint.measureText(label) + dp(5f)
-                said = label
+            paint.color = Brand.TEXT and 0x30FFFFFF
+            canvas.drawRect(from, top, done, bottom, paint)
+            paint.color = Brand.TEXT and 0x18FFFFFF
+            canvas.drawRect(done, top, to, bottom, paint)
+            if (sector.change == -1) {
+                canvas.save()
+                canvas.clipRect(from, top, to, bottom)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = dp(1f)
+                paint.color = Brand.TEXT and 0x40FFFFFF
+                val step = dp(if (sector.stopped) 5f else 11f)
+                val tall = bottom - top
+                // From the plot's own left edge, so the lines stand still while the chart slides.
+                var at = left - tall
+                while (at < to) { canvas.drawLine(at, bottom, at + tall, top, paint); at += step }
+                canvas.restore()
             }
-        }
-        treatments.filter { it.isBasal && it.timeMillis in start..end }.forEach { basal ->
-            val at = x(basal.timeMillis)
-            if (at < left || at > right) return@forEach
-            // The bar already says a temporary basal and where it ended.
-            if (basal.durationMinutes != null) return@forEach
-            paint.style = Paint.Style.FILL
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(1f)
             paint.color = Brand.MUTED
-            canvas.drawRect(at - dp(2f), row - dp(2f), at + dp(2f), row + dp(2f), paint)
-            paint.textSize = dp(10f)
-            // The rate is written where it changes, not at every mark: an unchanged basal is one label and a row of marks.
-            val value = basal.basalValue().toString()
-            if (value == said) return@forEach
-            val label = "Basal $value"
-            val labelX = (at + dp(5f)).coerceAtMost(right - paint.measureText(label))
-            if (labelX >= free && labelX + paint.measureText(label) <= right) {
-                canvas.drawText(label, labelX, row - dp(5f), paint)
-                free = labelX + paint.measureText(label) + dp(5f)
-                said = value
-            }
+            if (sector.start >= start) canvas.drawLine(from, top, from, bottom, paint)
+            if (sector.end <= end) canvas.drawLine(to, top, to, bottom, paint)
         }
+    }
+
+    private fun sectorsIn(start: Long, end: Long) = with(glucowatch.core.TempBasals) { treatments.sectors(basalProfiles) }.filter { it.start <= end && it.end >= start }
+
+    /**
+     * "▲ 130 %" at the top of its sector, over the curve on a backing of the screen's colour; one row lower where a
+     * neighbour's label, a dose or the newest reading is in the way.
+     */
+    private fun drawBasalLabels(canvas: Canvas, left: Float, right: Float, top: Float, start: Long, end: Long, x: (Long) -> Float) {
+        paint.pathEffect = null
+        paint.style = Paint.Style.FILL
+        paint.textSize = dp(12f)
+        val pad = dp(2f)
+        val rowHeight = paint.descent() - paint.ascent() + dp(2f)
+        val placed = mutableListOf<RectF>()
+        sectorsIn(start, end).forEach { sector ->
+            val wide = paint.measureText(sector.label)
+            val at = (x(sector.start).coerceIn(left, right) + dp(4f)).coerceAtMost(right - wide - pad)
+            val box = (0..3).map { row -> RectF(at - pad, top + dp(1f) + row * rowHeight, at + wide + pad, top + dp(1f) + row * rowHeight + rowHeight - dp(2f)) }
+                .firstOrNull { box -> (placed + doseLabels + latestMark).none { RectF.intersects(it, box) } } ?: return@forEach
+            paint.color = Brand.BACKGROUND and 0xB0FFFFFF.toInt()
+            canvas.drawRoundRect(box, pad, pad, paint)
+            paint.color = Brand.TEXT
+            canvas.drawText(sector.label, at, box.top - paint.ascent(), paint)
+            placed += box
+        }
+        // "Now" keeps clear of these as of the newest reading.
+        latestMark = latestMark + placed
     }
 
     /** Carbs the loop or Careportal recorded: a small food icon under the curve with the grams. */
