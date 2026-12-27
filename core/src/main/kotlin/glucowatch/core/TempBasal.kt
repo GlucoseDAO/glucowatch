@@ -152,11 +152,13 @@ object TempBasals {
 
     /** The same for export rows: a temporary basal, its cancel and a suspend stay once the source stops showing them. */
     fun replaceDay(old: List<ExportRow>, fresh: List<ExportRow>): List<ExportRow> {
-        fun stop(row: ExportRow) = row.kind == ExportRow.KIND_SUSPEND || (row.kind == ExportRow.KIND_TEMP_BASAL && key(row) == null)
+        fun stop(row: ExportRow) = row.isSuspend || (row.kind == ExportRow.KIND_TEMP_BASAL && key(row) == null)
         val known = fresh.filter(::stop).map { it.identity() }.toSet()
         val stopped = old.filter { stop(it) && it.identity() !in known }
         val ends = (old + fresh).filter(::stop).map { it.timeMillis }
-        return carry(old, fresh, ::key, ends) { it.detail != null } + stopped
+        // When delivery went on is told once, by the answer after the stop.
+        val resumed = old.filter { it.isResume && it.identity() !in fresh.filter(ExportRow::isResume).map(ExportRow::identity) }
+        return carry(old, fresh, ::key, ends) { it.detail != null } + stopped + resumed
     }
 
     /**

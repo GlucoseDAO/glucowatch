@@ -1,0 +1,95 @@
+package glucowatch.core
+
+import kotlin.test.*
+
+/** Basal changes stay in the analysis and count as insulin (D52, Livia 2026-12-27). */
+class BasalDeliveryTest {
+    private val start = 1_767_225_600_000L
+    private val hour = 3_600_000L
+    private fun row(at: Long, kind: String) = ExportRow(at, ExportRow.SOURCE_CARELINK, kind)
+    private fun rate(at: Long, u: Double) = row(at, ExportRow.KIND_REPORTED_BASAL).copy(basalRateUPerH = u)
+    private fun temp(at: Long, percent: Double, minutes: Double) = row(at, ExportRow.KIND_TEMP_BASAL).copy(basalPercent = percent, percentOfProfile = true, durationMin = minutes)
+    private val bolus = row(start, ExportRow.KIND_BOLUS).copy(insulinU = 2.0)
+    /** Glucose falling by 50 mg/dL per unit of a 2 U correction, and of [extra] units given evenly from [from] for [minutes]. */
+    private fun glucose(extra: Double = 0.0, from: Long = 0, minutes: Int = 60) = (-72..48).map { i ->
+        val more = (0 until minutes).sumOf { InsulinResponse.effect(i * 5.0 - (from + it + .5)) } * extra / minutes
+        GlucoseReading(start + i * 300_000L, Math.round(250 - 50 * (2 * InsulinResponse.effect(i * 5.0) + more)).toInt(), Trend.None)
+    }
+
+    @Test fun raisedBasalCountsAsInsulinAndIsShown() {
+        val rows = listOf(rate(start - 7 * hour, 1.0), bolus, temp(start, 200.0, 60.0))
+        val last = InsulinResponse.analyse(rows, glucose(extra = 1.0)).estimates.last()
+        assertEquals(50.0, last.isf!!, 1.0)
+        assertEquals(1.0, last.basalAboveU, .001); assertEquals(0.0, last.basalBelowU, .001); assertTrue(last.basalChanged)
+        // Leaving it out would have put the whole fall on the bolus.
+        assertTrue(InsulinResponse.analyse(rows.filter { it.kind != ExportRow.KIND_TEMP_BASAL }, glucose(extra = 1.0)).estimates.last().isf!! > 65)
+    }
+
+    @Test fun suspendWithItsLengthTakesInsulinAwayAndStaysVisible() {
+        val stop = row(start, ExportRow.KIND_SUSPEND).copy(durationMin = 60.0)
+        val last = InsulinResponse.analyse(listOf(rate(start - 7 * hour, .8), bolus, stop), glucose(extra = -.8)).estimates.last()
+        assertEquals(50.0, last.isf!!, 1.2); assertEquals(.8, last.basalBelowU, .001); assertTrue(last.basalNetU < 0)
+        val open = InsulinResponse.analyse(listOf(rate(start - 7 * hour, .8), bolus, stop.copy(durationMin = null)), glucose()).estimates.last()
+        assertTrue(open.basalUnknown); assertEquals(0.0, open.basalBelowU)
+    }
+
+    private fun state(at: Long, suspended: Boolean) = row(at, ExportRow.KIND_SUSPEND)
+        .copy(markerType = ExportRow.PUMP_STATE, detail = if (suspended) """{"Suspend":"SUSPENDED"}""" else """{"Suspend":"NORMAL_PUMPING"}""")
+
+    @Test fun aStopByHandLastsFromTheFirstAnswerThatSaysItToTheOneThatSaysItWentOn() {
+        val live = (0..5).map { state(start + it * 300_000L, true) } + state(start + 30 * 60_000L, false)
+        val span = BasalDelivery.changes(live + rate(start - hour, 1.0), start + 6 * hour).single()
+        assertEquals(start to start + hour / 2, span.start to span.end); assertEquals(-.5, span.netU, .001)
+        // The phone was out of reach after the first answer: when it went on is not known, and not guessed.
+        val lost = BasalDelivery.changes(listOf(rate(start - hour, 1.0), state(start, true), state(start + hour, false)), start + 6 * hour).single()
+        assertTrue(lost.unknown); assertEquals(start + hour, lost.end)
+        // An imported CareLink file gives both moments itself, however far apart.
+        val file = listOf(rate(start - hour, 1.0), state(start, true).copy(markerType = null), state(start + hour, false).copy(markerType = null))
+        assertEquals(-1.0, BasalDelivery.changes(file, start + 6 * hour).single().netU, .001)
+    }
+
+    @Test fun aLaterNotSuspendedNeverErasesAnEarlierStop() {
+        fun roll(old: List<ExportRow>, vararg fresh: ExportRow) = ExportLog.roll(old, fresh.toList(), start + 2 * hour, 30 * 24 * hour)
+        var kept = roll(emptyList(), state(start, true)); kept = roll(kept, state(start + 600_000L, false)); kept = roll(kept, bolus)
+        assertEquals(listOf(true, false), kept.filter { it.kind == ExportRow.KIND_SUSPEND }.map { it.isSuspend })
+        assertEquals(start to start + 600_000L, BasalDelivery.changes(kept + rate(start - hour, 1.0), start + hour).single().let { it.start to it.end })
+    }
+
+    @Test fun aMarkerSayingDeliveryWasNotSuspendedIsNoSuspend() {
+        val saved = row(start - hour, ExportRow.KIND_SUSPEND).copy(markerType = "LOW_GLUCOSE_SUSPENDED", detail = """{"deliverySuspended":false}""")
+        assertFalse(saved.isSuspend); assertTrue(saved.copy(detail = """{"deliverySuspended":true}""").isSuspend); assertTrue(saved.copy(detail = null).isSuspend)
+        val plain = InsulinResponse.analyse(listOf(bolus), glucose()).estimates
+        assertEquals(plain, InsulinResponse.analyse(listOf(bolus, saved), glucose()).estimates)
+        assertTrue(plain.isNotEmpty())
+    }
+
+    @Test fun anAutomaticLoopsOwnDosesAreComparedWithThePattern() {
+        // 0.15 U each 5 minutes is 1.8 U/h beside a pattern of 1.0 U/h.
+        val pulses = (1..12).map { row(start + it * 300_000L, ExportRow.KIND_BASAL_DELIVERY).copy(insulinU = .15, automatic = true) }
+        val known = BasalDelivery.changes(pulses + rate(start - hour, 1.0), start + 2 * hour)
+        assertEquals(.8, known.sumOf { it.netU }, .001)
+        val unknown = BasalDelivery.changes(pulses, start + 2 * hour)
+        assertTrue(unknown.isNotEmpty() && unknown.all { it.unknown && it.netU == 0.0 })
+        // A long-acting injection noted on the phone is no pump basal.
+        assertTrue(BasalDelivery.changes(pulses.map { it.copy(source = "phone_log") }, start + 2 * hour).isEmpty())
+    }
+
+    @Test fun aTemporaryBasalEndsAtItsCancelAndFollowsThePattern() {
+        val rows = listOf(rate(start, 1.0), rate(start + hour, 2.0), temp(start + hour / 2, 150.0, 240.0), temp(start + 2 * hour, 100.0, 0.0))
+        val spans = BasalDelivery.changes(rows, start + 6 * hour)
+        assertEquals(listOf(1.0 to 1.5, 2.0 to 3.0), spans.map { it.scheduled to it.delivered })
+        assertEquals(.25 + 1.0, spans.sumOf { it.netU }, .001)
+        // What comes later does not change what was said before it.
+        assertEquals(spans.first(), BasalDelivery.changes(rows.dropLast(1), start + hour).single())
+    }
+
+    @Test fun everyDoseAndMealSaysWhyItGaveNoPoint() {
+        val meal = row(start + hour, ExportRow.KIND_MEAL).copy(carbsG = 30.0)
+        val windows = InsulinResponse.analyse(listOf(bolus, meal), glucose()).windows
+        assertEquals(InsulinResponse.Reason.FOOD, windows.single { !it.food }.reason)
+        assertTrue(windows.single { it.food }.time == meal.timeMillis)
+        val gave = InsulinResponse.analyse(listOf(bolus), glucose())
+        assertNull(gave.windows.single().reason)
+        assertEquals(InsulinResponse.Reason.TOO_RECENT, InsulinResponse.analyse(listOf(bolus), glucose(), start + hour).windows.single().reason)
+    }
+}

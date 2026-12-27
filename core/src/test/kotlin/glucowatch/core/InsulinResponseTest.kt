@@ -79,7 +79,8 @@ class InsulinResponseTest {
         assertTrue(InsulinResponse.analyse(rows+ExportRow(start,"strava_fit","workout_start",durationMin=30.0),glucose).estimates.isEmpty())
         val basal=listOf(ExportRow(start-3_600_000,ExportRow.SOURCE_CARELINK,ExportRow.KIND_REPORTED_BASAL,basalRateUPerH=.8),
             ExportRow(start+3_600_000,ExportRow.SOURCE_CARELINK,ExportRow.KIND_REPORTED_BASAL,basalRateUPerH=1.2))
-        assertTrue(InsulinResponse.analyse(rows+basal,glucose).estimates.isEmpty())
+        // The pump's own pattern stepping from one hour to the next is no extra insulin and hides nothing (D52).
+        assertEquals(InsulinResponse.analyse(rows,glucose).estimates,InsulinResponse.analyse(rows+basal,glucose).estimates)
     }
     @Test fun lateDeliveryConfirmationCannotRewriteEarlierObservationPoints() {
         val programmed=ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,programmedFastU=2.0,bolusId="42")

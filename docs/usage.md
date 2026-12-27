@@ -58,7 +58,7 @@ External browsers are an explicit fallback and retain control of their own downl
 Source files are kept in `Downloads/GlucoPhone/Raw`, split by provider, and generated reports
 in `Downloads/GlucoPhone/Exports/PDF` and `Exports/CSV`. PDFs open in the built-in offline viewer.
 **More → Insulin analysis** recomputes dated, conditional ISF/ICR response points from live sensor/pump history
-while open. Estimates are not connected into an hourly schedule and do not change dosing settings.
+while open, by time of day, beside the values set in the pump and the basal that ran. Estimates are not connected into an hourly schedule and do not change dosing settings.
 **More → Exercise** imports a complete Strava ZIP or individual FIT, GPX and TCX activities,
 including compressed recordings. Search the saved library and open an activity to compare interactive
 pace, heart rate, glucose, bolus and basal charts. Import historical glucose/pump CSVs to compare the

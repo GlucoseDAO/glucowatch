@@ -82,6 +82,10 @@ carried over too, and one set again after a stop is a second temporary basal. Wh
 the programmed one: what the effective one means has not been checked against a pump. Also not
 checked on a pump: whether the `tempBasal` object disappears at once when a temporary basal is
 cancelled early. The app takes only a cancel, a newer temporary basal, a suspend, or the 0 described above as an early end.
+A marker with `deliverySuspended=false` is no suspend: a MiniMed 720G sends one `LOW_GLUCOSE_SUSPENDED` like that with
+every answer, stamped at the start of its 24 hours (seen in a log of 2026-12-26). Until 0.1.47 each was saved as a suspend.
+A stop by hand shows in the answer's `pumpSuspended`: each answer that says `true` is kept with its time, and the first `false`
+after it. The stop is known to the refresh interval; over a silence of more than 20 minutes its end is marked as not known.
 
 `basal.basalRate` is shown as **Reported basal** in U/h at the pump upload's
 timestamp. This is a rate setting, not measured delivered insulin or a reconstructed historical

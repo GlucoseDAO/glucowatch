@@ -26,6 +26,13 @@ object InsulinComparison {
         }
     }
 
+    /** The set value of each hour of the day as the pump last used it there, null where it never did. */
+    fun setByHour(rows: List<ExportRow>, zone: ZoneId, parameter: Parameter): List<Double?> {
+        val last = rows.filter { it.source == ExportRow.SOURCE_CARELINK && parameter.native(it) != null }.sortedBy { it.timeMillis }
+            .associate { Instant.ofEpochMilli(it.timeMillis).atZone(zone).hour to parameter.native(it) }
+        return (0..23).map { last[it] }
+    }
+
     fun hourly(rows: List<ExportRow>, response: InsulinResponse.Result, zone: ZoneId, from: Long, until: Long,
                parameter: Parameter): List<Hour> {
         val native = segments(rows, parameter, from, until)
