@@ -532,3 +532,4 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
 - 2026-12-27 16:45 CET: Livia (655507872) rejected skipping basal-change windows; answered 655507960, D52 written, RM31 rewritten to it.
 - 2026-12-27 17:00 CET: my SmartGuard cause was wrong (720G by hand); builder found false suspend markers and schedule steps. RM31 and a correction under D52 rewritten; Livia answered 655509057.
 - 2026-12-27 17:15 CET: #59 forecast-off text landed 14225db (builder's checks; watch emulator only). RM31 branch fix/analysis-pump-schedule coming: 1,532 points on Livia's 28 days; manual stops now kept with start and end.
+- 2026-12-27 18:10 CET: basal marking (Livia's A) landed c5bb009 for 0.1.48 (builder's checks; emulator pictures 655516076; not on hardware; manual stops wait on RM31). Waiting: RM31 branch fix/analysis-pump-schedule.
