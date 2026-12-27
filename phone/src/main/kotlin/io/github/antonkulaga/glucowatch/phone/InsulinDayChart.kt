@@ -34,9 +34,14 @@ internal class InsulinDayChart(context: android.content.Context,private val poin
             val near=rates.filter {it.first in (from-InsulinAnalytics.DAY)..until};val spans=changes.filter {it.end>from&&it.start<until}
             val highest=if(panel<2)(these.map(::value)+set.filterNotNull()).maxOrNull() else
                 (near.map {it.second}+spans.flatMap {listOfNotNull(it.scheduled,it.delivered)}).maxOrNull()
-            val max=(highest?:0.0).let {if(it>0)it*1.15 else 1.0}
-            fun y(v: Double)=bottom-(bottom-top)*(v/max).toFloat()
+            // A few far-off estimates must not press all others against the axis: they stand at the top edge, and are counted.
+            val sorted=these.map(::value).sorted()
+            val common=maxOf(sorted.getOrNull((sorted.size*9)/10)?:0.0,(if(panel<2)set.filterNotNull().maxOrNull() else null)?:0.0)*1.5
+            val cut=panel<2&&highest!=null&&common>0&&highest>common*1.3
+            val max=if(cut)common else (highest?:0.0).let {if(it>0)it*1.15 else 1.0}
+            fun y(v: Double)=bottom-(bottom-top)*(v/max).coerceAtMost(1.0).toFloat()
             c.drawText(listOf("ISF, mg/dL per U","ICR, g per U","Basal, U/h")[panel],left,top-9*d,words(Brand.TEXT,13f))
+            if(cut)sorted.count {it>max}.let { n->val said="$n above, up to %.0f".format(Locale.US,highest);val p=words(Brand.MUTED,11f);c.drawText(said,right-p.measureText(said),top-9*d,p) }
             for(i in 0..2) {
                 val at=max*i/2;c.drawLine(left,y(at),right,y(at),line(Brand.ROW,1f))
                 if(highest!=null)c.drawText((if(max<10)"%.1f" else "%.0f").format(Locale.US,at),2*d,y(at)+4*d,words(Brand.MUTED,11f))
@@ -64,7 +69,7 @@ internal class InsulinDayChart(context: android.content.Context,private val poin
                             c.drawPath(Path().apply {moveTo(px,py+up*r);lineTo(px-r,py-up*r*.8f);lineTo(px+r,py-up*r*.8f);close()},paint) }
                     }
                 }
-                if(these.isEmpty())c.drawText("No measured point in this span",left+8*d,(top+bottom)/2,words(Brand.MUTED,13f))
+                if(these.isEmpty())c.drawText("No measured point in this span",left+8*d,(top+bottom)/2-7*d,words(Brand.MUTED,13f))
             } else {
                 fun step(start: Long,end: Long,rate: Double,paint: Paint) {
                     // Cut at midnight, where the day starts again at the left.
@@ -82,7 +87,7 @@ internal class InsulinDayChart(context: android.content.Context,private val poin
                         c.drawLine(x(hour(end)),y(rate),x(hour(end)),y(next.second),line(Brand.MUTED,2f)) }
                 }
                 spans.forEach { s->s.delivered?.let {step(s.start,s.end,it,line(Brand.TEXT,4f))} }
-                if(highest==null)c.drawText("No basal rate in this span",left+8*d,(top+bottom)/2,words(Brand.MUTED,13f))
+                if(highest==null)c.drawText("No basal rate in this span",left+8*d,(top+bottom)/2-7*d,words(Brand.MUTED,13f))
             }
         }
     }

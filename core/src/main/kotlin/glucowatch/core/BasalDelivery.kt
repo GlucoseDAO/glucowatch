@@ -19,11 +19,45 @@ object BasalDelivery {
     private const val PULSE = 300_000L
     private const val LIVE_GAP = 20 * 60_000L
 
-    /** The pattern's rates in time order, one entry per change. A moment with two different rates is left out. */
-    fun rates(rows: List<ExportRow>): List<Pair<Long, Double>> = rows
-        .filter { it.kind == ExportRow.KIND_REPORTED_BASAL && it.basalRateUPerH?.let { r -> r.isFinite() && r >= 0 } == true }
-        .groupBy { it.timeMillis }.toSortedMap()
-        .mapNotNull { (time, same) -> same.map { it.basalRateUPerH!! }.distinct().singleOrNull()?.let { time to it } }
+    /**
+     * The pattern's rates in time order, one entry per change. A moment with two different rates is left out. CareLink's live
+     * answer gives the pattern's own rate, but the "Basal Rate" of its CSV report is what ran: 0 while the pump is stopped,
+     * and the changed rate during a temporary basal. Neither is the pattern.
+     */
+    fun rates(rows: List<ExportRow>): List<Pair<Long, Double>> {
+        val temps = temps(rows).filter { it.row.basalPercent != null || it.row.basalRateUPerH != null }
+        val stops = suspends(rows)
+        var usual: Double? = null
+        return rows.filter { it.kind == ExportRow.KIND_REPORTED_BASAL && it.basalRateUPerH?.let { r -> r.isFinite() && r >= 0 } == true }
+            .filterNot { row -> row.basalRateUPerH == 0.0 && stops.any { row.timeMillis >= it.first && row.timeMillis < it.second } }
+            .groupBy { it.timeMillis }.toSortedMap()
+            .mapNotNull { (time, same) ->
+                val before = usual
+                val temp = temps.lastOrNull { time >= it.start && time < it.end }
+                same.mapNotNull { row ->
+                    val rate = row.basalRateUPerH!!
+                    if (temp == null || before == null || row.markerType == "BASAL_RATE") return@mapNotNull rate
+                    val percent = temp.row.basalPercent
+                    val changed = percent?.let { before * it / 100 } ?: temp.row.basalRateUPerH!!
+                    // Nearer to what the change makes of the usual rate than to the usual rate: it is what ran.
+                    if (kotlin.math.abs(rate - changed) >= kotlin.math.abs(rate - before)) rate
+                    else if (percent != null && percent > 0) rate * 100 / percent else null
+                }.distinct().singleOrNull()?.let { usual = it; time to it }
+            }
+    }
+
+    private data class Temp(val row: ExportRow, val start: Long, val end: Long)
+
+    /** Temporary basals: the next one or a cancel ends one; without a length it can run for a day, by an amount not known. */
+    private fun temps(rows: List<ExportRow>): List<Temp> {
+        val temps = rows.filter { it.kind == ExportRow.KIND_TEMP_BASAL }.sortedBy { it.timeMillis }
+        return temps.mapIndexedNotNull { i, t ->
+            val next = temps.drop(i + 1).firstOrNull { it.timeMillis > t.timeMillis }?.timeMillis ?: Long.MAX_VALUE
+            val length = t.durationMin
+            if (length != null && length <= 0) null
+            else Temp(t, t.timeMillis, minOf(next, t.timeMillis + (length?.let { (it * 60_000).toLong() } ?: DAY)))
+        }
+    }
 
     /** The stretches where the basal was not the pattern's, up to [until]. */
     fun changes(rows: List<ExportRow>, until: Long): List<BasalSpan> {
@@ -34,17 +68,11 @@ object BasalDelivery {
             val i = times.binarySearch(t).let { if (it >= 0) it else -it - 2 }
             return rates.getOrNull(i)?.takeIf { t - it.first <= DAY }?.second
         }
-        val temps = rows.filter { it.kind == ExportRow.KIND_TEMP_BASAL }.sortedBy { it.timeMillis }
         class Change(val start: Long, val end: Long, val rate: (Double?) -> Double?)
         val changes = mutableListOf<Change>()
-        temps.forEachIndexed { i, t ->
-            // The next temporary basal or cancel ends it; without a length it can run for a day, by an amount not known.
-            val next = temps.drop(i + 1).firstOrNull { it.timeMillis > t.timeMillis }?.timeMillis ?: Long.MAX_VALUE
-            val length = t.durationMin
-            if (length != null && length <= 0) return@forEachIndexed
-            val end = minOf(next, t.timeMillis + (length?.let { (it * 60_000).toLong() } ?: DAY))
-            changes += Change(t.timeMillis, end) { usual ->
-                if (length == null) null else t.basalPercent?.let { p -> usual?.let { it * p / 100 } } ?: t.basalRateUPerH?.takeIf { t.basalPercent == null }
+        temps(rows).forEach { (t, start, end) ->
+            changes += Change(start, end) { usual ->
+                if (t.durationMin == null) null else t.basalPercent?.let { p -> usual?.let { it * p / 100 } } ?: t.basalRateUPerH?.takeIf { t.basalPercent == null }
             }
         }
         val stops = suspends(rows)

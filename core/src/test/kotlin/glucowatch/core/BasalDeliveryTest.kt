@@ -48,6 +48,21 @@ class BasalDeliveryTest {
         assertEquals(-1.0, BasalDelivery.changes(file, start + 6 * hour).single().netU, .001)
     }
 
+    @Test fun aCareLinkReportsRateIsWhatRanNotThePattern() {
+        // The stop's own 0 U/h, given at its start, is no pattern of 0.
+        val csv = "Date,Time,Basal Rate (U/h),Suspend\n2026/01/02,06:00:00,0.8,\n2026/01/02,07:00:00,0,\n2026/01/02,07:00:00,0,USER_SUSPEND\n2026/01/02,08:00:00,0.8,NORMAL_PUMPING"
+        val file = HistoricalCsv.parse(csv, ExportRow.SOURCE_CARELINK, java.time.ZoneId.of("UTC"))
+        val stop = BasalDelivery.changes(file, file.last().timeMillis + 6 * hour).single()
+        assertEquals(.8, stop.scheduled); assertEquals(0.0, stop.delivered); assertEquals(-.8, stop.netU, .001)
+        // The doubled rate of a 200 % temporary basal is not doubled again; its pattern may step meanwhile.
+        fun ran(at: Long, u: Double) = rate(at, u)
+        val rows = listOf(ran(start - hour, 1.0), temp(start, 200.0, 120.0), ran(start, 2.0), ran(start + hour, 1.6), ran(start + 2 * hour, .8))
+        assertEquals(listOf(1.0 to 2.0, .8 to 1.6), BasalDelivery.changes(rows, start + 3 * hour).map { it.scheduled to it.delivered })
+        // CareLink's live answer gives the pattern beside the temporary basal.
+        val live = listOf(rate(start - hour, 1.0), temp(start, 200.0, 60.0), rate(start + 60_000, 1.9).copy(markerType = "BASAL_RATE"))
+        assertEquals(1.9, BasalDelivery.rates(live).last().second)
+    }
+
     @Test fun aLaterNotSuspendedNeverErasesAnEarlierStop() {
         fun roll(old: List<ExportRow>, vararg fresh: ExportRow) = ExportLog.roll(old, fresh.toList(), start + 2 * hour, 30 * 24 * hour)
         var kept = roll(emptyList(), state(start, true)); kept = roll(kept, state(start + 600_000L, false)); kept = roll(kept, bolus)

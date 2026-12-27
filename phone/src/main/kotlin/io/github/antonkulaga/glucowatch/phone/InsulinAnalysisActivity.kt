@@ -147,8 +147,8 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         if(set.values.all {hours->hours.all {it==null}})text("The set ISF and ICR are not in your data. CareLink's live connection does not send them; a CareLink CSV report has them (Export, CareLink).",14f,true)
         read(data,since,now,span).forEach {text(it,14f)}
         if(points.isNotEmpty()) {
-            text("Recent observation points",18f)
-            points.takeLast(12).reversed().forEach { p->text("${stamp(p.time)}  "+if(p.isf!=null)"ISF %.1f mg/dL/U".format(Locale.US,p.isf) else "ICR %.1f g/U".format(Locale.US,p.icr)+(basalNote(p)?.let {"\n$it"}?:""),14f) }
+            text("Latest value of each bolus or meal",18f)
+            points.groupBy {it.windowStart to (it.isf!=null)}.values.map {it.last()}.sortedBy {it.time}.takeLast(12).reversed().forEach { p->text("${stamp(p.time)}  "+if(p.isf!=null)"ISF %.1f mg/dL/U".format(Locale.US,p.isf) else "ICR %.1f g/U".format(Locale.US,p.icr)+(basalNote(p)?.let {"\n$it"}?:""),14f) }
         }
         text("ISF uses isolated correction windows from 90 minutes. ICR uses meal windows from 3 hours, with an independently observed or recorded ISF; near starting glucose it can use carbs / effective insulin. Another meal, exercise, an unconfirmed dose or a gap in the sensor readings leaves a point out. A basal change never does: it is counted as insulin and shown.",muted=true)
         text("Assumptions: 6-hour triangular insulin action, a basal pattern that by itself keeps glucose level, and complete food logs. Meal estimates also assume the logged food has appeared. This is retrospective analysis updated with incoming readings, not measured absorption or a dose recommendation. Recorded pump settings stay separate in exports.",muted=true)
