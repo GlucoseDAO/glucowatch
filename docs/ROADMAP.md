@@ -351,22 +351,9 @@ built from documentation and never from a real CareLink answer. Covers [#41](htt
 [#51](https://github.com/GlucoseDAO/glucowatch/issues/51) (insulin analysis, fixed on `main`, to be confirmed on her data).
 Done when her log shows every temporary basal and dual bolus she set read as she set it.
 
-## RM33 — The watch link got worse in 0.1.47: the watch waits 45 s, the phone answers late
-
-**State:** urgent, asked of the builder on 2026-12-27 (Livia's 0.1.47 logs, 655548259)
-**Owner:** builder
-
-Since the watch took 0.1.47 (27 Dec 01:16): 139 of 366 watch tries "GlucoPhone did not answer", against 60 of 358 on
-0.1.46. 135 connected and waited the full 45 s. The phone did start a fetch for 135 of them, but late (half more
-than 31 s after the watch's try), and it usually ended before 43 s, yet nothing reached the watch by 45 s (builder,
-655553016; my first reading missed the late fetches). The link code did not change in 0.1.47; 0.1.46 shows the same, less
-often. All failures while the watch reported no network. First try: answer at once with held readings, fetch after. Count as missed only a reading the phone held and the watch did not
-get (Livia, 655556703): 23 failures came after the phone already held a newer reading (astra, 655557409), each caught up at the next try; 12:15 to
-12:19 on 27 Dec was her sensor change, with nothing newer on the phone, and the 12:24 try was a delay after it. Find where the request is lost, compare with the 0.1.46 link code, and check it on the paired emulators.
-
 ## RM34 — Fetch the CareLink CSV report by itself, with the patient's own login
 
-**State:** unattended (RM32 landed 2026-12-27; built after the watch-link fix); research done 2026-12-27
+**State:** unattended (RM32 landed 2026-12-27; watch-link fix landed 2b0029b); research done 2026-12-27
 **Owner:** builder
 
 Undocumented CareLink routes on the account's host, Bearer token of the existing session (never a second sign-in,
