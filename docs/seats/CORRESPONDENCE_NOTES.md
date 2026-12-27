@@ -418,3 +418,7 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
   ZXing core 3.6.0 is in a release for the first time (phone `implementation`); ledger updated on main e797ffa; read it at
   every tag check from now on. Both F-Droid MR recipes bumped to 0.1.47/52 (fork commits a9b79e50 face, 191cc6b4 phone);
   pipelines watched, result to post in stores.
+- 2026-12-27 23:40 CET: 0.1.48 published (tag 8d6fbce4f5b6131fd5a374ac596e417efa983202, versionCode 53). Tag check passed,
+  posted to stores 655597022: only the version lines changed in Gradle, ONNX 1.28.0, ZXing 3.6.0, changelog 53 at the root
+  and for the face. ZXING.md updated on main bc22e4c. MR recipes bumped to 0.1.48/53 (fork commits e8f8a3b8 face,
+  049f5e2d phone). Next bump: OLD=0.1.48/53/8d6fbce...; pipes.py has the shas hardcoded in `want`, so edit them every time.
