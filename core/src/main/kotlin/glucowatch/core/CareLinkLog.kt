@@ -64,6 +64,11 @@ object CareLinkLog {
             val aboutInsulin = listOf("BASAL", "SUSPEND", "INSULIN", "RESUME").any { it in type }
             // Of a type nobody here has seen, the names of its fields only: a value could be anything.
             val reported = if (aboutInsulin) fields(m) else "fields: " + names(m).joinToString(" ")
+            if (type in CareLinkRows.SUSPEND_MARKERS && CareLinkRows.notSuspended(m)) {
+                // It comes with every answer under a new time: written once, without the time.
+                out += CareLinkNote("marker $type", null, "deliverySuspended=false", "not a suspend: insulin was being delivered", true)
+                return@forEach
+            }
             val used = when {
                 type in CareLinkRows.SUSPEND_MARKERS -> "a suspend: ends a temporary basal that was running"
                 else -> marker(m) ?: "not used: this type is not known to GlucoWatch"

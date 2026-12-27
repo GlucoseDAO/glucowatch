@@ -63,8 +63,15 @@ internal object ReleaseCheckData {
 }
 
 class LiveAnalysisPreviewActivity : InsulinAnalysisActivity() {
+    override suspend fun olderSettings(now: Long): List<ExportRow> = emptyList()
     override suspend fun sample(now: Long, refresh: Boolean): Sample {
+        // A record to look at on an emulator: export rows as JSON, put there by hand with adb.
+        val file=getExternalFilesDir(null)?.resolve("analysis.json")
+        if(file?.exists()==true) {
+            val rows=ExportLog.decode(file.readText());val glucose=rows.mapNotNull(ExportRow::toReading)
+            return Sample(InsulinResponse.analyse(rows,glucose,now),glucose.maxOfOrNull {it.timeMillis},"Record from a file",null,rows,glucose)
+        }
         val f=ReleaseCheckData.fixture()
-        return Sample(InsulinResponse.analyse(f.events,f.readings),f.readings.last().timeMillis,"Synthetic CGM and pump - not personal data")
+        return Sample(InsulinResponse.analyse(f.events,f.readings),f.readings.last().timeMillis,"Synthetic CGM and pump - not personal data",null,f.events,f.readings)
     }
 }

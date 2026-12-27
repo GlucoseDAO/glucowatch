@@ -49,6 +49,15 @@ data class ExportRow(
     val pumpIcrGPerU: Double? = null,
     val bolusId: String? = null,
 ) {
+    /**
+     * A row that says insulin delivery was stopped. Until 0.1.47 a MiniMed 720G's marker with `deliverySuspended=false`
+     * was saved as a suspend at every refresh; those rows are in people's histories and say nothing was stopped.
+     */
+    val isSuspend: Boolean get() = kind == KIND_SUSPEND && !isResume && detail?.contains(NOT_SUSPENDED) != true
+
+    /** The moment delivery went on after a suspend: a CareLink CSV's own state, or a live answer that says so after one. */
+    val isResume: Boolean get() = kind == KIND_SUSPEND && detail?.contains(RESUMED) == true
+
     /** The chart's reading, when this row is a usable sensor glucose. */
     fun toReading(): GlucoseReading? {
         val mgdl = glucoseMgdl ?: return null
@@ -96,6 +105,10 @@ data class ExportRow(
     }
 
     companion object {
+        private val NOT_SUSPENDED = Regex("\"deliverySuspended\"\\s*:\\s*\"?false", RegexOption.IGNORE_CASE)
+        private val RESUMED = Regex("\"Suspend\"\\s*:\\s*\"NORMAL_PUMPING\"")
+        /** The marker type of a suspend read from an answer's `pumpSuspended`: the state at that moment, seen again at every refresh. */
+        const val PUMP_STATE = "PUMP_SUSPENDED"
         const val SOURCE_CARELINK = "carelink"
         const val SOURCE_DEXCOM_SHARE = "dexcom_share"
         const val SOURCE_DEXCOM_CLARITY = "dexcom_clarity"
@@ -373,7 +386,8 @@ internal object CareLinkRows {
         (patient["markers"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach { marker ->
             val time = marker.at(shiftMillis, "timestamp", "displayTime", "dateTime") ?: return@forEach
             if (time > now + FUTURE_SLACK_MS) return@forEach
-            rows += markerRow(marker, time)
+            val row = markerRow(marker, time)
+            if (row.kind != ExportRow.KIND_SUSPEND || !notSuspended(marker)) rows += row
         }
         val tempKeys = rows.filter { it.kind == ExportRow.KIND_TEMP_BASAL }
             .map { it.timeMillis to (it.basalPercent ?: it.basalRateUPerH) }.toSet()
@@ -399,6 +413,11 @@ internal object CareLinkRows {
             )
         }
         val snapshotAt = uploadedAt ?: now
+        // A person stopping the pump by hand shows only in this field (Livia, 2026-12-27); [SourceSync] keeps the "goes on" that follows a stop.
+        patient.text("pumpSuspended")?.lowercase()?.takeIf { it == "true" || it == "false" }?.let {
+            rows += ExportRow(snapshotAt, ExportRow.SOURCE_CARELINK, ExportRow.KIND_SUSPEND, markerType = ExportRow.PUMP_STATE,
+                detail = jsonObject(mapOf("Suspend" to if (it == "true") "SUSPENDED" else "NORMAL_PUMPING")))
+        }
         deviceRow(patient, snapshotAt)?.let { rows += it }
         snapshotList(patient, "limits", ExportRow.KIND_LIMIT, shiftMillis, snapshotAt, rows)
         snapshotList(patient, "notificationHistory", ExportRow.KIND_NOTIFICATION, shiftMillis, snapshotAt, rows)
@@ -505,6 +524,15 @@ internal object CareLinkRows {
     }
 
     val SUSPEND_MARKERS = setOf("LOW_GLUCOSE_SUSPENDED", "SUSPEND", "INSULIN_SUSPEND", "DELIVERY_SUSPEND")
+
+    /**
+     * A marker with a suspend's name that says itself that delivery was not suspended. A MiniMed 720G's answer has one
+     * at the start of its 24 hours, every time it is read, so taking it for a suspend made a new one at every refresh.
+     */
+    fun notSuspended(marker: JsonObject): Boolean {
+        val values = (marker["data"] as? JsonObject)?.get("dataValues") as? JsonObject
+        return (values?.text("deliverySuspended") ?: marker.text("deliverySuspended")).equals("false", ignoreCase = true)
+    }
     private val RAW_DURATIONS = setOf("programmedDuration", "effectiveDuration")
 
     private fun tempRow(type: String, values: JsonObject, marker: JsonObject, time: Long, detail: String?): ExportRow {

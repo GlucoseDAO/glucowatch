@@ -88,6 +88,17 @@ class CareLinkLogTest {
         assertTrue(log.lines().all { it.split(',').size == 5 })
     }
 
+    @Test
+    fun `a low glucose suspended marker that says delivery went on is no suspend`() {
+        fun answer(minute: Int, suspended: Boolean) = """"basal":{"tempBasalPercentage":130,"tempBasalDurationRemaining":60},"markers":[{"type":"LOW_GLUCOSE_SUSPENDED",
+            "timestamp":"2026-12-10T12:${minute + 10}:00Z","displayTime":"2026-12-10T12:${minute + 10}:00Z","deliverySuspended":$suspended}]"""
+        val first = parse(answer(0, false)); val second = parse(answer(5, false), upload + 5 * min)
+        assertTrue(first.exportRows.none { it.kind == ExportRow.KIND_SUSPEND })
+        val log = write(emptyList(), first, upload)
+        assertEquals(1, write(log, second, upload + 5 * min).count { ",marker LOW_GLUCOSE_SUSPENDED," in it })
+        assertEquals(1, parse(answer(0, true)).exportRows.count { it.isSuspend })
+    }
+
     private fun write(old: List<String>, data: CareLinkData, at: Long): List<String> {
         val notes = CareLinkLog.decode(CareLinkLog.encode(data.notes)).also { assertEquals(data.notes, it) }
         return CareLinkLog.recent(old + CareLinkLog.added(old, notes, at, ZoneOffset.UTC), at, ZoneOffset.UTC)

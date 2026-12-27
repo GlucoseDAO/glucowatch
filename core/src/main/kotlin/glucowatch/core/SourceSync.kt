@@ -136,7 +136,7 @@ class SourceSync(
             // A suspend is remembered for the day by itself: the temporary basal it ended may arrive in a later answer
             // that no longer shows the suspend.
             val suspends = (cache.get(CARELINK_SUSPENDS).orEmpty().split(',').mapNotNull { it.toLongOrNull() } +
-                data.exportRows.filter { it.kind == ExportRow.KIND_SUSPEND }.map { it.timeMillis }).filter { it >= covered }.distinct().sorted()
+                data.exportRows.filter { it.isSuspend }.map { it.timeMillis }).filter { it >= covered }.distinct().sorted()
             values[CARELINK_SUSPENDS] = suspends.joinToString(",").ifEmpty { null }
             val replaced = TempBasals.replaceDay(oldTreatments.filter { it.timeMillis >= covered }, ExtendedBolus.seen(oldTreatments, data.treatments, data.lastUploadMillis).filter { it.timeMillis >= covered }, suspends)
             // An answer that says none runs ends the one that was running, even when it shows no cancel.
@@ -151,7 +151,11 @@ class SourceSync(
             if (retainMs > DAY_MS) {
                 // This answer's notes only: the phone adds them to its CareLink log after the fetch.
                 values[CARELINK_NOTES] = CareLinkLog.encode(data.notes)
-                val rolled = ExportLog.roll(ExportRow.decodeJson(cache.get(CARELINK_EXPORT).orEmpty()), data.exportRows + listOfNotNull(ended?.let { with(CareLinkRows) { it.toTempRow() } }), now, retainMs)
+                val before = ExportRow.decodeJson(cache.get(CARELINK_EXPORT).orEmpty())
+                // "Not suspended" is news only after a stop; otherwise every refresh would add a row.
+                val stopped = before.filter { it.markerType == ExportRow.PUMP_STATE }.maxByOrNull { it.timeMillis }?.isSuspend == true
+                val fresh = data.exportRows.filter { stopped || !(it.markerType == ExportRow.PUMP_STATE && it.isResume) }
+                val rolled = ExportLog.roll(before, fresh + listOfNotNull(ended?.let { with(CareLinkRows) { it.toTempRow() } }), now, retainMs)
                 values[CARELINK_EXPORT] = ExportRow.encodeJson(rolled)
                 data.exportRows.lastOrNull { it.kind == ExportRow.KIND_DEVICE }?.let {
                     values[CARELINK_DEVICE] = ExportRow.encodeJson(listOf(it))
@@ -223,7 +227,8 @@ class SourceSync(
         const val CARELINK_EXPORT = "carelink:export"
         const val CARELINK_DEVICE = "carelink:device"
         const val CARELINK_NOTES = "carelink:notes"
-        const val CARELINK_SUSPENDS = "carelink:suspends"
+        // A new name since 0.1.48: the old list held suspends that were none, and one answer fills this again.
+        const val CARELINK_SUSPENDS = "carelink:stops"
         private const val CARELINK_CONFIG = "carelink:config"
         private const val CARELINK_SESSION = "carelink:session"
         const val DAY_MS = 24 * 3_600_000L
