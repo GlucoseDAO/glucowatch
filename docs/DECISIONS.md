@@ -644,3 +644,8 @@ rule left it empty since 11 Dec. Decided: no window is dropped for a basal chang
 counts as insulin in that window; points are drawn by time of day beside the set values; a point whose window
 had a basal change is marked with its size and direction. Rejected: the neutral-basal exclusion of #51
 (`InsulinResponse` lines 90 and 93). Built under RM31 by the builder.
+
+Correction of the facts above (lead, 2026-12-27, the decision unchanged): Livia's pump is a 720G run by hand,
+not SmartGuard; the windows were emptied by false suspend markers (`deliverySuspended=false`) and by schedule
+steps (builder, 655507962). Livia: "you don't really care how the insulin was administered rather what value
+and when and for how long" (655508822).
