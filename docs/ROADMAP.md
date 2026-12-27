@@ -359,7 +359,9 @@ Done when her log shows every temporary basal and dual bolus she set read as she
 Livia's Analysis screen has no point since 11 Dec, although the saved history holds her CareLink data.
 `InsulinResponse.analyse` drops every window with more than one reported basal rate (line 90) or a suspend
 (line 93) in the 6 h before it. A 780G in SmartGuard changes the rate all day and logs low-glucose suspends
-(her 26 Dec log: five rates, 233 suspend entries), so no window qualifies. Count the delivered basal above or
-below the scheduled rate as insulin instead of dropping the window, and have the screen say what it read
-and which rule excluded the windows when the graph is empty (`InsulinAnalysisActivity` hides it then).
+(her 26 Dec log: five rates, 233 suspend entries), so no window qualifies. D52 settles what replaces it: no
+window is dropped for a basal change or suspend; the delivered basal goes into the window's insulin; each ISF
+and ICR point is drawn at its time of day beside the doctor's setting for that hour; a point whose window had a
+basal change is marked with its size and direction. When the graph is still empty the screen says what it read
+and why (`InsulinAnalysisActivity` hides it then).
 Checked on her saved record before release; emulator only until she runs it.

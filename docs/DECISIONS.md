@@ -632,3 +632,15 @@ the same open core, not a change that every user of the open app must take.
 Why: it is the strategy the 2026 advisory board report states. Rejected: turning the open app into the clinics'
 product, which would load it with partner-specific features. The open/private split of the models (KronSugar-Physio
 and KronSugar-WhatIf stay private) is unchanged.
+
+## D52 — Insulin analysis keeps windows with basal changes and shows the change (2026-12-27)
+
+Livia, of the Analysis screen dropping every window with a basal change or suspend: "If the basal rate changed
+then it is important to show it since the change reflect how the ISF and ICR modifies ... ISF and ICR vary
+across day. I want to compare those with real life data that is why precisely, if it changes you have to show
+it. I did not instruct you to skip." (655507872, typos corrected.) Why: the screen exists to compare real ISF
+and ICR across the day with the values set at onset; with SmartGuard every window had a basal change, so the
+rule left it empty since 11 Dec. Decided: no window is dropped for a basal change or suspend; delivered basal
+counts as insulin in that window; points are drawn by time of day beside the set values; a point whose window
+had a basal change is marked with its size and direction. Rejected: the neutral-basal exclusion of #51
+(`InsulinResponse` lines 90 and 93). Built under RM31 by the builder.
