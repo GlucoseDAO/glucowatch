@@ -359,15 +359,16 @@ Done when her log shows every temporary basal and dual bolus she set read as she
 The set values as step lines over the day, the measured value as a line with a band, the biggest difference
 written at the top; hours with no recorded setting marked, not left blank. Basal "measured" is what the pump gave.
 
-## RM33 — The watch link got worse in 0.1.47: the watch waits 45 s for an answer the phone never logs
+## RM33 — The watch link got worse in 0.1.47: the watch waits 45 s, the phone answers late
 
 **State:** urgent, asked of the builder on 2026-12-27 (Livia's 0.1.47 logs, 655548259)
 **Owner:** builder
 
 Since the watch took 0.1.47 (27 Dec 01:16): 139 of 366 watch tries "GlucoPhone did not answer", against 60 of 358 on
-0.1.46. 135 connected and waited the full 45 s; for 136 of the 141 failed tries no watch-triggered fetch is in the phone log
-within the minute before; 122 while the watch dozed. Readings mostly stayed fresh (4 at 15 min or older, longest gap
-47 min). Find where the request is lost, compare with the 0.1.46 link code, and check it on the paired emulators.
+0.1.46. 135 connected and waited the full 45 s. The phone did start a fetch for 135 of them, but late (half more
+than 31 s after the watch's try), and it usually ended before 43 s, yet nothing reached the watch by 45 s (builder,
+655553016; my first reading missed the late fetches). The link code did not change in 0.1.47; 0.1.46 shows the same, less
+often. All failures while the watch reported no network. First try: answer at once with held readings, fetch after. Find where the request is lost, compare with the 0.1.46 link code, and check it on the paired emulators.
 
 ## RM34 — Fetch the CareLink CSV report by itself, with the patient's own login
 
