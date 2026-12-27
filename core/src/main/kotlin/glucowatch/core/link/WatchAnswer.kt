@@ -15,6 +15,20 @@ object WatchAnswer {
 
     fun fromHeld(latestMillis: Long?, now: Long) = latestMillis != null && now - latestMillis in -60_000L until CURRENT_MS
 
+    /**
+     * An answer built from one state of the phone. When [stamp] (the source in use and the clearing of its cache) changed while
+     * [build] ran, as it can during a slow forecast, that answer is thrown away and built again from the new state, without a
+     * forecast ([build]'s second argument), so nothing of the old account is sent.
+     */
+    fun <S, R> consistent(stamp: () -> Any?, read: () -> S, build: (S, Boolean) -> R): R {
+        repeat(3) { attempt ->
+            val before = stamp()
+            val made = build(read(), attempt == 0)
+            if (stamp() == before) return made
+        }
+        error("The phone's source changed while the watch was being answered")
+    }
+
     /** For the phone's refresh log: "request read 0 s; answer ready 3 s, from held readings". */
     fun steps(connected: Long, read: Long, ready: Long, held: Boolean, fetched: Boolean, forecast: Boolean) =
         "request read ${(read - connected) / 1000} s; answer ready ${(ready - connected) / 1000} s" +

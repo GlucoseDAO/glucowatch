@@ -68,6 +68,7 @@ class PhoneRepository(context: Context) {
     private val modelStore = PhoneModelStore(context)
     private val cache = context.applicationContext.getSharedPreferences("cache", Context.MODE_PRIVATE)
     private val carelink = PhoneCareLinkStore(context)
+    private val watchWork = watchWork(appContext)
 
     fun state(): PhoneState {
         val settings = settingsStore.load()
@@ -75,7 +76,9 @@ class PhoneRepository(context: Context) {
         // Made-up numbers only when the person chose demo data (D23); a fresh install has none at all.
         val demo = settings.demo
         val unconnected = !settings.connected
-        val combined = CombinedSourceSync.read(syncCache(settings), settings.extras.map { syncCache(settings, it) })
+        // One copy of the cache for everything: read key by key, a source switched in between would mix two accounts.
+        val values = cache.all
+        val combined = CombinedSourceSync.read(syncCache(settings, values = values), settings.extras.map { syncCache(settings, it, values) })
         return PhoneState(
             settings = settings,
             readings = if (demo) DemoData.readings(now, HISTORY_HOURS) else if (unconnected) emptyList() else combined.readings,
@@ -83,9 +86,9 @@ class PhoneRepository(context: Context) {
             loop = if (demo) DemoData.loopStatus(now) else if (unconnected) null else combined.loop,
             lastError = listOfNotNull(
                 notificationProblem(settings, combined.readings.lastOrNull(), now),
-                cached(settings, "error").takeIf { cache.getString(PLAN, null) == settings.configurationKey }?.ifEmpty { null },
+                cached(settings, "error", values).takeIf { values[PLAN] == settings.configurationKey }?.ifEmpty { null },
             ).joinToString("\n").ifEmpty { null },
-            lastFetchMillis = cached(settings, "fetchedAt").toLongOrNull() ?: 0L,
+            lastFetchMillis = cached(settings, "fetchedAt", values).toLongOrNull() ?: 0L,
             therapy = combined.therapy,
         )
     }
@@ -368,6 +371,7 @@ class PhoneRepository(context: Context) {
                 val now = System.currentTimeMillis()
                 val source = syncCache(settings)
                 var generation = -1L
+                var filledHoles = false
                 val seed = runBlocking { lock.withLock {
                     generation = cleared.get()
                     if (repairIdentity(settingsStore.load()) != identity) return@withLock null
@@ -394,8 +398,10 @@ class PhoneRepository(context: Context) {
                     val latest = CacheFormat.decodeReadings(source.get(SourceSync.READINGS).orEmpty())
                     source.put(fetched.filterKeys { it != SourceSync.READINGS } + (SourceSync.READINGS to
                         CacheFormat.encodeReadings(SourceSync.merge(filled, latest, System.currentTimeMillis(), HISTORY_MS))))
-                    state().also { archiveAvailable(it); PhoneAlerts.evaluate(appContext, it) }
+                    archiveAvailable(state())
+                    filledHoles = true
                 } }
+                if (filledHoles) warn()
             } catch (e: Exception) {
                 Log.w(TAG, "Dexcom Share backfill failed", e)
             } finally { repairing.set(false) }
@@ -428,64 +434,43 @@ class PhoneRepository(context: Context) {
         val started = System.currentTimeMillis()
         fun left(until: Long) = (connectedAt + until - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
         val held = glucowatch.core.link.WatchAnswer.fromHeld(state().latest?.timeMillis, started)
-        val fetching = refreshForWatch()
-        val fetched = !held && finished(fetching.first, left(glucowatch.core.link.WatchAnswer.FETCH_UNTIL_MS))
-        val state = state()
-        val settings = state.settings
-        // The watch asks for as much as it can draw; the person's chosen length on the phone caps it, so the
-        // watch shows the same window as the phone's chart.
-        var forecasted = true
-        val forecast = if (horizonMinutes <= 0 || state.readings.isEmpty()) null else {
-            val asked = watchForecasts.submit<Prediction?> { watchForecast(state, minOf(horizonMinutes, defaultForecastMinutes(state))) }
-            forecasted = finished(asked, left(glucowatch.core.link.WatchAnswer.FORECAST_UNTIL_MS))
-            if (forecasted) runCatching { asked.get() }.getOrNull() else null.also { asked.cancel(false) }
-        }
-        // The warnings wait for the watch's forecast: the model makes one at a time.
-        fetching.second.countDown()
-        val ready = SystemClock.elapsedRealtime()
-        if (!settings.demo) PhoneFetchLog.record(appContext, "answer", state, started,
-            steps = glucowatch.core.link.WatchAnswer.steps(connectedAt, read, ready, held, fetched, forecasted))
-        // The phone keeps two weeks for its own chart; the watch caches a day, so send it a day.
-        // That keeps the Bluetooth message the size it always was.
-        val dayAgo = System.currentTimeMillis() - SourceSync.DAY_MS
-        return LinkSnapshot(
-            upstream = LinkCrypto.sha256(settings.configurationKey.toByteArray()).copyOf(12).let(Base64.getEncoder()::encodeToString),
-            sourceLabel = settings.sourceLabel,
-            readings = state.readings.filter { it.timeMillis >= dayAgo },
-            treatments = state.treatments.filter { it.timeMillis >= dayAgo },
-            loop = state.loop,
-            forecast = forecast,
-            error = state.lastError.takeIf { settings.source != LinkSource.DEMO },
-        )
+        val round = watchWork.start({ runBlocking { fetchOnly(FRESH_MS, "watch") } }, { warn(); repairHistoryLater() })
+        try {
+            val fetched = !held && finished(round.fetch, left(glucowatch.core.link.WatchAnswer.FETCH_UNTIL_MS))
+            val (state, forecasted, snapshot) = glucowatch.core.link.WatchAnswer.consistent({ settingsStore.load().configurationKey to cleared.get() }, ::state) { state, first ->
+                val settings = state.settings
+                // The watch asks for as much as it can draw; the person's chosen length on the phone caps it, so the
+                // watch shows the same window as the phone's chart.
+                var forecasted = true
+                val forecast = if (horizonMinutes <= 0 || state.readings.isEmpty()) null else if (!first) null.also { forecasted = false } else {
+                    val asked = watchForecasts.submit<Prediction?> { watchForecast(state, minOf(horizonMinutes, defaultForecastMinutes(state))) }
+                    forecasted = finished(asked, left(glucowatch.core.link.WatchAnswer.FORECAST_UNTIL_MS))
+                    if (forecasted) runCatching { asked.get() }.getOrNull() else null.also { asked.cancel(false) }
+                }
+                // The phone keeps two weeks for its own chart; the watch caches a day, so send it a day.
+                // That keeps the Bluetooth message the size it always was.
+                val dayAgo = System.currentTimeMillis() - SourceSync.DAY_MS
+                Triple(state, forecasted, LinkSnapshot(
+                    upstream = LinkCrypto.sha256(settings.configurationKey.toByteArray()).copyOf(12).let(Base64.getEncoder()::encodeToString),
+                    sourceLabel = settings.sourceLabel,
+                    readings = state.readings.filter { it.timeMillis >= dayAgo },
+                    treatments = state.treatments.filter { it.timeMillis >= dayAgo },
+                    loop = state.loop,
+                    forecast = forecast,
+                    error = state.lastError.takeIf { settings.source != LinkSource.DEMO },
+                ))
+            }
+            // Only the answer that is sent: one thrown away for a switched source leaves no line.
+            if (!state.settings.demo) PhoneFetchLog.record(appContext, "answer", state, started,
+                steps = glucowatch.core.link.WatchAnswer.steps(connectedAt, read, SystemClock.elapsedRealtime(), held, fetched, forecasted))
+            return snapshot
+        } finally { round.answered() }
     }
 
     /** Whether [work] ended within [waitMs]; how it ended is in the refresh log and the state. */
     private fun finished(work: java.util.concurrent.Future<*>, waitMs: Long): Boolean = try {
         work.get(waitMs, java.util.concurrent.TimeUnit.MILLISECONDS); true
     } catch (_: java.util.concurrent.TimeoutException) { false } catch (_: java.util.concurrent.ExecutionException) { true }
-
-    /**
-     * Refreshes the sources off the watch's request, then works out the warnings once the answer is ready (the latch) and
-     * fills holes. The phone is kept awake for it: the request's own wake lock ends with the answer, and a warning must not
-     * wait for the phone to wake again.
-     */
-    private fun refreshForWatch(): Pair<java.util.concurrent.Future<*>, java.util.concurrent.CountDownLatch> {
-        val answered = java.util.concurrent.CountDownLatch(1)
-        val awake = runCatching {
-            appContext.getSystemService(android.os.PowerManager::class.java)
-                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "GlucoPhone:watch-refresh").apply { setReferenceCounted(false); acquire(WORK_AWAKE_MS) }
-        }.onFailure { Log.w(TAG, "No wake lock for the refresh after a watch's request", it) }.getOrNull()
-        val fetch = watchWork.submit { runBlocking { fetchOnly(FRESH_MS, "watch") } }
-        watchWork.execute {
-            try {
-                answered.await(glucowatch.core.link.WatchAnswer.FORECAST_UNTIL_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
-                warn()
-                repairHistoryLater()
-            } catch (e: Exception) { Log.w(TAG, "The work after a watch's request failed", e) }
-            finally { runCatching { awake?.release() } }
-        }
-        return fetch to answered
-    }
 
     /**
      * The forecast for a watch's sync. A watch asks every few minutes, and every minute while a reading is late;
@@ -557,8 +542,9 @@ class PhoneRepository(context: Context) {
     }
 
     /** Same rule as the watch: data belongs to one [PhoneSettings.accountKey], a late write for another is dropped. */
-    private fun cached(settings: PhoneSettings, key: String): String =
-        if (cache.getString(ACCOUNT, null) == settings.accountKey) cache.all[key]?.toString().orEmpty() else ""
+    /** The account and the value come from one copy of the cache, so another account's value never passes as this one's. */
+    private fun cached(settings: PhoneSettings, key: String, values: Map<String, *> = cache.all): String =
+        if (values[ACCOUNT] == settings.accountKey) values[key]?.toString().orEmpty() else ""
 
     private fun store(settings: PhoneSettings, write: SharedPreferences.Editor.() -> Unit) {
         if (settingsStore.load().configurationKey != settings.configurationKey) return
@@ -571,10 +557,11 @@ class PhoneRepository(context: Context) {
 
     private fun hash(text: String) = LinkCrypto.sha256(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
-    private fun syncCache(settings: PhoneSettings, of: LinkSource = settings.source) = object : SyncCache {
+    /** Reads the live cache, or [values], one copy of it, for a state that must not mix two accounts. */
+    private fun syncCache(settings: PhoneSettings, of: LinkSource = settings.source, values: Map<String, *>? = null) = object : SyncCache {
         private val prefix = prefix(settings, of)
         override fun get(key: String): String? =
-            if (cache.getString(ACCOUNT, null) == settings.accountKey) cache.getString(prefix + key, null) else null
+            (values ?: cache.all).let { if (it[ACCOUNT] == settings.accountKey) it[prefix + key] as String? else null }
 
         override fun put(values: Map<String, String?>) = store(settings) { values.forEach { (key, value) -> putString(prefix + key, value) } }
     }
@@ -730,10 +717,19 @@ class PhoneRepository(context: Context) {
         @Volatile private var archived: Map<String, String?>? = null
         private val lock = Mutex()
         private val warning = Any()
-        /** A refresh for a watch goes on here when the watch is answered before it; one at a time, the rest wait their turn. */
-        private val watchWork = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "phone-link-refresh") }
         private val watchForecasts = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "phone-link-forecast") }
         private const val WORK_AWAKE_MS = 120_000L
+        @Volatile private var work: glucowatch.core.link.WatchWork? = null
+        /** One for the process: each request has a repository of its own. The phone is kept awake while the work waits and runs. */
+        private fun watchWork(app: Context) = work ?: synchronized(this) { work ?: glucowatch.core.link.WatchWork {
+            val lock = runCatching { app.getSystemService(android.os.PowerManager::class.java)
+                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "GlucoPhone:watch-refresh").apply { setReferenceCounted(false) } }
+                .onFailure { Log.w(TAG, "No wake lock for the work after a watch's request", it) }.getOrNull()
+            object : glucowatch.core.link.WatchWork.Hold {
+                override fun renew() { runCatching { lock?.acquire(WORK_AWAKE_MS) } }
+                override fun release() { runCatching { lock?.release() } }
+            }.also { it.renew() }
+        }.also { work = it } }
     }
 }
 

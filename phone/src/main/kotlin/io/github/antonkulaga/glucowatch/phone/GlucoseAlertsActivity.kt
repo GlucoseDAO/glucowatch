@@ -35,6 +35,8 @@ object PhoneAlerts {
         val config = AlertPreferences(context).load()
         val prediction = if (config.enabled && state.settings.source != LinkSource.DEMO)
             PhoneRepository(context).forecast(state, config.forecastMinutes) else null
+        // The forecast can take seconds: a source changed meanwhile gets no warning about the old one's glucose.
+        if (PhoneSettingsStore(context).load().configurationKey != state.settings.configurationKey) return
         runCatching { AlertNotifications.evaluate(context, state.settings.configurationKey, state.settings.source == LinkSource.DEMO,
             state.readings, prediction, R.drawable.ic_launcher, GlucoseAlertsActivity::class.java) }
             .onFailure { android.util.Log.w("GlucoPhoneAlerts", "Could not evaluate warnings", it) }
