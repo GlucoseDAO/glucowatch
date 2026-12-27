@@ -366,7 +366,7 @@ get (Livia, 655556703): 23 failures came after the phone already held a newer re
 
 ## RM34 — Fetch the CareLink CSV report by itself, with the patient's own login
 
-**State:** after RM32; research done 2026-12-27
+**State:** unattended (RM32 landed 2026-12-27; built after the watch-link fix); research done 2026-12-27
 **Owner:** builder
 
 Undocumented CareLink routes on the account's host, Bearer token of the existing session (never a second sign-in,
