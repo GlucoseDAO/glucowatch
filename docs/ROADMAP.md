@@ -351,14 +351,6 @@ built from documentation and never from a real CareLink answer. Covers [#41](htt
 [#51](https://github.com/GlucoseDAO/glucowatch/issues/51) (insulin analysis, fixed on `main`, to be confirmed on her data).
 Done when her log shows every temporary basal and dual bolus she set read as she set it.
 
-## RM32 — Set basal, ISF and ICR as lines on Analysis, with the measured values around them
-
-**State:** urgent, the builder builds picture A since 2026-12-27 (Livia 655548154, 655548384; picture 655549090)
-**Owner:** builder
-
-The set values as step lines over the day, the measured value as a line with a band, the biggest difference
-written at the top; hours with no recorded setting marked, not left blank. Basal "measured" is what the pump gave.
-
 ## RM33 — The watch link got worse in 0.1.47: the watch waits 45 s, the phone answers late
 
 **State:** urgent, asked of the builder on 2026-12-27 (Livia's 0.1.47 logs, 655548259)
