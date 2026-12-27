@@ -8,6 +8,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import glucowatch.alerts.AlarmModel
+import glucowatch.alerts.AlarmModelFix
 import glucowatch.alerts.PredictiveAlarmsPanel
 import glucowatch.core.ForecastReviewer
 import glucowatch.core.LoopStatus
@@ -55,12 +56,19 @@ class AlarmsActivity : Activity() {
                 selected == "onnx" && BuildConfig.DEBUG && filesDir.resolve("debug-model/model.onnx").isFile
         }
         val name = when (id) {
-            null -> "No prediction model selected"
+            // Off is the default of a fresh install, and a model is chosen all the same (issue 59).
+            null -> if (settings.predictionEnabled) "The chosen forecast is not available" else "Forecast is off"
             PhoneLink.MODEL_ID -> GlucoseRepository(this).state().prediction?.modelId?.let(ForecastReviewer::title) ?: "Selected phone model"
             LoopStatus.MODEL_ID -> "Nightscout loop forecast"
             else -> ForecastReviewer.title(id)
         }
-        return AlarmModel(id, name, settings.unit)
+        // Settings opens at the forecast with "Show forecast" already ticked, and saves it on the way back.
+        val fix = if (id != null) null else AlarmModelFix(
+            if (settings.predictionEnabled) "These alarms need a forecast. Choose another one."
+            else "These alarms need a forecast. Turn it on, then come back here.",
+            if (settings.predictionEnabled) "Choose a forecast" else "Turn on the forecast",
+        ) { startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_FORECAST, true)) }
+        return AlarmModel(id, name, settings.unit, fix)
     }
 
     override fun onResume() { super.onResume(); panel.refresh(); scroll.requestFocus() }
