@@ -162,7 +162,10 @@ object ChartRenderer {
         val extendedTimes = if (glanceStyle || overlay) emptyList() else state.treatments.filter { it.isExtended }
             .map { it.timeMillis to it.extendedAt(now).until }.filter { (from, to) -> from <= end && to >= start }
         val boluses = marks.filter { it.isBolus }
-        val basals = marks.filter { it.isBasal }
+        // A temporary basal is a sector over its time, as on the phone (Livia, 2026-12-27); the row keeps the reported rates.
+        val sectors = if (glanceStyle || overlay) emptyList() else with(glucowatch.core.TempBasals) { state.treatments.sectors() }
+            .filter { it.start <= end && it.end >= start }
+        val basals = marks.filter { it.isBasal && it.durationMinutes == null }
         val carbs = marks.filter { it.carbs > 0 }
         fun readingAt(timeMillis: Long) = visible.minByOrNull { abs(it.timeMillis - timeMillis) }
             ?.takeIf { abs(it.timeMillis - timeMillis) <= TREATMENT_READING_WINDOW_MS }
@@ -207,6 +210,23 @@ object ChartRenderer {
             paint.color = 0xFFD5D8DA.toInt() and 0x00FFFFFF or 0x28000000
             c.drawRect(0f, yHigh, width.toFloat(), yLow, paint)
             return bmp
+        }
+
+        sectors.forEach { sector ->
+            val from = x(max(sector.start, start)); val to = max(x(min(sector.end, end)), from + stroke)
+            val done = x(now.coerceIn(start, end)).coerceIn(from, to)
+            paint.color = palette.label and 0x00FFFFFF or 0x40000000
+            c.drawRect(from, plot.top, done, plot.bottom, paint)
+            paint.color = palette.label and 0x00FFFFFF or 0x20000000
+            c.drawRect(done, plot.top, to, plot.bottom, paint)
+            if (sector.change == -1) {
+                val hatch = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.label and 0x00FFFFFF or 0x60000000; strokeWidth = max(1f, stroke / 2.5f) }
+                c.save()
+                c.clipRect(from, plot.top, to, plot.bottom)
+                var at = plot.left - plot.height()
+                while (at < to) { c.drawLine(at, plot.bottom, at + plot.height(), plot.top, hatch); at += stroke * if (sector.stopped) 2.5f else 5f }
+                c.restore()
+            }
         }
 
         paint.color = palette.extended and 0x00FFFFFF or 0x38000000
@@ -378,9 +398,10 @@ object ChartRenderer {
             c.drawCircle(cx, cy, stroke * if (glanceStyle) 2.5f else 1.5f, paint)
         }
 
+        val markBounds = mutableListOf<RectF>()
         if (appMarks && last != null) {
             val small = Paint(label).apply { this.textSize = textSize * 0.95f; textAlign = Paint.Align.LEFT; typeface = Typeface.DEFAULT_BOLD }
-            val taken = mutableListOf<RectF>()
+            val taken = markBounds
             fun place(text: String, cx: Float, cy: Float, color: Int) {
                 val w = small.measureText(text)
                 val tx = (cx - w / 2).coerceIn(inset, width - inset - w)
@@ -460,6 +481,20 @@ object ChartRenderer {
             if (tx >= inset && bounds.right <= width - inset && bolusLabelBounds.none { RectF.intersects(it, bounds) }) {
                 outlined(c, text, tx, baseline, markLabel, ink, palette.background)
                 bolusLabelBounds += bounds
+            }
+        }
+        if (labels && amounts) {
+            // At the top of its sector, else at the foot, else one row lower: never over another number.
+            val taken = (bolusLabelBounds + markBounds).toMutableList()
+            last?.let { val cx = x(it.timeMillis); val cy = y(it.mgdl.toDouble()); taken += RectF(cx - stroke * 2, cy - stroke * 2, cx + stroke * 2, cy + stroke * 2) }
+            val tall = markLabel.textSize + stroke
+            sectors.forEach { sector ->
+                val wide = markLabel.measureText(sector.label)
+                val tx = (x(max(sector.start, start)) + stroke).coerceIn(inset, width - inset - wide)
+                val box = listOf(plot.top, plot.bottom - tall, plot.top + tall).map { RectF(tx, it, tx + wide + stroke * 2, it + tall) }
+                    .firstOrNull { box -> taken.none { RectF.intersects(it, box) } } ?: return@forEach
+                outlined(c, sector.label, tx, box.top + markLabel.textSize, markLabel, palette.label, palette.background)
+                taken += box
             }
         }
         if (basals.isNotEmpty()) row(basals, plot.bottom + stroke + bolusRow + basalRow / 2, palette.label) { "B ${it.basalValue().replace(" ", "")}" }

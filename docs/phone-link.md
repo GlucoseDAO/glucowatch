@@ -301,6 +301,10 @@ markers with U for doses and U/h (or percentage adjustment) for temp basal setti
 basal event appears with its age below the chart. Logged doses stay on the phone; basal doses
 are excluded from "last bolus". Previously logged doses keep their original bolus classification.
 
+A temporary basal is a grey sector over the time it ran, on the phone and the watch: plain when raised, hatched when
+lowered, hatched close at 0 %, with "▲ 130 %" or "▼ 60 %" in it. What is still to come is fainter. A pump stop that is
+not a temporary basal has no sector yet.
+
 ## Meals
 
 Home can log what the user ate: **Food**, in the row under the chart, offers **Take a photo**, which opens
