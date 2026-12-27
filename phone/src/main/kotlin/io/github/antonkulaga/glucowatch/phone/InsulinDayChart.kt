@@ -15,9 +15,11 @@ internal class InsulinDayChart(context: android.content.Context,private val poin
     private val changes: List<BasalSpan>,private val from: Long,private val until: Long,private val zone: ZoneId): View(context) {
     /** [value] picks the single measurements to draw; null in the basal's panel. */
     class Panel(val name: String,val unit: String,val set: List<Double?>,val measured: List<DayLines.Band?>,val value: ((InsulinResponse.Estimate)->Double?)?,val none: String) {
+        /** Whether any part of the day has both a measured value and what was set. */
+        val comparable=measured.indices.any { i->measured[i]!=null&&((if(value==null)measured[i]?.beside else set[i])?:0.0)>0 }
         val callout=(if(value==null)DayLines.biggestDelivered(measured) else DayLines.biggest(measured,set))?.text(set.size)
     }
-    init { contentDescription=panels.joinToString(" ") { p->"${p.name} by time of day. "+(p.callout?.let {"Biggest difference: $it."}?:"No difference from the set value to name.") } }
+    init { contentDescription=panels.joinToString(" ") { p->"${p.name} by time of day. "+(p.callout?.let {"Biggest difference: $it."}?:if(p.comparable)"No difference of 5 % or more from the set value." else "No comparable data.") } }
     private fun hour(t: Long)=Instant.ofEpochMilli(t).atZone(zone).toLocalTime().toSecondOfDay()/3600f
     override fun onDraw(c: Canvas) {
         super.onDraw(c)

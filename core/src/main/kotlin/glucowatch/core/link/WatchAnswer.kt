@@ -1,0 +1,23 @@
+package glucowatch.core.link
+
+/**
+ * When the phone answers a watch from what it holds, and how long it may wait otherwise. The watch gives up after 45 s. In
+ * Livia's logs of 27 Dec 2026 it did so in 139 of 366 tries, half of them within 21 s of a new reading that the phone already
+ * had: the answer stood behind a fetch from another source and the forecast for the phone's own warnings.
+ */
+object WatchAnswer {
+    /** A reading younger than this is the newest there is: the next one is not due yet. */
+    const val CURRENT_MS = 270_000L
+    /** Counted from the watch's connection. A fetch not done by then goes on, for the next answer. */
+    const val FETCH_UNTIL_MS = 15_000L
+    /** A forecast not made by then is left out, rather than the reading with it. */
+    const val FORECAST_UNTIL_MS = 25_000L
+
+    fun fromHeld(latestMillis: Long?, now: Long) = latestMillis != null && now - latestMillis in -60_000L until CURRENT_MS
+
+    /** For the phone's refresh log: "request read 0 s; answer ready 3 s, from held readings". */
+    fun steps(connected: Long, read: Long, ready: Long, held: Boolean, fetched: Boolean, forecast: Boolean) =
+        "request read ${(read - connected) / 1000} s; answer ready ${(ready - connected) / 1000} s" +
+            (if (held) "; from held readings" else if (fetched) "; after a fetch" else "; the fetch was not done") +
+            if (forecast) "" else "; the forecast was not done"
+}

@@ -196,7 +196,8 @@ extra wakeups, so it costs no battery of its own. It keeps the last 7 days.
   2 s; answered 9 s", "connected 12 s; no answer 45 s" or "not connected 45 s".
 
 **On the phone (from 0.1.45):** the phone keeps the same kind of log for its own fetches, one line each time it
-fetches from your source. Demo data never fetches, so it writes nothing. A paired watch sends the phone its log
+fetches from your source. It also writes an **answer** line each time it answers a watch; the last column, `link`, says
+where the time went, such as "request read 0 s; answer ready 2 s; from held readings". Demo data never fetches, so it writes nothing. A paired watch sends the phone its log
 about once an hour, after a sync it makes anyway. To read both, open GlucoPhone, then **About**, then
 **Troubleshooting**. **Logs** is the first thing there. It shows the trouble of each device, its battery drain and
 its last refreshes. **Android in Doze** on the phone's lines means that Android had put the phone into its deepest
