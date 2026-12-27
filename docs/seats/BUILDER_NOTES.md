@@ -1884,3 +1884,23 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   basal in exports or dose sums. Try a dual bolus together with a temporary basal in the same pictures.
 - Emulator checks: the shared emulators keep the university proxy as a global setting, and an app then cannot reach a server on the host.
   `jobs/temp-basal/drive.py` clears it for the run and puts it back. Run the core check alone on a node: the IoTDB tests share a port.
+
+## State on 2026-12-27, 21:50 CET
+
+- **Landed for 0.1.48:** the Nightscout basal percent and pump stops, and the Analysis lines (set basal, ISF and ICR with what
+  was measured around them).
+- **Watch delay (RM33):** branch `fix/watch-answer-first`, c62e4d5, pushed, cleared by gluco-astra, handed to the lead to land for
+  0.1.48. The phone answers from a reading under 4.5 minutes old and fetches after; else it fetches for at most 15 s; a forecast
+  not ready by 25 s is left out. Warnings run after the lock is free, on a worker of their own (`core/.../link/WatchWork.kt`,
+  `WatchAnswer.kt`). The phone's log has an `answer` line per request, its `link` column saying where the time went.
+  The cause on a real phone is an inference: read Livia's first log on 0.1.48 for `answer` lines. Neither a slow forecast nor
+  Bluetooth was tested. Each forecast length shares one model run (since 0.1.38); an earlier post of mine said otherwise.
+- **The paired-emulator test** is `$DATA_ROOT/jobs/watch-answer/` (`check.py`, `pair.sbatch`; about 16 minutes, old app then new).
+  What cost four runs: the face's debug build must exist; start the emulators without the proxy variables, or 10.0.2.2 goes to
+  the proxy; start adb before both boots; wait for both and dismiss "isn't responding"; the phone's screen asks its source again
+  only after 60 s, so check the phone holds a reading before relying on it.
+- **Next, in order:** manual pump stops as sectors on the glucose charts, drawn like 0 %, with a dual bolus beside a temporary
+  basal in the pictures; then the app fetching the CareLink CSV report by itself (RM34).
+- **Waiting on Livia:** whether the lines are what was asked for, CSV or typed settings, power saving all day. **On Anton:** night
+  HRV and sleep in shared trials.
+- Worktrees `.worktrees/basal`, `.worktrees/analysis` and `.worktrees/analysis-tests` are mine and go once the watch fix has landed.
