@@ -24,15 +24,16 @@ class InsulinResponseHistoryTest {
     @Test fun temporaryBasalOfUnknownLengthDoesNotHideEveryLaterDay() {
         val (rows,glucose)=days(6)
         assertEquals((0..5).toSet(),daysWithPoints(rows,glucose))
-        // Its own day and the one after stay out: a pump's temporary basal can run for 24 hours.
-        assertEquals(setOf(0,1,4,5),daysWithPoints(rows+temp(start+2*day+10*hour,null),glucose))
+        // No day is hidden (D52); the ones it may have run in say that the basal changed by an amount not known.
+        val result=InsulinResponse.analyse(rows+temp(start+2*day+10*hour,null),glucose)
+        assertEquals((0..5).toSet(),result.estimates.map {((it.time-start)/day).toInt()}.toSet())
+        assertEquals(setOf(2,3),result.estimates.filter {it.basalUnknown}.map {((it.time-start)/day).toInt()}.toSet())
     }
 
-    @Test fun temporaryBasalOfUnknownLengthEndsAtACancelButNotAtASuspend() {
+    @Test fun temporaryBasalOfUnknownLengthEndsAtACancel() {
         val (rows,glucose)=days(6)
         val running=rows+temp(start+2*day+10*hour,null)
-        assertEquals(setOf(0,1,3,4,5),daysWithPoints(running+temp(start+2*day+13*hour,0.0),glucose))
-        val suspend=ExportRow(start+2*day+13*hour,ExportRow.SOURCE_CARELINK,ExportRow.KIND_SUSPEND)
-        assertEquals(setOf(0,1,4,5),daysWithPoints(running+suspend,glucose))
+        fun unknown(rows: List<ExportRow>)=InsulinResponse.analyse(rows,glucose).estimates.filter {it.basalUnknown}.map {((it.time-start)/day).toInt()}.toSet()
+        assertEquals(setOf(2),unknown(running+temp(start+2*day+13*hour,0.0)))
     }
 }

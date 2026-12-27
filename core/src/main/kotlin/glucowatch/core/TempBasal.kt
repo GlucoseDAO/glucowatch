@@ -20,6 +20,26 @@ data class TempBasal(val start: Long, val plannedEnd: Long, val actualEnd: Long?
         ?: ("${formatAmount(factor!! * 100)}%" + (unitsPerHour(scheduled)?.let { " · ${formatAmount(it)} U/h" } ?: ""))
 }
 
+/**
+ * A temporary basal as a chart marks it (Livia, 2026-12-27): from [start] to the end it really had, with [change] 1 above
+ * the pattern's rate, -1 below it, 0 the same, null when the pattern's rate is not known, and never guessed.
+ */
+data class BasalSector(val start: Long, val end: Long, val change: Int?, val stopped: Boolean, val label: String)
+
+/** The temporary basals to mark, oldest first; [profiles] and the rates the pump reported tell a U/h setting's direction. */
+fun List<Treatment>.basalSectors(profiles: List<BasalProfile>): List<BasalSector> {
+    val reported = filter { it.isBasal && it.durationMinutes == null && it.basalRate != null && it.insulin == 0.0 }.sortedBy { it.timeMillis }
+    return tempBasals().filter { it.end > it.start }.map { temp ->
+        val usual = profiles.lastOrNull { it.effective <= temp.start }?.rate(temp.start)?.toDouble()
+            ?: reported.lastOrNull { it.timeMillis <= temp.start && temp.start - it.timeMillis <= 86_400_000L }?.basalRate
+        val share = temp.factor ?: usual?.takeIf { it > 0 }?.let { temp.rate!! / it }
+        val stopped = temp.factor == 0.0 || temp.rate == 0.0
+        val change = if (stopped) -1 else share?.let { if (it > 1.005) 1 else if (it < .995) -1 else 0 }
+        val amount = temp.rate?.let { "${formatAmount(it)} U/h" } ?: "${formatAmount(temp.factor!! * 100, 0)} %"
+        BasalSector(temp.start, temp.end, change, stopped, listOfNotNull(when (change) { 1 -> "▲"; -1 -> "▼"; else -> null }, amount).joinToString(" "))
+    }
+}
+
 /** A basal event that sets or ends a temporary basal: it has a duration, and a zero one only ends. */
 val Treatment.endsTemp: Boolean get() = isBasal && durationMinutes != null
 val Treatment.startsTemp: Boolean get() = endsTemp && durationMinutes!! > 0 && (basalRate != null || basalPercent != null)
@@ -132,11 +152,13 @@ object TempBasals {
 
     /** The same for export rows: a temporary basal, its cancel and a suspend stay once the source stops showing them. */
     fun replaceDay(old: List<ExportRow>, fresh: List<ExportRow>): List<ExportRow> {
-        fun stop(row: ExportRow) = row.kind == ExportRow.KIND_SUSPEND || (row.kind == ExportRow.KIND_TEMP_BASAL && key(row) == null)
+        fun stop(row: ExportRow) = row.isSuspend || (row.kind == ExportRow.KIND_TEMP_BASAL && key(row) == null)
         val known = fresh.filter(::stop).map { it.identity() }.toSet()
         val stopped = old.filter { stop(it) && it.identity() !in known }
         val ends = (old + fresh).filter(::stop).map { it.timeMillis }
-        return carry(old, fresh, ::key, ends) { it.detail != null } + stopped
+        // When delivery went on is told once, by the answer after the stop.
+        val resumed = old.filter { it.isResume && it.identity() !in fresh.filter(ExportRow::isResume).map(ExportRow::identity) }
+        return carry(old, fresh, ::key, ends) { it.detail != null } + stopped + resumed
     }
 
     /**
@@ -151,6 +173,9 @@ object TempBasals {
         temp to if (temp.rate != null || rates.any { it == null } || rates.distinct().size == 1) temp.setting(scheduled(temp.start))
             else "${formatAmount(temp.factor!! * 100)}% · ${formatAmount(rates.minOf { it!! })} to ${formatAmount(rates.maxOf { it!! })} U/h"
     }
+
+    /** [basalSectors], for a caller that names it through this object. */
+    fun List<Treatment>.sectors(profiles: List<BasalProfile> = emptyList()): List<BasalSector> = basalSectors(profiles)
 
     /** [endedBy], for a caller that names it through this object. */
     fun List<Treatment>.ended(suspends: Collection<Long>): List<Treatment> = endedBy(suspends)

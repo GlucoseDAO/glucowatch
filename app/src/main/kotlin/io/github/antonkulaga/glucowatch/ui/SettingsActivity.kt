@@ -327,14 +327,14 @@ class SettingsActivity : Activity() {
         // What the screen showed on opening, after its own corrections; only a change from it is saved.
         opened = fromForm(store.load()).first
         if (intent.getBooleanExtra(EXTRA_FORECAST, false)) {
-            // Sent by Check prediction: the forecast on, the phone's model when the phone is the source,
+            // Sent by Check prediction or Alarms: the forecast on, the phone's model when the phone is the source,
             // and the screen at that section. It is saved when the user goes back.
             if (!prediction.isChecked) {
                 if (DataSource.valueOf(selected(source)) == DataSource.PHONE) check(predictor, PhoneLink.MODEL_ID)
                 prediction.isChecked = true
             }
             scroll.post { scroll.scrollTo(0, forecastLabel.top) }
-            android.widget.Toast.makeText(this, "Choose the forecast, then go back to check it.", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(this, "Choose the forecast, then go back.", android.widget.Toast.LENGTH_LONG).show()
         }
         updateVisibility()
 

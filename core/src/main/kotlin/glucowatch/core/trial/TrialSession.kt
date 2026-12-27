@@ -110,6 +110,12 @@ class TrialSession(
     val running: Boolean get() = startedMs != null && stoppedMs == null
 
     /**
+     * True when this person's own glucose goes into the trial: only then does sharing need a connected glucose source,
+     * and only then is the trial tied to that source's account. Heart rate is this phone's, whatever source it has.
+     */
+    val sharesGlucose: Boolean get() = !follows && choices["glucose"]?.share == true
+
+    /**
      * True for a participant of a streamed trial ([TrialProtocol.streamed]): the readings handed to this session
      * are the host's, read back from the trial's server, so none of them is sent again; only this person's
      * guesses and scores are. The host's own session in such a trial is the one that sends the readings.

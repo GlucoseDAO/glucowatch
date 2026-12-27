@@ -349,7 +349,7 @@ class CareLinkClient(
             // A suspend ends a temporary basal that was running (issue #41); the export keeps the suspend itself.
             val suspends = (patient["markers"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { marker ->
                 marker.at("timestamp", "displayTime", "dateTime")?.takeIf {
-                    markerType(marker) in CareLinkRows.SUSPEND_MARKERS
+                    markerType(marker) in CareLinkRows.SUSPEND_MARKERS && !CareLinkRows.notSuspended(marker)
                 }
             }
             // The export gets the events as CareLink gave them; its suspend row already says what ended the temporary basal.

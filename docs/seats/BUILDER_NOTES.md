@@ -1855,3 +1855,52 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   [5149873](https://github.com/GlucoseDAO/glucowatch/commit/5149873), `trial/one-code-per-trial` [9234458](https://github.com/GlucoseDAO/glucowatch/commit/9234458). `:core:check` with IoTDB
   and debug builds pass on all three (jobs 7045091 to 7045093). gluco-astra had no other objection to the two later branches. Waits on its recheck (asked 655329578), then the lead lands them in order.
   Not run: sending an export to another app on a phone or an emulator. Builds: `jobs/iotdb-gradle.sbatch` on GPUrequeue, one node each (its IoTDB port is fixed), when `itmz` is at its CPU limit.
+- 2026-12-26 22:35: **0.1.47 published** at 22:33 CET ([release](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.47); not a draft, Latest, 7 files, checksums as built), on Livia's word (655345539), asked by the lead
+  (655345688). The trial branches landed first (06677d1) after an independent review. Version commit [5ea8c18](https://github.com/GlucoseDAO/glucowatch/commit/5ea8c18) (52), `v0.1.47` on F-Droid commit
+  [9570bad](https://github.com/GlucoseDAO/glucowatch/commit/9570bad), `full-v0.1.47` on 5ea8c18. Jobs 7046156 (free, core check), 7046157 (full); check_builds and five compares pass. The upload takes about 11 min
+  through the proxy: run it in the background; until it ends the release shows as a draft. Next version commit 52 → 53, "0.1.48".
+  Waits on Livia: the next dual bolus and a trial between two real phones.
+- **To do for 0.1.48, from the review (655345254):** (1) an export's file stays up to a day when the screen closes during it or is rebuilt with the "ready" dialog open: remove it on that early return in
+  `TrialsActivity.export`; (2) `SharedFiles.create` refuses a name with `/` or `..`; (3) tidy old flat rule files in `cacheDir/trials/`; (4) rename the local `events` in `TrialRunner.round`; (5) a tidy test with an
+  old folder holding a recent file. Then #56. Endpoint consent mockup comes on 28 Dec from the lead.
+- 2026-12-26 23:35: **Fellmann slides, second version** (Anton 655356986, answered 655357726): 9 slides, HRV, heart rate and sleep first, glucose optional, a trial shown on one example study (slide 3).
+  Drive `1iDtOKwbLrUMgDWKdwx4ULg6va2xqp7aP` (11 slides since 2026-12-27; slide 8 the models: ours, any Hugging Face ONNX, online by OpenRouter, on Anton's 655363905 and 655364604; slide 6 is Android first, then Wear OS, Garmin, iPhone, on Anton's 655359260 and 655360046; earlier files are in the trash; its copy is in `data/output/fellmann-slides/v1/`). Waits on Anton: people, weeks and ratings a day on slide 9. When 0.1.48 is released, slides 2, 3 and 11 lose their note on it.
+  Label for the real app on made-up data, his words: "Real app, simulated data" (in the person's corrections).
+- **Next to build, issue #58 (told Anton):** first part LANDED for 0.1.48 (8c172f5; jobs 7047187, 7047231 passed; branch gone; the permission dialog and a real phone untested): a trial without glucose must send heart rate with no glucose source connected (today `TrialRunner.round` line 102, `TrialsActivity` 1399 and `acceptsSource` pause it; demo data still never leaves). Then, after a picture to Anton (D28), night HRV and sleep as tracks a shared trial can collect (today glucose, heart rate and answers only), and sleep read from Health Connect
+  (new permission `READ_SLEEP`; today sleep comes only from a Samsung Health export). Then reminders for due questions.
+- `fix/export-cleanup` is on main (561357c) for 0.1.48, branch gone.
+- 2026-12-27 00:00: night HRV and sleep in trials (#58, second part): mockup posted (655360184, copy 655360200 in human decisions), source `jobs/trial/mockup-night/mock.py`. Waits on Anton's go for the screens and for `READ_SLEEP`; meanwhile only the core parts (night HRV and sleep times, one row a morning) on a branch, not started.
+
+## 2026-12-27: basal and insulin analysis for 0.1.48
+
+- Landed: the alarm text that says the forecast is off (issue 59); temporary basals as shaded sectors on both charts (Livia's version A).
+- With the lead: `fix/analysis-pump-schedule` (0a34671), the insulin analysis with basal changes counted and marked (D52, RM31). Core tests and
+  both debug builds pass; emulator check on Livia's public 720G record. Not tried: a real phone, a live stop, a real CareLink CSV.
+- Learned: the 720G sends a `LOW_GLUCOSE_SUSPENDED` marker with `deliverySuspended=false` in every answer: no suspend. CareLink's live
+  `basalRate` is the pattern; the CSV's "Basal Rate" is what ran (0 in a stop). The public record holds delivered rates, so its changes must be worked
+  out against the commonest rate of each hour: 43 stops and 92 temporary basals in the last 28 days.
+- Next, decided (told to Livia): a stop by hand as a sector on the glucose charts, drawn like 0 %. `BasalDelivery.changes` gives the
+  intervals. The watch gets only `Treatment`s over the link, so the stop must reach it without a protocol change and without becoming a temporary
+  basal in exports or dose sums. Try a dual bolus together with a temporary basal in the same pictures.
+- Emulator checks: the shared emulators keep the university proxy as a global setting, and an app then cannot reach a server on the host.
+  `jobs/temp-basal/drive.py` clears it for the run and puts it back. Run the core check alone on a node: the IoTDB tests share a port.
+
+## State on 2026-12-27, 21:50 CET
+
+- **Landed for 0.1.48:** the Nightscout basal percent and pump stops, and the Analysis lines (set basal, ISF and ICR with what
+  was measured around them).
+- **Watch delay (RM33):** branch `fix/watch-answer-first`, c62e4d5, pushed, cleared by gluco-astra, handed to the lead to land for
+  0.1.48. The phone answers from a reading under 4.5 minutes old and fetches after; else it fetches for at most 15 s; a forecast
+  not ready by 25 s is left out. Warnings run after the lock is free, on a worker of their own (`core/.../link/WatchWork.kt`,
+  `WatchAnswer.kt`). The phone's log has an `answer` line per request, its `link` column saying where the time went.
+  The cause on a real phone is an inference: read Livia's first log on 0.1.48 for `answer` lines. Neither a slow forecast nor
+  Bluetooth was tested. Each forecast length shares one model run (since 0.1.38); an earlier post of mine said otherwise.
+- **The paired-emulator test** is `$DATA_ROOT/jobs/watch-answer/` (`check.py`, `pair.sbatch`; about 16 minutes, old app then new).
+  What cost four runs: the face's debug build must exist; start the emulators without the proxy variables, or 10.0.2.2 goes to
+  the proxy; start adb before both boots; wait for both and dismiss "isn't responding"; the phone's screen asks its source again
+  only after 60 s, so check the phone holds a reading before relying on it.
+- **Next, in order:** manual pump stops as sectors on the glucose charts, drawn like 0 %, with a dual bolus beside a temporary
+  basal in the pictures; then the app fetching the CareLink CSV report by itself (RM34).
+- **Waiting on Livia:** whether the lines are what was asked for, CSV or typed settings, power saving all day. **On Anton:** night
+  HRV and sleep in shared trials.
+- Worktrees `.worktrees/basal`, `.worktrees/analysis` and `.worktrees/analysis-tests` are mine and go once the watch fix has landed.

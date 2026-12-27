@@ -89,7 +89,7 @@ internal class TrialRunner(
         // another account never gets them.
         val read = mutableMapOf<Pair<String, String>, List<TrialReading>>()
         val result = mutableMapOf<String, Round>()
-        val events = EventsOnce()
+        val eventsRead = EventsOnce()
         for (entry in running) {
             val session = entry.session ?: continue
             // A copy behind the store (the screen's, after a background round; a background round's, after Stop on the
@@ -98,13 +98,18 @@ internal class TrialRunner(
             val settings = PhoneSettingsStore(context).load()
             val publishes = !entry.localOnly && !session.follows
             // Made-up numbers never leave the phone in a release build (D23); nor does anything with no source connected.
-            // A questionnaire shares no readings, so it needs no source: its answers go whatever the phone is connected to.
-            if (publishes && !entry.trial.questionsOnly && (!settings.connected || settings.demo && !BuildConfig.DEBUG)) {
-                result[entry.id] = Round(0, 0, "Paused: connect your own glucose source to share it. Demo data is never shared.")
-                continue
+            // A questionnaire shares no readings, so its answers go whatever the phone is connected to. A trial this person
+            // gives only heart rate to needs no glucose source (#58), but demo data makes heart rate up too.
+            if (publishes && !entry.trial.questionsOnly) {
+                val paused = when {
+                    settings.demo && !BuildConfig.DEBUG -> "Paused: this phone shows demo data, which is never shared."
+                    session.sharesGlucose && !settings.connected -> "Paused: connect your own glucose source to share it. Demo data is never shared."
+                    else -> null
+                }
+                if (paused != null) { result[entry.id] = Round(0, 0, paused); continue }
             }
             // A shared trial from before sources were pinned takes the one it is sharing now.
-            if (publishes && entry.sourceKey == null) { entry.sourceKey = settings.accountKey; store.saveIfCurrent(entry) }
+            if (publishes && session.sharesGlucose && entry.sourceKey == null) { entry.sourceKey = settings.accountKey; store.saveIfCurrent(entry) }
             if (!entry.acceptsSource(settings.accountKey)) {
                 result[entry.id] = Round(0, 0, if (entry.localOnly) "This solo trial belongs to your previous data source. Switch back to continue, or create a new solo trial."
                     else "Paused: your data source changed since you started sharing. Switch back, or stop and start again to share the new one.")
@@ -143,7 +148,9 @@ internal class TrialRunner(
                     if (!entry.acceptsSource(key)) { sourceChanged = true; break }
                     val got = read.getOrPut(key to rules.track) { readings(rules.track, nowMs - HISTORY_MS) }
                     // The account switched while they were read: they may be either account's, so no trial gets them.
-                    if (PhoneSettingsStore(context).load().accountKey != key) { read.remove(key to rules.track); sourceChanged = true; break }
+                    // Demo data has the key of a phone with no source yet, so choosing it meanwhile is asked apart.
+                    val after = PhoneSettingsStore(context).load()
+                    if (after.accountKey != key || after.demo != settings.demo) { read.remove(key to rules.track); sourceChanged = true; break }
                     got
                 }
                 if (latest == null) continue
@@ -160,9 +167,9 @@ internal class TrialRunner(
             if (kinds.isNotEmpty() && !sourceChanged && session.running && !session.follows) {
                 val key = PhoneSettingsStore(context).load().accountKey
                 if (entry.acceptsSource(key)) {
-                    val got = runCatching { events.get(key, kinds) { events(it, nowMs) } }.getOrNull()
+                    val got = runCatching { eventsRead.get(key, kinds) { events(it, nowMs) } }.getOrNull()
                     // The account switched while they were read: no trial gets them, this one or a later one.
-                    if (PhoneSettingsStore(context).load().accountKey != key) events.forget(key)
+                    if (PhoneSettingsStore(context).load().accountKey != key) eventsRead.forget(key)
                     else got?.forEach { (kind, times) -> session.noteEvents(kind, times, at) }
                 }
             }

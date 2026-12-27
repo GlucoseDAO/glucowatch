@@ -33,6 +33,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.FileProvider
 import glucowatch.alerts.AlarmModel
+import glucowatch.alerts.AlarmModelFix
 import glucowatch.alerts.PredictiveAlarmsPanel
 import glucowatch.core.ExportCollection
 import glucowatch.core.ExportContent
@@ -1482,12 +1483,16 @@ open class MainActivity : Activity() {
             Predictors.all.any { it.id == selected } || selected == OnnxPredictor.ID && modelStore.available
         }
         val name = when (id) {
-            null -> "No prediction model selected"
+            // The phone always has a model chosen: only an imported one can be missing (issue 59).
+            null -> "The imported model is not on this phone"
             OnnxPredictor.ID -> modelStore.origin?.substringBefore(" ·")?.takeIf { '/' in it }
                 ?.let(HuggingFaceModel::choiceLabel) ?: "Imported model"
             else -> Predictors.all.first { it.id == id }.displayName
         }
-        return AlarmModel(id, name, settings.unit)
+        val fix = if (id != null) null else AlarmModelFix(
+            "These alarms need a forecast. Import the model again, or choose another one.", "Open Model",
+        ) { showSection(PhoneDestination.MODEL.section) }
+        return AlarmModel(id, name, settings.unit, fix)
     }
 
     // ---------------------------------------------------------------- today

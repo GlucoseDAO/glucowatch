@@ -58,7 +58,9 @@ External browsers are an explicit fallback and retain control of their own downl
 Source files are kept in `Downloads/GlucoPhone/Raw`, split by provider, and generated reports
 in `Downloads/GlucoPhone/Exports/PDF` and `Exports/CSV`. PDFs open in the built-in offline viewer.
 **More → Insulin analysis** recomputes dated, conditional ISF/ICR response points from live sensor/pump history
-while open. Estimates are not connected into an hourly schedule and do not change dosing settings.
+while open. Three graphs over the day show the basal, ISF and ICR: a dashed line for what is set in the pump, and a white line with a band for
+what the pump gave and what ISF and ICR came out as, with the biggest difference written above. The set ISF and ICR come from an imported CareLink CSV
+report; hours it has no value for are marked. The lines do not change dosing settings.
 **More → Exercise** imports a complete Strava ZIP or individual FIT, GPX and TCX activities,
 including compressed recordings. Search the saved library and open an activity to compare interactive
 pace, heart rate, glucose, bolus and basal charts. Import historical glucose/pump CSVs to compare the
@@ -194,7 +196,8 @@ extra wakeups, so it costs no battery of its own. It keeps the last 7 days.
   2 s; answered 9 s", "connected 12 s; no answer 45 s" or "not connected 45 s".
 
 **On the phone (from 0.1.45):** the phone keeps the same kind of log for its own fetches, one line each time it
-fetches from your source. Demo data never fetches, so it writes nothing. A paired watch sends the phone its log
+fetches from your source. It also writes an **answer** line each time it answers a watch; the last column, `link`, says
+where the time went, such as "request read 0 s; answer ready 2 s; from held readings". Demo data never fetches, so it writes nothing. A paired watch sends the phone its log
 about once an hour, after a sync it makes anyway. To read both, open GlucoPhone, then **About**, then
 **Troubleshooting**. **Logs** is the first thing there. It shows the trouble of each device, its battery drain and
 its last refreshes. **Android in Doze** on the phone's lines means that Android had put the phone into its deepest
