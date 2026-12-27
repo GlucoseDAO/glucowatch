@@ -17,7 +17,11 @@ import glucowatch.core.GlucosePalette
 import glucowatch.core.GlucoseUnit
 import java.util.Locale
 
-data class AlarmModel(val id: String?, val name: String, val unit: GlucoseUnit)
+/** The forecast the alarms read. With none to read, [id] is null, [name] says why, and [fix] is the way out of it. */
+data class AlarmModel(val id: String?, val name: String, val unit: GlucoseUnit, val fix: AlarmModelFix? = null)
+
+/** What to do when there is no forecast to read: a sentence, and a button to the place where it is done. */
+class AlarmModelFix(val help: String, val button: String, val open: () -> Unit)
 
 /** Saved rules and device delivery settings; only complete rules can evaluate. */
 class PredictiveAlarmsPanel(
@@ -37,6 +41,7 @@ class PredictiveAlarmsPanel(
     private val master: Switch
     private val modelName: TextView
     private val status: TextView
+    private val fix: Button
     private var updating = false
     private lateinit var selectedModel: AlarmModel
 
@@ -53,6 +58,7 @@ class PredictiveAlarmsPanel(
         source.addView(text("Prediction model", helperSize, muted = true))
         modelName = text("", bodySize, bold = true).also(source::addView)
         status = text("", helperSize, muted = true).also(source::addView)
+        fix = action("") { selectedModel.fix?.open?.invoke() }.also(source::addView)
         source.addView(action("Notification permission / settings") {
             val activity=context as? android.app.Activity
             if(android.os.Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&activity!=null)
@@ -99,7 +105,7 @@ class PredictiveAlarmsPanel(
         updating = false
         modelName.text = selectedModel.name
         status.text = when {
-            !hasModel -> if (round) "Choose a model in Settings first." else "Choose a model in Model before enabling predictive alarms."
+            !hasModel -> selectedModel.fix?.help.orEmpty()
             !on -> if (round) "Saved. Turn on to customize." else "Your choices are kept. Turn on to customize."
             else -> {
                 val complete=PredictiveAlarmPreferences(context).rules.count {it.enabled&&it.complete}
@@ -107,6 +113,8 @@ class PredictiveAlarmsPanel(
                     "$complete complete rules enabled. "+context.getSharedPreferences("predictive-alarm-runtime",Context.MODE_PRIVATE).getString("status","Waiting for a fresh selected-model forecast.")
             }
         }
+        fix.text = selectedModel.fix?.button.orEmpty()
+        fix.visibility = if (selectedModel.fix != null) View.VISIBLE else View.GONE
         configuration.visibility = if (on) View.VISIBLE else View.GONE
         refreshers.forEach { it() }
         if(!on||!PredictiveAlarmPreferences(context).requested)PredictiveAlarmMonitor.cancel(context,if(!on)"Predictive alarms are off or no model is selected."else"No complete rules are enabled.")
