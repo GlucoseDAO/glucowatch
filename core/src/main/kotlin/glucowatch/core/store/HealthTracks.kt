@@ -14,10 +14,11 @@ object HealthTracks {
         else row.bolusType?:if(row.deliveredFastU==null&&row.deliveredExtendedU!=null)"extended" else ""
     const val PERCENT="percent"
     const val RATE="U/h"
-    /** The number a row gives its track. A temporary basal gives its setting: percent of the schedule, or U/h. */
+    /** The number a row gives its track. A temporary basal gives its setting: percent of the schedule, or U/h.
+     * A row without the flag is a pump's own percent, as in [ExportRow.basalFactor]. */
     fun value(row:ExportRow):Double?=when(signal(row)){
         "glucose"->row.glucoseMgdl?.toDouble();"carbs"->row.carbsG;"basal"->row.basalRateUPerH
-        "temp_basal"->row.basalRateUPerH?:row.basalPercent?.let {if(row.percentOfProfile==true)it else 100+it}
+        "temp_basal"->row.basalRateUPerH?:row.basalPercent?.let {if(row.percentOfProfile==false)100+it else it}
         null->null
         else->row.insulinU
     }?.takeIf {it.isFinite()}

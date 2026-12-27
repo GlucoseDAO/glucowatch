@@ -146,6 +146,15 @@ class TempBasalTest {
         }
     }
 
+    @Test fun `an old row without the percent flag keeps its percent through the store without its original`() {
+        for ((flag, percent) in listOf(null to 130.0, true to 130.0, false to 30.0)) {
+            val row = ExportRow(1_767_225_600_000L, ExportRow.SOURCE_CARELINK, ExportRow.KIND_TEMP_BASAL, basalPercent = percent, percentOfProfile = flag, durationMin = 60.0)
+            val read = HealthTracks.provider(listOf(row), arrived = 1).getValue(ExportRow.SOURCE_CARELINK).single { it.signal == "temp_basal" }.rows
+            val back = HealthTracks.restore("temp_basal", ExportRow.KIND_TEMP_BASAL, row.timeMillis, row.source, emptyList(), read).single()
+            assertEquals(1.3, back.basalFactor!!, 1e-9); assertEquals(130.0, back.basalPercent!!, 1e-9)
+        }
+    }
+
     @Test fun `a temporary basal is stored as an interval to its planned end with its kind`() {
         val rows = HistoricalCsv.parse(csv + "13/10/2026,12:00:00,130,Percent,0:30:00,\n", ExportRow.SOURCE_CARELINK, ZoneId.of("UTC"))
         val track = HealthTracks.provider(rows, arrived = 1).getValue(ExportRow.SOURCE_CARELINK).single { it.signal == "temp_basal" }.rows.single()

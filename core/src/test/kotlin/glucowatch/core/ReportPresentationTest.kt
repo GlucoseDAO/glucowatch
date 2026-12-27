@@ -23,6 +23,8 @@ class ReportPresentationTest {
         assertEquals(25.2, m.scheduledDailyUnits, 1e-9)
         fun value(h: Int, minute: Int) = m.basalTimeline.single { at(1, h, minute) in it.start until it.end }.programmedRate
         assertEquals(2.0, value(5, 45)); assertEquals(1.6, value(6, 30)); assertEquals(.8, value(7, 40))
+        // Nightscout says the change: +30 is 130 % of the pattern.
+        assertEquals(1.3, build(rows() + temp.copy(basalPercent = 30.0, percentOfProfile = false)).basalTimeline.single { at(1, 5, 45) in it.start until it.end }.programmedRate!!, 1e-9)
         assertEquals(200.0, temp.basalPercent); assertNull(temp.insulinU)
     }
     @Test fun `suspend state survives a native row that also carries a basal rate`() {

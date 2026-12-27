@@ -63,6 +63,43 @@ class BasalDeliveryTest {
         assertEquals(1.9, BasalDelivery.rates(live).last().second)
     }
 
+    @Test fun nightscoutGivesAChangeOfThePatternAndAPumpItsShare() {
+        fun delivered(percent: Double, ofProfile: Boolean?) = BasalDelivery.changes(listOf(rate(start - hour, 1.0),
+            temp(start, percent, 60.0).copy(percentOfProfile = ofProfile)), start + 2 * hour).single().delivered!!
+        assertEquals(1.3, delivered(30.0, false), 1e-9); assertEquals(.5, delivered(-50.0, false), 1e-9); assertEquals(0.0, delivered(-100.0, false), 1e-9)
+        assertEquals(1.3, delivered(130.0, true), 1e-9); assertEquals(1.3, delivered(130.0, null), 1e-9)
+        // Backwards too: 1.3 U/h that ran at +30 % is a pattern of 1.0, and the next 1.04 one of 0.8.
+        val ran = listOf(rate(start - hour, 1.0), temp(start, 30.0, 120.0).copy(percentOfProfile = false), rate(start, 1.3), rate(start + hour, 1.04))
+        assertEquals(listOf(1.0, 1.0, .8), BasalDelivery.rates(ran).map { Math.round(it.second * 1000) / 1000.0 })
+        // From a treatment as Nightscout gives it, through the export's row.
+        val row = with(CareLinkRows) { Treatment(start, insulinKind = InsulinKind.BASAL, basalPercent = 30.0, durationMinutes = 60.0).toTempRow() }
+        assertEquals(1.3, row.basalFactor!!, 1e-9)
+    }
+
+    @Test fun aStopEndsATemporaryBasalAndItDoesNotComeBack() {
+        val min = 60_000L
+        fun row(at: Long, stopped: Boolean, live: Boolean) = state(at, stopped).let { if (live) it else it.copy(markerType = null) }
+        for (live in listOf(false, true)) {
+            // 150 % for an hour, stopped at minute 20, on again at minute 30.
+            val stop = if (live) listOf(row(start + 20 * min, true, true), row(start + 25 * min, true, true), row(start + 30 * min, false, true))
+                else listOf(row(start + 20 * min, true, false), row(start + 30 * min, false, false))
+            val rows = listOf(rate(start - hour, 1.0), temp(start, 150.0, 60.0)) + stop
+            val spans = BasalDelivery.changes(rows, start + 3 * hour)
+            assertEquals(listOf(Triple(start, start + 20 * min, 1.5), Triple(start + 20 * min, start + 30 * min, 0.0)), spans.map { Triple(it.start, it.end, it.delivered!!) })
+            assertEquals(listOf(false, true), spans.map { it.stopped }); assertEquals(0.0, spans.sumOf { it.netU }, 1e-9)
+            // Set again after it: that one counts.
+            val again = BasalDelivery.changes(rows + temp(start + 35 * min, 150.0, 30.0), start + 3 * hour)
+            assertEquals(start + 35 * min to start + 65 * min, again.last().start to again.last().end); assertEquals(.25, again.last().netU, 1e-9)
+        }
+        // In a CareLink report, the rate after the stop is the pattern's again.
+        val file = listOf(rate(start - hour, 1.0), temp(start, 150.0, 60.0), rate(start, 1.5), rate(start + 20 * min, 0.0), row(start + 20 * min, true, false),
+            row(start + 30 * min, false, false), rate(start + 30 * min, 1.0))
+        assertTrue(BasalDelivery.rates(file).all { it.second == 1.0 }); assertEquals(2, BasalDelivery.changes(file, start + 3 * hour).size)
+        // Its end unknown: the start stays, marked as a stop.
+        val open = BasalDelivery.changes(listOf(rate(start - hour, 1.0), temp(start, 150.0, 60.0), row(start + 20 * min, true, true)), start + 3 * hour).last()
+        assertTrue(open.unknown && open.stopped); assertEquals(start + 20 * min, open.start)
+    }
+
     @Test fun aLaterNotSuspendedNeverErasesAnEarlierStop() {
         fun roll(old: List<ExportRow>, vararg fresh: ExportRow) = ExportLog.roll(old, fresh.toList(), start + 2 * hour, 30 * 24 * hour)
         var kept = roll(emptyList(), state(start, true)); kept = roll(kept, state(start + 600_000L, false)); kept = roll(kept, bolus)
