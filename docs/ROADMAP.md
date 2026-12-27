@@ -350,18 +350,3 @@ built from documentation and never from a real CareLink answer. Covers [#41](htt
 [#48](https://github.com/GlucoseDAO/glucowatch/issues/48) (basal, ISF and ICR analysis) and
 [#51](https://github.com/GlucoseDAO/glucowatch/issues/51) (insulin analysis, fixed on `main`, to be confirmed on her data).
 Done when her log shows every temporary basal and dual bolus she set read as she set it.
-
-## RM31 — Insulin analysis that uses Livia's pump record, keeps basal changes, and says why it is empty
-
-**State:** urgent, the builder took it on 2026-12-27 for 0.1.48 (Livia, `#glucowatch > general chat`, 655505902, 655506913, 655507872, 655508822)
-**Owner:** builder
-
-Livia's Analysis screen has no point since 11 Dec, although the saved history holds her CareLink data. Cause
-(builder, 655507962): every CareLink answer carries a `LOW_GLUCOSE_SUSPENDED` marker with
-`deliverySuspended=false`, which was saved as a suspend at each refresh, and `InsulinResponse.analyse` skips 6 h
-after a suspend (line 93); it also skips any change of reported rate (line 90), including her daily schedule's
-steps. Her 720G is run by hand, with no automatic basal. Fix: ignore the false suspends, saved ones too; treat
-schedule steps as normal basal; and, by D52, keep windows with real changes (her manual stops and temporary
-basals), with the insulin actually delivered, marked with the change. Points by time of day beside the set
-ISF and ICR. When the graph is still empty the screen says what it read and why.
-Checked on her saved record before release; emulator only until she runs it.
