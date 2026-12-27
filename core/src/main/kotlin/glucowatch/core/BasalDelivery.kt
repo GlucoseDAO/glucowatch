@@ -28,6 +28,8 @@ object BasalDelivery {
         val temps = temps(rows).filter { it.row.basalPercent != null || it.row.basalRateUPerH != null }
         val stops = suspends(rows)
         var usual: Double? = null
+        // Temporary basals whose changed rate the file gave: its later rates in them are what ran too.
+        val ran = HashSet<Temp>()
         return rows.filter { it.kind == ExportRow.KIND_REPORTED_BASAL && it.basalRateUPerH?.let { r -> r.isFinite() && r >= 0 } == true }
             .filterNot { row -> row.basalRateUPerH == 0.0 && stops.any { row.timeMillis >= it.first && row.timeMillis < it.second } }
             .groupBy { it.timeMillis }.toSortedMap()
@@ -39,8 +41,9 @@ object BasalDelivery {
                     if (temp == null || before == null || row.markerType == "BASAL_RATE") return@mapNotNull rate
                     val percent = temp.row.basalPercent
                     val changed = percent?.let { before * it / 100 } ?: temp.row.basalRateUPerH!!
-                    // Nearer to what the change makes of the usual rate than to the usual rate: it is what ran.
-                    if (kotlin.math.abs(rate - changed) >= kotlin.math.abs(rate - before)) rate
+                    // The pump's rates have steps of 0.025 U/h. Another rate than the change gives is a step of the pattern.
+                    if (kotlin.math.abs(rate - changed) <= .026 && kotlin.math.abs(rate - before) > .026) ran += temp
+                    if (temp !in ran) rate
                     else if (percent != null && percent > 0) rate * 100 / percent else null
                 }.distinct().singleOrNull()?.let { usual = it; time to it }
             }
