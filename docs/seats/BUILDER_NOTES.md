@@ -1904,3 +1904,13 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - **Waiting on Livia:** whether the lines are what was asked for, CSV or typed settings, power saving all day. **On Anton:** night
   HRV and sleep in shared trials.
 - Worktrees `.worktrees/basal`, `.worktrees/analysis` and `.worktrees/analysis-tests` are mine and go once the watch fix has landed.
+
+- 2026-12-27 23:41: **0.1.48 published** at 23:40 CET ([release](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.48); not a draft, Latest, 7 files,
+  checksums as built), on Livia's word (655588066), asked by the lead (655588177). The watch fix landed first (2b0029b). Version commit
+  [5519712](https://github.com/GlucoseDAO/glucowatch/commit/5519712) (53), `v0.1.48` on F-Droid commit
+  [8d6fbce](https://github.com/GlucoseDAO/glucowatch/commit/8d6fbce), `full-v0.1.48` on 5519712. Jobs 7056665 (free, core check, home `.gradle-builder-fb`) and
+  7056666 (full, `.gradle-builder-full`); `sign-release-0.1.48.sh`; check_builds and five compares pass. Next version commit 53 → 54, "0.1.49".
+  The forge gate refuses `gh release create` with a shell variable as its repository: write the name out. The free job runs its parts one after
+  another (38 min); split by module it would be about 12.
+- **Waits on Livia:** the first log on 0.1.48 (`answer` lines, `link` column). Then: is a "no answer" on the watch still there, and how long the answers took.
+- To remove: `.worktrees/rel48`, `basal`, `analysis`, `analysis-tests` (all landed). #59 is fixed in 0.1.48 and still open; #58 only in its first part.
