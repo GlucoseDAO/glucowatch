@@ -1,7 +1,11 @@
 package glucowatch.core
 
-/** One stretch with the same basal: [scheduled] is the pump's own pattern in U/h, [delivered] what ran; null is not known. [stopped]: the pump was stopped. */
-data class BasalSpan(val start: Long, val end: Long, val scheduled: Double?, val delivered: Double?, val stopped: Boolean = false) {
+/**
+ * One stretch with the same basal: [scheduled] is the pump's own pattern in U/h, [delivered] what ran; null is not known.
+ * [stopped]: the pump was stopped. [openEnd]: nobody knows when the change ended; [end] is only the longest it can be.
+ */
+data class BasalSpan(val start: Long, val end: Long, val scheduled: Double?, val delivered: Double?, val stopped: Boolean = false,
+    val openEnd: Boolean = false) {
     /** The change is known in kind but not in size: a temporary basal or a suspend whose length or usual rate is missing. */
     val unknown get() = delivered == null || scheduled == null
     /** Units above (or, negative, below) the pattern. */
@@ -78,16 +82,16 @@ object BasalDelivery {
             val i = times.binarySearch(t).let { if (it >= 0) it else -it - 2 }
             return rates.getOrNull(i)?.takeIf { t - it.first <= DAY }?.second
         }
-        class Change(val start: Long, val end: Long, val stop: Boolean, val rate: (Double?) -> Double?)
+        class Change(val start: Long, val end: Long, val stop: Boolean, val open: Boolean, val rate: (Double?) -> Double?)
         val changes = mutableListOf<Change>()
         temps(rows).forEach { (t, start, end) ->
-            changes += Change(start, end, false) { usual ->
+            changes += Change(start, end, false, t.durationMin == null) { usual ->
                 if (t.durationMin == null) null else t.basalFactor.let { share -> if (share == null) t.basalRateUPerH else usual?.let { it * share } }
             }
         }
         val stops = suspends(rows)
         // A suspend comes after them, so that it wins over a temporary basal still set.
-        stops.forEach { (start, end, known) -> changes += Change(start, end, true) { if (known) 0.0 else null } }
+        stops.forEach { (start, end, known) -> changes += Change(start, end, true, !known) { if (known) 0.0 else null } }
         val pulses = rows.filter { it.kind == ExportRow.KIND_BASAL_DELIVERY && it.source == ExportRow.SOURCE_CARELINK && it.insulinU != null }
             .distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
         // An automatic loop gives its basal in small doses, each for the few minutes before it.
@@ -112,8 +116,9 @@ object BasalDelivery {
             if (delivered == null || usual == null || kotlin.math.abs(delivered - usual) > 1e-6) {
                 val last = out.lastOrNull()
                 val stopped = dose == null && change?.stop == true
-                if (last != null && last.end == a && last.scheduled == usual && last.delivered == delivered && last.stopped == stopped) out[out.lastIndex] = last.copy(end = b)
-                else out += BasalSpan(a, b, usual, delivered, stopped)
+                val open = dose == null && change?.open == true
+                if (last != null && last.end == a && last.scheduled == usual && last.delivered == delivered && last.stopped == stopped && last.openEnd == open) out[out.lastIndex] = last.copy(end = b)
+                else out += BasalSpan(a, b, usual, delivered, stopped, open)
             }
         }
         return out

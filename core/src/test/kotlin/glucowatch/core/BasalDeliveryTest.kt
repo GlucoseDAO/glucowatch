@@ -144,4 +144,13 @@ class BasalDeliveryTest {
         assertNull(gave.windows.single().reason)
         assertEquals(InsulinResponse.Reason.TOO_RECENT, InsulinResponse.analyse(listOf(bolus), glucose(), start + hour).windows.single().reason)
     }
+
+    @Test fun aMissingLengthAndAMissingRateAreNotTheSame() {
+        val stop = row(start, ExportRow.KIND_SUSPEND).copy(durationMin = 10.0)
+        val noRate = BasalDelivery.changes(listOf(stop), start + 6 * hour).single()
+        assertTrue(noRate.unknown); assertFalse(noRate.openEnd); assertEquals(0.0, noRate.delivered); assertNull(noRate.scheduled)
+        assertTrue(BasalDelivery.changes(listOf(rate(start - hour, 1.0), stop.copy(durationMin = null)), start + 6 * hour).single().openEnd)
+        val share = BasalDelivery.changes(listOf(temp(start, 150.0, 60.0)), start + 6 * hour).single()
+        assertTrue(share.unknown); assertFalse(share.openEnd)
+    }
 }
