@@ -350,3 +350,33 @@ built from documentation and never from a real CareLink answer. Covers [#41](htt
 [#48](https://github.com/GlucoseDAO/glucowatch/issues/48) (basal, ISF and ICR analysis) and
 [#51](https://github.com/GlucoseDAO/glucowatch/issues/51) (insulin analysis, fixed on `main`, to be confirmed on her data).
 Done when her log shows every temporary basal and dual bolus she set read as she set it.
+
+## RM32 — Set basal, ISF and ICR as lines on Analysis, with the measured values around them
+
+**State:** urgent, the builder builds picture A since 2026-12-27 (Livia 655548154, 655548384; picture 655549090)
+**Owner:** builder
+
+The set values as step lines over the day, the measured value as a line with a band, the biggest difference
+written at the top; hours with no recorded setting marked, not left blank. Basal "measured" is what the pump gave.
+
+## RM33 — The watch link got worse in 0.1.47: the watch waits 45 s for an answer the phone never logs
+
+**State:** urgent, asked of the builder on 2026-12-27 (Livia's 0.1.47 logs, 655548259)
+**Owner:** builder
+
+Since the watch took 0.1.47 (27 Dec 01:16): 139 of 366 watch tries "GlucoPhone did not answer", against 60 of 358 on
+0.1.46. 135 connected and waited the full 45 s; for 136 of the 141 failed tries no watch-triggered fetch is in the phone log
+within the minute before; 122 while the watch dozed. Readings mostly stayed fresh (4 at 15 min or older, longest gap
+47 min). Find where the request is lost, compare with the 0.1.46 link code, and check it on the paired emulators.
+
+## RM34 — Fetch the CareLink CSV report by itself, with the patient's own login
+
+**State:** after RM32; research done 2026-12-27
+**Owner:** builder
+
+Undocumented CareLink routes on the account's host, Bearer token of the existing session (never a second sign-in,
+which ends the phone's session): `GET /patient/users/me` (id), `POST /patient/reports/generateReport`
+(reportFileFormat CSV), poll `reportStatus`, `GET reportCsv`. Patient accounts only. Shown working by the open Android
+app Sukrara on an EU account on 13 Dec 2026 (its docs/52-carelink-history.md). Gives the ISF and ICR in force at each
+bolus wizard use and basal rate changes; the full schedules seem to be only in the Device Settings report (PDF).
+EU files use `;`, decimal commas and mmol/L.
