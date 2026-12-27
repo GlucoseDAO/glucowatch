@@ -368,7 +368,9 @@ Since the watch took 0.1.47 (27 Dec 01:16): 139 of 366 watch tries "GlucoPhone d
 0.1.46. 135 connected and waited the full 45 s. The phone did start a fetch for 135 of them, but late (half more
 than 31 s after the watch's try), and it usually ended before 43 s, yet nothing reached the watch by 45 s (builder,
 655553016; my first reading missed the late fetches). The link code did not change in 0.1.47; 0.1.46 shows the same, less
-often. All failures while the watch reported no network. First try: answer at once with held readings, fetch after. Find where the request is lost, compare with the 0.1.46 link code, and check it on the paired emulators.
+often. All failures while the watch reported no network. First try: answer at once with held readings, fetch after. Count as missed only a reading the phone held and the watch did not
+get (Livia, 655556703): 132 of 139 failures qualify, each caught up at the next try; the only stale stretch (27 Dec
+12:00 to 12:25) was her sensor change, with no newer reading on the phone either. Find where the request is lost, compare with the 0.1.46 link code, and check it on the paired emulators.
 
 ## RM34 — Fetch the CareLink CSV report by itself, with the patient's own login
 
