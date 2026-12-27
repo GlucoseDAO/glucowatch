@@ -1,7 +1,7 @@
 package glucowatch.core
 
-/** One stretch with the same basal: [scheduled] is the pump's own pattern in U/h, [delivered] what ran; null is not known. */
-data class BasalSpan(val start: Long, val end: Long, val scheduled: Double?, val delivered: Double?) {
+/** One stretch with the same basal: [scheduled] is the pump's own pattern in U/h, [delivered] what ran; null is not known. [stopped]: the pump was stopped. */
+data class BasalSpan(val start: Long, val end: Long, val scheduled: Double?, val delivered: Double?, val stopped: Boolean = false) {
     /** The change is known in kind but not in size: a temporary basal or a suspend whose length or usual rate is missing. */
     val unknown get() = delivered == null || scheduled == null
     /** Units above (or, negative, below) the pattern. */
@@ -51,14 +51,21 @@ object BasalDelivery {
 
     private data class Temp(val row: ExportRow, val start: Long, val end: Long)
 
-    /** Temporary basals: the next one or a cancel ends one; without a length it can run for a day, by an amount not known. */
+    /**
+     * Temporary basals: the next one, a cancel or a stop of the pump ends one, and it does not come back when delivery goes on
+     * (as [endedBy] does for the charts); without a length it can run for a day, by an amount not known.
+     */
     private fun temps(rows: List<ExportRow>): List<Temp> {
         val temps = rows.filter { it.kind == ExportRow.KIND_TEMP_BASAL }.sortedBy { it.timeMillis }
+        val stops = suspends(rows)
+        // Read live, one stop is a row for each answer: only the first is its start.
+        val stopped = stops.filter { s -> stops.none { it.first < s.first && it.second >= s.first } }.map { it.first }
         return temps.mapIndexedNotNull { i, t ->
             val next = temps.drop(i + 1).firstOrNull { it.timeMillis > t.timeMillis }?.timeMillis ?: Long.MAX_VALUE
+            val stop = stopped.filter { it > t.timeMillis }.minOrNull() ?: Long.MAX_VALUE
             val length = t.durationMin
             if (length != null && length <= 0) null
-            else Temp(t, t.timeMillis, minOf(next, t.timeMillis + (length?.let { (it * 60_000).toLong() } ?: DAY)))
+            else Temp(t, t.timeMillis, minOf(next, stop, t.timeMillis + (length?.let { (it * 60_000).toLong() } ?: DAY)))
         }
     }
 
@@ -71,16 +78,16 @@ object BasalDelivery {
             val i = times.binarySearch(t).let { if (it >= 0) it else -it - 2 }
             return rates.getOrNull(i)?.takeIf { t - it.first <= DAY }?.second
         }
-        class Change(val start: Long, val end: Long, val rate: (Double?) -> Double?)
+        class Change(val start: Long, val end: Long, val stop: Boolean, val rate: (Double?) -> Double?)
         val changes = mutableListOf<Change>()
         temps(rows).forEach { (t, start, end) ->
-            changes += Change(start, end) { usual ->
+            changes += Change(start, end, false) { usual ->
                 if (t.durationMin == null) null else t.basalFactor.let { share -> if (share == null) t.basalRateUPerH else usual?.let { it * share } }
             }
         }
         val stops = suspends(rows)
         // A suspend comes after them, so that it wins over a temporary basal still set.
-        stops.forEach { (start, end, known) -> changes += Change(start, end) { if (known) 0.0 else null } }
+        stops.forEach { (start, end, known) -> changes += Change(start, end, true) { if (known) 0.0 else null } }
         val pulses = rows.filter { it.kind == ExportRow.KIND_BASAL_DELIVERY && it.source == ExportRow.SOURCE_CARELINK && it.insulinU != null }
             .distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
         // An automatic loop gives its basal in small doses, each for the few minutes before it.
@@ -104,8 +111,9 @@ object BasalDelivery {
             }
             if (delivered == null || usual == null || kotlin.math.abs(delivered - usual) > 1e-6) {
                 val last = out.lastOrNull()
-                if (last != null && last.end == a && last.scheduled == usual && last.delivered == delivered) out[out.lastIndex] = last.copy(end = b)
-                else out += BasalSpan(a, b, usual, delivered)
+                val stopped = dose == null && change?.stop == true
+                if (last != null && last.end == a && last.scheduled == usual && last.delivered == delivered && last.stopped == stopped) out[out.lastIndex] = last.copy(end = b)
+                else out += BasalSpan(a, b, usual, delivered, stopped)
             }
         }
         return out

@@ -87,6 +87,14 @@ internal class InsulinDayChart(context: android.content.Context,private val poin
                         c.drawLine(x(hour(end)),y(rate),x(hour(end)),y(next.second),line(Brand.MUTED,2f)) }
                 }
                 spans.forEach { s->s.delivered?.let {step(s.start,s.end,it,line(Brand.TEXT,4f))} }
+                // Of a length nobody knows, only the start is drawn: no bar, which would claim one.
+                var before: BasalSpan?=null
+                val open=spans.filter {it.unknown}.filter { s->(before?.let {it.end==s.start&&it.stopped==s.stopped}!=true).also {before=s} }.filter {it.start>=from}
+                open.forEach { s->
+                    val px=x(hour(s.start));val py=y(if(s.stopped)0.0 else s.scheduled?:0.0)
+                    c.drawLine(px,py-6*d,px,py+6*d,line(Brand.TEXT,2f));c.drawText("?",px+4*d,py-4*d,words(Brand.TEXT,13f))
+                }
+                if(open.isNotEmpty()) { val said="?: length unknown";val p=words(Brand.MUTED,11f);c.drawText(said,right-p.measureText(said),top-9*d,p) }
                 if(highest==null)c.drawText("No basal rate in this span",left+8*d,(top+bottom)/2-7*d,words(Brand.MUTED,13f))
             }
         }

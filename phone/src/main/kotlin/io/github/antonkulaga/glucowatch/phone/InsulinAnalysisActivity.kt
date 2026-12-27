@@ -145,6 +145,14 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
             LinearLayout.LayoutParams(-1,(480*resources.displayMetrics.density).toInt()))
         text("Line: set in the pump. Circle: measured. ▲ or ▼: measured while the basal ran above or below the pump's pattern. Hollow: still changing. In the basal panel the thin line is the pattern and the thick line is what ran.",14f,true)
         if(set.values.all {hours->hours.all {it==null}})text("The set ISF and ICR are not in your data. CareLink's live connection does not send them; a CareLink CSV report has them (Export, CareLink).",14f,true)
+        // A stop whose end nobody saw is said with its start: it is not in any sum.
+        data.response.basalChanges.filter {it.stopped&&it.end>since&&it.start<now}.let { stops->
+            stops.filterIndexed { i,s->s.unknown&&stops.getOrNull(i-1)?.let {it.end==s.start&&it.unknown}!=true }.map { s->
+                // Seen for a while before the answers ended: said from its first moment.
+                var i=stops.indexOf(s);while(i>0&&stops[i-1].end==stops[i].start)i--
+                stops[i].start
+            }.distinct().filter {it>=since}.takeLast(5).forEach {text("Pump stopped ${stamp(it)}, length unknown.",14f)}
+        }
         read(data,since,now,span).forEach {text(it,14f)}
         if(points.isNotEmpty()) {
             text("Latest value of each bolus or meal",18f)
