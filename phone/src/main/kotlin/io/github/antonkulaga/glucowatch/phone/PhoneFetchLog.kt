@@ -79,15 +79,21 @@ object PhoneFetchLog {
     fun lines(file: File, now: Long = System.currentTimeMillis()): List<String> =
         runCatching { if (file.isFile) FetchLogText.recent(file.readLines(), now) else emptyList() }.getOrDefault(emptyList())
 
-    /** One line for a fetch from the phone's source that began at [started], started by [trigger]. */
+    /**
+     * Fetches and answers to a watch together took about 120 KB a day in one person's log (27 Dec 2026), and a trim keeps
+     * half of this: a week.
+     */
+    private const val PHONE_MAX_BYTES = 2_000_000L
+
+    /** One line for a fetch from the phone's source that began at [started], started by [trigger]; or, as "answer", for one answer to a watch, with its [steps]. */
     @Synchronized
-    fun record(context: Context, trigger: String, state: PhoneState, started: Long, now: Long = System.currentTimeMillis()) {
+    fun record(context: Context, trigger: String, state: PhoneState, started: Long, now: Long = System.currentTimeMillis(), steps: String = "") {
         runCatching {
             val f = phoneFile(context)
             if (!f.exists()) f.writeText(FetchLogText.HEADER + "\n")
-            f.appendText(line(context, trigger, state, started, now) + "\n")
+            f.appendText(line(context, trigger, state, started, now, steps) + "\n")
             // Past the size cap or past a week at its first line: a week's rows at most, on each write.
-            if (FetchLogText.needsTrim(f.bufferedReader().use { it.readLine(); it.readLine() }, f.length(), now)) f.writeText(FetchLogText.trimmed(f.readLines(), now).joinToString("\n", postfix = "\n"))
+            if (FetchLogText.needsTrim(f.bufferedReader().use { it.readLine(); it.readLine() }, f.length(), now, maxBytes = PHONE_MAX_BYTES)) f.writeText(FetchLogText.trimmed(f.readLines(), now, maxBytes = PHONE_MAX_BYTES).joinToString("\n", postfix = "\n"))
         }.onFailure { Log.w("GlucoFetchLog", "could not write the phone's refresh log", it) }
     }
 
@@ -99,7 +105,7 @@ object PhoneFetchLog {
         replace(f, merged)
     }
 
-    private fun line(context: Context, trigger: String, state: PhoneState, started: Long, now: Long): String {
+    private fun line(context: Context, trigger: String, state: PhoneState, started: Long, now: Long, steps: String): String {
         val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = battery?.let {
             val l = it.getIntExtra(BatteryManager.EXTRA_LEVEL, -1); val s = it.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
@@ -113,7 +119,7 @@ object PhoneFetchLog {
             FetchLogText.format(started), trigger, state.settings.source.name.lowercase(), result, age,
             network(context), level, plugged, power?.isDeviceIdleMode ?: false, power?.isPowerSaveMode ?: false,
             "", "", state.latest?.let { FetchLogText.format(it.timeMillis) }.orEmpty(),
-            state.settings.extras.joinToString("+") { it.name.lowercase() }, "", "", ((now - started) / 1000).toString(), "",
+            state.settings.extras.joinToString("+") { it.name.lowercase() }, "", "", ((now - started) / 1000).toString(), FetchLogText.field(steps),
         ).joinToString(",")
     }
 

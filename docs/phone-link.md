@@ -99,14 +99,18 @@ selection, `upstream` changes and the watch replaces its cache
 instead of merging. The watch's own cache rule still applies: `Settings.accountKey` is
 `phone:<phone id>`, so a new pairing with another phone starts empty.
 
-The phone merges its glucose source with its additional insulin sources before it answers, so
+The phone merges what it holds from its glucose source and its additional insulin sources, so
 one sync carries both: Dexcom readings next to CareLink boluses, basal and active insulin. With
 the source **Phone app**, the watch offers no additional sources of its own. A CareLink extra on
 the watch would have to take the phone's sign-in, which cannot live on both devices. When one of
 the phone's sources fails, the sync still relays what the others returned; the watch shows the
 phone's error but does not record it as a failure of its own network.
 
-A sync makes the phone fetch, unless its last fetch is under 30 s old. While the phone dashboard
+A sync makes the phone fetch, unless its last fetch is under 30 s old. When the phone already holds a reading less
+than 4.5 minutes old, it answers with what it holds and fetches after the answer, so insulin that comes in with that
+fetch reaches the watch with its next sync. Otherwise it fetches first, for at most 15 s from the watch's connection;
+a slower fetch goes on for the next answer. A forecast not ready 25 s after the connection is left out of that answer.
+The phone works out its own warnings after the answer, or after 25 s. While the phone dashboard
 is visible, it also checks for updates every minute and when reopened. This polling stops when
 the dashboard is hidden. Glucose older than ten minutes is grey and labelled **STALE**; a
 successful request does not make an old reading current. The watch waits up to 45 s for an
@@ -118,7 +122,10 @@ refresh logs of 24 Dec 2026, in 140 of the watch's 158 "GlucoPhone did not answe
 starting a median 48 s after the watch asked, after the watch had given up. With the wake lock (0.1.46), the same
 person's log of 25 and 26 Dec 2026 has 6 such failures in 203 requests over 16 hours and no gap above 30 minutes; before
 the update it was 308 of 505. Whether the six had no connection or no answer the log could not tell; its `link` column
-now does.
+now does. In the same person's log of 27 Dec 2026 (0.1.47), 139 of 366 tries got no answer, half of them within 21 s
+of a new reading. The likely cause, read from the code and not measured on a phone, is that the answer waited for a fetch
+from CareLink and for the forecast behind the phone's own warnings; the order above is the change made for it. The
+phone's log now has an `answer` line for each request, with the time until its answer was ready.
 
 ## Night beats from the watch
 

@@ -49,6 +49,8 @@ object LockScreenGlucose {
             return
         }
         val notification = build(context, state)
+        // Its forecast can take seconds: a source changed meanwhile gets no glucose of the old one.
+        if (PhoneSettingsStore(context).load().configurationKey != state.settings.configurationKey) return
         when {
             notification == null -> manager.cancel(OWN_ID)
             LinkService.active -> { manager.cancel(OWN_ID); manager.notify(LinkService.NOTIFICATION_ID, notification) }
