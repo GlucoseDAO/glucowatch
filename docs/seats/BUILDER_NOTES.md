@@ -1870,3 +1870,17 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   (new permission `READ_SLEEP`; today sleep comes only from a Samsung Health export). Then reminders for due questions.
 - `fix/export-cleanup` is on main (561357c) for 0.1.48, branch gone.
 - 2026-12-27 00:00: night HRV and sleep in trials (#58, second part): mockup posted (655360184, copy 655360200 in human decisions), source `jobs/trial/mockup-night/mock.py`. Waits on Anton's go for the screens and for `READ_SLEEP`; meanwhile only the core parts (night HRV and sleep times, one row a morning) on a branch, not started.
+
+## 2026-12-27: basal and insulin analysis for 0.1.48
+
+- Landed: the alarm text that says the forecast is off (issue 59); temporary basals as shaded sectors on both charts (Livia's version A).
+- With the lead: `fix/analysis-pump-schedule` (0a34671), the insulin analysis with basal changes counted and marked (D52, RM31). Core tests and
+  both debug builds pass; emulator check on Livia's public 720G record. Not tried: a real phone, a live stop, a real CareLink CSV.
+- Learned: the 720G sends a `LOW_GLUCOSE_SUSPENDED` marker with `deliverySuspended=false` in every answer: no suspend. CareLink's live
+  `basalRate` is the pattern; the CSV's "Basal Rate" is what ran (0 in a stop). The public record holds delivered rates, so its changes must be worked
+  out against the commonest rate of each hour: 43 stops and 92 temporary basals in the last 28 days.
+- Next, decided (told to Livia): a stop by hand as a sector on the glucose charts, drawn like 0 %. `BasalDelivery.changes` gives the
+  intervals. The watch gets only `Treatment`s over the link, so the stop must reach it without a protocol change and without becoming a temporary
+  basal in exports or dose sums. Try a dual bolus together with a temporary basal in the same pictures.
+- Emulator checks: the shared emulators keep the university proxy as a global setting, and an app then cannot reach a server on the host.
+  `jobs/temp-basal/drive.py` clears it for the run and puts it back. Run the core check alone on a node: the IoTDB tests share a port.
