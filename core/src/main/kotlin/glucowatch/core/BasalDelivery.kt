@@ -39,12 +39,12 @@ object BasalDelivery {
                 same.mapNotNull { row ->
                     val rate = row.basalRateUPerH!!
                     if (temp == null || before == null || row.markerType == "BASAL_RATE") return@mapNotNull rate
-                    val percent = temp.row.basalPercent
-                    val changed = percent?.let { before * it / 100 } ?: temp.row.basalRateUPerH!!
+                    val factor = temp.row.basalFactor
+                    val changed = factor?.let { before * it } ?: temp.row.basalRateUPerH!!
                     // The pump's rates have steps of 0.025 U/h. Another rate than the change gives is a step of the pattern.
                     if (kotlin.math.abs(rate - changed) <= .026 && kotlin.math.abs(rate - before) > .026) ran += temp
                     if (temp !in ran) rate
-                    else if (percent != null && percent > 0) rate * 100 / percent else null
+                    else if (factor != null && factor > 0) rate / factor else null
                 }.distinct().singleOrNull()?.let { usual = it; time to it }
             }
     }
@@ -75,7 +75,7 @@ object BasalDelivery {
         val changes = mutableListOf<Change>()
         temps(rows).forEach { (t, start, end) ->
             changes += Change(start, end) { usual ->
-                if (t.durationMin == null) null else t.basalPercent?.let { p -> usual?.let { it * p / 100 } } ?: t.basalRateUPerH?.takeIf { t.basalPercent == null }
+                if (t.durationMin == null) null else t.basalFactor.let { share -> if (share == null) t.basalRateUPerH else usual?.let { it * share } }
             }
         }
         val stops = suspends(rows)

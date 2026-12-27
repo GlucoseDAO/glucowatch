@@ -58,6 +58,12 @@ data class ExportRow(
     /** The moment delivery went on after a suspend: a CareLink CSV's own state, or a live answer that says so after one. */
     val isResume: Boolean get() = kind == KIND_SUSPEND && detail?.contains(RESUMED) == true
 
+    /**
+     * The share of the pattern's rate a percent setting gives: 1.3 for a pump's 130 %, and for Nightscout's +30, which is a
+     * change and says so with [percentOfProfile] false. A row without that flag is a pump's own.
+     */
+    val basalFactor: Double? get() = basalPercent?.let { if (percentOfProfile == false) 1 + it / 100 else it / 100 }?.coerceAtLeast(0.0)
+
     /** The chart's reading, when this row is a usable sensor glucose. */
     fun toReading(): GlucoseReading? {
         val mgdl = glucoseMgdl ?: return null

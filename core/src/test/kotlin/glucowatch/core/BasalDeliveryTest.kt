@@ -63,6 +63,19 @@ class BasalDeliveryTest {
         assertEquals(1.9, BasalDelivery.rates(live).last().second)
     }
 
+    @Test fun nightscoutGivesAChangeOfThePatternAndAPumpItsShare() {
+        fun delivered(percent: Double, ofProfile: Boolean?) = BasalDelivery.changes(listOf(rate(start - hour, 1.0),
+            temp(start, percent, 60.0).copy(percentOfProfile = ofProfile)), start + 2 * hour).single().delivered!!
+        assertEquals(1.3, delivered(30.0, false), 1e-9); assertEquals(.5, delivered(-50.0, false), 1e-9); assertEquals(0.0, delivered(-100.0, false), 1e-9)
+        assertEquals(1.3, delivered(130.0, true), 1e-9); assertEquals(1.3, delivered(130.0, null), 1e-9)
+        // Backwards too: 1.3 U/h that ran at +30 % is a pattern of 1.0, and the next 1.04 one of 0.8.
+        val ran = listOf(rate(start - hour, 1.0), temp(start, 30.0, 120.0).copy(percentOfProfile = false), rate(start, 1.3), rate(start + hour, 1.04))
+        assertEquals(listOf(1.0, 1.0, .8), BasalDelivery.rates(ran).map { Math.round(it.second * 1000) / 1000.0 })
+        // From a treatment as Nightscout gives it, through the export's row.
+        val row = with(CareLinkRows) { Treatment(start, insulinKind = InsulinKind.BASAL, basalPercent = 30.0, durationMinutes = 60.0).toTempRow() }
+        assertEquals(1.3, row.basalFactor!!, 1e-9)
+    }
+
     @Test fun aLaterNotSuspendedNeverErasesAnEarlierStop() {
         fun roll(old: List<ExportRow>, vararg fresh: ExportRow) = ExportLog.roll(old, fresh.toList(), start + 2 * hour, 30 * 24 * hour)
         var kept = roll(emptyList(), state(start, true)); kept = roll(kept, state(start + 600_000L, false)); kept = roll(kept, bolus)

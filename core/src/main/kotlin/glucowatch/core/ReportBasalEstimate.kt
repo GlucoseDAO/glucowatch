@@ -47,7 +47,7 @@ data class ReportBasalEstimate(val intervals: List<ReportBasalInterval>, val ass
                         var programmed = baseline; var change = ReportBasalChange.SCHEDULED
                         temps.lastOrNull { it.timeMillis <= start }?.let { temp ->
                             if (start < temp.timeMillis+(temp.durationMin!!*60_000).toLong()) {
-                                (temp.basalPercent?.let { baseline*it/100 } ?: temp.basalRateUPerH)?.let { programmed=it;change=ReportBasalChange.TEMPORARY }
+                                (temp.basalFactor?.let { baseline*it } ?: temp.basalRateUPerH)?.let { programmed=it;change=ReportBasalChange.TEMPORARY }
                             }
                         }
                         states.lastOrNull { it.first <= start }?.let { if (it.second != "NORMAL_PUMPING") { programmed=0.0;change=ReportBasalChange.SUSPENDED } }

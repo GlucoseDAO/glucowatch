@@ -131,7 +131,7 @@ class ReportPresentation private constructor(
                     var value = baseline; var change = ReportBasalChange.SCHEDULED
                     temps.lastOrNull { it.timeMillis <= a }?.let { temp ->
                         if (a < temp.timeMillis + (temp.durationMin!! * 60_000).toLong()) {
-                            val setting = temp.basalPercent?.let { baseline * it / 100 } ?: temp.basalRateUPerH
+                            val setting = temp.basalFactor?.let { baseline * it } ?: temp.basalRateUPerH
                             if (setting != null) { value = setting; change = ReportBasalChange.TEMPORARY }
                         }
                     }
