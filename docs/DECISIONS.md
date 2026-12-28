@@ -659,3 +659,13 @@ Decided: the phone starts on the GlucoseDAO model when it is downloaded, otherwi
 phone's forecast when the phone is its source, otherwise on Koopman; a forecast the user chose is never replaced,
 by an update or by a screen that turns the forecast on. Rejected: Linear as the starting forecast. The shipped
 Koopman beats the linear trend (D33). Built by the builder.
+
+## D54 — The watch shows the last forecast while a new one is late; the alarms use only a current one (2026-12-28)
+
+Livia, of the watch's empty forecast while the phone's forecast is slow: "we can display a prediction one value old
+... even if it doesn't have the latest prediction we can have a display not a blank space" (655745663, typos
+corrected). Decided: while a new forecast is late, the watch keeps drawing the last forecast it got, for the same
+phone account, at most one reading older than the newest, drawn from its own start time; the forecast alarms read
+only a forecast that starts from the latest reading. Why: a blank space tells the wearer less than a forecast five
+minutes old, while an alarm from an old curve could warn or stay silent on the wrong basis (astra, 655643141).
+Rejected: no forecast at all until a current one arrives (the builder's first design, 655743605). Built by the builder.
