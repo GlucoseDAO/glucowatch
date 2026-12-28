@@ -230,7 +230,7 @@ class MainActivity : Activity() {
             p == null && fromLoop -> "No fresh loop forecast"
             p == null && fromPhone -> "No fresh phone forecast"
             p == null -> ""
-            state.earlier != null -> "${unit.format(p.mgdl)} in $minutes min  ·  from ${clockTime(state.earlierAt)}"
+            state.earlier != null -> "${unit.format(p.mgdl)} in $minutes min\nfrom ${clockTime(state.earlierAt)}"
             else -> "${unit.format(p.mgdl)} in $minutes min" + if (fromLoop) "  ·  ${loop?.forecastName ?: "loop"}" else ""
         }
         forecast.visibility = if (forecast.text.isEmpty()) View.GONE else View.VISIBLE

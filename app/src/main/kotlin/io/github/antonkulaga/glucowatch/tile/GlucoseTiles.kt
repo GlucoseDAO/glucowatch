@@ -112,7 +112,7 @@ abstract class GlucoseTile : TileService() {
 
     protected fun forecast(state: GlucoseState, size: Float = 13f): LayoutElementBuilders.LayoutElement? =
         state.shown?.points?.lastOrNull()?.let { p ->
-            text("${state.settings.unit.format(p.mgdl)} in ${state.forecastMinutes} min" + if (state.earlier == null) "" else " · from ${clockTime(state.earlierAt)}", size, palette.forecast)
+            text("${state.settings.unit.format(p.mgdl)} in ${state.forecastMinutes} min" + if (state.earlier == null) "" else " (${clockTime(state.earlierAt)})", size, palette.forecast)
         }
 
     /** The chart as a PNG at the screen's pixel width, [share] of the screen height tall. */
