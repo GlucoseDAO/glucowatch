@@ -145,6 +145,8 @@ class SettingsActivity : Activity() {
         }
 
         source = radios(DataSource.entries.map { it.name to it.label }, s.source.name)
+        // A new install shows Demo data checked before anyone chose it, so a tap there changes nothing on the screen.
+        source.findViewWithTag<View>(DataSource.DEMO.name).setOnClickListener { demoTapped = true }
         username = EditText(this).apply {
             hint = "Dexcom username / email"; setText(s.username); isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
@@ -345,6 +347,9 @@ class SettingsActivity : Activity() {
 
     /** The form as it stood when the screen opened; null until then. */
     private var opened: Settings? = null
+
+    /** Demo data was tapped, also where it was checked already: the person's own choice of it. */
+    private var demoTapped = false
 
     /**
      * Settings are saved whenever this screen is left: Back, a swipe, or a screen opened from here.
@@ -711,7 +716,7 @@ class SettingsActivity : Activity() {
             proxyResult.text = "⚠ $it"
             android.widget.Toast.makeText(applicationContext, "Proxy not saved: $it", android.widget.Toast.LENGTH_LONG).show()
         }
-        if (!force && new == start) return null
+        if (!force && new == start && !(demoTapped && new.demo && !old.demo)) return null
         if (new != old) {
             if (new.accountKey != old.accountKey) GlucoseRepository(this).clearCache()
             store.save(new)
