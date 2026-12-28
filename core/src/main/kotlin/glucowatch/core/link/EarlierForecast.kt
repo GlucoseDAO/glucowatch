@@ -30,7 +30,7 @@ object EarlierForecast {
     }
 }
 
-/** A phone forecast as the watch keeps it: with the reading it was made from, and whether the phone sent it in place of a current one. */
+/** A phone forecast as the watch keeps it: with the reading it was made from, and whether it only stands in for a current one. */
 data class HeldForecast(val prediction: Prediction, val origin: Long, val mgdl: Int, val replaced: Boolean) {
     /** For alarms and accuracy checks: made from the latest reading, and with the phone's latest doses and meals. */
     fun current(readings: List<GlucoseReading>): Prediction? =
@@ -58,8 +58,15 @@ data class HeldForecast(val prediction: Prediction, val origin: Long, val mgdl: 
             HeldForecast(prediction!!, origin.toLong(), mgdl.toInt(), replaced.toBooleanStrict())
         }.getOrNull()
 
-        /** The one to keep of what the watch [held] for this account and what [came]: a missing or older one does not take a newer one away. */
-        fun keep(held: HeldForecast?, came: HeldForecast?): HeldForecast? =
-            if (came == null || held != null && held.origin > came.origin || held != null && held.origin == came.origin && !held.replaced && came.replaced) held else came
+        /**
+         * What the watch keeps after an answer of the phone, from what it [held] for this account and what [came]. Only a current forecast in that very
+         * answer is current. One kept from before is drawn at most: the answer without a new one may be the first after a dose or a meal
+         * on the same reading (gluco-astra, 2026-12-28).
+         */
+        fun keep(held: HeldForecast?, came: HeldForecast?): HeldForecast? = when {
+            came != null && !came.replaced -> came
+            came == null || held != null && held.origin > came.origin -> held?.copy(replaced = true)
+            else -> came
+        }
     }
 }

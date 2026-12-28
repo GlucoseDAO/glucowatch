@@ -47,12 +47,27 @@ class EarlierForecastTest {
         assertNull(kept.earlier(listOf(a, r(12.0, 130))), "a long gap"); assertNull(kept.earlier(listOf(a.copy(mgdl = 119), b)), "the reading was corrected"); assertNull(kept.earlier(emptyList()))
     }
 
-    @Test fun anOlderOrLesserForecastDoesNotReplaceABetterOne() {
-        val current = HeldForecast.of(snap(madeFrom(b), a, b)); val older = HeldForecast.of(snap(EarlierForecast.carry(madeFrom(a), a), a, b))
-        assertEquals(current, HeldForecast.keep(current, older)); assertEquals(current, HeldForecast.keep(older, current))
-        // Made from the latest reading but before a dose the phone knows of: drawn, no alarm, and it does not push out a current one.
-        val oldDoses = HeldForecast.of(snap(EarlierForecast.carry(madeFrom(b), b), a, b))!!
-        assertNull(oldDoses.current(listOf(a, b))); assertNotNull(oldDoses.earlier(listOf(a, b))); assertEquals(current, HeldForecast.keep(current, oldDoses))
+    /** As the watch's cache gives it back. */
+    private fun stored(h: HeldForecast?) = h?.let { HeldForecast.read(CacheFormat.decodePrediction(CacheFormat.encodePrediction(it.prediction)), it.label) }
+
+    @Test fun aDoseOnTheSameReadingEndsTheAlarmsUseOfTheForecastBeforeItUntilANewOneComes() {
+        val before = stored(HeldForecast.of(snap(madeFrom(b), a, b))); assertNotNull(before!!.current(listOf(a, b)))
+        // The next answers know of the dose; its forecast is not done: the older one is sent marked, or none is.
+        for (answer in listOf(snap(EarlierForecast.carry(madeFrom(b), b), a, b), snap(EarlierForecast.carry(madeFrom(a), a), a, b), snap(null, a, b))) {
+            val kept = stored(HeldForecast.keep(before, HeldForecast.of(answer)))!!
+            assertNull(kept.current(listOf(a, b))); assertEquals(madeFrom(b).points, kept.earlier(listOf(a, b))!!.points, "still drawn, and the newer of the two")
+            val withDose = madeFrom(b).let { p -> p.copy(points = p.points.map { it.copy(mgdl = it.mgdl - 40) }) }
+            val fresh = stored(HeldForecast.keep(kept, HeldForecast.of(snap(withDose, a, b))))!!
+            assertEquals(withDose, fresh.current(listOf(a, b))); assertNull(fresh.earlier(listOf(a, b)))
+        }
+    }
+
+    @Test fun aCorrectedValueAtTheSameTimeReplacesTheForecastOfTheOldValue() {
+        val fixed = b.copy(mgdl = 140); val before = HeldForecast.of(snap(madeFrom(b), a, b))
+        val none = stored(HeldForecast.keep(before, HeldForecast.of(snap(null, a, fixed)))); assertNull(none?.current(listOf(a, fixed))); assertNull(none?.earlier(listOf(a, fixed)))
+        val same = stored(HeldForecast.keep(before, HeldForecast.of(snap(EarlierForecast.carry(madeFrom(fixed), fixed), a, fixed))))!!
+        assertNull(same.current(listOf(a, fixed))); assertNotNull(same.earlier(listOf(a, fixed)))
+        assertNotNull(stored(HeldForecast.keep(before, HeldForecast.of(snap(madeFrom(fixed), a, fixed))))!!.current(listOf(a, fixed)))
     }
 
     @Test fun whatTheWatchStoresReadsBackAndRubbishIsNothing() {
