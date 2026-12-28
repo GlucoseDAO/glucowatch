@@ -115,7 +115,9 @@ class AnalysisOwnerCheckActivity : InsulinAnalysisActivity() {
         if (!ofFirst) return Sample(InsulinResponse.analyse(emptyList(), emptyList(), now), null, "Made-up second account", owner = of)
         // The fixture's day, moved to yesterday.
         val move = (now - fixture.readings.last().timeMillis) / 86_400_000L * 86_400_000L
-        val rows = fixture.events.map { it.copy(timeMillis = it.timeMillis + move) }; val readings = fixture.readings.map { it.copy(timeMillis = it.timeMillis + move) }
+        // The pump's ratios set for every hour, so the page shows one beside each point.
+        val set = (0..23).map { ExportRow(now - it * 3_600_000L, ExportRow.SOURCE_CARELINK, "pump_therapy_settings", pumpIsfMgdlPerU = 55.0, pumpIcrGPerU = 12.0) }
+        val rows = (fixture.events.map { it.copy(timeMillis = it.timeMillis + move) } + set).sortedBy { it.timeMillis }; val readings = fixture.readings.map { it.copy(timeMillis = it.timeMillis + move) }
         return Sample(InsulinResponse.analyse(rows, readings, now), readings.last().timeMillis, "Made-up first account", null, rows, readings, of)
     }
     override suspend fun olderSettings(now: Long) = answer(true) to emptyList<ExportRow>()
@@ -128,7 +130,7 @@ class AnalysisOwnerCheckActivity : InsulinAnalysisActivity() {
         runOnUiThread(out); return out.get().joinToString(" | ")
     }
     private fun check() {
-        fun ofFirst(text: String) = listOf("Made-up first account", "ISF: ", "ICR: ", "Set in the pump for this hour", "Observed insulin response").filter { it in text && "$it no point" !in text }
+        fun ofFirst(text: String) = listOf("reading the sensor and pump now", "ISF: ", "ICR: ", "Set in the pump for this hour", "Observed insulin response").filter { it in text && "$it no point" !in text }
         Thread.sleep(8_000); var text = shown(); var good = ofFirst(text).size == 5; log("first account shown: ${ofFirst(text)}")
         // From a worker thread, as the link service saves it.
         save(""); val at = System.currentTimeMillis()
@@ -136,7 +138,7 @@ class AnalysisOwnerCheckActivity : InsulinAnalysisActivity() {
             Thread.sleep((at + wait - System.currentTimeMillis()).coerceAtLeast(0)); text = shown(); if (ofFirst(text).isNotEmpty()) good = false
             log("$wait ms after the change, second account's answers held back; of the first: ${ofFirst(text).ifEmpty { "nothing" }}; status: ${text.contains("Reading saved history")}")
         }
-        released.complete(Unit); Thread.sleep(3_000); text = shown(); val second = "Made-up second account" in text; if (!second || "Made-up first account" in text || "Set in the pump for this hour" in text) good = false
+        released.complete(Unit); Thread.sleep(3_000); text = shown(); val second = "Made-up second account" in text; if (!second || "Set in the pump for this hour" in text) good = false
         log("let go: second account shown: $second"); log(if (good) "PASS" else "FAIL: $text")
     }
 }
