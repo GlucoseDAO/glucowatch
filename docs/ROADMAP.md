@@ -362,3 +362,14 @@ which ends the phone's session): `GET /patient/users/me` (id), `POST /patient/re
 app Sukrara on an EU account on 13 Dec 2026 (its docs/52-carelink-history.md). Gives the ISF and ICR in force at each
 bolus wizard use and basal rate changes; the full schedules seem to be only in the Device Settings report (PDF).
 EU files use `;`, decimal commas and mmol/L.
+
+## RM35 — A meal photo survives turning the phone
+
+**State:** urgent (Livia, 2026-12-28 22:1x CET, message 655895340)
+**Owner:** builder
+
+Livia: "if I go to landscape mode to take a picture, if I rotate back to vertical after I took it, it will get lost,
+like the open send-the-picture screen disappears. The picture, sending to the model and registering have to be done in
+the same layout." The capture screen (`PhotoCaptureActivity`) is locked to portrait, but the screen after it loses the
+picture when the activity is recreated on rotation. Done when the photo, its model answer and the save survive any
+number of turns, in both orientations, checked on an emulator by rotating at each step.
