@@ -376,8 +376,9 @@ number of turns, in both orientations, checked on an emulator by rotating at eac
 
 ## RM36 — Reports and exports as Livia asked (2026-12-28, message 655900641)
 
-**State:** urgent for the failed PDF and CSV export (point 6); the rest unattended after a mockup goes to Livia in
-`#glucowatch` and she agrees to it (D28)
+**State:** urgent: point 6, the release log (7) and the samples (8) now; points 1-5 after Livia agrees to a mockup in
+`#glucowatch` (D28). Livia: "I need it working by January, it can't be I can't export reports by then" (deadline
+2026-12-31).
 **Owner:** builder
 
 Livia's six points, in her words where they decide:
@@ -390,4 +391,9 @@ Livia's six points, in her words where they decide:
 5. **Merge downloads into the stored data** ("defragmentation, or whatever you call it"), keeping the format, when
    exporting or when new data arrives; a button for it is fine. Reuse the exercise tab's calendar to mark which days
    are complete and which miss data. Repeated downloads then make no duplicates, and the store is ready for export.
-6. **Bug:** the phone failed to produce a PDF and a CSV export. Find why (her next "Share logs" carries the crash log).
+6. **Bug:** the phone failed to produce a PDF and a CSV export. Find why ("I simply have no result and the screen disappears").
+7. **A log of export failures in the release build** ("do a log to check for such failures, since I can't give you
+   a screenshot"): the last step done, the step that failed and the error type, with no health values, file names or
+   logins, shared by Share logs.
+8. **Samples** of the reports with the new data: heart rate, the meal photo and food details, bolus, basal, ICR and
+   ISF; the same day as PDF and CSV, checked by astra for missing or doubled entries.
