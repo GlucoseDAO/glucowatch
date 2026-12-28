@@ -397,3 +397,5 @@ Livia's six points, in her words where they decide:
    logins, shared by Share logs.
 8. **Samples** of the reports with the new data: heart rate, the meal photo and food details, bolus, basal, ICR and
    ISF; the same day as PDF and CSV, checked by astra for missing or doubled entries.
+9. **Login filled in** (D55): the export portal fills the username and password the phone already holds for that
+   service, and allows Android's autofill; the person still signs in and solves the captcha.

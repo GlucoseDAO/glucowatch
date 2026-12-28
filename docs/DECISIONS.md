@@ -674,3 +674,16 @@ Amended the same day (Livia, 655745751): "don't overengineer something to reduce
 there is a simple solution". So the watch makes no extra Bluetooth requests for the forecast. Each answer carries
 the phone's last finished forecast, the watch draws it under the rule above, and a forecast that finishes late
 reaches the watch at its next regular try.
+
+## D55 — The export portal fills in the login the phone already holds (2026-12-28)
+
+Livia (maintainer, message 655901570): "can we have an automatic fill of the fields, so that I don't have to write the
+username and password every time I download?" Until now `docs/export.md` said the export "does not fill or submit
+login forms" and the phone "does not read or save manually entered passwords".
+
+Decided: when a provider's sign-in page opens in the app's export portal, the phone fills the username and password
+it already holds for that service (the CareLink login of the live connection; Dexcom's likewise), and Android's own
+autofill (a password manager) is allowed in the portal. The person still presses sign in and solves any captcha, and
+dates stay theirs to choose until RM36 sets defaults. No new password store: a service with no saved login is filled
+by nothing but Android's autofill. Rejected: keeping sign-in fully manual, which costs the person the login at every
+download.
