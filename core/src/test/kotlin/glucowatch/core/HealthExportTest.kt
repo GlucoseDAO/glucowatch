@@ -185,7 +185,8 @@ class CareLinkExportCacheTest {
     }
 
     @Test fun theFileIsTheTextWithItsMarkRowByRow() {
-        val rows = CareLinkClient.parse(patient(), now).exportRows; val file = java.io.File.createTempFile("export", ".csv")
+        val rows = (1..300).map { ExportRow(it * 60_000L, ExportRow.SOURCE_CARELINK, ExportRow.KIND_OTHER, carbsG = it / 10.0, detail = "{\"a\":\"ü, $it\"}") }
+        val file = java.io.File.createTempFile("export", ".csv")
         try {
             listOf(rows, emptyList()).forEach {
                 ExportCsv.writeFile(it, ZoneOffset.UTC, file)
