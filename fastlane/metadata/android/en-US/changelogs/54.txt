@@ -1,0 +1,1 @@
+Fixed: the insulin analysis on the phone could run out of memory and close the whole app, most of all with months of saved history. It now reads only what it needs. After a change of account the page no longer shows settings from the account before it. Share logs now also says where the phone app crashed, without your readings or logins.
