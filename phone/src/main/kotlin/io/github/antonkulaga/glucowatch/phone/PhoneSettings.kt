@@ -5,7 +5,6 @@ import glucowatch.core.GlucoseUnit
 import glucowatch.core.CareLinkLogin
 import glucowatch.core.DebugDefaults
 import glucowatch.core.LatestDevice
-import glucowatch.core.LinearTrendPredictor
 import glucowatch.core.NightscoutApi
 import glucowatch.core.Region
 import glucowatch.core.SourceAccount
@@ -28,7 +27,7 @@ data class PhoneSettings(
      */
     val nocturne: Boolean = false,
     val unit: GlucoseUnit = runCatching { GlucoseUnit.parse(BuildConfig.DEV_GLUCOWATCH_UNIT) }.getOrDefault(GlucoseUnit.MMOL),
-    val predictorId: String = LinearTrendPredictor.ID,
+    val predictorId: String = glucowatch.core.ForecastStart.BUILT_IN,
     val automaticModel: Boolean = true,
     /** How far ahead to forecast, in minutes; [glucowatch.core.ForecastLength.MODEL] leaves it to the model. */
     val forecastMinutes: Int = glucowatch.core.ForecastLength.MODEL,
@@ -142,7 +141,7 @@ class PhoneSettingsStore(context: Context) {
             nightscoutApi = enumOr(prefs.getString("nightscoutApi", null), d.nightscoutApi),
             nocturne = prefs.getBoolean("nocturne", d.nocturne),
             unit = enumOr(prefs.getString("unit", null), d.unit),
-            predictorId = prefs.getString("predictor", d.predictorId)!!,
+            predictorId = glucowatch.core.ForecastStart.onPhone(prefs.getString("predictor", null), prefs.getBoolean("automaticModel", !prefs.contains("predictor"))),
             automaticModel = prefs.getBoolean("automaticModel", !prefs.contains("predictor")),
             forecastMinutes = prefs.getInt("forecastMinutes", d.forecastMinutes),
             huggingFaceToken = prefs.getString("huggingFaceToken", d.huggingFaceToken)!!,

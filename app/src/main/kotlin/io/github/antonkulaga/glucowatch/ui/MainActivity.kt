@@ -167,8 +167,8 @@ class MainActivity : Activity() {
         val settings = store.load()
         if (!settings.predictionEnabled) {
             if (settings.source == DataSource.PHONE && PhonePairingStore(this).load() != null) {
-                // The phone is the source and is paired: its model is the forecast to check, so turn it on.
-                store.save(settings.copy(predictionEnabled = true, predictorId = PhoneLink.MODEL_ID))
+                // The phone is the source and is paired: its forecast, or the one the person picked, is ready to check.
+                store.save(settings.copy(predictionEnabled = true))
             } else {
                 // Which forecast to use is the user's choice here; open it ready, and check once they come back.
                 checkOnReturn = true
@@ -229,7 +229,7 @@ class MainActivity : Activity() {
             !state.settings.predictionEnabled -> ""
             p == null && fromLoop -> "No fresh loop forecast"
             p == null && fromPhone -> "No fresh phone forecast"
-            p == null -> ""
+            p == null -> if (latest == null || state.isStale()) "" else glucowatch.core.ForecastStart.needs(state.settings.predictorId).orEmpty()
             state.earlier != null -> "${unit.format(p.mgdl)} in $minutes min\nfrom ${clockTime(state.earlierAt)}"
             else -> "${unit.format(p.mgdl)} in $minutes min" + if (fromLoop) "  ·  ${loop?.forecastName ?: "loop"}" else ""
         }

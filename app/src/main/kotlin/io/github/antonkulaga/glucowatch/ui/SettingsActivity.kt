@@ -25,7 +25,7 @@ import android.widget.TextView
 import glucowatch.core.CareLinkToken
 import io.github.antonkulaga.glucowatch.BuildConfig
 import glucowatch.core.GlucoseUnit
-import glucowatch.core.LinearTrendPredictor
+import glucowatch.core.ForecastStart
 import glucowatch.core.LoopStatus
 import glucowatch.core.NightscoutApi
 import glucowatch.core.Predictors
@@ -176,6 +176,8 @@ class SettingsActivity : Activity() {
             Predictors.all.map { it.id to it.displayName } + (LoopStatus.MODEL_ID to "Loop (Nightscout)") + (PhoneLink.MODEL_ID to "Phone app model") + (if (io.github.antonkulaga.glucowatch.BuildConfig.DEBUG) listOf("onnx" to "Local ONNX (development)") else emptyList()),
             s.predictorId,
         )
+        predictorPicked = s.predictorPicked
+        predictor.setOnCheckedChangeListener { _, _ -> if (!following) predictorPicked = true }
         staleAlert = radios(StaleAlert.entries.map { it.name to it.label }, s.staleAlert.name)
         alertPermission = Button(this).apply {
             text = "Allow stale alerts"; Brand.style(this, primary = false)
@@ -327,10 +329,9 @@ class SettingsActivity : Activity() {
         // What the screen showed on opening, after its own corrections; only a change from it is saved.
         opened = fromForm(store.load()).first
         if (intent.getBooleanExtra(EXTRA_FORECAST, false)) {
-            // Sent by Check prediction or Alarms: the forecast on, the phone's model when the phone is the source,
+            // Sent by Check prediction or Alarms: the forecast on, whichever is picked or fits the source,
             // and the screen at that section. It is saved when the user goes back.
             if (!prediction.isChecked) {
-                if (DataSource.valueOf(selected(source)) == DataSource.PHONE) check(predictor, PhoneLink.MODEL_ID)
                 prediction.isChecked = true
             }
             scroll.post { scroll.scrollTo(0, forecastLabel.top) }
@@ -664,8 +665,17 @@ class SettingsActivity : Activity() {
      */
     private fun offerPhoneForecast() {
         if (DataSource.valueOf(selected(source)) != DataSource.PHONE || prediction.isChecked) return
-        check(predictor, PhoneLink.MODEL_ID)
         prediction.isChecked = true
+    }
+
+    /** The person picked the forecast that is checked; without a pick it follows the source ([ForecastStart]). */
+    private var predictorPicked = false
+    private var following = false
+
+    private fun followSource(phone: Boolean) {
+        following = true
+        check(predictor, if (phone) PhoneLink.MODEL_ID else ForecastStart.BUILT_IN)
+        following = false
     }
 
     private fun updateVisibility() {
@@ -686,7 +696,9 @@ class SettingsActivity : Activity() {
         phonePredictor.visibility = if (phone) View.VISIBLE else View.GONE
         forecastHint.visibility = if (phone && prediction.isChecked) View.VISIBLE else View.GONE
         val chosen = selected(predictor)
-        if ((!loop && chosen == LoopStatus.MODEL_ID) || (!phone && chosen == PhoneLink.MODEL_ID)) check(predictor, LinearTrendPredictor.ID)
+        // A pick that this source cannot give is no pick any more.
+        if ((!loop && chosen == LoopStatus.MODEL_ID) || (!phone && chosen == PhoneLink.MODEL_ID)) predictorPicked = false
+        if (!predictorPicked) followSource(phone)
         val choices = Predictors.all.size + (if (loop) 1 else 0) + (if (phone) 1 else 0)
         predictor.visibility = if (prediction.isChecked && choices > 1) View.VISIBLE else View.GONE
     }
@@ -739,6 +751,7 @@ class SettingsActivity : Activity() {
             unit = GlucoseUnit.valueOf(selected(unit)),
             predictionEnabled = prediction.isChecked,
             predictorId = selected(predictor),
+            predictorPicked = predictorPicked,
             staleAlert = StaleAlert.valueOf(selected(staleAlert)),
         )
         return new to proxyProblem
@@ -814,6 +827,7 @@ class SettingsActivity : Activity() {
             unit = e.getString("unit")?.let(GlucoseUnit::parse) ?: s.unit,
             predictionEnabled = if (e.containsKey("prediction")) e.getBoolean("prediction") else s.predictionEnabled,
             predictorId = e.getString("predictor") ?: s.predictorId,
+            predictorPicked = s.predictorPicked || e.containsKey("predictor"),
         )
     }
 

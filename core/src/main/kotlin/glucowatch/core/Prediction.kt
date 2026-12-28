@@ -32,7 +32,7 @@ object Predictors {
     fun imported(contract: GlucoseDaoContract, engine: ForecastEngine, historyEngine: ForecastEngine? = null): GlucoseDaoPredictor =
         GlucoseDaoPredictor(contract, engine, historyEngine)
 
-    fun byId(id: String): GlucosePredictor = all.firstOrNull { it.id == id } ?: all.first()
+    fun byId(id: String): GlucosePredictor = all.firstOrNull { it.id == id } ?: all.first { it.id == ForecastStart.BUILT_IN }
 }
 
 /**

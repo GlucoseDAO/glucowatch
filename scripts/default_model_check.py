@@ -7,11 +7,11 @@ Installs APK, a debug build, on an emulator only (the installed app is removed f
 other device is refused before anything is changed), starts it on demo data and goes through the
 card "Use our forecast model" on Today:
 
-1. the card is there with **Download and use**, and the forecast is Linear trend;
+1. the card is there with **Download and use**, and the forecast is Koopman;
 2. a tap shows a progress line that counts megabytes; **Cancel** stops it and the card says where it stopped;
 3. **Resume download** goes on from the bytes that were there, not from zero;
 4. a stop during the check on the phone (by the debug build's intent, since the screen cannot be read while the
-   bar moves) leaves Linear trend selected and no model installed, a minute later too;
+   bar moves) leaves Koopman selected and no model installed, a minute later too;
 5. **Check and use** ends with the card gone, Imported ONNX selected, the model installed, and a forecast by KronLSTM.
 
 The download is slowed while it is being stopped (a marker file a debug build reads), so Cancel comes in time; the
@@ -128,11 +128,11 @@ def main():
     p.adb(s, 'shell', 'am', 'start', '-W', '-S', '-n', f'{PKG}/.MainActivity', '--es', 'source', 'DEMO', '--ez', 'exportDebugSnapshot', 'true')
     time.sleep(10)
     try:
-        # 1. the offer, and the simple line meanwhile
+        # 1. the offer, and the built-in forecast meanwhile
         step('the card is on Today', find(s, 'Use our forecast model'), labels(s)[-8:])
         find(s, 'Download and use')
         shot(s, args.out, '1-offer')
-        step('the forecast is Linear trend before the tap', forecast_model(s) == 'Linear trend', forecast_model(s))
+        step('the forecast is Koopman before the tap', forecast_model(s).startswith('Koopman'), forecast_model(s))
 
         # 2. download, with megabytes counted; Cancel stops it
         slow(s, True)
@@ -179,7 +179,7 @@ def main():
             step('a stopped check says so', bool(waiting), waiting or labels(s)[-8:])
             time.sleep(150)  # the check that was running ends meanwhile, and must change nothing
             shot(s, args.out, '6-check-stopped')
-            step('a stopped check leaves Linear trend selected', setting(s, 'predictor') in (None, 'linear'), setting(s, 'predictor'))
+            step('a stopped check leaves Koopman selected', setting(s, 'predictor') in (None, 'koopman'), setting(s, 'predictor'))
             step('a stopped check installs no model', not installed(s))
             step('the card still offers the model', 'Check and use' in labels(s), labels(s)[-8:])
             p.tap(s, 'Check and use', exact=True)
