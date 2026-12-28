@@ -649,3 +649,13 @@ Correction of the facts above (lead, 2026-12-27, the decision unchanged): Livia'
 not SmartGuard; the windows were emptied by false suspend markers (`deliverySuspended=false`) and by schedule
 steps (builder, 655507962). Livia: "you don't really care how the insulin was administered rather what value
 and when and for how long" (655508822).
+
+## D53 — The forecast starts on our model or Koopman, never Linear, and a user's choice is kept (2026-12-28)
+
+Livia, of 0.1.48: "you also put as default linear while we discussed to use our models or to keep the setting the
+user has set. Also default without onnx I thought was koopman" (655614310). Every fresh install on phone and watch
+has started on the linear trend since the first forecast (`Settings.predictorId`, `PhoneSettings.predictorId`).
+Decided: the phone starts on the GlucoseDAO model when it is downloaded, otherwise on Koopman; the watch on the
+phone's forecast when the phone is its source, otherwise on Koopman; a forecast the user chose is never replaced,
+by an update or by a screen that turns the forecast on. Rejected: Linear as the starting forecast. The shipped
+Koopman beats the linear trend (D32). Built by the builder.
