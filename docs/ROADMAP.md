@@ -365,7 +365,7 @@ EU files use `;`, decimal commas and mmol/L.
 
 ## RM35 — A meal photo survives turning the phone
 
-**State:** urgent (Livia, 2026-12-28 22:1x CET, message 655895340)
+**State:** done in ae0f924 (not yet released), residuals: none filed; a draft lost when Android kills the app stays possible (astra)
 **Owner:** builder
 
 Livia: "if I go to landscape mode to take a picture, if I rotate back to vertical after I took it, it will get lost,
