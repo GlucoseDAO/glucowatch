@@ -122,6 +122,10 @@ object ChartRenderer {
     /** The forecast's colour; paler for one made from the reading before ([GlucoseState.earlier]). */
     fun forecastColor(state: GlucoseState, palette: Palette) = if (state.earlier == null) palette.forecast else palette.forecast and 0x00FFFFFF or (0x99 shl 24)
 
+    /** The same for text, less pale: at least 4.5 to 1 against black and against the light background, for poor eyesight (gluco-astra, 2026-12-28). */
+    fun forecastTextColor(state: GlucoseState, palette: Palette) = if (state.earlier == null) palette.forecast
+        else palette.forecast and 0x00FFFFFF or ((if (palette.background and 0xFF > 0x7F) 0xE6 else 0xCC) shl 24)
+
     /**
      * [overlay]: the line the face paints on top of the clock. No grid or labels. Boluses are small
      * dots on the line, with the units beside a bolus the user gave. The right-hand side is always
