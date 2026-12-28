@@ -1904,3 +1904,30 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - **Waiting on Livia:** whether the lines are what was asked for, CSV or typed settings, power saving all day. **On Anton:** night
   HRV and sleep in shared trials.
 - Worktrees `.worktrees/basal`, `.worktrees/analysis` and `.worktrees/analysis-tests` are mine and go once the watch fix has landed.
+
+- 2026-12-27 23:41: **0.1.48 published** at 23:40 CET ([release](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.48); not a draft, Latest, 7 files,
+  checksums as built), on Livia's word (655588066), asked by the lead (655588177). The watch fix landed first (2b0029b). Version commit
+  [5519712](https://github.com/GlucoseDAO/glucowatch/commit/5519712) (53), `v0.1.48` on F-Droid commit
+  [8d6fbce](https://github.com/GlucoseDAO/glucowatch/commit/8d6fbce), `full-v0.1.48` on 5519712. Jobs 7056665 (free, core check, home `.gradle-builder-fb`) and
+  7056666 (full, `.gradle-builder-full`); `sign-release-0.1.48.sh`; check_builds and five compares pass. Next version commit 53 → 54, "0.1.49".
+  The forge gate refuses `gh release create` with a shell variable as its repository: write the name out. The free job runs its parts one after
+  another (38 min); split by module it would be about 12.
+- **Waits on Livia:** the first log on 0.1.48 (`answer` lines, `link` column). Then: is a "no answer" on the watch still there, and how long the answers took.
+- To remove: `.worktrees/rel48`, `basal`, `analysis`, `analysis-tests` (all landed). #59 is fixed in 0.1.48 and still open; #58 only in its first part.
+
+## State on 2026-12-28, 02:20 CET: crash in the insulin analysis, for an urgent 0.1.49
+
+- **Crash (Livia, 655613257), reproduced and fixed:** `InsulinAnalysisActivity.olderSettings` (new in 0.1.48) loaded every row of 183 days to find
+  the ISF and ICR settings. Out of memory at 192 MB, 39 s after opening. Fix on `fix/analysis-memory`,
+  [fbdd291](https://github.com/GlucoseDAO/glucowatch/commit/fbdd291d6b1a8dd0bc79f63eda033cb916e9df69), pushed, **waiting for gluco-astra's review**
+  (asked 655625287); then tell the lead (655621641), who lands it and 0.1.49 goes out. That Livia's crash is this one is an inference.
+  It also adds `crash-log.txt` to Share logs (`PhoneApp.kt`, `CrashText.kt`).
+- **The test:** `$DATA_ROOT/jobs/analysis-crash/` (`drive2.py`, `job3.sbatch`; about 13 minutes): a stored history on the real screen. The earlier tests used
+  `LiveAnalysisPreviewActivity`, which skips the loading, so they could not see it. The history must be indexed first
+  (`IndexHistoryActivity`, debug only): without the index memory stayed low and nothing crashed. Two emulator jobs on one node need their own ports and
+  their own adb server (`ANDROID_ADB_SERVER_PORT`).
+- **Empty watch face after the update (Livia):** came back by itself. The face is the same but for its version. On the test watch the clock stayed
+  in both update orders, without glucose data (`jobs/face-upgrade/`); how long the glucose fields stay empty is not measured, and the lead asked for it.
+- **Next:** the forecast default (D53, the lead's 655615114): the phone starts on the GlucoseDAO model when downloaded, else Koopman; the watch on the phone's
+  forecast when the phone is its source, else Koopman; a chosen forecast is never replaced. 0.1.49 does not wait for it. Then the pump-stop sectors and RM34.
+- Worktrees: `.worktrees/crash` (the fix), `analysis-tests` (its checks), `rel48` (has an uncommitted test-only activity).
