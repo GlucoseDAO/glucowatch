@@ -12,6 +12,11 @@ object WatchAnswer {
     const val FETCH_UNTIL_MS = 15_000L
     /** A forecast not made by then is left out, rather than the reading with it. */
     const val FORECAST_UNTIL_MS = 25_000L
+    /**
+     * A watch waits only this long for a current forecast; then the last finished one goes in its place ([EarlierForecast]), and the current one
+     * is finished for the next answer. With its screen off Livia's phone took 19 to over 25 s for one (28 Dec 2026).
+     */
+    const val FORECAST_BRIEFLY_MS = 3_000L
 
     fun fromHeld(latestMillis: Long?, now: Long) = latestMillis != null && now - latestMillis in -60_000L until CURRENT_MS
 
@@ -30,8 +35,9 @@ object WatchAnswer {
     }
 
     /** For the phone's refresh log: "request read 0 s; answer ready 3 s, from held readings". */
-    fun steps(connected: Long, read: Long, ready: Long, held: Boolean, fetched: Boolean, forecast: Boolean) =
+    fun steps(connected: Long, read: Long, ready: Long, held: Boolean, fetched: Boolean, forecast: Boolean, asked: Boolean = true,
+              earlierMinutes: Long? = null) =
         "request read ${(read - connected) / 1000} s; answer ready ${(ready - connected) / 1000} s" +
             (if (held) "; from held readings" else if (fetched) "; after a fetch" else "; the fetch was not done") +
-            if (forecast) "" else "; the forecast was not done"
+            if (!asked) "; no forecast asked" else if (forecast) "" else if (earlierMinutes != null) "; with the forecast from $earlierMinutes min before" else "; the forecast was not done"
 }

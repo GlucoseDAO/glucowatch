@@ -20,6 +20,7 @@ class WatchWork(private val hold: () -> Hold) {
 
     private val fetches = worker("phone-link-refresh")
     private val warnings = worker("phone-link-warnings")
+    private val forecasts = worker("phone-link-forecast")
 
     fun start(fetch: () -> Unit, warn: () -> Unit): Round {
         val answered = CountDownLatch(1)
@@ -34,9 +35,16 @@ class WatchWork(private val hold: () -> Hold) {
         return Round(fetching, answered)
     }
 
-    private fun kept(on: java.util.concurrent.ExecutorService, work: (Hold) -> Unit): Future<*> {
+    /**
+     * The forecast for an answer, on a worker of its own and with the phone kept awake. It runs to its end when the answer has gone
+     * without it, so the next answer has it. One that waited until it was no longer [wanted] (a newer reading, another
+     * source) is not begun: a slow model would never catch up. Null then.
+     */
+    fun <T> forecast(wanted: () -> Boolean, make: () -> T?): Future<T?> = kept(forecasts) { if (wanted()) make() else null }
+
+    private fun <T> kept(on: java.util.concurrent.ExecutorService, work: (Hold) -> T): Future<T> {
         val held = hold()
-        return on.submit { held.renew(); try { work(held) } finally { held.release() } }
+        return on.submit(java.util.concurrent.Callable { held.renew(); try { work(held) } finally { held.release() } })
     }
 
     private fun worker(name: String) = Executors.newSingleThreadExecutor { Thread(it, name).apply { isDaemon = true } }

@@ -1,5 +1,6 @@
 package io.github.antonkulaga.glucowatch.tile
 
+import io.github.antonkulaga.glucowatch.data.clockTime
 import android.graphics.Bitmap
 import android.os.BatteryManager
 import android.text.format.DateFormat
@@ -110,8 +111,8 @@ abstract class GlucoseTile : TileService() {
     }
 
     protected fun forecast(state: GlucoseState, size: Float = 13f): LayoutElementBuilders.LayoutElement? =
-        state.prediction?.points?.lastOrNull()?.let { p ->
-            text("${state.settings.unit.format(p.mgdl)} in ${state.forecastMinutes} min", size, palette.forecast)
+        state.shown?.points?.lastOrNull()?.let { p ->
+            text("${state.settings.unit.format(p.mgdl)} in ${state.forecastMinutes} min" + if (state.earlier == null) "" else " · from ${clockTime(state.earlierAt)}", size, palette.forecast)
         }
 
     /** The chart as a PNG at the screen's pixel width, [share] of the screen height tall. */

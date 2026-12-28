@@ -109,7 +109,18 @@ phone's error but does not record it as a failure of its own network.
 A sync makes the phone fetch, unless its last fetch is under 30 s old. When the phone already holds a reading less
 than 4.5 minutes old, it answers with what it holds and fetches after the answer, so insulin that comes in with that
 fetch reaches the watch with its next sync. Otherwise it fetches first, for at most 15 s from the watch's connection;
-a slower fetch goes on for the next answer. A forecast not ready 25 s after the connection is left out of that answer.
+a slower fetch goes on for the next answer. The answer waits at most 3 s for the forecast
+on its latest reading. If that is not done, the phone's last finished forecast goes in its place, when it was made from the reading before, at
+most ten minutes earlier, by the same model and from the same sources (0.1.50, D54); the new one is finished for the next answer. The watch makes
+no request of its own for it.
+
+An earlier forecast is sent as a forecast whose first point is the reading it was made from; a current one starts after the latest reading.
+The watch draws it from that start, paler, with its time in the app and on the tiles, until the second reading without a new one, a longer gap or another
+account. Forecast alarms and stored accuracy checks never read it. A watch app before 0.1.50 leaves it out, since it takes only a
+forecast that starts after its latest reading; the Garmin extras are never sent one. The phone's `answer` line in the refresh log says when an
+earlier one was sent, and how often the model ran since the last answer, how long it waited and took, the app's processor time, the cores it
+could use and whether the screen was on.
+
 The phone works out its own warnings after the answer, or after 25 s. While the phone dashboard
 is visible, it also checks for updates every minute and when reopened. This polling stops when
 the dashboard is hidden. Glucose older than ten minutes is grey and labelled **STALE**; a
@@ -226,7 +237,7 @@ A model comes from one of two places, and only when the user asks for it:
 Either way the model is loaded and checked before it replaces the one already stored, is capped at
 10 MB, and lives only in `filesDir`. A new bundled model still belongs in `core/` as source and
 implements `GlucosePredictor`. The watch shows the
-phone's forecast only when it starts from the latest reading. Otherwise
+phone's forecast when it starts from the latest reading, or for one more reading while the next is late. Otherwise
 it shows "No fresh phone forecast". The choice **Loop (Nightscout)** also works through the phone,
 because the phone relays the loop status.
 

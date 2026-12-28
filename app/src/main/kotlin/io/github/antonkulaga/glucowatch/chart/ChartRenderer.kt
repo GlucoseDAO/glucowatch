@@ -119,6 +119,9 @@ object ChartRenderer {
     fun rangeWash(state: GlucoseState, width: Int, height: Int, now: Long = System.currentTimeMillis()): Bitmap =
         render(state, width, height, labels = false, overlay = true, washOnly = true, now = now)
 
+    /** The forecast's colour; paler for one made from the reading before ([GlucoseState.earlier]). */
+    fun forecastColor(state: GlucoseState, palette: Palette) = if (state.earlier == null) palette.forecast else palette.forecast and 0x00FFFFFF or (0x99 shl 24)
+
     /**
      * [overlay]: the line the face paints on top of the clock. No grid or labels. Boluses are small
      * dots on the line, with the units beside a bolus the user gave. The right-hand side is always
@@ -140,8 +143,9 @@ object ChartRenderer {
         // [appMarks], the app's own chart: the forecast only to the right of the last reading, that reading's time
         // above it, and the forecast's end value inside the circle. The face and the tiles keep theirs.
         val lastReadingMillis = state.readings.lastOrNull { it.timeMillis <= now }?.timeMillis
-        val forecast = state.prediction?.points.orEmpty()
-            .let { points -> if (appMarks && lastReadingMillis != null) points.filter { it.timeMillis > lastReadingMillis } else points }
+        // One from the reading before (D54) keeps its own start and is drawn paler.
+        val forecast = state.shown?.points.orEmpty()
+            .let { points -> if (appMarks && state.earlier == null && lastReadingMillis != null) points.filter { it.timeMillis > lastReadingMillis } else points }
         val glanceStyle = palette === Palette.GLUCOSE_ALL || palette === Palette.GLUCOSE_LIGHT
         val inset = if (edge && !overlay) width * 0.07f else 0f
 
@@ -274,7 +278,8 @@ object ChartRenderer {
         // Forecast: a soft cone if the model gives one, then a continuous line from the latest reading.
         val last = visible.lastOrNull()
         if (forecast.isNotEmpty() && last != null) {
-            val from = PointF(x(last.timeMillis), y(last.mgdl.toDouble()))
+            val madeFrom = visible.lastOrNull { state.earlier != null && it.timeMillis == state.earlierAt } ?: last
+            val from = PointF(x(madeFrom.timeMillis), y(madeFrom.mgdl.toDouble()))
             if (!overlay && forecast.all { it.lower != null && it.upper != null }) {
                 val cone = Path().apply {
                     moveTo(from.x, from.y)
@@ -287,7 +292,7 @@ object ChartRenderer {
             }
             val line = smooth(listOf(from) + forecast.map { PointF(x(it.timeMillis), y(it.mgdl)) })
             c.drawPath(line, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE; color = palette.forecast; strokeWidth = stroke * 0.85f; strokeCap = Paint.Cap.ROUND
+                style = Paint.Style.STROKE; color = forecastColor(state, palette); strokeWidth = stroke * 0.85f; strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
             })
         }

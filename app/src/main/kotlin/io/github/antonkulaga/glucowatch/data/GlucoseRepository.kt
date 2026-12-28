@@ -28,6 +28,7 @@ import glucowatch.core.ShareFallbackPolicy
 import glucowatch.core.UrlConnectionTransport
 import glucowatch.core.mergeTreatments
 import glucowatch.core.Probe
+import glucowatch.core.link.HeldForecast
 import glucowatch.core.link.PhoneFallback
 import glucowatch.core.link.PhoneLink
 import glucowatch.core.link.WatchLinkClient
@@ -64,9 +65,17 @@ data class GlucoseState(
     val withoutPhoneFrom: String = "",
     /** How far the last request to the phone came ([glucowatch.core.link.LinkTiming]), for the refresh log; empty when none was made. */
     val linkSteps: String = "",
+    /**
+     * The phone's forecast from the reading before, while the one for the latest is late (D54): drawn from its own start at [earlierAt], and
+     * never for an alarm or an accuracy check, which read [prediction]. Null whenever there is a current one.
+     */
+    val earlier: Prediction? = null,
+    val earlierAt: Long = 0L,
 ) {
+    /** What the screens draw. */
+    val shown get() = prediction ?: earlier
     val latest get() = readings.lastOrNull()
-    val forecastMinutes get() = prediction?.points?.lastOrNull()?.let { point ->
+    val forecastMinutes get() = shown?.points?.lastOrNull()?.let { point ->
         latest?.let { ((point.timeMillis - it.timeMillis) / 60_000L).toInt() }
     } ?: settings.forecastHorizonMinutes
 
@@ -110,7 +119,13 @@ class GlucoseRepository(context: Context) {
             (listOf(cached(settings, SourceSync.LOOP)) + extras.map { cachedExtra(settings, it, SourceSync.LOOP) })
                 .mapNotNull(CacheFormat::decodeLoop).sortedBy { it.timeMillis }
                 .fold(null as LoopStatus?) { older, newer -> newer.mergedOnto(older) }
-        val phoneForecast = CacheFormat.decodePrediction(cached(settings, FORECAST))
+        val held = HeldForecast.read(CacheFormat.decodePrediction(cached(settings, FORECAST)), cached(settings, FORECAST_FROM))
+        val phoneForecast = held?.current(readings)
+        val fromPhone = settings.source == DataSource.PHONE && settings.predictionEnabled && settings.predictorId == PhoneLink.MODEL_ID
+        val earlier = held?.takeIf { fromPhone }?.earlier(readings)?.let { kept ->
+            val end = readings.last().timeMillis + settings.forecastHorizonMinutes * 60_000L + 150_000L
+            kept.copy(points = kept.points.filter { it.timeMillis <= end }).takeIf { it.points.any { point -> point.timeMillis > readings.last().timeMillis } }
+        }
         return GlucoseState(
             settings = settings,
             readings = readings,
@@ -127,6 +142,8 @@ class GlucoseRepository(context: Context) {
             linkFailures = if (settings.source == DataSource.PHONE) cache.getInt(LINK_FAILURES, 0) else 0,
             linkSteps = if (settings.source == DataSource.PHONE) cache.getString(LINK_STEPS, null).orEmpty() else "",
             // Readings the watch fetched itself since the phone last answered, and from where.
+            earlier = earlier,
+            earlierAt = if (earlier == null) 0L else held.origin,
             fetchedWithoutPhone = cache.getLong(FALLBACK_AT, 0L).takeIf { settings.source == DataSource.PHONE && it > cache.getLong(PHONE_OK_AT, 0L) } ?: 0L,
             withoutPhoneFrom = PhoneFallbackStore(appContext).label,
             treatments = treatments,
@@ -423,12 +440,17 @@ class GlucoseRepository(context: Context) {
             connection.timing?.let { cache.edit().putString(LINK_STEPS, it.toString()).apply() }
         }
         val now = System.currentTimeMillis()
-        val old = if (cached(settings, UPSTREAM) == snapshot.upstream) CacheFormat.decodeReadings(cached(settings, SourceSync.READINGS)) else emptyList()
+        val same = cached(settings, UPSTREAM) == snapshot.upstream
+        // A missing forecast does not take the last one away: it is drawn for one more reading (D54). Another account, or no wish for one, does.
+        val held = HeldForecast.read(CacheFormat.decodePrediction(cached(settings, FORECAST)), cached(settings, FORECAST_FROM)).takeIf { same }
+        val forecast = if (horizon > 0) HeldForecast.keep(held, HeldForecast.of(snapshot)) else null
+        val old = if (same) CacheFormat.decodeReadings(cached(settings, SourceSync.READINGS)) else emptyList()
         store(settings) {
             putString(SourceSync.READINGS, CacheFormat.encodeReadings(SourceSync.merge(old, snapshot.readings, now)))
             putString(SourceSync.TREATMENTS, CacheFormat.encodeTreatments(snapshot.treatments))
             putString(SourceSync.LOOP, CacheFormat.encodeLoop(snapshot.loop))
-            putString(FORECAST, CacheFormat.encodePrediction(snapshot.forecast))
+            putString(FORECAST, CacheFormat.encodePrediction(forecast?.prediction))
+            putString(FORECAST_FROM, forecast?.label.orEmpty())
             putString(UPSTREAM, snapshot.upstream)
             putString(RELAYED_SOURCE, snapshot.sourceLabel)
         }
@@ -605,6 +627,8 @@ class GlucoseRepository(context: Context) {
         private const val TAG = "GlucoRepo"
         private const val ACCOUNT = "account"
         private const val FORECAST = "forecast"
+        /** The reading [FORECAST] was made from ([HeldForecast.label]). */
+        private const val FORECAST_FROM = "forecastFrom"
         private const val UPSTREAM = "upstream"
         private const val RELAYED_SOURCE = "relayedSource"
         private const val FALLBACK_ATTEMPT = "fallbackAttempt"
@@ -628,3 +652,6 @@ class GlucoseRepository(context: Context) {
         private val lock = Mutex()
     }
 }
+
+/** "13:05", the watch's own time. */
+fun clockTime(millis: Long): String = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()))

@@ -1,5 +1,6 @@
 package io.github.antonkulaga.glucowatch.complications
 
+import io.github.antonkulaga.glucowatch.data.clockTime
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -75,7 +76,7 @@ abstract class GlucoseComplicationService : SuspendingComplicationDataSourceServ
     /** The forecast words as a clear full-face image; a tap opens the app, as on the chart under it. */
     protected fun forecastWords(type: ComplicationType, state: GlucoseState, centred: Boolean): ComplicationData? {
         if (type != ComplicationType.SMALL_IMAGE) return null
-        val said = plain(FaceText.forecastWords(state)?.let { (value, left) -> "Forecast $value ${state.settings.unit.label} in $left minutes" } ?: "No forecast")
+        val said = plain(FaceText.forecastWords(state)?.let { (value, left) -> "Forecast $value ${state.settings.unit.label} in $left minutes" + madeAt(state) } ?: "No forecast")
         return SmallImageComplicationData.Builder(
             SmallImage.Builder(pngIcon(FaceText.forecastImage(state, centred)), SmallImageType.PHOTO).build(), said,
         ).setTapAction(tapAction()).build()
@@ -194,6 +195,9 @@ class ForecastWordsCentredComplicationService : GlucoseComplicationService() {
     override fun build(type: ComplicationType, state: GlucoseState): ComplicationData? = forecastWords(type, state, centred = true)
 }
 
+/** For the spoken text: a forecast from the reading before says when it was made. */
+private fun madeAt(state: GlucoseState) = if (state.earlier == null) "" else ", made at ${clockTime(state.earlierAt)}"
+
 /** PNG keeps the complication IPC payload small compared with a raw bitmap. */
 private fun pngIcon(bitmap: Bitmap): Icon {
     val bytes = ByteArrayOutputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it); it.toByteArray() }
@@ -203,12 +207,12 @@ private fun pngIcon(bitmap: Bitmap): Icon {
 /** Optional: only shows data when prediction is enabled in settings. */
 class PredictionComplicationService : GlucoseComplicationService() {
     override fun build(type: ComplicationType, state: GlucoseState): ComplicationData? {
-        val point = state.prediction?.points?.lastOrNull() ?: return NoDataComplicationData()
+        val point = state.shown?.points?.lastOrNull() ?: return NoDataComplicationData()
         val unit = state.settings.unit
         val minutes = state.forecastMinutes
         val value = unit.format(point.mgdl)
-        val fromLoop = state.prediction?.modelId == LoopStatus.MODEL_ID
-        val description = plain("Forecast $value ${unit.label} in $minutes minutes" + if (fromLoop) ", from the loop" else "")
+        val fromLoop = state.shown?.modelId == LoopStatus.MODEL_ID
+        val description = plain("Forecast $value ${unit.label} in $minutes minutes" + (if (fromLoop) ", from the loop" else "") + madeAt(state))
         return when (type) {
             ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(plain(value), description)
                 .setTitle(plain("${minutes}m"))
@@ -216,7 +220,7 @@ class PredictionComplicationService : GlucoseComplicationService() {
                 .build()
             ComplicationType.LONG_TEXT -> {
                 val range = if (point.lower != null && point.upper != null) " (${unit.format(point.lower!!)}–${unit.format(point.upper!!)})" else ""
-                LongTextComplicationData.Builder(plain("in ${minutes}m: $value$range" + if (fromLoop) " (loop)" else ""), description)
+                LongTextComplicationData.Builder(plain("in ${minutes}m: $value$range" + if (fromLoop) " (loop)" else if (state.earlier != null) " (${clockTime(state.earlierAt)})" else ""), description)
                     .setTapAction(tapAction())
                     .build()
             }
