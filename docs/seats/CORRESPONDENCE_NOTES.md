@@ -422,3 +422,8 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
   posted to stores 655597022: only the version lines changed in Gradle, ONNX 1.28.0, ZXing 3.6.0, changelog 53 at the root
   and for the face. ZXING.md updated on main bc22e4c. MR recipes bumped to 0.1.48/53 (fork commits e8f8a3b8 face,
   049f5e2d phone). Next bump: OLD=0.1.48/53/8d6fbce...; pipes.py has the shas hardcoded in `want`, so edit them every time.
+- 2026-12-28: 0.1.49 (tag 6d92de5, code 54, published 02:57 UTC) checked ~9 h late because the watcher only waited for
+  0.1.48; now a 24 h watcher is started for the next version after each check. Clean; stores 655743789; MRs passed.
+  Issue 59 closed with a comment (fix released in 0.1.48). 0.1.50 (tag 04b09b89eab2a3dde3bd3742bcfab27dae149d4b, code 55,
+  14:17 UTC) clean; stores 655795975; MRs bumped (cf459978 face, e580fc5d phone) and passed (655798372). ZXING.md
+  updated per tag. Watcher for 0.1.51 running. Desk #146 refiled as #283 (issue 6 answer, sign-off form).
