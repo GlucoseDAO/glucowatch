@@ -25,16 +25,16 @@ internal class HealthHistoryRepository(private val context:Context) {
     }
     /**
      * The ISF and ICR the Bolus Wizard recorded in this time, and nothing else of those days. Until 0.1.48 Analysis read every
-     * row of half a year for them, on top of the month it shows.
+     * row of half a year for them, on top of the month it shows. With the owner they were read for.
      */
-    suspend fun wizardSettings(from:Long,until:Long):List<ExportRow> = withContext(Dispatchers.IO) {
-        val settings=PhoneSettingsStore(context).load();val key=account()
+    suspend fun wizardSettings(from:Long,until:Long):Pair<String,List<ExportRow>> = withContext(Dispatchers.IO) {
+        val settings=PhoneSettingsStore(context).load();val key=ExerciseHistoryStore(context).accountKey(settings)
         val removed=PhoneTracks(context).store.refresh().tombstones
         val rows=ExerciseHistoryStore(context).load(settings,from,until,listOf("pumpIsfMgdlPerU","pumpIcrGPerU")) {
             (it.pumpIsfMgdlPerU!=null||it.pumpIcrGPerU!=null)&&removed.none {t->t.hides(key,"",it.timeMillis)}
         }
         check(account()==key){"Source changed while reading history."}
-        rows.map {ExportRow(it.timeMillis,it.source,it.kind,pumpIsfMgdlPerU=it.pumpIsfMgdlPerU,pumpIcrGPerU=it.pumpIcrGPerU)}
+        key to rows.map {ExportRow(it.timeMillis,it.source,it.kind,pumpIsfMgdlPerU=it.pumpIsfMgdlPerU,pumpIcrGPerU=it.pumpIcrGPerU)}
     }
     fun glucose(rows:List<ExportRow>):List<GlucoseReading> =
         rows.sortedBy {if(it.source==ExportRow.SOURCE_CARELINK)1 else 0}.mapNotNull(ExportRow::toReading).distinctBy {it.timeMillis}.sortedBy {it.timeMillis}

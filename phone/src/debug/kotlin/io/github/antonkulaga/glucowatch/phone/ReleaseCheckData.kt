@@ -63,7 +63,8 @@ internal object ReleaseCheckData {
 }
 
 class LiveAnalysisPreviewActivity : InsulinAnalysisActivity() {
-    override suspend fun olderSettings(now: Long): List<ExportRow> = emptyList()
+    override fun owner() = ""
+    override suspend fun olderSettings(now: Long) = "" to emptyList<ExportRow>()
     override suspend fun sample(now: Long, refresh: Boolean): Sample {
         // A record to look at on an emulator: export rows as JSON, put there by hand with adb.
         val file=getExternalFilesDir(null)?.resolve("analysis.json")
@@ -80,6 +81,8 @@ class LiveAnalysisPreviewActivity : InsulinAnalysisActivity() {
 class IndexHistoryActivity : android.app.Activity() {
     override fun onCreate(state: android.os.Bundle?) {
         super.onCreate(state)
+        // With "url": another Nightscout account, set while the app runs, to see what an open page does.
+        intent.getStringExtra("url")?.let { url->PhoneSettingsStore(this).let {it.save(it.load().copy(nightscoutUrl=url))};android.util.Log.i("IndexHistory","switched");finish();return }
         val days=intent.getIntExtra("days",30);val now=System.currentTimeMillis()
         Thread {
             val done=runCatching {PhoneTracks(this).prepare(PhoneSettingsStore(this).load(),now-days*86_400_000L,now)}
