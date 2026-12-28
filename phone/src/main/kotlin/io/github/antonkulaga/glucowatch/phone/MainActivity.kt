@@ -2914,6 +2914,12 @@ open class MainActivity : Activity() {
         model.addView(importCard)
         menuChoice(model, "Food estimates from a photo", "Its key is set under Connect → Food photos.") { showConnectPage("food") }
         predictor.setOnCheckedChangeListener { _, _ -> saveModelChoice() }
+        // A tap on the one already checked is a pick too: it ends the automatic model setup, which would replace it.
+        for (i in 0 until predictor.childCount) predictor.getChildAt(i).let { radio ->
+            if (radio.tag != OnnxPredictor.ID) radio.setOnClickListener {
+                if (store.load().automaticModel) modelStore.choosing { store.save(store.load().copy(automaticModel = false)) }
+            }
+        }
         forecastLength.setOnCheckedChangeListener { _, _ ->
             store.save(store.load().copy(forecastMinutes = selected(forecastLength).toInt()))
             render(repository.state())
@@ -2977,7 +2983,7 @@ open class MainActivity : Activity() {
         return root
     }
 
-    /** Whether our model is offered: the forecast is the simple line, or the chosen imported model is missing. */
+    /** Whether our model is offered: the forecast is a built-in one, or the chosen imported model is missing. */
     private fun defaultOffered(): Boolean {
         if (modelStore.defaultRunning) return true
         val selected = store.load().predictorId
@@ -2994,9 +3000,10 @@ open class MainActivity : Activity() {
         val running = modelStore.defaultRunning
         val staged = modelStore.defaultStagedBytes
         val megabytes = glucowatch.core.ModelProgress::megabytes
-        // What draws the forecast until then: the straight line, another built-in forecast, or the line while a model is missing.
-        val meanwhile = Predictors.all.firstOrNull { it.id == store.load().predictorId }?.displayName
-            ?.takeUnless { it == glucowatch.core.ForecastReviewer.title("linear") } ?: "Linear trend, a simple straight line"
+        // What draws the forecast until then: the chosen built-in one, or Koopman while a chosen model is missing.
+        val meanwhile = Predictors.byId(store.load().predictorId).let {
+            if (it.id == glucowatch.core.LinearTrendPredictor.ID) "Linear trend, a simple straight line" else it.displayName
+        }
         defaultCards.forEach { card ->
             card.about.text = "$defaultName ($defaultSize) is GlucoseDao's glucose forecast. It runs on this phone. " +
                 "Until it is set up, the forecast is $meanwhile."
@@ -3529,8 +3536,8 @@ open class MainActivity : Activity() {
 
     private fun removeModel() {
         modelStore.choosing { modelStore.remove() }
-        (predictor.getChildAt(0) as RadioButton).isChecked = true
-        modelStore.choosing { store.save(store.load().copy(predictorId = Predictors.all.first().id, automaticModel = false)) }
+        checkRadio(predictor, glucowatch.core.ForecastStart.BUILT_IN)
+        modelStore.choosing { store.save(store.load().copy(predictorId = glucowatch.core.ForecastStart.BUILT_IN, automaticModel = false)) }
         modelFiles.removeAllViews()
         ownFiles.removeAllViews()
         updateModelStatus()

@@ -80,7 +80,7 @@ class KoopmanPredictorTest {
     }
 
     @Test
-    fun isRegisteredWithoutReplacingTheDefaultModel() {
+    fun isRegisteredAfterTheLinearTrend() {
         assertEquals(LinearTrendPredictor.ID, Predictors.all.first().id)
         assertTrue(Predictors.byId(KoopmanPredictor.ID) is KoopmanPredictor)
     }

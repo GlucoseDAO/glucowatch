@@ -1937,3 +1937,22 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - **Next:** the forecast default (D53, the lead's 655615114): the phone starts on the GlucoseDAO model when downloaded, else Koopman; the watch on the phone's
   forecast when the phone is its source, else Koopman; a chosen forecast is never replaced (check `SettingsActivity` `EXTRA_FORECAST`). Then the pump-stop sectors and RM34.
 - Worktrees of mine left: `crash` (landed, can go), `forecast-wait` (in use). Keep `fdroid-0.1.32` and `install-watch` for the next release.
+
+## State on 2026-12-28, 15:20 CET: 0.1.50 published
+
+- **0.1.50 (55) is out** since 15:17 CET ([release](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.50); not a draft, Latest, 7 files, checksums as built), on the
+  lead's word (655788752) after gluco-astra's clear (655788484). `full-v0.1.50` on [9cf51e2](https://github.com/GlucoseDAO/glucowatch/commit/9cf51e2a806b1cfedd8b5f7e9188dbf986b48761), `v0.1.50` on the F-Droid commit
+  [04b09b8](https://github.com/GlucoseDAO/glucowatch/commit/04b09b89eab2a3dde3bd3742bcfab27dae149d4b). Five compares pass. `check_builds.py` passes too, but was run only after publishing:
+  `full-both-nocheck.sbatch` leaves it out, so run it on the signed files before the tags. Next version commit 55 to 56, "0.1.51".
+- **The missing forecast on the watch (Livia; D54), replaces the plan above:** the phone waits at most 3 s for the current forecast (`WatchAnswer.FORECAST_BRIEFLY_MS`), else sends its last
+  finished one, whose first point is the reading it was made from (`core/.../link/EarlierForecast.kt`); older watch apps reject that. The watch draws it for one more
+  reading (`GlucoseState.earlier`). Alarms and accuracy checks read only `prediction`, which is current only when it came fresh and unmarked in the latest answer (gluco-astra's
+  hold: a dose on the same reading). No extra requests from the watch. Old branch `fix/forecast-wait` is superseded.
+- **Consequence:** when the phone needs more than 3 s, the watch's own forecast alarms have no forecast to read. It is in the release notes.
+- **Cause of the slow forecast still unknown.** Livia's 0.1.48 logs of 28 Dec (655770779): 105 of 131 answers without one after 25 s, battery saver on throughout. The `answer` line now
+  says how often the model ran, how long it waited and took, processor time, cores and screen: read it in Livia's next log. If a run takes longer than the gap
+  between readings, the watch still goes blank.
+- **Tests:** `$DATA_ROOT/jobs/second-request/`: `check.py` (paired emulators, `files/forecast-takes-ms` slows the phone, debug builds only), `pics.py` (tile and face, late forecast),
+  `sheet.py` (pictures side by side, marked as invented). Text on the small tile's last line loses its first digit at the round edge when it is longer than "22.2 in 59 min".
+- **Next:** the forecast default (D53), then the face after an update, the pump-stop sectors and RM34, as above.
+- Worktrees: `forecast-wait` (landed, kept for its debug builds until Livia confirms), `basal`, `analysis` (landed). Keep `fdroid-0.1.32` and `install-watch`.

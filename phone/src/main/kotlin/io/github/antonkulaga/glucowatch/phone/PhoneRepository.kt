@@ -323,13 +323,15 @@ class PhoneRepository(context: Context) {
                 else it.predict(state.readings, minutes)
         }
             .onFailure { Log.w(TAG, "Predictor ${state.settings.predictorId} failed", it); forecastProblem = "No forecast: the model failed (${it.message ?: it.javaClass.simpleName})." }
-            .getOrNull() }?.let(::present)?.also { made ->
+            .getOrNull().also { made ->
+                if (made == null && forecastProblem == null) forecastProblem = glucowatch.core.ForecastStart.needs(it.id)
+            } }?.let(::present)?.also { made ->
                 synchronized(forecasts) { forecasts.addLast(key to made); while (forecasts.size > 6) forecasts.removeFirst() }
             }
     }
 
     private fun predictor(state: PhoneState, allowFallback: Boolean) =
-        if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor() ?: if(allowFallback)glucowatch.core.LinearTrendPredictor()else null
+        if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor() ?: if (allowFallback) Predictors.byId(glucowatch.core.ForecastStart.BUILT_IN) else null
         else Predictors.byId(state.settings.predictorId)
 
     /**
