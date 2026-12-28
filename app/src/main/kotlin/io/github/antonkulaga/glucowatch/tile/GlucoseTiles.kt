@@ -112,7 +112,7 @@ abstract class GlucoseTile : TileService() {
     /** One from the reading before is paler, without its time: a longer line loses its first digit at the round edge. */
     protected fun forecast(state: GlucoseState, size: Float = 13f): LayoutElementBuilders.LayoutElement? =
         state.shown?.points?.lastOrNull()?.let { p ->
-            text("${state.settings.unit.format(p.mgdl)} in ${state.forecastMinutes} min", size, ChartRenderer.forecastColor(state, palette))
+            text("${state.settings.unit.format(p.mgdl)} in ${state.forecastMinutes} min", size, ChartRenderer.forecastTextColor(state, palette))
         }
 
     /** The chart as a PNG at the screen's pixel width, [share] of the screen height tall. */

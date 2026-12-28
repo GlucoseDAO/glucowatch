@@ -156,7 +156,7 @@ internal object FaceText {
     private fun forecast(canvas: Canvas, state: GlucoseState, baseline: Float, centred: Boolean, size: Float = 26f) {
         val words = forecastWords(state)?.let { (value, left) -> "$value in $left min" } ?: return
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ChartRenderer.forecastColor(state, ChartRenderer.Palette.DARK)
+            color = ChartRenderer.forecastTextColor(state, ChartRenderer.Palette.DARK)
             textAlign = Paint.Align.LEFT
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textSize = 22f
