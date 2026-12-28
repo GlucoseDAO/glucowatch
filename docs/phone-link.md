@@ -115,7 +115,7 @@ most ten minutes earlier, by the same model and from the same sources (0.1.50, D
 no request of its own for it.
 
 An earlier forecast is sent as a forecast whose first point is the reading it was made from; a current one starts after the latest reading.
-The watch draws it from that start, paler, with its time in the app and on the tiles, until the second reading without a new one, a longer gap or another
+The watch draws it from that start, paler, with its time in the app, until the second reading without a new one, a longer gap or another
 account. Forecast alarms and stored accuracy checks never read it. A watch app before 0.1.50 leaves it out, since it takes only a
 forecast that starts after its latest reading; the Garmin extras are never sent one. The phone's `answer` line in the refresh log says when an
 earlier one was sent, and how often the model ran since the last answer, how long it waited and took, the app's processor time, the cores it
