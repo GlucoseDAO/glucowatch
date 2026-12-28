@@ -716,7 +716,7 @@ class SettingsActivity : Activity() {
             proxyResult.text = "⚠ $it"
             android.widget.Toast.makeText(applicationContext, "Proxy not saved: $it", android.widget.Toast.LENGTH_LONG).show()
         }
-        if (!force && new == start && !(demoTapped && new.demo && !old.demo)) return null
+        if (!force && new == start) return null
         if (new != old) {
             if (new.accountKey != old.accountKey) GlucoseRepository(this).clearCache()
             store.save(new)
@@ -734,8 +734,8 @@ class SettingsActivity : Activity() {
         val picked = DataSource.valueOf(selected(source))
         val new = old.copy(
             source = picked,
-            // Saving Settings with Demo data selected is the person's own choice of made-up numbers (D23).
-            demoChosen = old.demoChosen || picked == DataSource.DEMO,
+            // Made-up numbers are the person's own choice (D23): a tap on Demo data, never a save of something else with it checked.
+            demoChosen = old.demoChosen || picked == DataSource.DEMO && demoTapped,
             username = username.text.toString().trim(),
             password = password.text.toString(),
             region = Region.valueOf(selected(region)),

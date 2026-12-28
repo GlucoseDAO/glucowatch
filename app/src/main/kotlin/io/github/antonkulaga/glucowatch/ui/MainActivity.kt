@@ -206,6 +206,8 @@ class MainActivity : Activity() {
             value.setTextColor(if (state.isStale()) Brand.MUTED else ChartRenderer.colorFor(latest.mgdl.toDouble(), state))
         }
         status.text = listOfNotNull(
+            // Made-up numbers say so beside the number, as on the face and the tiles (D23).
+            "DEMO".takeIf { latest != null && (state.settings.demo || state.relayedSource?.startsWith("Demo") == true) },
             state.readings.lastDelta()?.let { "${unit.formatDelta(it)} ${unit.label}" },
             state.ageMinutes()?.let { if (it < 1) "now" else "${formatAge(it)} ago" },
         ).joinToString("  ·  ")
