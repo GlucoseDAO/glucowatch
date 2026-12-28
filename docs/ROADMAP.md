@@ -36,7 +36,7 @@ silence the default is to ask the reporter for recorded notifications and build 
 
 ## RM5 — F-Droid: the watch face's open request, and the question in issue #6
 
-**State:** blocked: desk #146
+**State:** blocked: desk #283 (refiled from #146 on 2026-12-28)
 **Owner:** correspondence
 
 F-Droid merged the app's request (`fdroiddata` !49882) on 2026-10-31. The watch face's (!49898) is open
