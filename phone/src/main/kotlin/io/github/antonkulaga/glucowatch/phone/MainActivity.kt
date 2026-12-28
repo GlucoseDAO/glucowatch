@@ -263,8 +263,8 @@ open class MainActivity : Activity() {
      */
     private var addingToOpenMeal = false
 
-    /** Bytes waiting for the system save dialog, and the sentence to show once they are written. */
-    private var pendingExport: ByteArray? = null
+    /** The file waiting for the system save dialog, and the sentence to show once it is written. */
+    private var pendingExport: File? = null
     private var pendingExportNote: String = ""
     private data class HistoryExport(val window: ExportWindow, val pdf: Boolean, val settings: PhoneSettings,
         var dexcom: List<ExportRow>? = null, var carelink: List<ExportRow>? = null,
@@ -1317,18 +1317,20 @@ open class MainActivity : Activity() {
                 InsulinAnalysisStore(this@MainActivity).save(analysisRows,tables.glucose,tables.zone,analysisTime,plan.settings)
             }
             val artifacts = withContext(Dispatchers.Default) {
+                // On disk, not in memory: a long export is tens of megabytes.
+                val folder = cacheDir.resolve("export-out").apply { deleteRecursively(); mkdirs() }
                 buildList {
                     if (plan.pdf) {
                         ExportDiagnostics.event(this@MainActivity, "drawing_pdf")
                         val bytes = if (plan.eventWorkoutIds.isNotEmpty()) WorkoutReportPdf.render(activities, tables.glucose, contextRows, tables.zone, plan.window.start, plan.window.end, WorkoutZones.read(this@MainActivity), WorkoutZones.pace(this@MainActivity))
                         else ReportPdf.render(tables.report(plan.window).copy(events=contextRows), workouts = activities, zoneBoundaries = WorkoutZones.read(this@MainActivity), paceBoundaries = WorkoutZones.pace(this@MainActivity))
-                        add(ExportArtifact("$baseName.pdf", "application/pdf", bytes))
+                        add(ExportArtifact("$baseName.pdf", "application/pdf", folder.resolve("report.pdf").apply { writeBytes(bytes) }))
                     }
                     if (plan.csv) {
                         ExportDiagnostics.event(this@MainActivity, "writing_csv")
                         val from = plan.window.start.atStartOfDay(tables.zone).toInstant().toEpochMilli()
                         val until = plan.window.end.plusDays(1).atStartOfDay(tables.zone).toInstant().toEpochMilli()
-                        add(ExportArtifact("$baseName.csv", "text/csv", ExportCsv.bytes(ExportCsv.write(MergedHealthExport.rows(contextRows,tables.glucose,activities,from,until), tables.zone))))
+                        add(ExportArtifact("$baseName.csv", "text/csv", folder.resolve("report.csv").also { ExportCsv.writeFile(MergedHealthExport.rows(contextRows,tables.glucose,activities,from,until), tables.zone, it) }))
                     }
                 }
             }
@@ -1362,7 +1364,7 @@ open class MainActivity : Activity() {
         }
     }
 
-    private data class ExportArtifact(val name: String, val mime: String, val bytes: ByteArray)
+    private data class ExportArtifact(val name: String, val mime: String, val file: File)
     private val pendingArtifacts = java.util.ArrayDeque<ExportArtifact>()
     private val savedArtifacts = mutableListOf<Pair<android.net.Uri, ExportArtifact>>()
     private val customSavedUris = mutableSetOf<android.net.Uri>()
@@ -1370,13 +1372,13 @@ open class MainActivity : Activity() {
     private suspend fun saveNextArtifact() {
         while (pendingArtifacts.isNotEmpty()) {
             val artifact = pendingArtifacts.first()
-            ExportDiagnostics.event(this, "saving_${if (artifact.mime == "application/pdf") "pdf" else "csv"}", bytes = artifact.bytes.size.toLong())
+            ExportDiagnostics.event(this, "saving_${if (artifact.mime == "application/pdf") "pdf" else "csv"}", bytes = artifact.file.length())
             val uri = try { withContext(Dispatchers.IO) {
-                ReportFiles.publish(this@MainActivity, artifact.name, artifact.mime, artifact.bytes, ReportFiles.exports(artifact.mime))
+                ReportFiles.publishFile(this@MainActivity, artifact.name, artifact.mime, artifact.file, ReportFiles.exports(artifact.mime)).also { artifact.file.delete() }
             } } catch (error: CancellationException) { throw error }
             catch (e: Exception) {
                 ExportDiagnostics.event(this, "downloads_refused_asking_where_to_save", error = e)
-                pendingExport = artifact.bytes
+                pendingExport = artifact.file
                 historyStatus?.text = "Choose where to save ${artifact.name}. Remaining formats are saved next."
                 startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE); type = artifact.mime; putExtra(Intent.EXTRA_TITLE, artifact.name)
@@ -3738,9 +3740,9 @@ open class MainActivity : Activity() {
                 }
             }
             REQUEST_EXPORT -> {
-                val bytes = pendingExport; pendingExport = null
+                val file = pendingExport; pendingExport = null
                 val uri = data?.data?.takeIf { resultCode == RESULT_OK }
-                if (bytes == null || uri == null) {
+                if (file == null || uri == null) {
                     ExportDiagnostics.event(this, "save_cancelled")
                     pendingArtifacts.clear(); savedArtifacts.clear(); customSavedUris.clear(); pendingExportNote = ""
                     historyStatus?.text = "Save cancelled. Downloads kept; select Export to save again."
@@ -3750,7 +3752,8 @@ open class MainActivity : Activity() {
                     historyWriting = true
                     try {
                         withContext(Dispatchers.IO) {
-                            contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("Could not write the file")
+                            contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } } ?: error("Could not write the file")
+                            file.delete()
                         }
                         val artifact = pendingArtifacts.removeFirst()
                         customSavedUris += uri

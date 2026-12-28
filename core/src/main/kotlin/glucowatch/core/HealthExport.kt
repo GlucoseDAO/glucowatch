@@ -315,11 +315,19 @@ object ExportCsv {
     private val UTC = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneId.of("UTC"))
     private val LOCAL = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSXXX")
 
-    fun write(rows: List<ExportRow>, zone: ZoneId): String {
+    fun write(rows: List<ExportRow>, zone: ZoneId): String = StringBuilder().also { write(rows, zone, it) }.toString()
+
+    /** The file as Excel opens it, row by row: 90 days held whole, several times over, closed the phone app for want of memory. */
+    fun writeFile(rows: List<ExportRow>, zone: ZoneId, file: java.io.File) = file.outputStream().use { out ->
+        out.write(BOM); out.bufferedWriter(Charsets.UTF_8).also { write(rows, zone, it) }.flush()
+    }
+
+    private fun write(rows: List<ExportRow>, zone: ZoneId, out: Appendable) {
         val local = LOCAL.withZone(zone)
-        val body = rows.sortedWith(ROW_ORDER).joinToString("\n") { row ->
+        out.append(COLUMNS.joinToString(",")).append('\n')
+        rows.sortedWith(ROW_ORDER).forEach { row ->
             val instant = Instant.ofEpochMilli(row.timeMillis)
-            listOf(
+            out.append(listOf(
                 UTC.format(instant),
                 local.format(instant),
                 row.timeMillis.toString(),
@@ -348,15 +356,12 @@ object ExportCsv {
                 row.markerType.orEmpty(),
                 row.detail.orEmpty(),
                 num(row.pumpIsfMgdlPerU), num(row.pumpIcrGPerU), row.bolusId.orEmpty(),
-            ).joinToString(",") { csvField(it) }
+            ).joinToString(",") { csvField(it) }).append('\n')
         }
-        return COLUMNS.joinToString(",") + "\n" + body + if (body.isEmpty()) "" else "\n"
     }
 
-    fun bytes(text: String): ByteArray {
-        val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
-        return bom + text.toByteArray(Charsets.UTF_8)
-    }
+    private val BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+    fun bytes(text: String): ByteArray = BOM + text.toByteArray(Charsets.UTF_8)
 }
 
 /**
