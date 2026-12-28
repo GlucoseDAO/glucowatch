@@ -658,4 +658,4 @@ has started on the linear trend since the first forecast (`Settings.predictorId`
 Decided: the phone starts on the GlucoseDAO model when it is downloaded, otherwise on Koopman; the watch on the
 phone's forecast when the phone is its source, otherwise on Koopman; a forecast the user chose is never replaced,
 by an update or by a screen that turns the forecast on. Rejected: Linear as the starting forecast. The shipped
-Koopman beats the linear trend (D32). Built by the builder.
+Koopman beats the linear trend (D33). Built by the builder.
