@@ -147,7 +147,7 @@ internal object FaceText {
      */
     fun forecastWords(state: GlucoseState, now: Long = System.currentTimeMillis()): Pair<String, Int>? {
         if (state.settings.source != DataSource.DEMO && state.isStale(now)) return null
-        val point = state.prediction?.points?.lastOrNull() ?: return null
+        val point = state.shown?.points?.lastOrNull() ?: return null
         val left = kotlin.math.round((point.timeMillis - now) / 60_000.0).toInt()
         return if (left < 1) null else state.settings.unit.format(point.mgdl) to left
     }
@@ -156,7 +156,7 @@ internal object FaceText {
     private fun forecast(canvas: Canvas, state: GlucoseState, baseline: Float, centred: Boolean, size: Float = 26f) {
         val words = forecastWords(state)?.let { (value, left) -> "$value in $left min" } ?: return
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ChartRenderer.Palette.DARK.forecast
+            color = ChartRenderer.forecastTextColor(state, ChartRenderer.Palette.DARK)
             textAlign = Paint.Align.LEFT
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textSize = 22f

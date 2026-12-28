@@ -242,7 +242,7 @@ class LinkService : Service() {
 
         override fun keyFor(watchId: ByteArray) = watches.keyFor(watchId).also { if (it != null) asking = watchId.toHex() }
 
-        override fun snapshot(horizonMinutes: Int) = repository.snapshot(horizonMinutes, connectedAt)
+        override fun snapshot(horizonMinutes: Int) = repository.snapshot(horizonMinutes, connectedAt, earlier = true)
 
         // Runs only once the request opened with that watch's key and its answer was written, so neither a
         // stranger nor a watch that hung up before the answer turns the Watch light green.

@@ -49,7 +49,7 @@ internal object IrisFace {
             val past = glucowatch.core.IrisPlaces.past(state.readings)
             val stale = state.settings.source != io.github.antonkulaga.glucowatch.data.DataSource.DEMO && state.isStale()
             // An old reading has no forecast to show: the six places stay empty, and the words are left out too.
-            val ahead = if (stale) List(AHEAD) { null } else glucowatch.core.IrisPlaces.ahead(state.prediction?.points.orEmpty(), latest.timeMillis)
+            val ahead = if (stale) List(AHEAD) { null } else glucowatch.core.IrisPlaces.ahead(state.shown?.points.orEmpty(), latest.timeMillis)
             val values = past.map { it?.mgdl?.toDouble() } + ahead
             fun colour(place: Int): Int = when {
                 place > PAST -> FORECAST

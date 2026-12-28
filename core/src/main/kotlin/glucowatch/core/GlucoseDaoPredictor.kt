@@ -111,6 +111,8 @@ data class FeatureScaler(val factor: Float, val offset: Float) {
 class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: ForecastEngine,
     historyEngine: ForecastEngine? = null) : GlucosePredictor, AutoCloseable {
     private val streaming = contract.stream?.let { StreamForecast(it, requireNotNull(historyEngine), engine) }
+    /** Told after each time the model itself ran, with how many milliseconds it took; an answer from an earlier run tells nothing. */
+    @Volatile var onRun: ((Long) -> Unit)? = null
     override val id = OnnxPredictor.ID
     override val displayName get() = contract.displayName
     override val defaultHorizonMinutes get() = contract.horizonSteps * 5
@@ -157,7 +159,10 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
         }
         val inputKey = listOf(history, matchingTreatments, overlapping, known)
         val raw = rawValues?.takeIf { inputKey == rawKey }
-            ?: forecastValues(history, matchingTreatments, overlapping, known, made).also { rawKey = inputKey; rawValues = it }
+            ?: run {
+                val began = System.nanoTime()
+                forecastValues(history, matchingTreatments, overlapping, known, made).also { rawKey = inputKey; rawValues = it; onRun?.invoke((System.nanoTime() - began) / 1_000_000) }
+            }
         previous = key
         val offset = contract.gapStart ?: 0
         require(raw.size >= offset + steps) { "Model forecast output is shorter than its metadata" }

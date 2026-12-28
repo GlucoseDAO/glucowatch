@@ -1,5 +1,6 @@
 package io.github.antonkulaga.glucowatch.ui
 
+import io.github.antonkulaga.glucowatch.data.clockTime
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
@@ -181,7 +182,8 @@ class MainActivity : Activity() {
             show(state)
             val prediction = state.prediction
             val message = if (prediction == null || prediction.points.isEmpty()) {
-                "No forecast yet. Check the source and the forecast in Settings."
+                if (state.earlier != null) "The forecast for this reading is not here yet. Try again at the next one."
+                else "No forecast yet. Check the source and the forecast in Settings."
             } else {
                 PredictionChecks.record(File(filesDir, PredictionChecks.FILE_NAME), prediction)
                 "Stored this forecast, ${state.forecastMinutes} min."
@@ -219,7 +221,7 @@ class MainActivity : Activity() {
         val width = resources.displayMetrics.widthPixels
         chart.setImageBitmap(ChartRenderer.render(state, width, (width * 0.34).toInt(), edge = true, appMarks = true))
 
-        val p = state.prediction?.points?.lastOrNull()
+        val p = state.shown?.points?.lastOrNull()
         val fromLoop = state.settings.predictorId == LoopStatus.MODEL_ID && state.settings.source in GlucoseRepository.LOOP_SOURCES
         val fromPhone = state.settings.predictorId == PhoneLink.MODEL_ID && state.settings.source == DataSource.PHONE
         val minutes = state.forecastMinutes
@@ -228,6 +230,7 @@ class MainActivity : Activity() {
             p == null && fromLoop -> "No fresh loop forecast"
             p == null && fromPhone -> "No fresh phone forecast"
             p == null -> ""
+            state.earlier != null -> "${unit.format(p.mgdl)} in $minutes min\nfrom ${clockTime(state.earlierAt)}"
             else -> "${unit.format(p.mgdl)} in $minutes min" + if (fromLoop) "  ·  ${loop?.forecastName ?: "loop"}" else ""
         }
         forecast.visibility = if (forecast.text.isEmpty()) View.GONE else View.VISIBLE
