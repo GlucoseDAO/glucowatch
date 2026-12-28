@@ -9,7 +9,8 @@ import java.time.LocalDate
 
 /** A browser can evict the phone process. Keep only the active export in private, unbacked storage. */
 class HistoryExportStore(context: Context) {
-    data class NativeFile(val text: String, val order: HistoricalCsv.DateOrder, val index: Int)
+    /** [file] is read by whoever needs its rows, one at a time: all of a long export in memory at once can be too much. */
+    data class NativeFile(val file: java.io.File, val order: HistoricalCsv.DateOrder, val index: Int)
     data class Saved(val window: ExportWindow, val pdf: Boolean, val createdAt: Long, val files: Map<ExportPortal, List<NativeFile>>,
         val includeActivities: Boolean = false, val eventWorkoutIds: List<String> = emptyList(), val csv: Boolean = true,
         val ranges:Map<ExportPortal,List<ExportDates>>?=null)
@@ -86,7 +87,7 @@ class HistoryExportStore(context: Context) {
                 require(name == "${portal.name}-$index.csv" || name == "${portal.name}.csv")
                 val file = folder.resolve(name)
                 require(file.length() in 1..HistoricalCsv.MAX_BYTES.toLong())
-                NativeFile(file.readText(), HistoricalCsv.DateOrder.valueOf(entry.getString("order")), index)
+                NativeFile(file, HistoricalCsv.DateOrder.valueOf(entry.getString("order")), index)
             }.also { require(it.map { f -> f.index }.distinct().size == it.size) }
         }
         Saved(window, data.getBoolean("pdf"), data.getLong("created"), files,
@@ -103,7 +104,11 @@ class HistoryExportStore(context: Context) {
                         }
                     }
                 })
-    }.getOrElse { clear(); null } }
+    }.getOrElse { if (it is OutOfMemoryError) throw it; clear(); null } }
+    /** Set while the files are being made. Still set at a start, the app was ended in the middle: that try is not repeated by itself. */
+    var making: Boolean
+        get() = folder.resolve(MAKING).exists()
+        set(on) { if (on) { folder.mkdirs(); folder.resolve(MAKING).writeText("") } else folder.resolve(MAKING).delete() }
     fun learnedOrder(settings: PhoneSettings): HistoricalCsv.DateOrder? = runCatching {
         HistoricalCsv.DateOrder.valueOf(preferences.getString(account(settings), "").orEmpty())
     }.getOrNull()
@@ -111,10 +116,10 @@ class HistoryExportStore(context: Context) {
         preferences.edit().putString(account(settings), order.name).apply()
     }
     fun clear() = synchronized(lock) {
-        sessionId = null
+        sessionId = null; making = false
         (listOf("session.json", "CARELINK.csv", "CLARITY.csv") + ExportPortal.entries.flatMap { p -> (0 until ExportWindow.MAX_DAYS).map { "${p.name}-$it.csv" } }).forEach { name ->
             AtomicFile(folder.resolve(name)).delete()
         }
     }
-    private companion object { val lock = Any() }
+    private companion object { val lock = Any(); const val MAKING = "making" }
 }
