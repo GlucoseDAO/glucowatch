@@ -14,12 +14,13 @@ class WatchWork(private val hold: () -> Hold) {
     interface Hold { fun renew(); fun release() }
 
     class Round(val fetch: Future<*>, private val answered: CountDownLatch) {
-        /** The answer is ready: the warnings may use the model now. */
+        /** The answer is ready and its forecast made: the warnings may use the model now. */
         fun answered() = answered.countDown()
     }
 
     private val fetches = worker("phone-link-refresh")
     private val warnings = worker("phone-link-warnings")
+    private val forecasts = worker("phone-link-forecast")
 
     fun start(fetch: () -> Unit, warn: () -> Unit): Round {
         val answered = CountDownLatch(1)
@@ -34,9 +35,12 @@ class WatchWork(private val hold: () -> Hold) {
         return Round(fetching, answered)
     }
 
-    private fun kept(on: java.util.concurrent.ExecutorService, work: (Hold) -> Unit): Future<*> {
+    /** The forecast for [round]'s answer. It runs to its end also when the answer has gone without it, and the warnings wait for it, up to their limit. */
+    fun <T> forecast(round: Round, make: () -> T): Future<T> = kept(forecasts) { try { make() } finally { round.answered() } }
+
+    private fun <T> kept(on: java.util.concurrent.ExecutorService, work: (Hold) -> T): Future<T> {
         val held = hold()
-        return on.submit { held.renew(); try { work(held) } finally { held.release() } }
+        return on.submit(java.util.concurrent.Callable { held.renew(); try { work(held) } finally { held.release() } })
     }
 
     private fun worker(name: String) = Executors.newSingleThreadExecutor { Thread(it, name).apply { isDaemon = true } }

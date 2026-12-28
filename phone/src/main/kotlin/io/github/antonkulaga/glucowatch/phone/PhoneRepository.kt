@@ -297,8 +297,7 @@ class PhoneRepository(context: Context) {
         val latest = state.latest ?: return null
         val age = (System.currentTimeMillis() - latest.timeMillis) / 60_000L
         if (age > 15) { forecastProblem = "No forecast: the newest reading is $age min old."; return null }
-        val predictor = if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor() ?: if(allowFallback)glucowatch.core.LinearTrendPredictor()else null
-            else Predictors.byId(state.settings.predictorId)
+        val predictor = predictor(state, allowFallback)
         // The same question gets the same answer without running the model again: Home, the warnings and each watch
         // ask separately, and an imported model takes seconds on a phone. The key holds everything the model reads,
         // itself and not a hash of it, so a corrected or restored earlier reading is another question.
@@ -317,6 +316,27 @@ class PhoneRepository(context: Context) {
             .getOrNull() }?.let(::present)?.also { made ->
                 synchronized(forecasts) { forecasts.addLast(key to made); while (forecasts.size > 6) forecasts.removeFirst() }
             }
+    }
+
+    private fun predictor(state: PhoneState, allowFallback: Boolean) =
+        if (state.settings.predictorId == OnnxPredictor.ID) modelStore.predictor() ?: if(allowFallback)glucowatch.core.LinearTrendPredictor()else null
+        else Predictors.byId(state.settings.predictorId)
+
+    /**
+     * The newest forecast already made from the reading before the latest one, or the one before that, by the same model for the same
+     * account and with the same meals and doses logged; with that reading's time. The phone must still hold that reading.
+     */
+    private fun earlierForecast(state: PhoneState, horizonMinutes: Int): Pair<Long, Prediction>? {
+        val latest = state.latest ?: return null
+        val predictor = predictor(state, true)
+        val log = (predictor as? GlucoseDaoPredictor)?.let { forecastLog(state, "carbs" in it.contract.futureChannels) }
+        return synchronized(forecasts) { forecasts.toList() }.filter { (key, _) -> key.account == state.settings.accountKey &&
+            key.predictorId == state.settings.predictorId && key.model === predictor && key.horizon == horizonMinutes && key.therapy == state.therapy
+        }.mapNotNull { (key, made) ->
+            val origin = key.readings.lastOrNull()?.takeIf { it in state.readings } ?: return@mapNotNull null
+            if (!LoggedTreatments.sameEntries(key.log, log, origin.timeMillis - 3 * 3_600_000L)) return@mapNotNull null
+            glucowatch.core.link.WatchAnswer.continued(made, origin.timeMillis, latest.timeMillis)?.let { origin.timeMillis to it }
+        }.maxByOrNull { it.first }
     }
 
     /** [model] is compared by identity (a predictor has no equality of its own): a model loaded again is another one. */
@@ -435,6 +455,8 @@ class PhoneRepository(context: Context) {
         fun left(until: Long) = (connectedAt + until - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
         val held = glucowatch.core.link.WatchAnswer.fromHeld(state().latest?.timeMillis, started)
         val round = watchWork.start({ runBlocking { fetchOnly(FRESH_MS, "watch") } }, { warn(); repairHistoryLater() })
+        var forecasting = false
+        var earlier: Long? = null
         try {
             val fetched = !held && finished(round.fetch, left(glucowatch.core.link.WatchAnswer.FETCH_UNTIL_MS))
             val (state, forecasted, snapshot) = glucowatch.core.link.WatchAnswer.consistent({ settingsStore.load().configurationKey to cleared.get() }, ::state) { state, first ->
@@ -442,10 +464,15 @@ class PhoneRepository(context: Context) {
                 // The watch asks for as much as it can draw; the person's chosen length on the phone caps it, so the
                 // watch shows the same window as the phone's chart.
                 var forecasted = true
+                earlier = null
                 val forecast = if (horizonMinutes <= 0 || state.readings.isEmpty()) null else if (!first) null.also { forecasted = false } else {
-                    val asked = watchForecasts.submit<Prediction?> { watchForecast(state, minOf(horizonMinutes, defaultForecastMinutes(state))) }
-                    forecasted = finished(asked, left(glucowatch.core.link.WatchAnswer.FORECAST_UNTIL_MS))
-                    if (forecasted) runCatching { asked.get() }.getOrNull() else null.also { asked.cancel(false) }
+                    val minutes = minOf(horizonMinutes, defaultForecastMinutes(state))
+                    val before = earlierForecast(state, minutes)
+                    val asked = watchWork.forecast(round) { forecast(state, minutes) }
+                    forecasting = true
+                    val limit = left(glucowatch.core.link.WatchAnswer.FORECAST_UNTIL_MS)
+                    forecasted = finished(asked, if (before == null) limit else minOf(limit, glucowatch.core.link.WatchAnswer.FORECAST_BRIEFLY_MS))
+                    if (forecasted) runCatching { asked.get() }.getOrNull() else before?.also { earlier = (state.latest!!.timeMillis - it.first) / 60_000L }?.second
                 }
                 // The phone keeps two weeks for its own chart; the watch caches a day, so send it a day.
                 // That keeps the Bluetooth message the size it always was.
@@ -462,21 +489,15 @@ class PhoneRepository(context: Context) {
             }
             // Only the answer that is sent: one thrown away for a switched source leaves no line.
             if (!state.settings.demo) PhoneFetchLog.record(appContext, "answer", state, started,
-                steps = glucowatch.core.link.WatchAnswer.steps(connectedAt, read, SystemClock.elapsedRealtime(), held, fetched, forecasted))
+                steps = glucowatch.core.link.WatchAnswer.steps(connectedAt, read, SystemClock.elapsedRealtime(), held, fetched, forecasted, earlier))
             return snapshot
-        } finally { round.answered() }
+        } finally { if (!forecasting) round.answered() }
     }
 
     /** Whether [work] ended within [waitMs]; how it ended is in the refresh log and the state. */
     private fun finished(work: java.util.concurrent.Future<*>, waitMs: Long): Boolean = try {
         work.get(waitMs, java.util.concurrent.TimeUnit.MILLISECONDS); true
     } catch (_: java.util.concurrent.TimeoutException) { false } catch (_: java.util.concurrent.ExecutionException) { true }
-
-    /**
-     * The forecast for a watch's sync. A watch asks every few minutes, and every minute while a reading is late;
-     * [forecast] runs the model once for the same readings, treatments and model, whoever asks.
-     */
-    private fun watchForecast(state: PhoneState, horizonMinutes: Int): Prediction? = forecast(state, horizonMinutes)
 
     /** The last fetch's failure for [of], only while it belongs to the current settings. */
     private fun sourceError(settings: PhoneSettings, of: LinkSource): String? =
@@ -717,7 +738,6 @@ class PhoneRepository(context: Context) {
         @Volatile private var archived: Map<String, String?>? = null
         private val lock = Mutex()
         private val warning = Any()
-        private val watchForecasts = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "phone-link-forecast") }
         private const val WORK_AWAKE_MS = 120_000L
         @Volatile private var work: glucowatch.core.link.WatchWork? = null
         /** One for the process: each request has a repository of its own. The phone is kept awake while the work waits and runs. */

@@ -56,6 +56,21 @@ object LoggedTreatments {
         return ForecastLog(if (moved) routed.sortedBy { it.timeMillis } else all, plan)
     }
 
+    /**
+     * Whether two forecasts knew of the same meals and doses since [since]: a forecast made before a meal or a dose was logged is wrong
+     * after it. Amounts only, since an entry newer than its forecast's reading is moved to that reading. Automatic doses are not
+     * compared: a pump that corrects every few minutes would make every forecast differ.
+     */
+    fun sameEntries(a: ForecastLog?, b: ForecastLog?, since: Long): Boolean {
+        fun ForecastLog?.known(): Pair<List<Double>, List<Double>> {
+            val recent = this?.treatments.orEmpty().filter { it.timeMillis >= since }
+            val planned = this?.plan.orEmpty().filter { it.timeMillis >= since }.mapNotNull { it.carbs?.toDouble() }
+            return (recent.map { it.carbs } + planned).filter { it > 0 }.map { Math.round(it * 10) / 10.0 }.sorted() to
+                recent.filter { it.isBolus && !it.automatic }.map { Math.round(it.insulin * 100) / 100.0 }.sorted()
+        }
+        return a.known() == b.known()
+    }
+
     private fun added(source: List<Treatment>, logged: List<Treatment>) = logged.mapNotNull { entry ->
         val carbs = entry.carbs.takeIf { it > 0 && source.none { s -> s.carbs > 0 && near(s, entry) } } ?: 0.0
         val insulin = entry.insulin.takeIf { it > 0 && source.none { s -> s.isBolus && near(s, entry) } } ?: 0.0

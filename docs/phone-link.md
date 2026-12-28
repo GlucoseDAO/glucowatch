@@ -109,7 +109,10 @@ phone's error but does not record it as a failure of its own network.
 A sync makes the phone fetch, unless its last fetch is under 30 s old. When the phone already holds a reading less
 than 4.5 minutes old, it answers with what it holds and fetches after the answer, so insulin that comes in with that
 fetch reaches the watch with its next sync. Otherwise it fetches first, for at most 15 s from the watch's connection;
-a slower fetch goes on for the next answer. A forecast not ready 25 s after the connection is left out of that answer.
+a slower fetch goes on for the next answer. When the phone has a forecast from the reading before, or the one before that, it waits at most 3 s for
+the new one and otherwise sends the earlier forecast, cut to start after the latest reading; the new one
+is finished for the next answer. Without an earlier forecast it waits until 25 s after the connection and
+then leaves the forecast out.
 The phone works out its own warnings after the answer, or after 25 s. While the phone dashboard
 is visible, it also checks for updates every minute and when reopened. This polling stops when
 the dashboard is hidden. Glucose older than ten minutes is grey and labelled **STALE**; a
