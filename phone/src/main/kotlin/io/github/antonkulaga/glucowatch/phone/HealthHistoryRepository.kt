@@ -8,11 +8,11 @@ import kotlinx.coroutines.withContext
 /** Shared query boundary for workouts and forecast checks; no chart-specific data store. */
 internal class HealthHistoryRepository(private val context:Context) {
     fun account()=ExerciseHistoryStore(context).accountKey(PhoneSettingsStore(context).load())
-    suspend fun rows(from:Long,until:Long):List<ExportRow> = withContext(Dispatchers.IO) {
+    suspend fun rows(from:Long,until:Long,keep:(ExportRow)->Boolean={true}):List<ExportRow> = withContext(Dispatchers.IO) {
         val settings=PhoneSettingsStore(context).load()
         val key=PhoneTracks(context).owner(settings)
         withContext(Dispatchers.IO){PhoneTracks(context).syncManual()}
-        val rows=PhoneRepository(context).historyRows(from,until)
+        val rows=PhoneRepository(context).historyRows(from,until,keep)
         val manual=withContext(Dispatchers.IO) {FoodLog(context).all().filter {it.timeMillis in from until until}.flatMap {entry->buildList {
             if(entry.carbs>0)add(ExportRow(entry.timeMillis,"phone_log",ExportRow.KIND_MEAL,carbsG=entry.carbs,detail="Entered on this phone"))
             if(entry.insulin>0)add(ExportRow(entry.timeMillis,"phone_log",if(entry.insulinKind==InsulinKind.BASAL)ExportRow.KIND_BASAL_DELIVERY else ExportRow.KIND_BOLUS,
@@ -22,6 +22,19 @@ internal class HealthHistoryRepository(private val context:Context) {
         val result=PhoneTracks(context).healthRows(settings,rows+manual,from,until)
         check(account()==key){"Source changed while reading history."}
         result
+    }
+    /**
+     * The ISF and ICR the Bolus Wizard recorded in this time, and nothing else of those days. Until 0.1.48 Analysis read every
+     * row of half a year for them, on top of the month it shows.
+     */
+    suspend fun wizardSettings(from:Long,until:Long):List<ExportRow> = withContext(Dispatchers.IO) {
+        val settings=PhoneSettingsStore(context).load();val key=account()
+        val removed=PhoneTracks(context).store.refresh().tombstones
+        val rows=ExerciseHistoryStore(context).load(settings,from,until,listOf("pumpIsfMgdlPerU","pumpIcrGPerU")) {
+            (it.pumpIsfMgdlPerU!=null||it.pumpIcrGPerU!=null)&&removed.none {t->t.hides(key,"",it.timeMillis)}
+        }
+        check(account()==key){"Source changed while reading history."}
+        rows.map {ExportRow(it.timeMillis,it.source,it.kind,pumpIsfMgdlPerU=it.pumpIsfMgdlPerU,pumpIcrGPerU=it.pumpIcrGPerU)}
     }
     fun glucose(rows:List<ExportRow>):List<GlucoseReading> =
         rows.sortedBy {if(it.source==ExportRow.SOURCE_CARELINK)1 else 0}.mapNotNull(ExportRow::toReading).distinctBy {it.timeMillis}.sortedBy {it.timeMillis}

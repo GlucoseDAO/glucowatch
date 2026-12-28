@@ -75,3 +75,15 @@ class LiveAnalysisPreviewActivity : InsulinAnalysisActivity() {
         return Sample(InsulinResponse.analyse(f.events,f.readings),f.readings.last().timeMillis,"Synthetic CGM and pump - not personal data",null,f.events,f.readings)
     }
 }
+
+/** Indexes the saved history as the app does when it stores a day: for a history put there by hand (adb). Extra "days". */
+class IndexHistoryActivity : android.app.Activity() {
+    override fun onCreate(state: android.os.Bundle?) {
+        super.onCreate(state)
+        val days=intent.getIntExtra("days",30);val now=System.currentTimeMillis()
+        Thread {
+            val done=runCatching {PhoneTracks(this).prepare(PhoneSettingsStore(this).load(),now-days*86_400_000L,now)}
+            android.util.Log.i("IndexHistory","done ${done.exceptionOrNull()?:"ok"}")
+        }.start()
+    }
+}

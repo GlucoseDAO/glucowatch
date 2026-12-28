@@ -657,10 +657,10 @@ class PhoneRepository(context: Context) {
      * answer, and saved history must not wait for them (issue #51). The live cache is read before the archive, since a
      * fetch archives a row before it trims it from the cache: read the other way round, a row could be in neither.
      */
-    suspend fun historyRows(from:Long,until:Long):List<ExportRow> = withContext(Dispatchers.IO) {
+    suspend fun historyRows(from:Long,until:Long,keep:(ExportRow)->Boolean={true}):List<ExportRow> = withContext(Dispatchers.IO) {
         val s=state();val history=ExerciseHistoryStore(appContext);val key=history.accountKey(s.settings)
-        val live=if(s.settings.source==LinkSource.DEMO)emptyList()else availableRows(s).filter {it.timeMillis in from until until}
-        val rows=ExportLog.prefer(history.load(s.settings,from,until),live)
+        val live=if(s.settings.source==LinkSource.DEMO)emptyList()else availableRows(s).filter {it.timeMillis in from until until&&keep(it)}
+        val rows=ExportLog.prefer(history.load(s.settings,from,until,keep=keep),live)
         check(history.accountKey(settingsStore.load())==key){"Source changed while reading history."}
         rows
     }

@@ -145,10 +145,10 @@ object PhoneFetchLog {
             File(folder, live.name).takeIf { FetchLogText.snapshot(live, it, now) }
         } + listOfNotNull(carelinkLines(context).takeIf { it.isNotEmpty() }?.let { lines ->
             File(folder, CARELINK_FILE).apply { writeText((listOf(CareLinkLog.HEADER) + lines).joinToString("\n", postfix = "\n")) }
-        })
+        }) + listOfNotNull(CrashLog.text(context, now)?.let { File(folder, CrashLog.FILE).apply { writeText(it) } })
         if (files.isEmpty()) return null
         val uris = ArrayList(files.map { FileProvider.getUriForFile(context, "${context.packageName}.photos", it) })
-        val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType("text/csv")
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType(if (files.any { it.name.endsWith(".txt") }) "text/*" else "text/csv")
             .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
             .putExtra(Intent.EXTRA_SUBJECT, "GlucoWatch logs")
             .putExtra(Intent.EXTRA_TEXT, "GlucoWatch logs: " + files.joinToString(", ") { it.name } +

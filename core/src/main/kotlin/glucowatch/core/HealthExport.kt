@@ -55,6 +55,13 @@ data class ExportRow(
      */
     val isSuspend: Boolean get() = kind == KIND_SUSPEND && !isResume && detail?.contains(NOT_SUSPENDED) != true
 
+    /** A row an insulin analysis can use: not a pump's status, which CareLink repeats at every refresh, some hundred times a day. */
+    val forAnalysis: Boolean get() = when (kind) {
+        KIND_IOB, KIND_DEVICE, KIND_LIMIT, KIND_NOTIFICATION, KIND_ALGORITHM, KIND_BANNER -> false
+        KIND_SUSPEND -> isSuspend || isResume
+        else -> true
+    }
+
     /** The moment delivery went on after a suspend: a CareLink CSV's own state, or a live answer that says so after one. */
     val isResume: Boolean get() = kind == KIND_SUSPEND && detail?.contains(RESUMED) == true
 

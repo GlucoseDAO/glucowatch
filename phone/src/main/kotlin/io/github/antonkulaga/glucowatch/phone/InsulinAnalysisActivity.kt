@@ -73,7 +73,7 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
             catch(e: Exception) { status.text="Reading live sensor and pump history..." }
             launch {
                 val old=try { olderSettings(System.currentTimeMillis()) } catch(e: CancellationException) {throw e} catch(e: Exception) {emptyList()}
-                if(old.isNotEmpty()) { settings=old;shown?.let { (data,at,reading)->show(data,at,reading) } }
+                if(old!=settings) { settings=old;shown?.let { (data,at,reading)->show(data,at,reading) } }
             }
             while(isActive) {
                 try { val now=System.currentTimeMillis(); val data=sample(now);show(data,now) }
@@ -93,7 +93,7 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         val first=Instant.ofEpochMilli(from).atZone(zone).toLocalDate()
         val window=ExportWindow(LatestDevice.MINIMED_PUMP,first,first,today,first,allowIncomplete=true)
         val shared=HealthHistoryRepository(this)
-        val rows=shared.rows(from,now+1)
+        val rows=shared.rows(from,now+1,ExportRow::forAnalysis)
         val glucose=shared.glucose(rows)
         val response=withContext(Dispatchers.Default) {
             val workouts=WorkoutStore(this@InsulinAnalysisActivity).inWindow(window,zone)
@@ -104,7 +104,7 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
     }
     /** The Bolus Wizard's recorded ISF and ICR of the last half year. */
     protected open suspend fun olderSettings(now: Long): List<ExportRow> =
-        HealthHistoryRepository(this).rows(now-183*InsulinAnalytics.DAY,now+1).filter {it.pumpIsfMgdlPerU!=null||it.pumpIcrGPerU!=null}
+        HealthHistoryRepository(this).wizardSettings(now-183*InsulinAnalytics.DAY,now+1)
     private fun show(data: Sample,now: Long,reading: Boolean=false) {
         shown=Triple(data,now,reading)
         val zone=ZoneId.systemDefault()
