@@ -14,7 +14,7 @@ maintainer may reorder, change or strike any item.
 
 ## RM3 — The phone link tried on a real watch and phone
 
-**State:** waits until 2026-12-29: Livia's logs from a day on 0.1.48 (the phone answers the watch at once, and logs how long each answer took). Her 0.1.47 logs, read 2026-12-27, showed the late answers that 0.1.48 fixes; the lead reads them
+**State:** waits until 2027-01-02: Livia's logs from days on 0.1.50. Her 0.1.48 logs to 2026-12-28 14:33, read on 2026-12-29: the watch reached the phone 130 times in 131 tries, but the phone's answer waited about 25 s on its forecast and carried none in 104 of 131 answers; 0.1.50 stops the wait
 **Owner:** a maintainer (the hardware), the lead (checklist and logs)
 
 `docs/phone-link.md` lists what only hardware shows: collection across real G6 app versions, with the
@@ -341,7 +341,7 @@ item is not done until it arrives.
 
 ## RM30 — CareLink treatments read right from a real MiniMed 780G
 
-**State:** waits until 2026-12-29: the Medtronic log ([#52](https://github.com/GlucoseDAO/glucowatch/issues/52)) ships since 0.1.46; her 26 Dec log had only suspends, no temporary basal or dual bolus; her first shared log with those decides the next fixes
+**State:** unattended: her CareLink log to 2026-12-28 has the first temporary basals (200 %, 1 to 121 min, read as used) and four dual boluses (seen only in the pump's banner, not read); the builder checks each against the analysis
 **Owner:** builder (the reading), lead (reading the log with Livia)
 
 Livia, 2026-12-25: the temporary basal still did not reach the analysis after many releases, because every fix was
@@ -362,19 +362,6 @@ which ends the phone's session): `GET /patient/users/me` (id), `POST /patient/re
 app Sukrara on an EU account on 13 Dec 2026 (its docs/52-carelink-history.md). Gives the ISF and ICR in force at each
 bolus wizard use and basal rate changes; the full schedules seem to be only in the Device Settings report (PDF).
 EU files use `;`, decimal commas and mmol/L.
-
-## RM35 — A meal photo survives turning the phone
-
-**State:** done in ae0f924, residuals: none
-
-Not yet released as of 2026-12-28. A draft can still be lost when Android kills the app (astra).
-**Owner:** builder
-
-Livia: "if I go to landscape mode to take a picture, if I rotate back to vertical after I took it, it will get lost,
-like the open send-the-picture screen disappears. The picture, sending to the model and registering have to be done in
-the same layout." The capture screen (`PhotoCaptureActivity`) is locked to portrait, but the screen after it loses the
-picture when the activity is recreated on rotation. Done when the photo, its model answer and the save survive any
-number of turns, in both orientations, checked on an emulator by rotating at each step.
 
 ## RM36 — Reports and exports as Livia asked (2026-12-28, message 655900641)
 
