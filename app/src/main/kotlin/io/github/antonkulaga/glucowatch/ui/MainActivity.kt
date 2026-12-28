@@ -229,7 +229,10 @@ class MainActivity : Activity() {
             !state.settings.predictionEnabled -> ""
             p == null && fromLoop -> "No fresh loop forecast"
             p == null && fromPhone -> "No fresh phone forecast"
-            p == null -> if (latest == null || state.isStale()) "" else glucowatch.core.ForecastStart.needs(state.settings.predictorId)?.let { "Forecast " + it.replaceFirstChar(Char::lowercase) }.orEmpty()
+            // Said shorter than on the phone: the second line sits where the round screen is narrow.
+            p == null && latest != null && !state.isStale() && glucowatch.core.ForecastStart.needs(state.settings.predictorId) != null ->
+                "Forecast needs 1 h of\nreadings, no gaps"
+            p == null -> ""
             state.earlier != null -> "${unit.format(p.mgdl)} in $minutes min\nfrom ${clockTime(state.earlierAt)}"
             else -> "${unit.format(p.mgdl)} in $minutes min" + if (fromLoop) "  ·  ${loop?.forecastName ?: "loop"}" else ""
         }
