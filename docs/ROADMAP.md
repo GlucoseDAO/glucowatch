@@ -365,7 +365,9 @@ EU files use `;`, decimal commas and mmol/L.
 
 ## RM35 — A meal photo survives turning the phone
 
-**State:** done in ae0f924 (not yet released), residuals: none filed; a draft lost when Android kills the app stays possible (astra)
+**State:** done in ae0f924, residuals: none
+
+Not yet released as of 2026-12-28. A draft can still be lost when Android kills the app (astra).
 **Owner:** builder
 
 Livia: "if I go to landscape mode to take a picture, if I rotate back to vertical after I took it, it will get lost,
