@@ -17,7 +17,7 @@ class PhoneApp : Application() {
         val before = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             // Nothing here may stop Android's own handling, also when there is no memory left to write with.
-            try { CrashLog.record(this, thread.name, error) } catch (_: Throwable) {}
+            try { CrashLog.record(this, if (thread === mainLooper.thread) "main" else "worker", error) } catch (_: Throwable) {}
             before?.uncaughtException(thread, error)
         }
     }

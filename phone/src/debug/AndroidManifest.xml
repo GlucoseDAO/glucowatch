@@ -10,7 +10,7 @@
         <activity android:name=".ReportPreviewActivity" android:exported="true" />
         <activity android:name=".LiveAnalysisPreviewActivity" android:exported="true" />
         <activity android:name=".StoreCheckActivity" android:exported="true" />
-        <activity android:name=".IndexHistoryActivity" android:exported="true" />
+        <activity android:name=".IndexHistoryActivity" android:exported="false" />
         <activity android:name=".ExportPortalPreviewActivity" android:exported="true" android:process=":export_portal" />
     </application>
 </manifest>
