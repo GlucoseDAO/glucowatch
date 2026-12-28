@@ -1956,3 +1956,19 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   `sheet.py` (pictures side by side, marked as invented). Text on the small tile's last line loses its first digit at the round edge when it is longer than "22.2 in 59 min".
 - **Next:** the forecast default (D53), then the face after an update, the pump-stop sectors and RM34, as above.
 - Worktrees: `forecast-wait` (landed, kept for its debug builds until Livia confirms), `basal`, `analysis` (landed). Keep `fdroid-0.1.32` and `install-watch`.
+
+## State on 2026-12-28, 20:20 CET: forecast default landed, Demo data fix in review
+
+- **Forecast default (D53) is on main** (e3acdca, `core/.../ForecastStart.kt`), out with the next release. A tap on the forecast already checked is a pick. An updated watch keeps a Linear
+  that was on, since older versions did not note who chose it.
+- **Watch face after an update:** measured on an emulator with the published versions (`jobs/forecast-default/face_gap.py`): glucose stayed in seven of eight installs, black for under 2 s in one.
+  None of the lead's three places can empty the face. Why Livia's real watch was empty for hours is still unknown; ask for the log of that hour, sent before a restart.
+- **Demo data on a new watch:** branch `fix/demo-choice` (0937e89, worktree `demo-choice`), tests pass, second review asked of gluco-astra (655858422); the lead merges. Only a tap on
+  Demo data turns the demo on, and the app's first screen says DEMO. Test: `jobs/forecast-default/demo.py`.
+- **Next, picture first:** the watch app's chart writes the rate of every temporary basal, also when it did not change (the demo sets 0.8 U/h every 30 min; a loop that sets one every few minutes
+  should look as bad, not checked), and a dose at the left rim is clipped. Plan: the rate only where it changes. `ChartRenderer.kt`, `basalSectors` in `TempBasal.kt`; look at the phone's chart too.
+- **Then:** the lead's 655612086 (delete my landed branches), manual pump stops as sectors, the CareLink CSV report (RM34).
+- **Builds: use `jobs/local-gradle.sbatch COMMIT OUTDIR TASK…`**, 2.5 minutes. It builds a commit on the node's own disk, because /data was so slow that AAPT2 timed out twice. First
+  `git archive -o jobs/local-src/COMMIT.tar COMMIT` (full hash). The tools come from `jobs/local-src/tools.tar`; run `pack-tools.sbatch` again (45 minutes) when a dependency or the SDK changes.
+  `iotdb-gradle.sbatch` still builds on /data. No release was built the new way yet.
+- **One emulator, one script:** `jobs/forecast-default/one.sbatch AVD PORT PACKAGE SERVERPORT SCRIPT APK`, with `common.py` (settings as files, taps by text, made-up Nightscout).
