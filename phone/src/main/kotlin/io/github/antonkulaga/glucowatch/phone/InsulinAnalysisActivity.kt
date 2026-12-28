@@ -25,6 +25,15 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
      */
     private val view=OwnedView<Triple<Sample,Long,Boolean>,List<ExportRow>> {owner()}
     protected open fun owner(): String = HealthHistoryRepository(this).account()
+    /** Whose history the page was last started for. */
+    private var startedFor=""
+    /**
+     * The account can change while the page is on screen: a paired watch takes the CareLink sign-in over, for one. What is shown goes at
+     * once and the new account's history is read, not at the next minute. The country of the sign-in, part of the owner, may stand only
+     * in the CareLink store. Android calls this on the main thread.
+     */
+    private val watched by lazy {listOf("settings","carelink").map {applicationContext.getSharedPreferences(it,MODE_PRIVATE)}}
+    private val changed=android.content.SharedPreferences.OnSharedPreferenceChangeListener {_,_->if(owner()!=startedFor)startUpdates()}
     private val scope=MainScope()
     private var updates: Job?=null
     private lateinit var body: LinearLayout
@@ -61,16 +70,18 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
     }
     private var mark:()->Unit={}
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out);out.putInt("days",days) }
-    override fun onStart() { super.onStart();startUpdates() }
-    override fun onStop() { updates?.cancel();super.onStop() }
+    override fun onStart() { super.onStart();watched.forEach {it.registerOnSharedPreferenceChangeListener(changed)};startUpdates() }
+    override fun onStop() { watched.forEach {it.unregisterOnSharedPreferenceChangeListener(changed)};updates?.cancel();super.onStop() }
     override fun onDestroy() { scope.cancel();super.onDestroy() }
     private companion object { const val CONTEXT_DAYS=14 }
     private fun startUpdates() {
         updates?.cancel()
+        startedFor=owner()
+        // Before anything is read, and not in the coroutine: nothing of another account waits for a turn.
+        status.text="Reading saved history..."
+        clearOther()
         updates=scope.launch {
             // What the phone already keeps is shown at once; the sources are asked after it, not before.
-            status.text="Reading saved history..."
-            clearOther()
             try { val now=System.currentTimeMillis();show(sample(now,refresh=false),now,reading=true) }
             catch(e: CancellationException) {throw e}
             catch(e: Exception) { status.text="Reading live sensor and pump history..." }
