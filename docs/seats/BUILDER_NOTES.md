@@ -1914,3 +1914,20 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   another (38 min); split by module it would be about 12.
 - **Waits on Livia:** the first log on 0.1.48 (`answer` lines, `link` column). Then: is a "no answer" on the watch still there, and how long the answers took.
 - To remove: `.worktrees/rel48`, `basal`, `analysis`, `analysis-tests` (all landed). #59 is fixed in 0.1.48 and still open; #58 only in its first part.
+
+## State on 2026-12-28, 02:20 CET: crash in the insulin analysis, for an urgent 0.1.49
+
+- **Crash (Livia, 655613257), reproduced and fixed:** `InsulinAnalysisActivity.olderSettings` (new in 0.1.48) loaded every row of 183 days to find
+  the ISF and ICR settings. Out of memory at 192 MB, 39 s after opening. Fix on `fix/analysis-memory`,
+  [fbdd291](https://github.com/GlucoseDAO/glucowatch/commit/fbdd291d6b1a8dd0bc79f63eda033cb916e9df69), pushed, **waiting for gluco-astra's review**
+  (asked 655625287); then tell the lead (655621641), who lands it and 0.1.49 goes out. That Livia's crash is this one is an inference.
+  It also adds `crash-log.txt` to Share logs (`PhoneApp.kt`, `CrashText.kt`).
+- **The test:** `$DATA_ROOT/jobs/analysis-crash/` (`drive2.py`, `job3.sbatch`; about 13 minutes): a stored history on the real screen. The earlier tests used
+  `LiveAnalysisPreviewActivity`, which skips the loading, so they could not see it. The history must be indexed first
+  (`IndexHistoryActivity`, debug only): without the index memory stayed low and nothing crashed. Two emulator jobs on one node need their own ports and
+  their own adb server (`ANDROID_ADB_SERVER_PORT`).
+- **Empty watch face after the update (Livia):** came back by itself. The face is the same but for its version. On the test watch the clock stayed
+  in both update orders, without glucose data (`jobs/face-upgrade/`); how long the glucose fields stay empty is not measured, and the lead asked for it.
+- **Next:** the forecast default (D53, the lead's 655615114): the phone starts on the GlucoseDAO model when downloaded, else Koopman; the watch on the phone's
+  forecast when the phone is its source, else Koopman; a chosen forecast is never replaced. 0.1.49 does not wait for it. Then the pump-stop sectors and RM34.
+- Worktrees: `.worktrees/crash` (the fix), `analysis-tests` (its checks), `rel48` (has an uncommitted test-only activity).
