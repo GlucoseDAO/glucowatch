@@ -373,3 +373,21 @@ like the open send-the-picture screen disappears. The picture, sending to the mo
 the same layout." The capture screen (`PhotoCaptureActivity`) is locked to portrait, but the screen after it loses the
 picture when the activity is recreated on rotation. Done when the photo, its model answer and the save survive any
 number of turns, in both orientations, checked on an emulator by rotating at each step.
+
+## RM36 — Reports and exports as Livia asked (2026-12-28, message 655900641)
+
+**State:** urgent for the failed PDF and CSV export (point 6); the rest unattended after a mockup goes to Livia in
+`#glucowatch` and she agrees to it (D28)
+**Owner:** builder
+
+Livia's six points, in her words where they decide:
+1. **Dates.** A report starts from now: the end date defaults to yesterday (or today), and she picks the number of
+   days. Start, end and duration can each be edited; the other two follow, with an error where they conflict.
+2. **No second download** of what was downloaded before.
+3. **Pump and sensor both selected:** when one is done, open the other directly.
+4. **Two sources, explained on screen:** "stored data" (what the phone has for those dates) and "downloaded data"
+   (the phone's data merged with what was downloaded).
+5. **Merge downloads into the stored data** ("defragmentation, or whatever you call it"), keeping the format, when
+   exporting or when new data arrives; a button for it is fine. Reuse the exercise tab's calendar to mark which days
+   are complete and which miss data. Repeated downloads then make no duplicates, and the store is ready for export.
+6. **Bug:** the phone failed to produce a PDF and a CSV export. Find why (her next "Share logs" carries the crash log).
