@@ -82,6 +82,10 @@ class PhotoCaptureActivity : Activity() {
     private var reader: ImageReader? = null
     private var previewSize: Size? = null
     private var sensorDegrees = 90
+    /** This screen stays upright, so how the phone is held comes from its sensor; [shotDegrees] is the turn for the shot being taken. */
+    private val tilt = glucowatch.core.anymodel.PhotoTilt()
+    private val tiltListener by lazy { object : android.view.OrientationEventListener(this) { override fun onOrientationChanged(angle: Int) = tilt.turned(angle) } }
+    private var shotDegrees = 90
     private var finished = false
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
@@ -161,6 +165,7 @@ class PhotoCaptureActivity : Activity() {
     override fun onResume() {
         super.onResume()
         shown = true
+        tiltListener.enable()
         if (finished) return
         if (preview.isAvailable) open() else preview.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) { if (!finished && shown) open() }
@@ -175,6 +180,7 @@ class PhotoCaptureActivity : Activity() {
 
     override fun onPause() {
         shown = false
+        tiltListener.disable()
         close()
         super.onPause()
     }
@@ -224,7 +230,6 @@ class PhotoCaptureActivity : Activity() {
             previewSize = pick(map.getOutputSizes(SurfaceTexture::class.java), 1920 * 1080, still)
             val stills = ImageReader.newInstance(still.width, still.height, android.graphics.ImageFormat.JPEG, 2)
             reader = stills
-            val degrees = sensorDegrees
             stills.setOnImageAvailableListener({ r ->
                 val bytes = runCatching {
                     r.acquireLatestImage()?.use { image ->
@@ -232,7 +237,7 @@ class PhotoCaptureActivity : Activity() {
                         ByteArray(buffer.remaining()).also { buffer.get(it) }
                     }
                 }.getOrNull() ?: return@setOnImageAvailableListener
-                onMain { pictureArrived(mine, bytes, degrees) }
+                onMain { pictureArrived(mine, bytes, shotDegrees) }
             }, handler)
             // State callbacks on the main looper, which outlives this screen, so a camera opened late can still be closed.
             manager.openCamera(id, object : CameraDevice.StateCallback() {
@@ -317,6 +322,7 @@ class PhotoCaptureActivity : Activity() {
         val number = turns.take() ?: return
         val mine = opening
         shot = number
+        shotDegrees = tilt.degrees(sensorDegrees, side == "front")
         shutter.isEnabled = false
         // A shot that went wrong retires its whole opening, reader included, so a late picture of it can never be
         // taken for the next one (gluco-astra on 2b33004); the camera opens afresh for the retry.
@@ -362,7 +368,7 @@ class PhotoCaptureActivity : Activity() {
     }
 
     /**
-     * The photo turned upright in its pixels, held upright as the screen is: not only marked so in the JPEG, since the
+     * The photo turned upright in its pixels, however the phone was held: not only marked so in the JPEG, since the
      * meal log and a model read the pixels as they lie (the first capture came out on its side).
      */
     private fun upright(jpeg: ByteArray, degrees: Int, output: File): Boolean {
