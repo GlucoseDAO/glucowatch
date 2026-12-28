@@ -177,7 +177,8 @@ class SettingsActivity : Activity() {
             s.predictorId,
         )
         predictorPicked = s.predictorPicked
-        predictor.setOnCheckedChangeListener { _, _ -> if (!following) predictorPicked = true }
+        // A tap is a pick, also on the one already checked; what the screen checks by itself is none.
+        for (i in 0 until predictor.childCount) predictor.getChildAt(i).setOnClickListener { predictorPicked = true }
         staleAlert = radios(StaleAlert.entries.map { it.name to it.label }, s.staleAlert.name)
         alertPermission = Button(this).apply {
             text = "Allow stale alerts"; Brand.style(this, primary = false)
@@ -670,13 +671,6 @@ class SettingsActivity : Activity() {
 
     /** The person picked the forecast that is checked; without a pick it follows the source ([ForecastStart]). */
     private var predictorPicked = false
-    private var following = false
-
-    private fun followSource(phone: Boolean) {
-        following = true
-        check(predictor, if (phone) PhoneLink.MODEL_ID else ForecastStart.BUILT_IN)
-        following = false
-    }
 
     private fun updateVisibility() {
         val source = DataSource.valueOf(selected(source))
@@ -698,7 +692,7 @@ class SettingsActivity : Activity() {
         val chosen = selected(predictor)
         // A pick that this source cannot give is no pick any more.
         if ((!loop && chosen == LoopStatus.MODEL_ID) || (!phone && chosen == PhoneLink.MODEL_ID)) predictorPicked = false
-        if (!predictorPicked) followSource(phone)
+        if (!predictorPicked) check(predictor, if (phone) PhoneLink.MODEL_ID else ForecastStart.BUILT_IN)
         val choices = Predictors.all.size + (if (loop) 1 else 0) + (if (phone) 1 else 0)
         predictor.visibility = if (prediction.isChecked && choices > 1) View.VISIBLE else View.GONE
     }

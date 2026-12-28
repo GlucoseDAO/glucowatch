@@ -88,7 +88,8 @@ turns the forecast on (D53, `ForecastStart`). Koopman needs an hour of readings 
 no forecast. The phone's chart and Model tab label the simple line **Linear trend (simple)**.
 
 Until 0.1.50 both apps started on Linear trend. After the update the phone leaves it unless it was picked there; the watch
-leaves it only where its forecast was off, since an older watch app did not note who chose it.
+leaves it only where its forecast was off, since an older watch app did not note who chose it. That assumes nobody
+picked Linear trend there and then hid the forecast; whoever did has to pick it once more.
 
 **One tap on the phone.** While the forecast is a built-in one, or the imported model is missing, Today and the
 Model tab show the card **Use our forecast model**: KronLSTM R.80, about 41 MB. **Download and use** downloads its

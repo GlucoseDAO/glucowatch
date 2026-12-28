@@ -2914,6 +2914,12 @@ open class MainActivity : Activity() {
         model.addView(importCard)
         menuChoice(model, "Food estimates from a photo", "Its key is set under Connect → Food photos.") { showConnectPage("food") }
         predictor.setOnCheckedChangeListener { _, _ -> saveModelChoice() }
+        // A tap on the one already checked is a pick too: it ends the automatic model setup, which would replace it.
+        for (i in 0 until predictor.childCount) predictor.getChildAt(i).let { radio ->
+            if (radio.tag != OnnxPredictor.ID) radio.setOnClickListener {
+                if (store.load().automaticModel) modelStore.choosing { store.save(store.load().copy(automaticModel = false)) }
+            }
+        }
         forecastLength.setOnCheckedChangeListener { _, _ ->
             store.save(store.load().copy(forecastMinutes = selected(forecastLength).toInt()))
             render(repository.state())
