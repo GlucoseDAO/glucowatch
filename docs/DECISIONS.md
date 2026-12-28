@@ -669,3 +669,8 @@ phone account, at most one reading older than the newest, drawn from its own sta
 only a forecast that starts from the latest reading. Why: a blank space tells the wearer less than a forecast five
 minutes old, while an alarm from an old curve could warn or stay silent on the wrong basis (astra, 655643141).
 Rejected: no forecast at all until a current one arrives (the builder's first design, 655743605). Built by the builder.
+
+Amended the same day (Livia, 655745751): "don't overengineer something to reduce the nice battery saving you did when
+there is a simple solution". So the watch makes no extra Bluetooth requests for the forecast. Each answer carries
+the phone's last finished forecast, the watch draws it under the rule above, and a forecast that finishes late
+reaches the watch at its next regular try.
