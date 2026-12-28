@@ -42,7 +42,12 @@ class ExerciseHistoryStore(private val context: Context) {
         }.distinct().sorted()
     }
     fun bytes(settings:PhoneSettings):Long = folder.listFiles().orEmpty().filter {it.name.startsWith(accountKey(settings)+"-")}.sumOf {it.length()}
-    fun load(settings: PhoneSettings, from: Long, until: Long): List<ExportRow> = synchronized(lock) {
+    /**
+     * The rows from [from] to [until] that [keep] takes. One day's file is read at a time and the rest of it let go, so a long
+     * history costs the memory of what is kept, not of everything stored: a CareLink refresh leaves several status rows, some
+     * hundred times a day. A day whose text holds none of [words] is not decoded at all.
+     */
+    fun load(settings: PhoneSettings, from: Long, until: Long, words: List<String> = emptyList(), keep: (ExportRow) -> Boolean = { true }): List<ExportRow> = synchronized(lock) {
         val prefix = accountKey(settings) + "-"
         // Date filenames allow years of history without decoding unrelated days.
         val first = java.time.Instant.ofEpochMilli(from).atZone(ZoneId.of("UTC")).toLocalDate().toString()
@@ -52,7 +57,9 @@ class ExerciseHistoryStore(private val context: Context) {
             name.startsWith(prefix) && (name.endsWith(".json") || name.endsWith(".json.gz")) &&
                 name.removePrefix(prefix).removeSuffix(".gz").removeSuffix(".json") in first..last
         }.map { java.io.File(it.path.removeSuffix(".bak").removeSuffix(".gz")) }.distinctBy { it.path }
-            .flatMap { PrivateHistoryFile.read(it)?.let(ExportLog::decode).orEmpty() }.filter { it.timeMillis in from until until }
+            
+            .flatMap { file -> PrivateHistoryFile.read(file)?.takeIf { text -> words.isEmpty() || words.any(text::contains) }
+                ?.let(ExportLog::decode).orEmpty().filter { it.timeMillis in from until until && keep(it) } }
             .distinctBy { it.source + it.identity() }.sortedBy { it.timeMillis }
     }
     /** The bytes on disk for [base] in any of the forms PrivateHistoryFile keeps it. */

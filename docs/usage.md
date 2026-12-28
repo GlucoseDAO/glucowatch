@@ -205,7 +205,9 @@ battery saving.
 
 **To send the logs to someone:** on that screen, tap **Share logs**. Android's share menu opens with two files,
 `phone-refresh-log.csv` and `watch-refresh-log.csv`. Pick the app to send them with: mail, a chat app or a cloud
-drive. The files stay on the phone until you do. They hold times, battery levels and the age of each reading, but
+drive. The files stay on the phone until you do. If the phone app
+crashed in the last week, `crash-log.txt` goes with them: when, on which phone and where in the code, without the
+error's own words. The two logs hold times, battery levels and the age of each reading, but
 no glucose values.
 
 **With CareLink connected on the phone (from 0.1.46)** a third file goes with them, `carelink-log.csv`: every basal,

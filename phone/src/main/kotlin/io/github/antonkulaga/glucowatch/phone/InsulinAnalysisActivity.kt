@@ -18,11 +18,13 @@ import java.util.Locale
 open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYSIS) {
     /** [problem]: what the sources said when the refresh before this sample failed; the saved history is shown all the same. */
     protected data class Sample(val response: InsulinResponse.Result, val sensorTime: Long?, val source: String, val problem: String? = null,
-        val rows: List<ExportRow> = emptyList(), val glucose: List<GlucoseReading> = emptyList())
-    /** The last sample drawn, with when it was made and whether the sources were still being read: a span tap redraws exactly that. */
-    private var shown: Triple<Sample,Long,Boolean>?=null
-    /** Pump settings from further back than the analysis reads: an imported CareLink file may be months old. */
-    private var settings: List<ExportRow> = emptyList()
+        val rows: List<ExportRow> = emptyList(), val glucose: List<GlucoseReading> = emptyList(), val owner: String = "")
+    /**
+     * The last sample, with when it was made and whether the sources were still being read: a span tap redraws exactly that. Beside it the
+     * pump settings from further back than the analysis reads: an imported CareLink file may be months old. Both only of the selected account.
+     */
+    private val view=OwnedView<Triple<Sample,Long,Boolean>,List<ExportRow>> {owner()}
+    protected open fun owner(): String = HealthHistoryRepository(this).account()
     private val scope=MainScope()
     private var updates: Job?=null
     private lateinit var body: LinearLayout
@@ -44,7 +46,7 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         val choice=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; setPadding(16,0,16,0) }
         val buttons=spans.map { (span,label)->Button(this).apply {
             text=label; isAllCaps=false; contentDescription="Show the last $label"
-            setOnClickListener { if(days!=span){ days=span; mark(); shown?.let { (data,at,reading)->show(data,at,reading) } } }
+            setOnClickListener { if(days!=span){ days=span; mark(); draw() } }
         }.also { choice.addView(it,LinearLayout.LayoutParams(0,-2,1f)) } }
         mark={ spans.forEachIndexed { i,(span,_)->Brand.style(buttons[i],span==days); buttons[i].isSelected=span==days } }
         mark()
@@ -68,23 +70,28 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         updates=scope.launch {
             // What the phone already keeps is shown at once; the sources are asked after it, not before.
             status.text="Reading saved history..."
+            clearOther()
             try { val now=System.currentTimeMillis();show(sample(now,refresh=false),now,reading=true) }
             catch(e: CancellationException) {throw e}
             catch(e: Exception) { status.text="Reading live sensor and pump history..." }
-            launch {
-                val old=try { olderSettings(System.currentTimeMillis()) } catch(e: CancellationException) {throw e} catch(e: Exception) {emptyList()}
-                if(old.isNotEmpty()) { settings=old;shown?.let { (data,at,reading)->show(data,at,reading) } }
+            fun lookUp()=launch {
+                val (of,old)=try { olderSettings(System.currentTimeMillis()) } catch(e: CancellationException) {throw e} catch(e: Exception) {return@launch}
+                if(view.side(of,old))draw()
             }
+            // Again at each visit: a CareLink file may have been imported meanwhile.
+            var looking=lookUp()
             while(isActive) {
                 try { val now=System.currentTimeMillis(); val data=sample(now);show(data,now) }
                 catch(e: CancellationException) {throw e}
-                catch(e: Exception) { status.text="Could not refresh response points: ${e.message}" }
+                catch(e: Exception) { clearOther();status.text="Could not refresh response points: ${e.message}" }
+                // The account changed while the page was open, or the lookup failed.
+                if(view.lacksSide&&!looking.isActive)looking=lookUp()
                 delay(60_000)
             }
         }
     }
     protected open suspend fun sample(now: Long, refresh: Boolean = true): Sample {
-        val settings=PhoneSettingsStore(this).load()
+        val settings=PhoneSettingsStore(this).load();val owner=ExerciseHistoryStore(this).accountKey(settings)
         val problem=if(refresh)PhoneRepository(this).refresh(maxAgeMs=60_000).lastError?.takeIf {it.isNotBlank()&&settings.source!=glucowatch.core.link.LinkSource.DEMO} else null
         val today=LocalDate.now();val zone=ZoneId.systemDefault()
         // One bound for the rows and the workouts: the longest span that can be shown, and before its first point a
@@ -93,20 +100,24 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         val first=Instant.ofEpochMilli(from).atZone(zone).toLocalDate()
         val window=ExportWindow(LatestDevice.MINIMED_PUMP,first,first,today,first,allowIncomplete=true)
         val shared=HealthHistoryRepository(this)
-        val rows=shared.rows(from,now+1)
+        val rows=shared.rows(from,now+1,ExportRow::forAnalysis)
         val glucose=shared.glucose(rows)
         val response=withContext(Dispatchers.Default) {
             val workouts=WorkoutStore(this@InsulinAnalysisActivity).inWindow(window,zone)
             InsulinResponse.analyse(WorkoutAnnotations.add(rows,workouts),glucose,now)
         }
-        check(PhoneSettingsStore(this).load().configurationKey==settings.configurationKey) { "Source changed; refreshing the selected account." }
-        return Sample(response,glucose.maxOfOrNull {it.timeMillis},"Saved history + available live cache",problem,rows,glucose)
+        check(owner()==owner) { "Source changed; refreshing the selected account." }
+        return Sample(response,glucose.maxOfOrNull {it.timeMillis},"Saved history + available live cache",problem,rows,glucose,owner)
     }
-    /** The Bolus Wizard's recorded ISF and ICR of the last half year. */
-    protected open suspend fun olderSettings(now: Long): List<ExportRow> =
-        HealthHistoryRepository(this).rows(now-183*InsulinAnalytics.DAY,now+1).filter {it.pumpIsfMgdlPerU!=null||it.pumpIcrGPerU!=null}
-    private fun show(data: Sample,now: Long,reading: Boolean=false) {
-        shown=Triple(data,now,reading)
+    /** The Bolus Wizard's recorded ISF and ICR of the last half year, with the account they are from. */
+    protected open suspend fun olderSettings(now: Long): Pair<String,List<ExportRow>> =
+        HealthHistoryRepository(this).wizardSettings(now-183*InsulinAnalytics.DAY,now+1)
+    private fun show(data: Sample,now: Long,reading: Boolean=false) { if(view.main(data.owner,Triple(data,now,reading)))draw() else clearOther() }
+    /** Takes what is on the page away when it is not the selected account's. */
+    private fun clearOther() { if(view.now()==null) { body.removeAllViews();status.text="Reading saved history..." } }
+    private fun draw() {
+        val (main,older)=view.now()?:return clearOther()
+        val (data,now,reading)=main;val settings=older.orEmpty()
         val zone=ZoneId.systemDefault()
         fun stamp(t: Long)=DateTimeFormatter.ofPattern("dd MMM HH:mm",Locale.ENGLISH).format(Instant.ofEpochMilli(t).atZone(zone))
         val age=data.sensorTime?.let {(now-it)/60_000}

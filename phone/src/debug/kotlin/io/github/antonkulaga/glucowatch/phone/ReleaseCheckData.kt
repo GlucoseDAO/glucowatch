@@ -63,7 +63,8 @@ internal object ReleaseCheckData {
 }
 
 class LiveAnalysisPreviewActivity : InsulinAnalysisActivity() {
-    override suspend fun olderSettings(now: Long): List<ExportRow> = emptyList()
+    override fun owner() = ""
+    override suspend fun olderSettings(now: Long) = "" to emptyList<ExportRow>()
     override suspend fun sample(now: Long, refresh: Boolean): Sample {
         // A record to look at on an emulator: export rows as JSON, put there by hand with adb.
         val file=getExternalFilesDir(null)?.resolve("analysis.json")
@@ -73,5 +74,17 @@ class LiveAnalysisPreviewActivity : InsulinAnalysisActivity() {
         }
         val f=ReleaseCheckData.fixture()
         return Sample(InsulinResponse.analyse(f.events,f.readings),f.readings.last().timeMillis,"Synthetic CGM and pump - not personal data",null,f.events,f.readings)
+    }
+}
+
+/** Indexes the saved history as the app does when it stores a day: for a history put there by hand (adb). Extra "days". */
+class IndexHistoryActivity : android.app.Activity() {
+    override fun onCreate(state: android.os.Bundle?) {
+        super.onCreate(state)
+        val days=intent.getIntExtra("days",30);val now=System.currentTimeMillis()
+        Thread {
+            val done=runCatching {PhoneTracks(this).prepare(PhoneSettingsStore(this).load(),now-days*86_400_000L,now)}
+            android.util.Log.i("IndexHistory","done ${done.exceptionOrNull()?:"ok"}")
+        }.start()
     }
 }
