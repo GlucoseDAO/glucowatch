@@ -1324,6 +1324,8 @@ open class MainActivity : Activity() {
             historyStatus?.text = "Creating the ${plan.formatLabel}…"
             val prefix = if (BuildConfig.DEBUG && intent.getBooleanExtra("exportPortalPreview", false)) "synthetic-" else ""
             val baseName = prefix + ExportNames.report(plan.window.start, plan.window.end, plan.window.content, activities.size)
+            val body = withContext(Dispatchers.IO) { FoodLog(this@MainActivity).reportBody(plan.window.start.atStartOfDay(tables.zone).toInstant().toEpochMilli(),
+                plan.window.end.plusDays(1).atStartOfDay(tables.zone).toInstant().toEpochMilli()) }
             ExportDiagnostics.event(this, "insulin_analysis")
             withContext(Dispatchers.Default) {
                 val analysisRows=WorkoutAnnotations.add(contextRows,activities)
@@ -1337,14 +1339,14 @@ open class MainActivity : Activity() {
                     if (plan.pdf) {
                         ExportDiagnostics.event(this@MainActivity, "drawing_pdf")
                         val bytes = if (plan.eventWorkoutIds.isNotEmpty()) WorkoutReportPdf.render(activities, tables.glucose, contextRows, tables.zone, plan.window.start, plan.window.end, WorkoutZones.read(this@MainActivity), WorkoutZones.pace(this@MainActivity))
-                        else ReportPdf.render(tables.report(plan.window).copy(events=contextRows), workouts = activities, zoneBoundaries = WorkoutZones.read(this@MainActivity), paceBoundaries = WorkoutZones.pace(this@MainActivity))
+                        else ReportPdf.render(tables.report(plan.window).copy(events=contextRows), workouts = activities, zoneBoundaries = WorkoutZones.read(this@MainActivity), paceBoundaries = WorkoutZones.pace(this@MainActivity), body = body)
                         add(ExportArtifact("$baseName.pdf", "application/pdf", folder.resolve("report.pdf").apply { writeBytes(bytes) }))
                     }
                     if (plan.csv) {
                         ExportDiagnostics.event(this@MainActivity, "writing_csv")
                         val from = plan.window.start.atStartOfDay(tables.zone).toInstant().toEpochMilli()
                         val until = plan.window.end.plusDays(1).atStartOfDay(tables.zone).toInstant().toEpochMilli()
-                        add(ExportArtifact("$baseName.csv", "text/csv", folder.resolve("report.csv").also { ExportCsv.writeFile(MergedHealthExport.rows(contextRows,tables.glucose,activities,from,until), tables.zone, it) }))
+                        add(ExportArtifact("$baseName.csv", "text/csv", folder.resolve("report.csv").also { ExportCsv.writeFile(body.mealRows(MergedHealthExport.rows(contextRows,tables.glucose,activities,from,until)), tables.zone, it, body.heart) }))
                     }
                 }
             }

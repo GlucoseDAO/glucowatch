@@ -53,6 +53,13 @@ class FoodLog(context: Context) {
 
     fun all(): List<FoodEntry> = decode(prefs.getString(ENTRIES, "").orEmpty()).sortedBy { it.timeMillis }
 
+    /** Heart rate and the logged meals between two times, for a report. The comment on a meal is left out: it is the person's own (see [FoodEntry]). */
+    internal fun reportBody(from: Long, until: Long) = glucowatch.core.ReportBody(PhoneTracks(app).heartSamples(from, until),
+        all().filter { it.isMeal && it.timeMillis in from until until }.map { e ->
+            glucowatch.core.ReportMealDetail(e.timeMillis, e.carbs, glucowatch.core.MealOrigin.of(e.estimated, e.carbs, e.answers), e.label, e.note, e.fat, e.protein, e.kcal, e.mass,
+                (listOfNotNull(e.photo) + e.morePhotos).mapNotNull(::photoFile), glucowatch.core.food.FoodComparison.decode(e.answers)?.words().orEmpty())
+        })
+
     /** The file the camera writes into; [add] keeps it only if the user finishes the entry. */
     fun newPhotoFile(): File = photos.resolve("${System.currentTimeMillis()}.jpg")
 

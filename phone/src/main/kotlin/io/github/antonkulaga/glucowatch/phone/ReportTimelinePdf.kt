@@ -68,7 +68,7 @@ internal class ReportTimelinePdf(val report: GlucoseReport, val generated: Long,
     }
 
     private fun glucose(c: Canvas, dates: List<LocalDate>, top: Float, height: Float, overlay: Boolean) {
-        heading(c, top - 14, "Glucose", note = if (overlay) "One trace per day" else "Food circles label grams and source (P pump / S sensor)")
+        heading(c, top - 14, "Glucose", note = if (overlay) "One trace per day" else "Food circles label grams and source (P pump / S sensor / app: logged on this phone)")
         fun y(v: Double) = top + height - ((v - 40) / 360).coerceIn(0.0, 1.0).toFloat() * height
         shade(c, dates, top, height)
         (50..400 step 50).forEach { v -> line(c, left, y(v.toDouble()), right, y(v.toDouble())); text(c, right + 3, y(v.toDouble()) + 2, "$v", 6f, ReportStyle.GREY) }

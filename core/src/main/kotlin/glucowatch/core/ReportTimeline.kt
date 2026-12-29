@@ -5,7 +5,7 @@ import java.time.ZoneId
 
 /** A food log, with provenance retained when the identical log appears in both exports. */
 data class ReportMeal(val timeMillis: Long, val grams: Double, val sources: Set<String>) {
-    val sourceLabel get() = sources.map { if (it == ExportRow.SOURCE_CARELINK) "P" else "S" }.distinct().sorted().joinToString("+")
+    val sourceLabel get() = sources.map { when (it) { ExportRow.SOURCE_CARELINK -> "P"; ReportBody.PHONE_LOG -> "app"; else -> "S" } }.distinct().sorted().joinToString("+")
     companion object {
         fun read(rows: List<ExportRow>): List<ReportMeal> = rows
             .filter { it.kind == ExportRow.KIND_MEAL && it.carbsG?.let { g -> g.isFinite() && g > 0 } == true }

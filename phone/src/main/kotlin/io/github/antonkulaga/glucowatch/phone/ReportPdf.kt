@@ -21,10 +21,12 @@ import kotlin.math.roundToInt
 object ReportPdf {
     fun render(report: GlucoseReport, generatedMillis: Long = System.currentTimeMillis(), workouts: List<Workout> = emptyList(),
                zoneBoundaries: List<Int> = WorkoutAnalysis.defaultHeartBoundaries,
-               paceBoundaries: List<Int> = WorkoutAnalysis.defaultPaceBoundaries): ByteArray =
-        Renderer(report.copy(events=WorkoutAnnotations.add(report.events,workouts)), generatedMillis, workouts, zoneBoundaries, paceBoundaries).render()
+               paceBoundaries: List<Int> = WorkoutAnalysis.defaultPaceBoundaries, body: ReportBody = ReportBody(),
+               /** Printed in bold red on every page of a sample, never of a person's report. */ mark: String = ""): ByteArray =
+        Renderer(report.copy(events=WorkoutAnnotations.add(report.events,workouts)), generatedMillis, workouts, zoneBoundaries, paceBoundaries, body, mark).render()
 
-    private class Renderer(val report: GlucoseReport, val generated: Long, workoutInput: List<Workout>, val zoneBoundaries: List<Int>, val paceBoundaries: List<Int>) {
+    private class Renderer(val report: GlucoseReport, val generated: Long, workoutInput: List<Workout>, val zoneBoundaries: List<Int>, val paceBoundaries: List<Int>,
+                           val body: ReportBody, val mark: String) {
         val model = ReportPresentation.build(report)
         val workouts = workoutInput.filter { workout -> report.days.any { day ->
             workout.overlaps(day.date.atStartOfDay(model.zone).toInstant().toEpochMilli(), day.date.plusDays(1).atStartOfDay(model.zone).toInstant().toEpochMilli())
@@ -55,6 +57,7 @@ object ReportPdf {
         val plotRight = 490f
         val plotWidth = plotRight - plotLeft
         val generatedLabel = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").format(Instant.ofEpochMilli(generated).atZone(model.zone))
+        val bodyPages by lazy { ReportBodyPdf(report, body, model.zone) }
         fun date(time: Long) = Instant.ofEpochMilli(time).atZone(model.zone).toLocalDate()
         fun start(day: LocalDate) = day.atStartOfDay(model.zone).toInstant().toEpochMilli()
         fun clock(time: Long): Double = Instant.ofEpochMilli(time).atZone(model.zone).let { it.hour + it.minute / 60.0 + it.second / 3600.0 }
@@ -75,6 +78,7 @@ object ReportPdf {
             }
             report.days.asReversed().forEach { day ->
                 pages += { daily(it, day) }
+                pages += bodyPages.of(day.date).map { draw -> { c: Canvas -> title(c, DateTimeFormatter.ofPattern("EEEE d MMMM yyyy").format(day.date), "Heart rate and meals"); draw(c) } }
                 // Cross-midnight activities appear clipped after each affected day.
                 ReportExercise.onDay(workouts, day.date, model.zone).forEach { workout ->
                     pages += WorkoutReportPdf.pages(workout, report.readings, report.events, model.zone, zoneBoundaries,
@@ -92,7 +96,8 @@ object ReportPdf {
             return try {
                 pages.forEachIndexed { i, draw ->
                     val page = pdf.startPage(PdfDocument.PageInfo.Builder(ReportStyle.WIDTH, ReportStyle.HEIGHT, i + 1).create())
-                    try { page.canvas.drawColor(Color.WHITE); draw(page.canvas); footer(page.canvas, i + 1, pages.size) }
+                    try { page.canvas.drawColor(Color.WHITE); draw(page.canvas); footer(page.canvas, i + 1, pages.size)
+                        if (mark.isNotEmpty()) text(page.canvas, left, 22f, mark, 12f, true, Color.RED) }
                     finally { pdf.finishPage(page) }
                 }
                 ByteArrayOutputStream().also(pdf::writeTo).toByteArray()
@@ -447,7 +452,7 @@ object ReportPdf {
                 listOf("Swimming", "Pump disconnection is user-reported; FIT session bounds approximate timing. Calculated basal reaching the user is zero inside this interval; raw pump records and held schedules remain available."),
                 listOf("Unknown data", "Missing schedules, doses or hours remain unavailable. Inferred programmed basal units never become measured doses or normalized CSV events."),
                 listOf("Statistics", "Sample SD; GMI = 3.31 + 0.02392 x mean mg/dL; CV = 100 x SD / mean. Range bins: <54, 54-69, 70-180, 181-250, >250."),
-                listOf("Food / exercise", "Food circles label grams from pump (P), sensor (S), or an identical log in both (P+S). Grey marks imported exercise on all aligned graphs; exercise days add HR/GAP context and enlarged activity pages. Raw events stay in CSV."),
+                listOf("Food / exercise", "Food circles label grams from pump (P), sensor (S), this app (app), or an identical log in both (P+S). Grey marks imported exercise on all aligned graphs; exercise days add HR/GAP context and enlarged activity pages. Raw events stay in CSV."),
                 listOf("Event categories", report.events.groupingBy { it.kind }.eachCount().entries.sortedBy { it.key }.joinToString("; ") { "${it.key.replace('_', ' ')}: ${it.value}" }.ifEmpty { "No event rows supplied." })
             ), listOf(110f, 458f), 8.2f, rowHeight = 28f)
         }

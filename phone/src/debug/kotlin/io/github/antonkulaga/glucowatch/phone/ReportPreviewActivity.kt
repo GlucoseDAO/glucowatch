@@ -31,6 +31,15 @@ class ReportPreviewActivity : Activity() {
                     runOnUiThread {label.text="Folder and response checks passed."}
                     return@Thread
                 }
+                if(intent.getBooleanExtra("heart_food",false)) {
+                    // One invented day with everything the report can hold; photos are pushed to the cache by the script.
+                    val sample=ReportSampleData.build(cacheDir.resolve("sample-photos").listFiles().orEmpty().sortedBy {it.name})
+                    cacheDir.resolve("sample.pdf").writeBytes(ReportPdf.render(sample.report,body=sample.body,mark="Not real data: invented"))
+                    val day=sample.report.days.single().date.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+                    ExportCsv.writeFile(sample.body.mealRows(MergedHealthExport.rows(sample.report.events,sample.report.readings,emptyList(),day,day+86_400_000L)),java.time.ZoneOffset.UTC,cacheDir.resolve("sample.csv"),sample.body.heart)
+                    runOnUiThread {label.text="Sample ready."}
+                    return@Thread
+                }
                 if(intent.getBooleanExtra("archive_matrix",false)) {
                     val store=WorkoutStore(this)
                     val checks=cacheDir.resolve("workout-cases").listFiles().orEmpty().filter { it.extension=="fit" }.sortedBy { it.name }.map { file->
