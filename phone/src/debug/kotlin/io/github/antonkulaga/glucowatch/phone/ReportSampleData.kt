@@ -27,10 +27,12 @@ internal object ReportSampleData {
         rows += ExportRow(at(16), ExportRow.SOURCE_CARELINK, ExportRow.KIND_TEMP_BASAL, basalPercent = 60.0, durationMin = 90.0, percentOfProfile = true)
         eaten.forEachIndexed { i, m ->
             rows += ExportRow(m.t - 600_000, ExportRow.SOURCE_CARELINK, ExportRow.KIND_BOLUS, insulinU = m.units, insulinKind = "BOLUS", automatic = false, bolusType = "FAST",
-                programmedFastU = m.units, deliveredFastU = m.units, pumpIsfMgdlPerU = if (i == 1) 45.0 else 40.0, pumpIcrGPerU = if (i == 0 || i == 3) 10.0 else 12.0)
+                programmedFastU = m.units, deliveredFastU = m.units, bolusId = "${100 + i}")
+            // As a CareLink file has them: the pump's settings are rows of their own.
+            rows += ExportRow(m.t - 600_000, ExportRow.SOURCE_CARELINK, "pump_therapy_settings", pumpIsfMgdlPerU = if (i == 1) 45.0 else 40.0, pumpIcrGPerU = if (i == 0 || i == 3) 10.0 else 12.0)
             rows += ExportRow(m.t, ReportBody.PHONE_LOG, ExportRow.KIND_MEAL, carbsG = m.grams, detail = "Entered on this phone")
         }
-        rows += ExportRow(at(23, 0), ExportRow.SOURCE_CARELINK, ExportRow.KIND_BOLUS, insulinU = .6, insulinKind = "BOLUS", automatic = false, bolusType = "FAST", programmedFastU = .6, deliveredFastU = .6, pumpIsfMgdlPerU = 40.0)
+        rows += ExportRow(at(23, 0), ExportRow.SOURCE_CARELINK, ExportRow.KIND_BOLUS, insulinU = .6, insulinKind = "BOLUS", automatic = false, bolusType = "FAST", programmedFastU = .6, deliveredFastU = .6)
         rows += ExportRow(at(23, 59), ExportRow.SOURCE_CARELINK, ExportRow.KIND_REPORTED_BASAL, basalRateUPerH = .8)
         rows += readings.map { ExportRow(it.timeMillis, ExportRow.SOURCE_DEXCOM_CLARITY, ExportRow.KIND_GLUCOSE, glucoseMgdl = it.mgdl) }
         val names = listOf("Toast with jam, apple, chicken", "Burgers and fried chicken", "Lasagna and steak", "Yoghurt", "Burger, second half")
