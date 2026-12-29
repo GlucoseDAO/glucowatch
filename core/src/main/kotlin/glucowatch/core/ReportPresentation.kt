@@ -51,6 +51,13 @@ class ReportPresentation private constructor(
         val end = schedule.getOrNull(i + 1)?.minuteOfDay ?: 1440
         step.rate * (minOf((hour + 1) * 60, end) - maxOf(hour * 60, step.minuteOfDay)).coerceAtLeast(0) / 60.0
     }?.sum()
+    /** Units the pump recorded as delivered. Null when it recorded none in the interval; a recorded zero stays zero. */
+    fun recordedBasal(start: Long, end: Long): Double? = basalPulses.filter { it.timeMillis in start until end }
+        .takeIf { it.isNotEmpty() }?.sumOf { it.insulinU!! }
+    /** The interval has rates and no delivered amount, so its basal can only be estimated. */
+    fun onlyBasalRates(start: Long, end: Long): Boolean = recordedBasal(start, end) == null &&
+        pumpRows.any { it.timeMillis in start until end && it.basalRateUPerH != null }
+
     fun programmedUnits(start: Long, end: Long): Double? = basalTimeline.filter { it.start < end && it.end > start }.takeIf { it.isNotEmpty() }?.sumOf {
         it.programmedRate * (minOf(end, it.end) - maxOf(start, it.start)).coerceAtLeast(0) / 3_600_000.0
     }

@@ -19,12 +19,21 @@ import kotlin.math.roundToInt
 
 /** Production implementation of the approved rounded, layered, Clarity-style report. */
 object ReportPdf {
+    /** Straight to [out]: the finished file of a long report, with its photos, is too large to hold in memory twice. */
+    fun write(out: java.io.OutputStream, report: GlucoseReport, generatedMillis: Long = System.currentTimeMillis(), workouts: List<Workout> = emptyList(),
+               zoneBoundaries: List<Int> = WorkoutAnalysis.defaultHeartBoundaries,
+               paceBoundaries: List<Int> = WorkoutAnalysis.defaultPaceBoundaries, body: ReportBody = ReportBody(),
+               /** Printed in bold red on every page of a sample, never of a person's report. */ mark: String = ""): Unit =
+        Renderer(report.copy(events=WorkoutAnnotations.add(report.events,workouts)), generatedMillis, workouts, zoneBoundaries, paceBoundaries, body, mark).write(out)
+
     fun render(report: GlucoseReport, generatedMillis: Long = System.currentTimeMillis(), workouts: List<Workout> = emptyList(),
                zoneBoundaries: List<Int> = WorkoutAnalysis.defaultHeartBoundaries,
-               paceBoundaries: List<Int> = WorkoutAnalysis.defaultPaceBoundaries): ByteArray =
-        Renderer(report.copy(events=WorkoutAnnotations.add(report.events,workouts)), generatedMillis, workouts, zoneBoundaries, paceBoundaries).render()
+               paceBoundaries: List<Int> = WorkoutAnalysis.defaultPaceBoundaries, body: ReportBody = ReportBody(),
+               /** Printed in bold red on every page of a sample, never of a person's report. */ mark: String = ""): ByteArray =
+        ByteArrayOutputStream().also { write(it, report, generatedMillis, workouts, zoneBoundaries, paceBoundaries, body, mark) }.toByteArray()
 
-    private class Renderer(val report: GlucoseReport, val generated: Long, workoutInput: List<Workout>, val zoneBoundaries: List<Int>, val paceBoundaries: List<Int>) {
+    private class Renderer(val report: GlucoseReport, val generated: Long, workoutInput: List<Workout>, val zoneBoundaries: List<Int>, val paceBoundaries: List<Int>,
+                           val body: ReportBody, val mark: String) {
         val model = ReportPresentation.build(report)
         val workouts = workoutInput.filter { workout -> report.days.any { day ->
             workout.overlaps(day.date.atStartOfDay(model.zone).toInstant().toEpochMilli(), day.date.plusDays(1).atStartOfDay(model.zone).toInstant().toEpochMilli())
@@ -55,6 +64,7 @@ object ReportPdf {
         val plotRight = 490f
         val plotWidth = plotRight - plotLeft
         val generatedLabel = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").format(Instant.ofEpochMilli(generated).atZone(model.zone))
+        val bodyPages by lazy { ReportBodyPdf(report, body, model.zone) }
         fun date(time: Long) = Instant.ofEpochMilli(time).atZone(model.zone).toLocalDate()
         fun start(day: LocalDate) = day.atStartOfDay(model.zone).toInstant().toEpochMilli()
         fun clock(time: Long): Double = Instant.ofEpochMilli(time).atZone(model.zone).let { it.hour + it.minute / 60.0 + it.second / 3600.0 }
@@ -63,7 +73,7 @@ object ReportPdf {
         fun fmt(value: Double?, decimals: Int = 1) = value?.let { String.format(Locale.US, "%.${decimals}f", it) } ?: "--"
         fun pct(count: Int, total: Int): String = if (total == 0) "--" else (100.0 * count / total).let { if (count > 0 && it < 1) "<1" else fmt(it, 0) }
 
-        fun render(): ByteArray {
+        fun write(out: java.io.OutputStream) {
             val pages = mutableListOf<(Canvas) -> Unit>()
             pages += { overview(it) }
             if (sensor && report.readings.isNotEmpty()) {
@@ -75,6 +85,7 @@ object ReportPdf {
             }
             report.days.asReversed().forEach { day ->
                 pages += { daily(it, day) }
+                pages += bodyPages.of(day.date).map { draw -> { c: Canvas -> title(c, DateTimeFormatter.ofPattern("EEEE d MMMM yyyy").format(day.date), "Heart rate and meals"); draw(c) } }
                 // Cross-midnight activities appear clipped after each affected day.
                 ReportExercise.onDay(workouts, day.date, model.zone).forEach { workout ->
                     pages += WorkoutReportPdf.pages(workout, report.readings, report.events, model.zone, zoneBoundaries,
@@ -89,13 +100,14 @@ object ReportPdf {
             if (sensor && report.days.size >= 2 && report.readings.isNotEmpty()) pages += { compare(it) }
             pages += { definitions(it) }
             val pdf = PdfDocument()
-            return try {
+            try {
                 pages.forEachIndexed { i, draw ->
                     val page = pdf.startPage(PdfDocument.PageInfo.Builder(ReportStyle.WIDTH, ReportStyle.HEIGHT, i + 1).create())
-                    try { page.canvas.drawColor(Color.WHITE); draw(page.canvas); footer(page.canvas, i + 1, pages.size) }
+                    try { page.canvas.drawColor(Color.WHITE); draw(page.canvas); footer(page.canvas, i + 1, pages.size)
+                        if (mark.isNotEmpty()) text(page.canvas, left, 22f, mark, 12f, true, Color.RED) }
                     finally { pdf.finishPage(page) }
                 }
-                ByteArrayOutputStream().also(pdf::writeTo).toByteArray()
+                pdf.writeTo(out)
             } finally { pdf.close() }
         }
 
@@ -163,7 +175,7 @@ object ReportPdf {
             val a = report.days.firstOrNull()?.date ?: return "No data in requested interval"
             val b = report.days.last().date
             val f = DateTimeFormatter.ofPattern("EEE d MMM yyyy")
-            return "${model.coverage.requestedDays} days | ${f.format(a)} - ${f.format(b)}"
+            return "${model.coverage.requestedDays} ${if (model.coverage.requestedDays == 1) "day" else "days"} | ${f.format(a)} - ${f.format(b)}"
         }
         fun section(c: Canvas, y: Float, label: String, w: Float = width) { text(c, left, y, label, 11f, true); line(c, left, y + 6, left + w, y + 6, ReportStyle.INK, .5f) }
         fun footer(c: Canvas, page: Int, pages: Int) {
@@ -396,10 +408,13 @@ object ReportPdf {
         }
         fun pumpTable(c: Canvas, days: List<ReportDay>) {
             title(c, "Pump by day", "Recorded bolus, basal and logged carbohydrates")
-            table(c, 116f, listOf("Date", "Bolus U", if (model.programmedBasal) "Basal plan U*" else "Basal U*", "Carbs g", "Pump data"), days.map { day ->
+            table(c, 116f, listOf("Date", "Bolus U", if (model.programmedBasal) "Basal plan U*" else "Recorded basal U*", "Carbs g", "Pump data"), days.map { day ->
                 val has = model.pumpRows.any { date(it.timeMillis) == day.date }
-                listOf(DateTimeFormatter.ofPattern("d MMM yyyy").format(day.date), fmt(day.bolusU, 2), if (model.programmedBasal && has) fmt(model.programmedUnits(start(day.date), start(day.date.plusDays(1))), 2) else if (model.basalPulses.isNotEmpty() && has) fmt(day.basalU, 2) else "--", fmt(day.carbsG, 0), if (has) "Present" else "Unavailable")
+                listOf(DateTimeFormatter.ofPattern("d MMM yyyy").format(day.date), fmt(day.bolusU, 2), if (model.programmedBasal && has) fmt(model.programmedUnits(start(day.date), start(day.date.plusDays(1))), 2) else model.recordedBasal(start(day.date), start(day.date.plusDays(1)))?.let { fmt(it, 2) } ?: "--", fmt(day.carbsG, 0), if (has) "Present" else "Unavailable")
             }, listOf(145f, 100f, 115f, 90f, 118f), 8.2f, rowHeight = 24f)
+            if (!model.programmedBasal && days.any { model.recordedBasal(start(it.date), start(it.date.plusDays(1))) == null }) paragraph(c, 640f,
+                "A dash means the pump's file has no delivered basal amount for that day." +
+                    if (days.any { model.onlyBasalRates(start(it.date), start(it.date.plusDays(1))) }) " Where it has basal rates instead, basal can only be estimated from them." else "", 8.5f)
             paragraph(c, 670f, "* A basal plan is reconstructed rate x exact interval duration, including temporary settings and suspension. It is not measured delivery. Missing basal doses stay unavailable; rates are never added to recorded dose totals.", 8.5f)
         }
         fun compare(c: Canvas) {
@@ -447,7 +462,7 @@ object ReportPdf {
                 listOf("Swimming", "Pump disconnection is user-reported; FIT session bounds approximate timing. Calculated basal reaching the user is zero inside this interval; raw pump records and held schedules remain available."),
                 listOf("Unknown data", "Missing schedules, doses or hours remain unavailable. Inferred programmed basal units never become measured doses or normalized CSV events."),
                 listOf("Statistics", "Sample SD; GMI = 3.31 + 0.02392 x mean mg/dL; CV = 100 x SD / mean. Range bins: <54, 54-69, 70-180, 181-250, >250."),
-                listOf("Food / exercise", "Food circles label grams from pump (P), sensor (S), or an identical log in both (P+S). Grey marks imported exercise on all aligned graphs; exercise days add HR/GAP context and enlarged activity pages. Raw events stay in CSV."),
+                listOf("Food / exercise", "Food circles label grams from pump (P), sensor (S), this app (app), or an identical log in both (P+S). Grey marks imported exercise on all aligned graphs; exercise days add HR/GAP context and enlarged activity pages. Raw events stay in CSV."),
                 listOf("Event categories", report.events.groupingBy { it.kind }.eachCount().entries.sortedBy { it.key }.joinToString("; ") { "${it.key.replace('_', ' ')}: ${it.value}" }.ifEmpty { "No event rows supplied." })
             ), listOf(110f, 458f), 8.2f, rowHeight = 28f)
         }

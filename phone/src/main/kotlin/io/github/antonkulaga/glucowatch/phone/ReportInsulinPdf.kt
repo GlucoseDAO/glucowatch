@@ -94,8 +94,9 @@ internal object InsulinReferencePdf {
              response: InsulinResponse.Result = InsulinResponse.Result(emptyList(),emptyList(),0)) {
         fun paint(color: Int=Color.BLACK,size: Float=7f)=Paint(Paint.ANTI_ALIAS_FLAG).apply {this.color=color;textSize=size}
         fun text(x: Float,y: Float,s: String,size: Float=7f,color: Int=Color.BLACK)=c.drawText(s,x,y,paint(color,size))
-        text(22f,top-24,"ISF / ICR: pump parameters and observed response",10f)
-        text(22f,top-11,"Blue diamonds: response estimates (hollow = provisional) / pale step: pump wizard setting held up to 24 h",6.2f)
+        text(22f,top-33,"ISF / ICR: pump settings and estimates from glucose",10f)
+        text(22f,top-21,"Black circles: settings from the pump; the pale step holds each one for up to 24 h.",7f)
+        text(22f,top-12,"Blue diamonds: estimated by the app from glucose, not pump settings (hollow = early estimate).",7f)
         val day=response.estimates.filter {it.time in from until until}
         val native=rows.filter {it.timeMillis in from until until&&(it.pumpIsfMgdlPerU!=null||it.pumpIcrGPerU!=null)}
         repeat(2) { panel ->
@@ -128,8 +129,8 @@ internal object InsulinReferencePdf {
             visible.forEach {e->val xx=x(e.time);val yy=y((if(panel==0)e.isf else e.icr)!!)
                 c.drawPath(Path().apply {moveTo(xx,yy-2.5f);lineTo(xx+2.5f,yy);lineTo(xx,yy+2.5f);lineTo(xx-2.5f,yy);close()},paint(ReportStyle.BASAL).apply {if(e.provisional) {style=Paint.Style.STROKE;strokeWidth=.7f}})}
             val last=estimates.lastOrNull()
-            if(last!=null)text(l+105,top-2,"Latest %.1f".format(Locale.US,if(panel==0)last.isf else last.icr),6.7f)
-            else text(l+105,top-2,"No response estimate",6.2f,ReportStyle.GREY)
+            if(last!=null)text(l+105,top-2,"Latest estimate %.1f".format(Locale.US,if(panel==0)last.isf else last.icr),6.7f)
+            else text(l+105,top-2,"No estimate from glucose",6.2f,ReportStyle.GREY)
             if(all.isEmpty())text(l,top+height/2,"No eligible observations",6.2f,ReportStyle.GREY)
             listOf(0,6,12,18,24).forEach {i->val t=from+(until-from)*i/24;text(x(t)-5,bottom+11,java.time.format.DateTimeFormatter.ofPattern("HH").withZone(zone).format(Instant.ofEpochMilli(t)),6f,ReportStyle.GREY)}
         }

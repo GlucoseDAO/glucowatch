@@ -29,7 +29,7 @@ After date validation, GlucoPhone opens the latest selected device's portal firs
 
 Pending historical CSVs stay in app-private storage, separate from live source caches. An account-bound checkpoint, including every selected activity ID and both format choices, lasts up to 24 hours, so Android reclaiming the app while a browser is open preserves every native file, its date format, completed chunk and requested interval. Native chunks are merged by internal event identity, with overlapping events retained once. A duplicate file or new events outside the current target cannot advance collection. Account/region changes discard it; successful export or explicit cancellation clears it. Application backup is disabled. Temporary portal files are deleted after parsing or activity destruction. Downloads originals are never deleted by import. Final output goes to **Downloads/GlucoPhone/Exports/CSV** and **Exports/PDF**, with a separate system save dialog per selected file as a fallback. Saving one format never silently skips another. The built-in offline PDF viewer opens saved reports, including files opened from Android Files; no third-party PDF app is required. CSV and FIT source copies use **Raw/Dexcom**, **Raw/Medtronic** and **Raw/Strava**. App-owned files in the previous flat GlucoPhone folder are migrated into these categories while retaining their MediaStore URIs. Browser originals are not moved or deleted. Identical CSV imports reuse their archived copy. WebView cookies stay in private WebView storage; external-browser sessions belong to that browser. GlucoPhone does not read or save manually entered passwords.
 
-CSV glucose stays mg/dL. Sensor-only exports retain Clarity food logs and sensor annotations while omitting pump events and sensor-entered insulin. Pump-only exports omit sensor readings, calibrations and meter readings. Combined exports preserve both sensor series when provided, separately labelled. The file is an event table; it does not interpolate readings or invent matching timestamps.
+CSV glucose stays mg/dL. Meals logged on this phone, with their photos and notes, and heart rate are in **Sensor and pump** exports only. Sensor-only exports retain Clarity food logs and sensor annotations while omitting pump events and sensor-entered insulin. Pump-only exports omit sensor readings, calibrations and meter readings. Combined exports preserve both sensor series when provided, separately labelled. The file is an event table; it does not interpolate readings or invent matching timestamps.
 
 Times in the CSV are corrected with the same whole-hour pump clock shift as the chart. `time_utc` is UTC. `time_local` is that instant in the phone's time zone at the moment of export. Join and sort on `time_millis` (Unix epoch milliseconds). Do not parse `time_local` as UTC.
 
@@ -37,54 +37,115 @@ The file is UTF-8 with a byte-order mark, so Excel opens the encoding correctly.
 
 This is health data. A CareLink payload can include a pump serial number and the name on the account. Keep the file private. The PDF says the same. None of this is a medical device, and none of it is a Dexcom Clarity report: the arrangement is the familiar one, the numbers are computed here.
 
+## What every field means
+
+This part is for anyone reading a report. The sections after it hold the finer rules, for people who compute with the file.
+
+**An empty cell or a dash (`--`) means the app has no such value. It never means zero.** A `0` is a real zero.
+
+### In the PDF
+
+| What you see | Unit | What it means | Where it comes from |
+|---|---|---|---|
+| Average glucose, Mean glucose | mg/dL | The average of all sensor readings | Calculated from your sensor |
+| Standard deviation | mg/dL | How far readings usually are from the average | Calculated from your sensor |
+| GMI | % | The HbA1c that this average glucose usually goes with. Not a laboratory result | Calculated from your sensor |
+| CV | % | The standard deviation as a share of the average: how much glucose varies | Calculated from your sensor |
+| Time in Range | % | The share of readings below 54, 54–69, 70–180, 181–250 and above 250 mg/dL | Calculated from your sensor |
+| Coverage | days | Days with any data, out of the days asked for. A counted day can still have gaps | Counted from your files |
+| Bolus | U | Insulin the pump recorded as delivered for a meal or a correction. Red | Your pump |
+| Basal, recorded | U | Background insulin the pump recorded as delivered | Your pump |
+| Basal, calculated from rates | U | The rate your pump was set to, multiplied by time. Used when the file has rates but no delivered amounts. Blue | **An estimate** |
+| Estimated total insulin | U | Recorded bolus plus calculated basal | **An estimate** |
+| ISF: black circle and pale step | mg/dL per U | How far your pump assumes one unit lowers glucose. The circle is the setting recorded when the pump's bolus calculator was used, the step holds it for up to 24 hours | A pump setting |
+| ICR: black circle and pale step | g per U | How many grams of carbohydrate your pump assumes one unit covers | A pump setting |
+| ISF and ICR: blue diamonds | as above | What glucose actually did after a bolus or a meal. A hollow diamond is an early estimate | **An estimate by the app**, not a pump setting |
+| Food circle, for example `42 g · app` | g | Carbohydrates logged at that time. P is the pump, S the sensor's app, `app` this phone | As the letters say |
+| Heart rate | beats per minute | The average of each minute. The line breaks where the wait between two samples is more than twice the usual one that day | Your watch, Health Connect or an imported file |
+| Meal photo and name | | The first photo of the meal, and what it was called | Logged on this phone |
+| Carbohydrates: *typed by hand* | g | You entered the number | You |
+| Carbohydrates: *matches a photo estimate* | g | A food model read the photo, and the saved number is within half a gram of an answer or of their average | **An estimate** |
+| Carbohydrates: *differs from photo estimates* | g | A food model read the photo, and the saved number is not one of its answers, usually because you changed it | Usually you |
+| Carbohydrates: *photo estimate, no answer kept to compare* | g | The number began as a model's, and the meal did not keep the answer, so the app cannot compare them | **An estimate**, perhaps corrected |
+| Models said | g | Each food model's own answer, before any correction | **An estimate** |
+| Fat, protein, energy, weight | g, kcal | What else is known of the meal | You or a food model |
+| Note | | Your words about the meal. The private comment on a meal's page is never exported | You |
+| Grey area | | An imported workout | Your workout file |
+
+### In the CSV
+
+One row is one event, so most cells of a row are empty. `source` says who recorded it and `kind` what it is. New columns are always added at the end.
+
+| Column | Unit | What it means | Filled for |
+|---|---|---|---|
+| `time_utc` | | Time in UTC | Every row |
+| `time_local` | | The same moment in the phone's time zone | Every row |
+| `time_millis` | ms | The same moment as a number (since 1970), for sorting and joining | Every row |
+| `source` | | Who recorded the row, see the table below | Every row |
+| `kind` | | What the row is, see [`kind`](#kind) | Every row |
+| `glucose_mgdl` | mg/dL | Sensor glucose of 40 or more | Sensor readings |
+| `trend` | | Direction of the arrow (`Flat`, `SingleUp`, …). Older points from the app's cache say `None` | Dexcom readings, some CareLink ones |
+| `sensor_state` | | What the sensor said of itself, such as `WARM_UP` | CareLink readings, when sent |
+| `insulin_u` | U | Insulin delivered. Never a rate. On an `other` row from Clarity it is a dose you logged in Dexcom's app, not a pump's record | Boluses, delivered basal, logged doses |
+| `insulin_kind` | | `BOLUS` or `BASAL` | Insulin rows |
+| `automatic` | | `true` when the pump gave it by itself, `false` when a person did | Boluses, when the pump says; automatic basal deliveries |
+| `activation_type` | | How the bolus was started, in CareLink's words | Boluses, when sent |
+| `bolus_type` | | `FAST` for all at once, `DUAL` for part now and part over time; imported files can also say `Square` or `Extended`, all of it over time | Boluses, when sent |
+| `programmed_fast_u` | U | The part ordered at once | Boluses, when recorded |
+| `delivered_fast_u` | U | The part of it that was delivered | Boluses, when recorded |
+| `programmed_extended_u` | U | The part ordered over time | Extended boluses |
+| `delivered_extended_u` | U | The part of it that was delivered | Extended boluses |
+| `carbs_g` | g | Carbohydrates | Meals |
+| `basal_rate_u_per_h` | U/h | The rate the pump was set to. Not a dose | Basal rates |
+| `basal_percent` | % | A temporary basal as a share of the usual rate. What means unchanged depends on `percent_of_profile` | Temporary basals |
+| `duration_min` | min | How long it was set for, or lasted. 0 on a temporary basal means it was cancelled | Temporary basals, extended boluses, stops, workouts |
+| `percent_of_profile` | | `true`: 100 in `basal_percent` means unchanged. `false`: 0 means unchanged, and the number is added or taken away | Temporary basals |
+| `iob_u` | U | Insulin still active, as the pump calculated it at that moment | Pump status |
+| `value` | see `value_unit` | A number with no column of its own: a finger-stick, a calibration, an estimate, a workout reading | Those rows |
+| `value_unit` | | The unit of `value` | With `value` |
+| `marker_type` | | The name the original file or service gave the event | When it had one |
+| `detail` | | Everything else the original record said. It can hold a pump's serial number and the name on the account | When there is more |
+| `pump_isf_mgdl_per_u` | mg/dL per U | The pump's ISF setting, recorded when its bolus calculator was used. Estimates are separate rows, `isf_response_estimate` | `pump_therapy_settings` rows |
+| `pump_icr_g_per_u` | g per U | The pump's ICR setting, recorded when its bolus calculator was used. Estimates are separate rows, `icr_response_estimate` | `pump_therapy_settings` rows |
+| `bolus_id` | | The pump's own number for a bolus | Boluses from CareLink files |
+| `heart_rate_bpm` | beats per minute | The average of that minute. A minute without a row has no stored sample | `heart_rate` rows |
+| `meal_name` | | What the meal was called | Meals logged on this phone |
+| `carbs_from` | | Where the grams come from, in the four phrases of the PDF table above | Meals logged on this phone |
+| `fat_g`, `protein_g` | g | Fat and protein | Meals logged on this phone, when known |
+| `energy_kcal` | kcal | Energy | Meals logged on this phone, when known |
+| `meal_weight_g` | g | Weight of the food | Meals logged on this phone, when known |
+| `meal_photos` | | **How many** photos the meal has. The pictures themselves are only in the PDF | Meals logged on this phone |
+| `meal_note` | | Your words about the meal | Meals logged on this phone, when written |
+
+| `source` | Who recorded it |
+|---|---|
+| `carelink` | Your MiniMed pump, through CareLink |
+| `dexcom_share` | Dexcom, through its Share service |
+| `dexcom_clarity` | Dexcom, from a Clarity file |
+| `dexcom_notifications` | Dexcom's notification on this phone, and points Share filled in after a gap |
+| `nightscout` | Your Nightscout |
+| `phone_log` | You, on this phone |
+| `body` | Heart rate, from your watch, Health Connect or an imported file |
+| `watch`, `health_connect:…` | Your watch, or the named app through Health Connect |
+| `strava_fit` | An imported workout file |
+| `activity_context` | An imported workout that was not chosen for this export, only its time |
+| `user_reported` | Something you told the app, such as swimming without the pump |
+| `response_model` | **An estimate by the app**, never something measured |
+
 ## One row is one event
 
 Glucose, boluses, meals, and basal pulses do not share timestamps. The file is a long table, one event per row, not a grid with one column per signal. That is the form that does not invent an alignment.
 
-`source` says who measured the row:
-
-| `source` | Meaning |
-|---|---|
-| `carelink` | MiniMed / CareLink |
-| `dexcom_share` | Dexcom Share |
-| `dexcom_clarity` | Historical Clarity CSV download/import |
-| `dexcom_notifications` | The G6 notification on this phone. Points that Share filled in after a gap are in this same series |
-
 In the combined file both glucose series are present when the phone has them. They are not averaged and not spliced. The chart uses one glucose source; the file keeps both so a model can choose. Dexcom rows are only `sensor_glucose`. Pump rows are only `carelink`.
 
-## Columns
+## Notes on the columns
 
-The header is fixed. New columns, if any are added later, are added at the end.
-
-| Column | Unit | Meaning |
-|---|---|---|
-| `time_utc` | | `yyyy-MM-dd'T'HH:mm:ss.SSS'Z'` |
-| `time_local` | | Same instant with the phone's offset |
-| `time_millis` | ms | Join key |
-| `source` | | See the table above |
-| `kind` | | See the next section |
-| `glucose_mgdl` | mg/dL | Sensor glucose, only when CareLink or Dexcom sent a reading of at least 40 |
-| `trend` | | Dexcom's trend name on a Dexcom row (`Flat`, `SingleUp`, `DoubleUp`, and the rest). A CareLink glucose row leaves this empty. A row rebuilt from the chart cache copies the stored trend: the newest reading has CareLink's arrow mapped onto those names, and older points are `None`. The raw `lastSGTrend` is in the device row's `detail` |
-| `sensor_state` | | CareLink's `sensorState` when the payload had one, such as `WARM_UP` |
-| `insulin_u` | U | A delivered amount. Never a rate |
-| `insulin_kind` | | `BOLUS` or `BASAL` |
-| `automatic` | | `true` when CareLink said `AUTOCORRECTION`. `false` when it sent another activation type. Empty when it sent none |
-| `activation_type` | | CareLink's `activationType`, uppercased |
-| `bolus_type` | | CareLink's `bolusType`, such as `FAST` or `DUAL` |
-| `programmed_fast_u` | U | What the bolus wizard or the user programmed as a now-bolus |
-| `delivered_fast_u` | U | What the pump delivered of that now-bolus |
-| `programmed_extended_u` | U | Programmed square portion |
-| `delivered_extended_u` | U | Delivered square portion |
-| `carbs_g` | g | Meal marker |
-| `basal_rate_u_per_h` | U/h | A rate setting. Not a dose |
-| `basal_percent` | % | Temporary basal as a percent of the scheduled rate. 100 means unchanged |
-| `duration_min` | min | How long that temporary basal was set for. 0 means it was cancelled |
-| `percent_of_profile` | | `true` when `basal_percent` is the pump's own percent (100 = no change). Empty on other rows |
-| `iob_u` | U | Active insulin as the pump computed it at `time_millis`. One sample per fetch, not a curve |
-| `value` | `value_unit` | A number that is not one of the columns above: a calibration, a meter glucose, or the raw `sg` of a gap |
-| `value_unit` | | Usually `mg/dL` |
-| `marker_type` | | CareLink's marker type, or `SG`, `BASAL_RATE`, `ACTIVE_INSULIN`, `DEVICE` |
-| `detail` | | JSON object of the fields that did not fit a column. This is where an unfamiliar marker keeps its payload |
+- `glucose_mgdl`: a CareLink reading under 40 is left empty here; its raw number is in `value`.
+- `trend`: a CareLink glucose row leaves this empty. A row rebuilt from the chart cache copies the stored trend: the newest reading has CareLink's arrow mapped onto Dexcom's names, and older points are `None`. The raw `lastSGTrend` is in the device row's `detail`.
+- `automatic`: `true` when CareLink said `AUTOCORRECTION`, `false` for another activation type, empty when it sent none.
+- `iob_u`: one sample per fetch, not a curve.
+- `marker_type`: CareLink's marker type, or `SG`, `BASAL_RATE`, `ACTIVE_INSULIN`, `DEVICE`.
+- `detail`: a JSON object of the fields that did not fit a column. An unfamiliar marker keeps its payload here.
 
 Numbers are rounded to 4 decimal places. Insulin pulses of 0.025 U survive that.
 
@@ -109,6 +170,12 @@ Numbers are rounded to 4 decimal places. Insulin pulses of 0.025 U survive that.
 | `notification` | One item from notification history, at most 200 per fetch | Its own time when the item had one, otherwise the upload time |
 | `algorithm` | `therapyAlgorithmState` | `detail` |
 | `banner` | `pumpBannerState` | `detail` |
+| `heart_rate` | Heart rate, averaged over one minute | `heart_rate_bpm`. Minutes without a row have no stored sample |
+| `pump_therapy_settings` | The pump's ISF and ICR at the moment its bolus calculator was used | `pump_isf_mgdl_per_u`, `pump_icr_g_per_u` |
+| `isf_response_estimate`, `icr_response_estimate`, `apparent_carb_absorption` | The app's estimates from glucose | `value`. Not measured and not pump settings |
+| `workout_start`, `workout_end` | Start and end of an imported workout | `duration_min`, `detail` |
+| `workout_heart_rate`, `workout_speed`, `workout_elevation`, `workout_distance` | Readings inside an imported workout | `value` with `value_unit` |
+| `pump_disconnected`, `pump_reconnected` | You said the pump was off while swimming; the times are the workout's | `duration_min` |
 | `other` | A marker type this app does not classify | `marker_type` and `detail`. Nothing from `dataValues` is dropped on purpose |
 
 `detail` is a flat JSON object. Nested objects use dotted keys. Arrays are stored as JSON text. Keys that contain `token` or `password` are left out. The object is cut at 2,000 characters.
@@ -140,6 +207,7 @@ The report follows the reference's categories without claiming to be an official
 - Daily and hourly statistics: ranges, counts, extrema, mean, sample SD, quartiles, IQR and CV. Empty buckets are shown as unavailable.
 - Pump by day: every requested day, paginated; delivered basal pulses remain distinct from rates and temporary settings.
 - Daily pages: each selected day has aligned glucose, bolus and basal graphs. Food logs from pump and sensor are annotated with circles, grams and source instead of event tables. Exercise days add an HR/GAP graph, grey interval shading and enlarged activity detail pages. CSV retains all event fields.
+- Heart rate and meals: after each day with either, heart rate under glucose on one clock, then every meal logged on this phone with its first photo and food details.
 - Event categories: counts for all supplied categories, including unfamiliar markers.
 
 Sensor-only PDFs omit pump sections; pump-only PDFs omit glucose sections. No category or setting is fabricated when a portal has not supplied it. Insulin averages use requested calendar days, including days with no recorded data. Zero recorded units does not confirm zero delivery. Sensor coverage uses the requested time span up to generation time, not only the first and last sample. All report dates use the requested range.
