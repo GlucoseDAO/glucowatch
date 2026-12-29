@@ -1,0 +1,1 @@
+The forecast now starts on Koopman, or on the paired phone's choice, instead of Linear trend. A forecast you picked yourself stays. The app says when a forecast still needs an hour of readings. Demo data starts only when you tap Demo data, and the first screen then says DEMO.
