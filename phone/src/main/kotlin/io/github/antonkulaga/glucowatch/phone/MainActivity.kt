@@ -36,6 +36,8 @@ import androidx.core.content.FileProvider
 import glucowatch.alerts.AlarmModel
 import glucowatch.alerts.AlarmModelFix
 import glucowatch.alerts.PredictiveAlarmsPanel
+import glucowatch.core.DayCoverage
+import glucowatch.core.DayWords
 import glucowatch.core.ExportCollection
 import glucowatch.core.ExportContent
 import glucowatch.core.ExportNames
