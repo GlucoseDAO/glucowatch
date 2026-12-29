@@ -1451,6 +1451,8 @@ open class MainActivity : Activity() {
         val target = index.takeIf { it in sections.indices } ?: 0
         if (target != 1 && currentSection == 1 && connectPage in setOf("sensor", "pump")) saveConnectionOnLeaving()
         currentSection = target
+        // A report or an import on another page may have added history: Home shows it at once, not only with the next reading.
+        if (target == 0 && ::chart.isInitialized) fillChartFromHistory(repository.state())
         if (target == 4) alarmsPanel.refresh()
         sections.forEachIndexed { i, section -> section.visibility = if (i == target) View.VISIBLE else View.GONE }
         navigationBar.select(PhoneDestination.forSection(target))
