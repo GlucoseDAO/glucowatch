@@ -87,7 +87,9 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".ExportPortalActivity" android:exported="false" android:process=":export_portal" />
+        <!-- Turned, the download page stays as it is, signed in and with its dates chosen. -->
+        <activity android:name=".ExportPortalActivity" android:exported="false" android:process=":export_portal"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode" />
         <activity android:name=".InsulinAnalysisActivity" android:exported="false" />
         <activity android:name=".AboutDetailsActivity" android:exported="false" />
         <activity android:name=".MorningDetailActivity" android:exported="false" />

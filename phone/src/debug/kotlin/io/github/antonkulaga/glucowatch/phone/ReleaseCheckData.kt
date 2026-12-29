@@ -22,7 +22,7 @@ internal object ReleaseCheckData {
             val resumed = HistoryExportStore(context).load(settings) ?: error("Missing saved session")
             check(resumed.csv && resumed.pdf && resumed.files.getValue(ExportPortal.CARELINK).size == i+1)
             check(resumed.files.getValue(ExportPortal.CARELINK).map {it.index} == (0..i).toList())
-            check(resumed.files.getValue(ExportPortal.CARELINK).all { HistoricalCsv.parse(it.text,ExportPortal.CARELINK.source,ZoneOffset.UTC,it.order).isNotEmpty() })
+            check(resumed.files.getValue(ExportPortal.CARELINK).all { HistoricalCsv.parse(it.file.readText(),ExportPortal.CARELINK.source,ZoneOffset.UTC,it.order).isNotEmpty() })
         }
         store.clear()
         check(store.load(settings)==null)
