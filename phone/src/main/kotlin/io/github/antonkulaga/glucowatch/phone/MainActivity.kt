@@ -1338,9 +1338,10 @@ open class MainActivity : Activity() {
                 buildList {
                     if (plan.pdf) {
                         ExportDiagnostics.event(this@MainActivity, "drawing_pdf")
-                        val bytes = if (plan.eventWorkoutIds.isNotEmpty()) WorkoutReportPdf.render(activities, tables.glucose, contextRows, tables.zone, plan.window.start, plan.window.end, WorkoutZones.read(this@MainActivity), WorkoutZones.pace(this@MainActivity))
-                        else ReportPdf.render(tables.report(plan.window).copy(events=contextRows), workouts = activities, zoneBoundaries = WorkoutZones.read(this@MainActivity), paceBoundaries = WorkoutZones.pace(this@MainActivity), body = body)
-                        add(ExportArtifact("$baseName.pdf", "application/pdf", folder.resolve("report.pdf").apply { writeBytes(bytes) }))
+                        val file = folder.resolve("report.pdf")
+                        if (plan.eventWorkoutIds.isNotEmpty()) file.writeBytes(WorkoutReportPdf.render(activities, tables.glucose, contextRows, tables.zone, plan.window.start, plan.window.end, WorkoutZones.read(this@MainActivity), WorkoutZones.pace(this@MainActivity)))
+                        else file.outputStream().buffered().use { ReportPdf.write(it, tables.report(plan.window).copy(events=contextRows), workouts = activities, zoneBoundaries = WorkoutZones.read(this@MainActivity), paceBoundaries = WorkoutZones.pace(this@MainActivity), body = body) }
+                        add(ExportArtifact("$baseName.pdf", "application/pdf", file))
                     }
                     if (plan.csv) {
                         ExportDiagnostics.event(this@MainActivity, "writing_csv")

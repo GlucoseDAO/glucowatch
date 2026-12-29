@@ -19,11 +19,18 @@ import kotlin.math.roundToInt
 
 /** Production implementation of the approved rounded, layered, Clarity-style report. */
 object ReportPdf {
+    /** Straight to [out]: the finished file of a long report, with its photos, is too large to hold in memory twice. */
+    fun write(out: java.io.OutputStream, report: GlucoseReport, generatedMillis: Long = System.currentTimeMillis(), workouts: List<Workout> = emptyList(),
+               zoneBoundaries: List<Int> = WorkoutAnalysis.defaultHeartBoundaries,
+               paceBoundaries: List<Int> = WorkoutAnalysis.defaultPaceBoundaries, body: ReportBody = ReportBody(),
+               /** Printed in bold red on every page of a sample, never of a person's report. */ mark: String = ""): Unit =
+        Renderer(report.copy(events=WorkoutAnnotations.add(report.events,workouts)), generatedMillis, workouts, zoneBoundaries, paceBoundaries, body, mark).write(out)
+
     fun render(report: GlucoseReport, generatedMillis: Long = System.currentTimeMillis(), workouts: List<Workout> = emptyList(),
                zoneBoundaries: List<Int> = WorkoutAnalysis.defaultHeartBoundaries,
                paceBoundaries: List<Int> = WorkoutAnalysis.defaultPaceBoundaries, body: ReportBody = ReportBody(),
                /** Printed in bold red on every page of a sample, never of a person's report. */ mark: String = ""): ByteArray =
-        Renderer(report.copy(events=WorkoutAnnotations.add(report.events,workouts)), generatedMillis, workouts, zoneBoundaries, paceBoundaries, body, mark).render()
+        ByteArrayOutputStream().also { write(it, report, generatedMillis, workouts, zoneBoundaries, paceBoundaries, body, mark) }.toByteArray()
 
     private class Renderer(val report: GlucoseReport, val generated: Long, workoutInput: List<Workout>, val zoneBoundaries: List<Int>, val paceBoundaries: List<Int>,
                            val body: ReportBody, val mark: String) {
@@ -66,7 +73,7 @@ object ReportPdf {
         fun fmt(value: Double?, decimals: Int = 1) = value?.let { String.format(Locale.US, "%.${decimals}f", it) } ?: "--"
         fun pct(count: Int, total: Int): String = if (total == 0) "--" else (100.0 * count / total).let { if (count > 0 && it < 1) "<1" else fmt(it, 0) }
 
-        fun render(): ByteArray {
+        fun write(out: java.io.OutputStream) {
             val pages = mutableListOf<(Canvas) -> Unit>()
             pages += { overview(it) }
             if (sensor && report.readings.isNotEmpty()) {
@@ -93,14 +100,14 @@ object ReportPdf {
             if (sensor && report.days.size >= 2 && report.readings.isNotEmpty()) pages += { compare(it) }
             pages += { definitions(it) }
             val pdf = PdfDocument()
-            return try {
+            try {
                 pages.forEachIndexed { i, draw ->
                     val page = pdf.startPage(PdfDocument.PageInfo.Builder(ReportStyle.WIDTH, ReportStyle.HEIGHT, i + 1).create())
                     try { page.canvas.drawColor(Color.WHITE); draw(page.canvas); footer(page.canvas, i + 1, pages.size)
                         if (mark.isNotEmpty()) text(page.canvas, left, 22f, mark, 12f, true, Color.RED) }
                     finally { pdf.finishPage(page) }
                 }
-                ByteArrayOutputStream().also(pdf::writeTo).toByteArray()
+                pdf.writeTo(out)
             } finally { pdf.close() }
         }
 
