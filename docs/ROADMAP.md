@@ -394,3 +394,13 @@ Livia's six points, in her words where they decide:
 11. **Before the release with the report work** (astra, 655964102): export sensor only and pump only through the
     screen, and check the saved files hold no phone notes, photos or heart rows. Open: the first stored-data check
     took 129 s on the emulator after 360 meals were added at once (the test waits 120 s); cause unconfirmed.
+
+## RM37 — A meal entered later, at the time it was eaten
+
+**State:** urgent (Livia, 2026-12-29 15:2x CET, message 656236640)
+**Owner:** builder
+
+Livia: "I need to be able to enter food historically: if I ate at 10 and now is 13, I should be able to enter it
+still." The meal editor takes the time it is saved; it should let the person set when the meal was eaten (today or
+an earlier day), defaulting to now, with the photo's own time offered when the photo is older. The forecast, the
+reports and the analysis then use that time. One field more, folded so the quick path stays as it is (D28).
