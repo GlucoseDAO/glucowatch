@@ -57,6 +57,7 @@ import glucowatch.core.ConnectionLights
 import glucowatch.core.ConnectionStatus
 import glucowatch.core.Light
 import glucowatch.core.LatestDevice
+import glucowatch.core.ReportBody
 import glucowatch.core.NightscoutApi
 import glucowatch.core.OnnxPredictor
 import glucowatch.core.PredictionChecks
@@ -1324,8 +1325,8 @@ open class MainActivity : Activity() {
             historyStatus?.text = "Creating the ${plan.formatLabel}…"
             val prefix = if (BuildConfig.DEBUG && intent.getBooleanExtra("exportPortalPreview", false)) "synthetic-" else ""
             val baseName = prefix + ExportNames.report(plan.window.start, plan.window.end, plan.window.content, activities.size)
-            val body = withContext(Dispatchers.IO) { FoodLog(this@MainActivity).reportBody(plan.window.start.atStartOfDay(tables.zone).toInstant().toEpochMilli(),
-                plan.window.end.plusDays(1).atStartOfDay(tables.zone).toInstant().toEpochMilli()) }
+            val body = withContext(Dispatchers.IO) { ReportBody.of(plan.window.content) { FoodLog(this@MainActivity).reportBody(plan.window.start.atStartOfDay(tables.zone).toInstant().toEpochMilli(),
+                plan.window.end.plusDays(1).atStartOfDay(tables.zone).toInstant().toEpochMilli()) } }
             ExportDiagnostics.event(this, "insulin_analysis")
             withContext(Dispatchers.Default) {
                 val analysisRows=WorkoutAnnotations.add(contextRows,activities)

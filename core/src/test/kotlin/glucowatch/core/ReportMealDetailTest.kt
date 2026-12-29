@@ -20,6 +20,20 @@ class ReportMealDetailTest {
         assertEquals(MealOrigin.PHOTO_UNKNOWN, MealOrigin.of(true, 35.0, ""))
     }
 
+    @Test fun aSensorOrPumpReportHasNoPhoneMealsAndACombinedOneHasTheGramsOnce() {
+        val body = ReportBody(listOf(HeartSample(60_000, 61)), listOf(ReportMealDetail(120_000, 35.0, MealOrigin.TYPED, "Pasta", "note"), ReportMealDetail(180_000, 0.0, MealOrigin.TYPED, "Tea")))
+        val logged = ExportRow(120_000, "phone_log", ExportRow.KIND_MEAL, carbsG = 35.0)
+        for (content in ExportContent.entries) for (rows in listOf(emptyList(), listOf(logged))) {
+            var loaded = false
+            val used = ReportBody.of(content) { loaded = true; body }
+            val out = used.mealRows(rows.filter(content::includes))
+            val both = content == ExportContent.SENSOR_AND_PUMP
+            assertEquals(both, loaded); assertEquals(if (both) 1 else 0, used.heart.size)
+            assertEquals(if (both) listOf(35.0) else emptyList(), out.mapNotNull { it.carbsG })
+            assertEquals(if (both) listOf("Pasta", "Tea") else emptyList(), out.sortedBy { it.timeMillis }.map { it.meal?.name })
+        }
+    }
+
     @Test fun csvCarriesMealDetailsAndHeartRateInOrder() {
         val rows = listOf(ExportRow(120_000, "phone_log", ExportRow.KIND_MEAL, carbsG = 35.0), ExportRow(180_000, ExportRow.SOURCE_CARELINK, ExportRow.KIND_MEAL, carbsG = 35.0))
         val body = ReportBody(listOf(HeartSample(60_000, 61), HeartSample(120_000, 62), HeartSample(240_000, 64)), listOf(

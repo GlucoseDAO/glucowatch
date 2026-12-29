@@ -35,7 +35,13 @@ data class ReportBody(val heart: List<HeartSample> = emptyList(), val meals: Lis
         val byTime = meals.associateBy { it.timeMillis }
         val present = rows.filter { it.source == PHONE_LOG && it.kind == ExportRow.KIND_MEAL }.map { it.timeMillis }.toSet()
         return rows.map { row -> if (row.source == PHONE_LOG && row.kind == ExportRow.KIND_MEAL) row.copy(meal = byTime[row.timeMillis]) else row } +
-            meals.filter { it.timeMillis !in present }.map { ExportRow(it.timeMillis, PHONE_LOG, ExportRow.KIND_MEAL, detail = "Entered on this phone", meal = it) }
+            meals.filter { it.timeMillis !in present }.map { ExportRow(it.timeMillis, PHONE_LOG, ExportRow.KIND_MEAL, carbsG = it.carbs.takeIf { g -> g > 0 }, detail = "Entered on this phone", meal = it) }
     }
-    companion object { const val PHONE_LOG = "phone_log" }
+    companion object {
+        const val PHONE_LOG = "phone_log"
+        /** The phone's own meals and heart rate are in a combined report only: a sensor or a pump report holds that device's data. */
+        fun belongsIn(content: ExportContent) = content == ExportContent.SENSOR_AND_PUMP
+        /** [load] is not called where they do not belong. */
+        fun of(content: ExportContent, load: () -> ReportBody): ReportBody = if (belongsIn(content)) load() else ReportBody()
+    }
 }
