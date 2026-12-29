@@ -411,3 +411,13 @@ Livia: "I need to be able to enter food historically: if I ate at 10 and now is 
 still." The meal editor takes the time it is saved. Livia's design (D56): two choices only, "now" (the default) or
 "select date", which gives a date and a time. The forecast, the
 reports and the analysis then use that time. One field more, folded so the quick path stays as it is (D28).
+
+## RM38 — One download progress for a whole update
+
+**State:** after RM36
+**Owner:** builder
+
+Livia, 2026-12-29 (656285611): "When I download multiple updates, like from 0.1.48 to 0.1.50, it should show
+downloading for the whole package. Now I saw it show a download for every part." The full build's updater
+(`core/.../update/WatchRelease.kt` and its phone screens) shows one progress per file (phone app, watch app, face);
+it should show one progress for the whole update, and fetch only the newest version, never the ones between.
