@@ -32,7 +32,7 @@ After date validation, GlucoPhone opens the latest selected device's portal firs
 
 Pending historical CSVs stay in app-private storage, separate from live source caches. An account-bound checkpoint, including every selected activity ID and both format choices, lasts up to 24 hours, so Android reclaiming the app while a browser is open preserves every native file, its date format, completed chunk and requested interval. Native chunks are merged by internal event identity, with overlapping events retained once. A duplicate file or new events outside the current target cannot advance collection. Account/region changes discard it; successful export or explicit cancellation clears it. Application backup is disabled. Temporary portal files are deleted after parsing or activity destruction. Downloads originals are never deleted by import. Final output goes to **Downloads/GlucoPhone/Exports/CSV** and **Exports/PDF**, with a separate system save dialog per selected file as a fallback. Saving one format never silently skips another. The built-in offline PDF viewer opens saved reports, including files opened from Android Files; no third-party PDF app is required. CSV and FIT source copies use **Raw/Dexcom**, **Raw/Medtronic** and **Raw/Strava**. App-owned files in the previous flat GlucoPhone folder are migrated into these categories while retaining their MediaStore URIs. Browser originals are not moved or deleted. Identical CSV imports reuse their archived copy. WebView cookies stay in private WebView storage; external-browser sessions belong to that browser. GlucoPhone does not save a password you type on a provider's page.
 
-CSV glucose stays mg/dL. Meals logged on this phone, with their photos and notes, and heart rate are in **Sensor and pump** exports only. Sensor-only exports retain Clarity food logs and sensor annotations while omitting pump events and sensor-entered insulin. Pump-only exports omit sensor readings, calibrations and meter readings. Combined exports preserve both sensor series when provided, separately labelled. The file is an event table; it does not interpolate readings or invent matching timestamps.
+CSV glucose stays mg/dL. Meals logged on this phone, with their photos and notes, heart rate, steps, night heart rate variability and resting heart rate are in **Sensor and pump** exports only. None of these counts toward how complete a sensor or pump day is. Sensor-only exports retain Clarity food logs and sensor annotations while omitting pump events and sensor-entered insulin. Pump-only exports omit sensor readings, calibrations and meter readings. Combined exports preserve both sensor series when provided, separately labelled. The file is an event table; it does not interpolate readings or invent matching timestamps.
 
 Times in the CSV are corrected with the same whole-hour pump clock shift as the chart. `time_utc` is UTC. `time_local` is that instant in the phone's time zone at the moment of export. Join and sort on `time_millis` (Unix epoch milliseconds). Do not parse `time_local` as UTC.
 
@@ -129,7 +129,7 @@ One row is one event, so most cells of a row are empty. `source` says who record
 | `nightscout` | Your Nightscout |
 | `phone_log` | You, on this phone |
 | `body` | Heart rate, from your watch, Health Connect or an imported file |
-| `watch`, `health_connect:…` | Your watch, or the named app through Health Connect |
+| `watch`, `health_connect`, `health_connect:…`, `samsung_health` | Your watch; Health Connect's own total; the named app through Health Connect; a Samsung Health export |
 | `strava_fit` | An imported workout file |
 | `activity_context` | An imported workout that was not chosen for this export, only its time |
 | `user_reported` | Something you told the app, such as swimming without the pump |
@@ -178,6 +178,10 @@ Numbers are rounded to 4 decimal places. Insulin pulses of 0.025 U survive that.
 | `isf_response_estimate`, `icr_response_estimate`, `apparent_carb_absorption` | The app's estimates from glucose | `value`. Not measured and not pump settings |
 | `workout_start`, `workout_end` | Start and end of an imported workout | `duration_min`, `detail` |
 | `workout_heart_rate`, `workout_speed`, `workout_elevation`, `workout_distance` | Readings inside an imported workout | `value` with `value_unit` |
+| `workout_total_distance`, `workout_total_ascent`, `workout_moving_time`, `workout_mean_heart_rate`, `workout_max_heart_rate` | The workout file's own totals, at its end; only those the file has | `value` with `value_unit` |
+| `steps` | Steps in 15 minutes, from Health Connect, which counts a watch's and the phone's steps once; from an import when Health Connect gives none | `value`. Quarter hours without steps have no row |
+| `hrv_rmssd` | Heart rate variability at night (RMSSD). From a health app as it wrote it, or, with the source `watch`, worked out for 3 minutes of the watch's heartbeats | `value` in ms. `duration_min` where the length is known. Do not mix sources: apps measure it differently |
+| `resting_heart_rate` | Resting heart rate, as a health app worked it out | `value` in bpm |
 | `pump_disconnected`, `pump_reconnected` | You said the pump was off while swimming; the times are the workout's | `duration_min` |
 | `other` | A marker type this app does not classify | `marker_type` and `detail`. Nothing from `dataValues` is dropped on purpose |
 

@@ -29,13 +29,13 @@ data class ReportMealDetail(val timeMillis: Long, val carbs: Double, val origin:
                             val photos: List<java.io.File> = emptyList(), /** What each food model said of the photo, before any correction. */ val estimate: String = "")
 
 /** Heart rate by the minute and the meals logged on the phone, for the days of a report. */
-data class ReportBody(val heart: List<HeartSample> = emptyList(), val meals: List<ReportMealDetail> = emptyList()) {
+data class ReportBody(val heart: List<HeartSample> = emptyList(), val meals: List<ReportMealDetail> = emptyList(), /** Steps, HRV and resting heart rate ([BodyRows]), for the CSV. */ val body: List<ExportRow> = emptyList()) {
     /** Meals of the log as rows: one without carbohydrates is no treatment, but it was eaten, so the file has it too. */
     fun mealRows(rows: List<ExportRow>): List<ExportRow> {
         val byTime = meals.associateBy { it.timeMillis }
         val present = rows.filter { it.source == PHONE_LOG && it.kind == ExportRow.KIND_MEAL }.map { it.timeMillis }.toSet()
         return rows.map { row -> if (row.source == PHONE_LOG && row.kind == ExportRow.KIND_MEAL) row.copy(meal = byTime[row.timeMillis]) else row } +
-            meals.filter { it.timeMillis !in present }.map { ExportRow(it.timeMillis, PHONE_LOG, ExportRow.KIND_MEAL, carbsG = it.carbs.takeIf { g -> g > 0 }, detail = "Entered on this phone", meal = it) }
+            meals.filter { it.timeMillis !in present }.map { ExportRow(it.timeMillis, PHONE_LOG, ExportRow.KIND_MEAL, carbsG = it.carbs.takeIf { g -> g > 0 }, detail = "Entered on this phone", meal = it) } + body
     }
     companion object {
         const val PHONE_LOG = "phone_log"

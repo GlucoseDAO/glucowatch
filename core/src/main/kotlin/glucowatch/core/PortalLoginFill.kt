@@ -22,6 +22,7 @@ object PortalLoginFill {
      * page may have moved on.
      */
     fun script(origin: String?, signIn: PortalSignIn, username: String, password: String): String? = when (origin) {
+        null -> null
         signIn.name.takeIf { it == signIn.password } -> step(signIn.name, username, """
               var pass = ${JsonPrimitive(password)}, secret = secrets[0], name = document.getElementById('username');
               if (secrets.length !== 1 || secret.id !== 'password' || secret.autocomplete !== 'current-password' || !usable(name)) return false;

@@ -1224,7 +1224,13 @@ open class MainActivity : Activity() {
             val prefix = if (BuildConfig.DEBUG && intent.getBooleanExtra("exportPortalPreview", false)) "synthetic-" else ""
             val baseName = prefix + ExportNames.report(plan.window.start, plan.window.end, plan.window.content, activities.size)
             val body = withContext(Dispatchers.IO) { ReportBody.of(plan.window.content) { FoodLog(this@MainActivity).reportBody(plan.window.start.atStartOfDay(tables.zone).toInstant().toEpochMilli(),
-                plan.window.end.plusDays(1).atStartOfDay(tables.zone).toInstant().toEpochMilli()) } }
+                plan.window.end.plusDays(1).atStartOfDay(tables.zone).toInstant().toEpochMilli()) } }.let { held ->
+                // A report is made whether or not the steps can be read.
+                if (!plan.csv || !ReportBody.belongsIn(plan.window.content)) held else held.copy(body = held.body + try {
+                    stepsSource.report(plan.window.start.atStartOfDay(tables.zone).toInstant().toEpochMilli(), plan.window.end.plusDays(1).atStartOfDay(tables.zone).toInstant().toEpochMilli())
+                } catch (e: CancellationException) { throw e } catch (e: Exception) { ExportDiagnostics.event(this, "steps_unread", error = e); emptyList() })
+            }
+            val others = if (plan.csv) glucowatch.core.BodyRows.words(body.heart, body.body) else ""
             ExportDiagnostics.event(this, "insulin_analysis")
             withContext(Dispatchers.Default) {
                 val analysisRows=WorkoutAnnotations.add(contextRows,activities)
@@ -1252,7 +1258,7 @@ open class MainActivity : Activity() {
             }
             if (!validPlan(plan)) { ExportDiagnostics.event(this, "stopped_sources_changed"); return }
             pendingArtifacts.clear(); savedArtifacts.clear(); customSavedUris.clear()
-            pendingArtifacts.addAll(artifacts); pendingExportNote = coverage
+            pendingArtifacts.addAll(artifacts); pendingExportNote = listOf(coverage, others).filter { it.isNotEmpty() }.joinToString("\n")
             saveNextArtifact()
         } catch (e: CancellationException) { ExportDiagnostics.event(this, "stopped_screen_closed"); throw e }
         // Too little memory is no Exception: uncaught, it closed the app with nothing said.

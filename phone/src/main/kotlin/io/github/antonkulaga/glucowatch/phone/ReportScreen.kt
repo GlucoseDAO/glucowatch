@@ -315,7 +315,7 @@ internal class StoredCalendar(activity: Activity, private val scope: CoroutineSc
         val spoken = DateTimeFormatter.ofPattern("d MMMM", Locale.getDefault())
         fun cell() = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }
         val monday = month.atDay(1).minusDays(month.atDay(1).dayOfWeek.value - 1L)
-        grid.addView(row().apply { (0L..6).forEach { addView(text(monday.plusDays(it).format(DateTimeFormatter.ofPattern("EEEEEE", Locale.getDefault())).take(2), 13f).apply { gravity = Gravity.CENTER; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, cell()) } })
+        grid.addView(row().apply { (0L..6).forEach { addView(text(monday.plusDays(it).format(DateTimeFormatter.ofPattern("EEE", Locale.getDefault())).take(2), 13f).apply { gravity = Gravity.CENTER; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, cell()) } })
         var at = monday
         while (at <= month.atEndOfMonth()) {
             grid.addView(row().apply {
