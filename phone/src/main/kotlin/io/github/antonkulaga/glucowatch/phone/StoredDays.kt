@@ -7,6 +7,12 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 
+/** Counts the files added to the saved history, so that a chart reads it again only after one, never on a timer. */
+internal object HistoryImports {
+    @Volatile var revision = 0; private set
+    @Synchronized fun added() { revision++ }
+}
+
 /** Which days this phone holds, for the report screen and its calendar, and which days were downloaded already. */
 internal class StoredDays(private val context: Context) {
     private val prefs = context.getSharedPreferences("downloaded-days", Context.MODE_PRIVATE)

@@ -1139,7 +1139,7 @@ open class MainActivity : Activity() {
                         synthetic = BuildConfig.DEBUG && intent.getBooleanExtra("exportPortalPreview", false), order = order)
                     historyStore.record(portal, text, order, index)
                     if (!(BuildConfig.DEBUG && intent.getBooleanExtra("exportPortalPreview", false)))
-                        ExerciseHistoryStore(this@MainActivity).save(HistoricalCsv.parse(text, portal.source, zone, order), plan.settings)
+                        ExerciseHistoryStore(this@MainActivity).save(HistoricalCsv.parse(text, portal.source, zone, order), plan.settings).also { HistoryImports.added() }
                 }
                 if (!validPlan(plan)) return@launch
                 val merged = (previous + rows).distinctBy { it.identity() }.sortedBy { it.timeMillis }
@@ -3869,18 +3869,49 @@ open class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- rendering
 
+    private var chartHistory = glucowatch.core.ChartHistory()
+    private var chartHistoryOf: Pair<String, Int>? = null
+
+    /**
+     * What was downloaded or imported, for the holes in the chart. Read once when the app opens and again only after an import or another
+     * account: a refresh, each minute, reads nothing of it.
+     */
+    private fun fillChartFromHistory(state: PhoneState) {
+        val of = (if (state.settings.connected && !state.settings.demo) ExerciseHistoryStore(this).accountKey(state.settings) else "") to HistoryImports.revision
+        if (chartHistoryOf == of) return
+        if (chartHistoryOf?.first != of.first) chartHistory = glucowatch.core.ChartHistory()
+        chartHistoryOf = of
+        if (of.first.isEmpty()) return
+        scope.launch {
+            val read = try {
+                withContext(Dispatchers.IO) {
+                    val now = System.currentTimeMillis()
+                    glucowatch.core.ChartHistory.of(ExerciseHistoryStore(this@MainActivity).load(state.settings, now - PhoneRepository.HISTORY_HOURS * 3_600_000L, now + 1) {
+                        it.kind == ExportRow.KIND_GLUCOSE || it.kind == ExportRow.KIND_BOLUS || it.kind == ExportRow.KIND_MEAL
+                    })
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { android.util.Log.w("GlucoPhone", "The chart could not read the saved history: ${e.javaClass.simpleName}"); return@launch }
+            catch (_: OutOfMemoryError) { return@launch }
+            if (chartHistoryOf != of) return@launch
+            chartHistory = read
+            render(repository.state())
+        }
+    }
+
     private fun render(state: PhoneState) {
         updateLamps(state)
         val latest = state.latest
         val u = state.settings.unit
         val now = System.currentTimeMillis()
-        chart.readings = state.readings
+        fillChartFromHistory(state)
+        chart.readings = chartHistory.fill(state.readings)
         chart.unit = u
         val forecastMinutes = repository.defaultForecastMinutes(state)
         val logged = foodLog.all()
         chart.food = logged.filter { it.isMeal }
         // Insulin logged on the phone joins what Nightscout reported, so a Share user has some too.
-        chart.treatments = (state.treatments + logged.filter { it.insulin > 0 }
+        chart.treatments = (chartHistory.fillTreatments(state.treatments) + logged.filter { it.insulin > 0 }
             .map { Treatment(it.timeMillis, insulin = it.insulin, insulinKind = it.insulinKind) }).sortedBy { it.timeMillis }
         chart.basalProfiles = state.therapy.profiles
         updateInsulinLine(state, now)
