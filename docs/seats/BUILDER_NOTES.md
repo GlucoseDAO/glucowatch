@@ -1972,3 +1972,21 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
   `git archive -o jobs/local-src/COMMIT.tar COMMIT` (full hash). The tools come from `jobs/local-src/tools.tar`; run `pack-tools.sbatch` again (45 minutes) when a dependency or the SDK changes.
   `iotdb-gradle.sbatch` still builds on /data. No release was built the new way yet.
 - **One emulator, one script:** `jobs/forecast-default/one.sbatch AVD PORT PACKAGE SERVERPORT SCRIPT APK`, with `common.py` (settings as files, taps by text, made-up Nightscout).
+
+## State on 2026-12-29, 03:05 CET: reports must work by 31 December (RM36, D55)
+
+- **On main:** the meal photo that survives turning the phone (ae0f924) and the export fix ([b27a674](https://github.com/GlucoseDAO/glucowatch/commit/b27a674)): CSV written to disk, files survive a restart, a failure
+  says why, export log in Share logs. Neither is released; the lead asked Livia to say "release" for 0.1.51. **Cause on Livia's phone unconfirmed**: we reproduced their description with little
+  memory only; their Share logs are asked for (655923599).
+- **Report branch `feat/report-heart-food`** (worktree `report-heart-food`): heart rate and meals page, new CSV columns, field guide in `docs/export.md`. gluco-astra holds the merge
+  (655950246): phone meals and heart rate leaked into sensor-only and pump-only reports (fixed in core `ReportBody.of`, needs the answer to 655950246), and the 90-day report with 360 photos is not
+  measured yet. Test `photos90.py`: job 7060300 before and 7060303 after the PDF is written straight to its file.
+- **Login filled in, branch `feat/portal-login`** (worktree `portal-login`): Dexcom only. Works on the test page. On Dexcom's real page the name field stayed empty while the screen said "filled in";
+  retry written, being tested (`login.py`, uses the `.env` test login, prints no value). Dexcom's sign-in: choose "Email or username", name, Next, then the password on another page.
+  **The app has no CareLink password** (it keeps only a token): Livia asked in 655942270 whether to save one; default without an answer is the phone's password manager, untested on CareLink.
+  Still to do there: `docs/export.md` lines 18 and 30, Android autofill in the page, whether the page keeps a session between downloads.
+- **New report screen:** second drawing 655948225, gluco-astra satisfied, **waits for Livia's yes** (also: when does a day count as complete). When built, also: the same export repeated opens no site
+  and still shows the gap; the saved screen replaces the sign-in steps; both ends of the local day; spoken status per day; large text. Drawing: `jobs/export-mock/mock2.py`.
+- **Tests:** `$DATA_ROOT/jobs/export-fail/`, run with `par.sbatch AVD EVENPORT PACKAGE SERVERPORT SCRIPT APK` (several at once: different ports). Build with `local-gradle.sbatch` on
+  `--partition=GPUrequeue --account=cluster --constraint=gpu`, 3.5 minutes.
+- **After the export work:** the lead's 655920267 (temporary basals and four dual boluses in Livia's CareLink log, kept off GitHub), then the list of the day before.
