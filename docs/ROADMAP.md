@@ -369,6 +369,8 @@ EU files use `;`, decimal commas and mmol/L.
 to plan, don't let them in some unknown status"). Deadline 2026-12-31. Done on main: 6, 7, 8, 9 (Dexcom), 11. Open:
 1-5 (report screen, merge of downloads into the store and the home chart, complete-day calendar at 80 %), 9 (CareLink
 password, D56), 10 (field guide), 12 (watch and Strava data in the store). 0.1.51 after Livia checks all of it.
+Constraint (Livia, 2026-12-29, 656267519): "while doing these changes, don't ruin my battery consumption plan": no new
+background work, polling or wake-ups; merging and coverage run when the person opens or exports, never on a timer.
 **Owner:** builder
 
 Livia's six points, in her words where they decide:
