@@ -147,12 +147,16 @@ internal class PhoneTracks(private val context: Context) {
         val settings=PhoneSettingsStore(context).load()
         val tracks=source(settings,from,until)
         val asOf=System.currentTimeMillis()
-        val read=if(!live)tracks.read("heartrate",from,until,asOf=asOf) else
-            sourcesOf(settings,"heartrate").filter(glucowatch.core.hrv.BodySources::live).map {tracks.read("heartrate",from,until,asOf,it)}
-                .let {parts->TrackRead(parts.flatMap {it.rows}.sortedBy {it.time},Span.merge(parts.flatMap {it.covered}),Span.merge(parts.flatMap {it.unavailable}))}
-        return read.rows.filter {r->read.unavailable.none {r.time in it.from until it.until}}.groupBy {it.time/60_000L}
-            .mapNotNull { (minute,rows)->rows.mapNotNull {it.value}.takeIf {it.isNotEmpty()}?.average()?.let {HeartSample(minute*60_000L,it.toInt())} }
-            .sortedBy {it.timeMillis}
+        val sources=if(live)sourcesOf(settings,"heartrate").filter(glucowatch.core.hrv.BodySources::live) else listOf(null)
+        // A week at a time, cut at whole minutes: 90 days hold 130,000 rows or more, and only the minutes are kept.
+        val cuts=listOf(from)+generateSequence((Math.floorDiv(from,WEEK)+1)*WEEK) {it+WEEK}.takeWhile {it<until}+until
+        return cuts.zipWithNext().flatMap {(a,b)->
+            val parts=sources.map {tracks.read("heartrate",a,b,asOf,it)}
+            val unavailable=Span.merge(parts.flatMap {it.unavailable})
+            // A row that began before this week was read with the week before.
+            parts.flatMap {it.rows}.filter {r->(a==from||r.time>=a)&&unavailable.none {r.time in it.from until it.until}}.groupBy {it.time/60_000L}
+                .mapNotNull { (minute,rows)->rows.mapNotNull {it.value}.takeIf {it.isNotEmpty()}?.average()?.let {HeartSample(minute*60_000L,it.toInt())} }
+        }.sortedBy {it.timeMillis}
     }
 
     /** Existing files stay intact. The small index makes repeated discovery a no-op per unchanged member. */
@@ -258,6 +262,7 @@ internal class PhoneTracks(private val context: Context) {
         const val BODY="body"
         const val WORKOUT="workout"
         const val DAY=86_400_000L
+        private const val WEEK=7*86_400_000L
         private val stores=ConcurrentHashMap<String,TrackStore>()
     }
 }
