@@ -89,6 +89,12 @@ The file starts on the device day when the interval reaches further back. [Expor
 describes each column. The CSV is the form to use
 for a model: a basal rate is a setting, not a dose.
 
+### A meal you ate earlier
+
+A meal is saved as eaten **Now** unless you choose otherwise. If you log it later, tap **Select date** in the meal form
+and pick the date and the time you ate. The chart, the forecast, the reports and the exports then use that time. To
+change the time of a saved meal, open the meal, tap **Correct**, then tap the time beside **Eaten**.
+
 ### Meals written in more than one place
 
 If you write carbohydrates in more than one place (an estimate from a photo on the phone, the amount you give

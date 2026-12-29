@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -1497,6 +1498,30 @@ open class MainActivity : Activity() {
         }
     }
 
+    /** A date, then a time of that day, starting from [initial]. Leaving either one picks nothing, and the same minute again keeps [initial]. */
+    private fun pickDateTime(initial: Long, onPicked: (Long) -> Unit) {
+        val zone = java.time.ZoneId.systemDefault()
+        val from = java.time.Instant.ofEpochMilli(initial).atZone(zone)
+        pickDate(from.toLocalDate()) { date ->
+            TimePickerDialog(this, android.R.style.Theme_Material_Dialog_Alert, { _, hour, minute ->
+                val same = date == from.toLocalDate() && hour == from.hour && minute == from.minute
+                onPicked(if (same) initial else date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli())
+            }, from.hour, from.minute, android.text.format.DateFormat.is24HourFormat(this)).show()
+        }
+    }
+
+    /** "Today 10:00", "Yesterday 19:30", or the day and date with the time. */
+    private fun mealTimeText(at: Long): String {
+        val day = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        val time = android.text.format.DateFormat.getTimeFormat(this).format(Date(at))
+        val name = when (day) {
+            LocalDate.now() -> "Today"
+            LocalDate.now().minusDays(1) -> "Yesterday"
+            else -> SimpleDateFormat(if (day.year == LocalDate.now().year) "EEE d MMM" else "d MMM yyyy", Locale.getDefault()).format(Date(at))
+        }
+        return "$name $time"
+    }
+
     private fun carelinkNote(exported: PhoneExport): String = when {
         !exported.hasCareLink -> "CareLink is not selected in Connect. The file has column headers only."
         exported.carelinkRows.isEmpty() -> "No CareLink data is cached yet. The file has column headers only."
@@ -2172,14 +2197,16 @@ open class MainActivity : Activity() {
         // A filled field shows no hint, so each number keeps its name beside it: four bare numbers in a
         // column cannot be told apart.
         // Beside the carbohydrates: how far apart the readings of the photo were ("read as 60–102").
-        val spread = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(dp(8), 0, 0, 0); tag = "carbRange"; minWidth = dp(74) }
+        // With very large letters a row has no room to spare: the end is not kept free, and the long word is the short one everybody uses.
+        val largeText = resources.configuration.fontScale >= 1.5f
+        val spread = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(dp(8), 0, 0, 0); tag = "carbRange"; minWidth = if (largeText) 0 else dp(74) }
         fun named(name: String, field: EditText, extra: View? = null) = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(TextView(this@MainActivity).apply { text = name; textSize = 15f; setTextColor(Brand.TEXT) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f))
             addView(field, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(TextView(this@MainActivity).apply { text = "g"; textSize = 15f; setTextColor(Brand.MUTED); setPadding(dp(6), 0, 0, 0) })
             // Every row keeps the same room at its end, so the number fields line up whether or not a range stands there.
-            addView(extra ?: View(this@MainActivity), LinearLayout.LayoutParams(if (extra == null) dp(74) else LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(extra ?: View(this@MainActivity), LinearLayout.LayoutParams(if (extra == null) (if (largeText) 0 else dp(74)) else LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         // Who estimates: a food model on this phone when there is one, else the online service. With both, the
         // person chooses behind the link.
@@ -2310,7 +2337,7 @@ open class MainActivity : Activity() {
         val summary = TextView(this).apply { textSize = 14f; setTextColor(Brand.MUTED); maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END; tag = "mealLabel" }
         val photoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(4)) }
         val summaryBelow = android.widget.FrameLayout(this)
-        val carbsRow = named("Carbohydrates", grams, spread)
+        val carbsRow = named(if (largeText) "Carbs" else "Carbohydrates", grams, spread)
         val carbsTop = android.widget.FrameLayout(this)
         val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         // Several models: one small link to their own screen, only with two or more, or with answers kept earlier.
@@ -2333,7 +2360,7 @@ open class MainActivity : Activity() {
             fun spaced() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
             if (before) { actions.addView(estimate, spaced()); actions.addView(carbsRow, spaced()); actions.addView(save, spaced()) }
             else { carbsTop.addView(carbsRow); actions.addView(save, spaced()); actions.addView(estimate, spaced()) }
-            noteReader.text = if (online()) "read by $onlineName: “only half”, “sweet sauce”" else "for you only"
+            noteReader.text = if (online()) "in your reports, and read by $onlineName: “only half”, “sweet sauce”" else "in your reports"
             val sources = sources()
             val several = sources.size >= 2 && pictures().isNotEmpty()
             val keptAnswers = answers
@@ -2403,6 +2430,33 @@ open class MainActivity : Activity() {
                 text = "Cancel"; textSize = 14f; setTextColor(Brand.MUTED); tag = "cancelMeal"; isClickable = true; isFocusable = true
                 setPadding(dp(12), dp(10), 0, dp(10)); setOnClickListener { dialog.cancel() }
             })
+        })
+        // When it was eaten: now, or a date and a time the person picks (Livia, 2026-12-29: "you have only two choices").
+        // A saved meal has a time already, so it shows that one alone, and a tap changes it.
+        var eatenAt: Long? = null
+        val eatenNow = Button(this).apply { text = "Now"; tag = "eatenNow" }
+        val eatenDate = Button(this).apply { tag = "eatenDate" }
+        fun showEaten() {
+            val at = eatenAt ?: existing?.timeMillis
+            eatenDate.text = at?.let(::mealTimeText) ?: "Select date"
+            eatenDate.contentDescription = if (at == null) "Select the date and time it was eaten" else "Eaten ${mealTimeText(at)}. Change the date and time"
+            eatenNow.contentDescription = if (at == null) "Eaten now, selected" else "Eaten now"
+            pill(eatenNow, at == null); pill(eatenDate, at != null)
+            listOf(eatenNow, eatenDate).forEach { it.textSize = 15f; it.minHeight = dp(48); it.minimumHeight = dp(48); it.setPadding(dp(10), 0, dp(10), 0) }
+        }
+        eatenNow.setOnClickListener { eatenAt = null; status.text = ""; showEaten() }
+        eatenDate.setOnClickListener {
+            pickDateTime(eatenAt ?: existing?.timeMillis ?: System.currentTimeMillis()) { picked ->
+                if (!glucowatch.core.food.MealTime.possible(picked, System.currentTimeMillis())) status.text = "That time has not come yet. Choose an earlier one."
+                else { eatenAt = picked; status.text = ""; showEaten() }
+            }
+        }
+        showEaten()
+        body.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(10))
+            addView(TextView(this@MainActivity).apply { text = "Eaten"; textSize = 15f; setTextColor(Brand.TEXT); setPadding(0, 0, dp(12), 0) })
+            if (existing == null) addView(eatenNow, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+            addView(eatenDate, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f))
         })
         body.addView(photoRow); body.addView(summaryBelow); body.addView(carbsTop)
         body.addView(TextView(this).apply { text = "Note"; textSize = 15f; setTextColor(Brand.TEXT); setPadding(0, dp(10), 0, 0) })
@@ -2594,10 +2648,12 @@ open class MainActivity : Activity() {
                 status.text = "Enter the carbohydrates as a number of grams, up to 1000. Fat, protein and weight are optional numbers."
                 return@setOnClickListener
             }
-            if (existing != null) foodLog.update(existing.copy(carbs = carbs, note = note.text.toString(), fat = others[0], protein = others[1], mass = others[2],
+            if (existing != null) {
+                foodLog.update(existing.copy(carbs = carbs, note = note.text.toString(), fat = others[0], protein = others[1], mass = others[2],
                 kcal = meal.total(Nutrient.KCAL), estimated = estimated, label = label, answers = answers?.encode().orEmpty()), added.toList())
-            else foodLog.add(carbs, note.text.toString(), photo, fat = others[0], protein = others[1], mass = others[2], kcal = meal.total(Nutrient.KCAL),
-                estimated = estimated, more = added.toList(), label = label, answers = answers?.encode().orEmpty())
+                eatenAt?.let { foodLog.move(existing.timeMillis, it) }
+            } else foodLog.add(carbs, note.text.toString(), photo, fat = others[0], protein = others[1], mass = others[2], kcal = meal.total(Nutrient.KCAL),
+                estimated = estimated, more = added.toList(), label = label, answers = answers?.encode().orEmpty(), at = eatenAt ?: System.currentTimeMillis())
             saved = true
             dialog.dismiss()
             render(repository.state())
