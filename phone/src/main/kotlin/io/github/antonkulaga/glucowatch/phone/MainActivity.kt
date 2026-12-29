@@ -2249,7 +2249,7 @@ open class MainActivity : Activity() {
             fun spaced() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
             if (before) { actions.addView(estimate, spaced()); actions.addView(carbsRow, spaced()); actions.addView(save, spaced()) }
             else { carbsTop.addView(carbsRow); actions.addView(save, spaced()); actions.addView(estimate, spaced()) }
-            noteReader.text = if (online()) "read by $onlineName: “only half”, “sweet sauce”" else "for you only"
+            noteReader.text = if (online()) "in your reports, and read by $onlineName: “only half”, “sweet sauce”" else "in your reports"
             val sources = sources()
             val several = sources.size >= 2 && pictures().isNotEmpty()
             val keptAnswers = answers
