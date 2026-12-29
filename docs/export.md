@@ -1,18 +1,25 @@
 # Export files
 
-GlucoPhone exports from **More → Export data**. Choose **Sensor and pump**, **Sensor**, or **Pump**, independently of the **CSV** and **PDF report** checkboxes. Select either or both; at least one is required. CSV is selected by default, including the separate activity-report path; PDF no longer implicitly disables it. Existing format drafts migrate once to include CSV, then remember the explicit checkbox choices. Both formats use the same collected data and requested interval, and the choice survives export restoration.
+GlucoPhone exports from **More → Export data**. Everything is chosen on one screen, and the button at the bottom says what a tap will do.
 
-**Include imported activities** adds saved FIT workouts overlapping the selected dates.
-Import them through **More → Workouts** first. That screen also offers a separate
-workout-interval PDF using sensor and pump data. See [Workout imports](workouts.md).
+- **Dates:** **Start**, **End** and **Days**, 1 to 90 days. Change any one and the others follow. The end is yesterday, the last full day, unless you choose an earlier one.
+- **What:** **Pump and sensor**, **Pump** or **Sensor**.
+- **Files:** **PDF**, **CSV** or both. At least one is needed.
+- **Where from:**
+  - **Use stored data** makes the report from what is on the phone. No sign-in. It says how many of the days are not complete.
+  - **Download missing days** opens CareLink or Clarity only for the days that are not complete, adds them to the stored data and then makes the report. It names the days before you tap. A day the site has already given its file for is not asked for again, even when a gap is left in it.
+- **Show days on this phone** opens a calendar of the stored days. Tap a day to read how much of it is there, its sensor gaps, its heart rate and its workouts. **Add downloaded files** takes CSV files you already have.
+- **More options** has the workouts, downloading every day again, and three months at once.
 
-The form has separate start and end calendar buttons and accepts 1–90 inclusive calendar days. Changing either date updates the day count; changing the count keeps the date chosen most recently and moves the other. Before choosing a calendar date, Days keeps the end date. The interval summary includes both selected dates. Future end dates and invalid day counts are refused. The most recently started device and its first day are stored in Connect (also supported by `GLUCOWATCH_LATEST_DEVICE` / `GLUCOWATCH_DEVICE_SINCE` and configuration imports).
+**What complete means.** A day is complete when at least 80 % of its 24 hours is there, for each source by itself: sensor readings no more than 7.5 minutes apart, and pump records with no silence over 12 hours. Gaps over 30 minutes are still named on a complete day. Heart rate, workouts, steps and meals never count toward it.
 
-For **Sensor and pump**, the default start is the later of the requested start and the latest-device start. An interval ending before that device began is refused. **Allow incomplete data before the latest device started** preserves the requested dates instead. Single-device exports also preserve them. Downloads are requested only after this date check. Missing uploads are a separate issue: the final preview gives days with sensor readings and days with pump events and asks before exporting missing days unless incomplete data was already allowed. Days containing events can still have gaps.
+**What stays on the phone.** Downloaded and imported files are added to the stored data. They also fill the holes in Home's chart, for as far back as it reaches (14 days): the live readings stay as they are, and the forecast, the alarms and the watch do not use them. The chart reads the stored data when the app opens and after an import, not on a timer.
+
+Workouts come in through **More → Workouts**, which also makes a report of single workouts. See [Workout imports](workouts.md).
 
 ## Historical downloads
 
-After date validation, GlucoPhone opens the latest selected device's portal first for intervals up to 30 days. For longer pump exports, CareLink comes first and the requested interval is split into consecutive chunks of at most 30 inclusive days, newest first. Each target is pinned with its download number. Three months uses 90 days and three Medtronic files, followed by one full-interval Clarity file. A confirmation after the pump chunks allows review before continuing. Sensor-and-pump exports collect both sources in that order; single-source exports open just that source. The date/format/content selections are remembered privately for the next export. Each CareLink chunk stays complete independently, and the source completes only after all required chunks are accepted; reopening a completed pump file cannot replace the missing sensor download. Both sources must contain selected events before a combined export can finish. All selected PDF/CSV formats are generated automatically after the last source; incomplete coverage still requires confirmation when it was not already allowed. Progress is shown during generation. Saving succeeds before the checkpoint is cleared, so a failed or cancelled save keeps the collected data for retry.
+The days to download are joined into the longest stretches a site gives at once: 30 days for CareLink, 90 for Clarity, newest first. CareLink comes first. When a page has given its file it closes, the file is added to the stored data, and the next page opens by itself. A page you close is where **Continue** starts again; what came before it is kept and not asked for twice. A file that holds none of the days asked for is refused with the reason. After the last file the PDF and CSV are made, and the result says which days are still not complete and names the sensor gaps. A save that fails keeps the collected data, so it can be tried again.
 
 - **Target interval:** before each external site opens, a prompt shows the exact inclusive dates and offers Copy dates. The app portal screen keeps the interval pinned above changing status text. Users still select those dates on the provider site.
 - **Sign-in and dates:** you press sign in, solve any captcha and choose the dates on the provider's site yourself.
