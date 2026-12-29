@@ -89,7 +89,7 @@ open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
         val address = portal.url(country, region)
         csvCapture = PortalCsvCapture(portal, country, region)
         status = TextView(this).apply {
-            text = "${portal.label}: ${intent.getStringExtra("start")} to ${intent.getStringExtra("end")}.\nEnter your login and dates on the site, then download CSV. Use English for the data export. The site closes when its CSV is collected."
+            text = "${portal.label}: ${intent.getStringExtra("start")} to ${intent.getStringExtra("end")}.\n${if (loginScript != null) "Choose Email or username: your saved Dexcom login is filled in, and you press Next and Log in. Then choose the dates" else "Enter your login and dates on the site"}, then download CSV. Use English for the data export. The site closes when its CSV is collected."
             setTextColor(Brand.TEXT); textSize = 14f; setPadding(20, 12, 20, 12)
         }
         desktopSite = portal == ExportPortal.CARELINK
@@ -211,6 +211,7 @@ open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
 
     private fun portalWebView(initialAddress: String): WebView = WebView(this).apply {
             settings.javaScriptEnabled = true
+            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_YES // The person's password manager may offer a login (D55).
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
