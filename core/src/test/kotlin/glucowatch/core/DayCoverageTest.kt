@@ -80,3 +80,28 @@ class DayCoverageTest {
 
     private companion object { const val ReportHeart = "heart_rate" }
 }
+
+class DayWordsTest {
+    private val zone = ZoneId.of("Europe/Berlin"); private val day = LocalDate.of(2026, 12, 22); private val en = java.util.Locale.ENGLISH
+    private val H = 3_600_000L
+    private fun at(ms: Long) = day.atStartOfDay(zone).toInstant().toEpochMilli() + ms
+    private val full = SourceDay(24 * H, 24 * H); private val none = SourceDay(0, 24 * H)
+
+    @Test fun datesReadShort() {
+        assertEquals("22 Dec", DayWords.range(ExportDates(day, day), en)); assertEquals("16–17 Dec", DayWords.range(ExportDates(day.minusDays(6), day.minusDays(5)), en))
+        assertEquals("28 Nov – 22 Dec", DayWords.range(ExportDates(LocalDate.of(2026, 11, 28), day), en))
+    }
+
+    @Test fun theMarkCountsOnlyTheChosenSource() {
+        val d = DayCoverage(day, full, SourceDay(6 * H, 24 * H))
+        assertEquals("P", DayWords.mark(d, ExportContent.SENSOR_AND_PUMP)); assertEquals("✓", DayWords.mark(d, ExportContent.SENSOR))
+        assertEquals("P S", DayWords.mark(DayCoverage(day, SourceDay(H, 24 * H), none), ExportContent.SENSOR_AND_PUMP))
+        assertEquals("–", DayWords.mark(DayCoverage(day, none, none), ExportContent.SENSOR_AND_PUMP))
+    }
+
+    @Test fun aGapThatIsLeftIsNamedAlsoOnACompleteDay() {
+        val gaps = listOf(CoverageGap(at(3 * H + H / 6), at(4 * H)), CoverageGap(at(23 * H), at(24 * H)))
+        val text = DayWords.made(listOf(DayCoverage(day, SourceDay(22 * H, 24 * H, gaps), none)), ExportContent.SENSOR_AND_PUMP, zone, en)
+        assertEquals("Pump: nothing is stored for these days.\nSensor: the day is complete.\nSensor gaps over 30 minutes: 22 Dec, 03:10 to 04:00, 22 Dec, 23:00 to 24:00.", text)
+    }
+}

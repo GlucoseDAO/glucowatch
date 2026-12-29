@@ -42,8 +42,12 @@ data class DayCoverage(val day: LocalDate, val sensor: SourceDay, val pump: Sour
 
         fun asked(content: ExportContent) = listOfNotNull(ExportPortal.CARELINK.takeIf { content.pump }, ExportPortal.CLARITY.takeIf { content.sensor })
 
-        fun sensorTimes(rows: List<ExportRow>) = times(rows) { it.kind == ExportRow.KIND_GLUCOSE && it.glucoseMgdl != null && it.source in SENSOR }
-        fun pumpTimes(rows: List<ExportRow>) = times(rows) { it.source == ExportRow.SOURCE_CARELINK && it.kind in DELIVERY }
+        /** Whether [row] says anything of a day at all. */
+        fun counts(row: ExportRow) = isSensor(row) || isPump(row)
+        private fun isSensor(it: ExportRow) = it.kind == ExportRow.KIND_GLUCOSE && it.glucoseMgdl != null && it.source in SENSOR
+        private fun isPump(it: ExportRow) = it.source == ExportRow.SOURCE_CARELINK && it.kind in DELIVERY
+        fun sensorTimes(rows: List<ExportRow>) = times(rows, ::isSensor)
+        fun pumpTimes(rows: List<ExportRow>) = times(rows, ::isPump)
         private fun times(rows: List<ExportRow>, keep: (ExportRow) -> Boolean): LongArray =
             rows.asSequence().filter(keep).map { it.timeMillis }.toList().toLongArray().also { it.sort() }
 

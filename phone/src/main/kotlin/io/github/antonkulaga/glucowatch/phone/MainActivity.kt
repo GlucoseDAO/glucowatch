@@ -270,15 +270,16 @@ open class MainActivity : Activity() {
     private var pendingExportNote: String = ""
     private data class HistoryExport(val window: ExportWindow, val pdf: Boolean, val settings: PhoneSettings,
         var dexcom: List<ExportRow>? = null, var carelink: List<ExportRow>? = null,
-        val startedAt: Long = System.currentTimeMillis(), val includeActivities: Boolean = false, val eventWorkoutIds: List<String> = emptyList(), val csv: Boolean = true) {
+        val startedAt: Long = System.currentTimeMillis(), val includeActivities: Boolean = false, val eventWorkoutIds: List<String> = emptyList(), val csv: Boolean = true,
+        /** Whether days are downloaded first; null asks, once the stored days are known. */
+        val download: Boolean? = null, val refreshAll: Boolean = false) {
         val formatLabel get() = if (pdf && csv) "PDF and CSV files" else if (pdf) "PDF report" else "CSV"
-        var collection = ExportCollection(window.content, settings.latestDevice ?: window.device, window)
+        var collection = ExportCollection(window.content, LatestDevice.MINIMED_PUMP, window)
         var storageChecked=false
         var downloadsChosen=false
         var stored:glucowatch.core.StoredExportPlan?=null
         val downloaded=mutableMapOf<ExportPortal,List<ExportRow>>()
-        var pumpConfirmed = false
-        var confirmingPump = false
+        var missing: Map<ExportPortal, List<ExportDates>> = emptyMap()
     }
     private var historyExport: HistoryExport? = null
     private var restoringHistory = false
@@ -289,8 +290,9 @@ open class MainActivity : Activity() {
     private var historyInputPlan: HistoryExport? = null
     private var historyPortalSource: String? = null
     private var historyStatus: TextView? = null
-    private var historyDialog: AlertDialog? = null
-    private var historyActions: View? = null
+    private var historyPage: ReportProgress? = null
+    private val historyDialog get() = historyPage?.dialog
+    private val storedDays by lazy { StoredDays(this) }
     private var historyWriting = false
     private val historyLookups = mutableMapOf<String, Job>()
     private val historyTempFiles = mutableSetOf<File>()
@@ -733,141 +735,15 @@ open class MainActivity : Activity() {
     }
 
     private fun exportData() {
+        if (historyExport != null || restoringHistory) { exportError("Finish or cancel the current export first."); return }
         val today = ExportNames.lastCompletedDay(LocalDate.now())
-        val draft = getSharedPreferences("export-draft", MODE_PRIVATE)
-        val savedDays = draft.getInt("days", 14).coerceIn(1, 90)
-        val oldAnchor = runCatching { LocalDate.parse(draft.getString("anchor", null)) }.getOrDefault(today)
-        val oldEnd = if (draft.getString("anchorKind", "end") == "start") oldAnchor.plusDays(savedDays - 1L) else oldAnchor
-        val savedEnd = runCatching { LocalDate.parse(draft.getString("end", null)) }.getOrDefault(oldEnd).coerceAtMost(today)
-        var dates = runCatching {
-            ExportDates(LocalDate.parse(draft.getString("start", null)).also { require(it <= savedEnd) }, savedEnd)
-        }.getOrElse { ExportDates.endingOn(savedEnd, savedDays) }
-        var keepStart = draft.getBoolean("keepStart", false)
-        val days = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER; setText(dates.days.toString()); hint = "1 to 90 days"
-            contentDescription = "Number of export days"
-        }
-        val startDate = Button(this).apply { Brand.style(this, false); contentDescription = "Choose export start date" }
-        val endDate = Button(this).apply { Brand.style(this, false); contentDescription = "Choose export end date" }
-        val span = hint("")
-        var updatingDays = false
-        fun renderDates(updateDays: Boolean = false) {
-            startDate.text = dates.start.toString(); endDate.text = dates.end.toString()
-            span.text = "${dates.start} to ${dates.end} · ${dates.days} ${if (dates.days == 1) "day" else "days"}, including both dates"
-            if (updateDays) {
-                updatingDays = true
-                days.setText(dates.days.toString()); days.error = null
-                updatingDays = false
-            }
-        }
-        startDate.setOnClickListener {
-            pickDate(dates.start, dates.end.minusDays(89), dates.end.coerceAtMost(today)) {
-                dates = dates.withStart(it); keepStart = true; renderDates(updateDays = true)
-            }
-        }
-        endDate.setOnClickListener {
-            pickDate(dates.end, dates.start, dates.start.plusDays(89).coerceAtMost(today)) {
-                dates = dates.withEnd(it); keepStart = false; renderDates(updateDays = true)
-            }
-        }
-        days.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                if (updatingDays) return
-                val countDays = s?.toString()?.toIntOrNull()
-                if (countDays == null || countDays !in 1..90) {
-                    span.text = "Enter 1 to 90 days, or choose the dates on the calendars."
-                    return
-                }
-                dates = dates.withDays(countDays, keepStart); renderDates()
-                days.error = if (dates.end.isAfter(today)) "This interval ends after the last completed day. Choose fewer days or an earlier start." else null
-            }
-            override fun afterTextChanged(s: android.text.Editable?) {}
-        })
-        val draftContent = runCatching { ExportContent.valueOf(draft.getString("content", "").orEmpty()) }.getOrDefault(ExportContent.SENSOR_AND_PUMP)
-        val content = radios(ExportContent.entries.map { it.name to it.label }, draftContent.name)
-        val pdfFormat = CheckBox(this).apply { text = "PDF report"; setTextColor(Brand.TEXT); isChecked = draft.getBoolean("pdf", false) }
-        val csvFormat = CheckBox(this).apply { text = "CSV"; setTextColor(Brand.TEXT); isChecked = !draft.getBoolean("independentFormats", false) || draft.getBoolean("csv", true) }
-        val format = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; addView(pdfFormat); addView(csvFormat) }
-        val incomplete = CheckBox(this).apply {
-            text = "Allow incomplete data before the latest device started"
-            setTextColor(Brand.TEXT)
-            isChecked = draft.getBoolean("incomplete", false)
-            visibility = if (draftContent == ExportContent.SENSOR_AND_PUMP) View.VISIBLE else View.GONE
-        }
-        val activities = CheckBox(this).apply {
-            text = "Include imported activities"; setTextColor(Brand.TEXT); isChecked = draft.getBoolean("activities", true)
-        }
-        content.setOnCheckedChangeListener { _, _ -> incomplete.visibility = if (selected(content) == ExportContent.SENSOR_AND_PUMP.name) View.VISIBLE else View.GONE }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), dp(8))
-            addView(hint("Exports end on a completed day. CareLink does not export today; the latest selectable date is $today."))
-            addView(label("Days (1 to 90)")); addView(days)
-            addView(Button(this@MainActivity).apply {
-                text = "Three months (90 days)"; Brand.style(this, false)
-                setOnClickListener { dates = ExportDates.endingOn(dates.end, 90); keepStart = false; renderDates(updateDays = true) }
-            })
-            addView(hint("For more than 30 days, collect each displayed Medtronic interval before Dexcom opens. All files are merged into one export."))
-            addView(hint("Changing Days keeps the date you chose most recently and moves the other. Both dates are included."))
-            addView(label("Start date")); addView(startDate)
-            addView(label("End date")); addView(endDate); addView(span)
-            addView(label("Data")); addView(content); addView(incomplete)
-            addView(label("Format")); addView(format)
-            addView(hint("Select PDF, CSV, or both. CSV contains the merged native events and calculated response points."))
-            addView(activities)
-            addView(hint("Uses saved FIT workouts overlapping these dates. Workouts are not downloaded during export."))
-        }
-        renderDates()
-        val dialog = AlertDialog.Builder(this).setTitle("Export data").setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Continue", null).setNegativeButton("Cancel", null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val n = days.text.toString().toIntOrNull()
-                if (n == null || n !in 1..90) { days.error = "Enter 1 to 90 whole days"; return@setOnClickListener }
-                val end = dates.end
-                if (end.isAfter(today)) { days.error = "The interval ends after the last completed day"; return@setOnClickListener }
-                val chosen = ExportContent.valueOf(selected(content))
-                val allow = incomplete.isChecked
-                val pdf = pdfFormat.isChecked
-                val csv = csvFormat.isChecked
-                if (!pdf && !csv) { exportError("Select PDF, CSV, or both formats."); return@setOnClickListener }
-                draft.edit().putString("start", dates.start.toString()).putString("end", dates.end.toString())
-                    .putBoolean("keepStart", keepStart)
-                    .remove("anchor").remove("anchorKind")
-                    .putInt("days", n).putString("content", chosen.name).putBoolean("pdf", pdf).putBoolean("csv", csv).putBoolean("independentFormats", true)
-                    .putBoolean("incomplete", allow).putBoolean("activities", activities.isChecked).apply()
-                dialog.dismiss()
-                val saved = store.load()
-                fun proceed(device: LatestDevice, since: LocalDate) {
-                    when (val request = ExportWindow.resolve(device, since, end, n, today, chosen, allow)) {
-                        is ExportRequest.Refused -> exportError(request.message)
-                        is ExportRequest.Ready -> {
-                            if (chosen == ExportContent.SENSOR_AND_PUMP && !allow) rememberDevice(device, since)
-                            beginHistoryExport(request.window, pdf, includeActivities = activities.isChecked, csv = csv)
-                        }
-                    }
-                }
-                if (chosen != ExportContent.SENSOR_AND_PUMP || allow) {
-                    proceed(saved.latestDevice ?: LatestDevice.MINIMED_PUMP, saved.latestDeviceSince ?: today)
-                } else if (saved.latestDevice != null && saved.latestDeviceSince != null) {
-                    proceed(saved.latestDevice, saved.latestDeviceSince)
-                } else {
-                    askLatestDevice(saved.latestDevice) { device -> askDeviceStart(device, saved.latestDeviceSince) { proceed(device, it) } }
-                }
-            }
-        }
-        dialog.show()
-    }
-
-    private fun askLatestDevice(current: LatestDevice?, onDevice: (LatestDevice) -> Unit) {
-        AlertDialog.Builder(this).setTitle("Most recently started device")
-            .setSingleChoiceItems(LatestDevice.entries.map { it.label }.toTypedArray(), LatestDevice.entries.indexOf(current)) { d, which ->
-                d.dismiss(); onDevice(LatestDevice.entries[which])
-            }.setNegativeButton("Cancel", null).show()
-    }
-
-    private fun askDeviceStart(device: LatestDevice, current: LocalDate?, onSince: (LocalDate) -> Unit) {
-        pickDate(current ?: LocalDate.now(), onPicked = onSince)
+        ReportScreen(this, scope, today, pickDate = { from, picked -> pickDate(from, maximum = today, onPicked = picked) },
+            addFiles = { SavedHealthArchive.recover(this, java.time.ZoneId.systemDefault()) },
+            folder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ({ chooseExportDownloadFolder() }) else null) { choice ->
+            // The start of a device no longer cuts the dates: the calendar has shown what each day holds, and the report says what is missing.
+            beginHistoryExport(ExportWindow(LatestDevice.MINIMED_PUMP, choice.dates.start, choice.dates.start, choice.dates.end, choice.dates.start, choice.content, allowIncomplete = true),
+                choice.pdf, includeActivities = choice.activities, csv = choice.csv, download = choice.download, refreshAll = choice.refreshAll)
+        }.show()
     }
 
     private fun beginWorkoutReport(request: Intent) {
@@ -896,7 +772,7 @@ open class MainActivity : Activity() {
     private fun beginHistoryExport(window: ExportWindow, pdf: Boolean,
                                    restored: Map<ExportPortal, List<ExportRow>>? = null, resumeOnly: Boolean = false, startedAt: Long = System.currentTimeMillis(),
                                    includeActivities: Boolean = false, eventWorkoutIds: List<String> = emptyList(), csv: Boolean = true, restoredChunks: Map<ExportPortal, List<Int>> = emptyMap(),
-                                   restoredRanges:Map<ExportPortal,List<ExportDates>>?=null) {
+                                   restoredRanges:Map<ExportPortal,List<ExportDates>>?=null, download: Boolean? = null, refreshAll: Boolean = false) {
         if (window.end > ExportNames.lastCompletedDay(LocalDate.now())) {
             historyStore.clear()
             exportError("Choose completed days for this export. CareLink cannot export today; the latest date is ${ExportNames.lastCompletedDay(LocalDate.now())}.")
@@ -906,8 +782,8 @@ open class MainActivity : Activity() {
         if (historyExport != null) return
         // A killed process cannot run its normal cleanup. A new export owns no previous portal downloads.
         cacheDir.listFiles()?.filter { it.isFile && ExportPortalActivity.validFileName(it.name) && it != queuedPortalFile }?.forEach { it.delete() }
-        val plan = HistoryExport(window, pdf, store.load(), startedAt = startedAt, includeActivities = includeActivities, eventWorkoutIds = eventWorkoutIds, csv = csv)
-        if(restoredRanges!=null){plan.collection=ExportCollection(window.content,plan.settings.latestDevice?:window.device,window,restoredRanges);plan.downloadsChosen=true}
+        val plan = HistoryExport(window, pdf, store.load(), startedAt = startedAt, includeActivities = includeActivities, eventWorkoutIds = eventWorkoutIds, csv = csv, download = download, refreshAll = refreshAll)
+        if(restoredRanges!=null){plan.collection=ExportCollection(window.content,LatestDevice.MINIMED_PUMP,window,restoredRanges);plan.downloadsChosen=true}
         restored?.forEach { (portal, rows) ->
             if (portal == ExportPortal.CARELINK) plan.carelink = rows else plan.dexcom = rows
             plan.downloaded[portal]=rows
@@ -916,48 +792,65 @@ open class MainActivity : Activity() {
         if (restored == null) historyStore.begin(window, pdf, plan.settings, plan.startedAt, includeActivities, eventWorkoutIds, csv)
         historyExport = plan
         ExportDiagnostics.event(this, if (resumeOnly) "export_restored" else "export_begun")
-        val status = hint("Checking stored history for these dates and sources…")
-        historyStatus = status
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(actionRow(R.drawable.ic_model, "Resume next download", Brand.TEXT) { continueHistoryDownload() })
-            addView(actionRow(R.drawable.ic_model, "Use saved provider files", Brand.TEXT) {scope.launch {
-                try {SavedHealthArchive.recover(this@MainActivity,java.time.ZoneId.systemDefault());checkStoredHistory(plan)}
-                catch(e:CancellationException){throw e}catch(e:Exception){historyStatus?.text=e.message}
-            }})
-            addView(actionRow(R.drawable.ic_model, "Refresh all selected source dates", Brand.TEXT) {chooseHistoryDownloads(plan,all=true)})
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-                addView(actionRow(R.drawable.ic_model, "Automatic download folder", Brand.TEXT) { chooseExportDownloadFolder() })
-        }
-        historyActions = actions
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), dp(8))
-            addView(hint("${window.content.label}: ${window.start} to ${window.end}." +
-                if (window.clipped) " Start adjusted to the latest device's first day (${window.deviceSince})." else ""))
-            addView(actions)
-            if (eventWorkoutIds.isNotEmpty()) addView(hint("Workout PDF: download sensor and pump data for these dates. Whole-day context comes first, followed by the exact activity interval."))
-            else if (includeActivities) addView(hint("Imported workouts overlapping these dates will be included."))
-            addView(status)
-        }
-        val d = AlertDialog.Builder(this).setTitle("Export sources").setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Use stored data", null).setNeutralButton("Download missing dates", null).setNegativeButton("Cancel", null).create()
-        historyDialog = d
-        d.setOnShowListener {
-            d.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=false
-            d.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled=false
-            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { scope.launch { finishHistoryExport(useCache = true) } }
-            d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {chooseHistoryDownloads(plan)}
-        }
+        val page = ReportProgress(this)
+        historyPage = page; historyStatus = page.status
+        page.status.text = "Looking at the stored days…"
+        val d = page.dialog
         d.setOnDismissListener {
             historyLookups.values.toList().forEach { it.cancel() }; historyLookups.clear()
             stopExportDownloadWatch()
             historyStore.clear()
-            historyExport = null; historyStatus = null; historyDialog = null; historyActions = null
+            historyExport = null; historyStatus = null; historyPage = null
             historyInputPlan = null; historyPortalSource = null
             historyTempFiles.forEach { it.delete() }; historyTempFiles.clear()
         }
-        d.show()
+        d.show(); renderHistory()
         scope.launch {checkStoredHistory(plan)}
+    }
+
+    /** Where the report stands: a step for each site, one for the files, and only the buttons that lead on from here. */
+    private fun renderHistory() {
+        val plan = historyExport ?: return
+        val page = historyPage ?: return
+        val next = plan.collection.next.takeIf { plan.downloadsChosen }
+        val steps = if (!plan.downloadsChosen) emptyList() else plan.collection.portals.filter { plan.collection.ranges[it].orEmpty().isNotEmpty() }.map { portal ->
+            val dates = DayWords.ranges(plan.collection.ranges.getValue(portal)); val pump = portal == ExportPortal.CARELINK
+            val count = plan.collection.count(portal); val got = plan.collection.collected(portal)
+            when {
+                plan.collection.contains(portal) -> ReportProgress.Step(if (pump) "Pump, from CareLink" else "Sensor, from Clarity", "$dates downloaded and added to your stored data. Anything you already had is not added twice.", ReportProgress.State.DONE)
+                else -> ReportProgress.Step(if (pump) "Pump, from CareLink" else "Sensor, from Clarity", "$dates." + (if (count > 1) " File ${got + 1} of $count: ${plan.collection.target(portal)?.let { DayWords.range(it) }}." else "") +
+                    if (portal == next) "" else " This page opens by itself when the pump is done.", if (portal == next) ReportProgress.State.NOW else ReportProgress.State.WAITING)
+            }
+        }
+        val files = ReportProgress.Step(if (plan.pdf && plan.csv) "PDF and CSV" else if (plan.pdf) "PDF" else "CSV",
+            "Made from your stored data, ${DayWords.range(ExportDates(plan.window.start, plan.window.end))}.", if (steps.isEmpty() || next == null) ReportProgress.State.NOW else ReportProgress.State.WAITING)
+        val stored = plan.stored?.hasData == true || plan.downloaded.values.any { it.isNotEmpty() }
+        val busy = historyWriting || historyInputPlan != null || historyLookups.values.any { it.isActive }
+        fun make() { scope.launch { finishHistoryExport(useCache = true) } }
+        val buttons = buildList<Triple<String, Boolean, () -> Unit>> {
+            if (historyWriting) return@buildList
+            if (plan.storageChecked && !busy) when {
+                !plan.downloadsChosen -> if (plan.download == null) {
+                    if (plan.missing.values.any { it.isNotEmpty() }) add(Triple("Download missing days", true) { chooseHistoryDownloads(plan) })
+                    if (stored) add(Triple("Use stored data", plan.missing.values.all { it.isEmpty() }, ::make))
+                } else if (stored) add(Triple("Make report", true, ::make))
+                next != null -> {
+                    add(Triple("Continue to ${if (next == ExportPortal.CARELINK) "CareLink" else "Clarity"}", true) { continueHistoryDownload() })
+                    if (stored) add(Triple("Make the report without it", false, ::make))
+                }
+                else -> add(Triple("Make report", true, ::make))
+            }
+            add(Triple("Cancel", false) { cancelHistory() })
+        }
+        page.show(steps + files, buttons)
+    }
+
+    /** What was downloaded is stored already, so a report started again goes on at the site that is still missing. */
+    private fun cancelHistory() {
+        val plan = historyExport
+        val kept = plan?.downloaded.orEmpty().filterValues { it.isNotEmpty() }.keys
+        historyDialog?.dismiss()
+        if (kept.isNotEmpty()) exportError("Stopped. What came from ${kept.joinToString(" and ") { if (it == ExportPortal.CARELINK) "CareLink" else "Clarity" }} is kept in your stored data and is not downloaded again.")
     }
 
     private suspend fun storedExportTables(window:ExportWindow,extra:List<ExportRow> = emptyList()):PhoneExport {
@@ -979,12 +872,18 @@ open class MainActivity : Activity() {
             plan.carelink=tables.carelinkRows
             val saved=glucowatch.core.StoredExportPlan.build(plan.dexcom.orEmpty()+plan.carelink.orEmpty(),plan.window,tables.zone)
             plan.stored=saved;plan.storageChecked=true
-            historyStatus?.text=tables.withHistory(plan.dexcom,plan.carelink).coverage(plan.window)+
-                "\nStored data is checked before any download. A day with observations may still have gaps. Use stored data now, download dates with no observations, or refresh all dates if you need to replace incomplete source files."
-            historyDialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled=saved.hasData
-            historyDialog?.getButton(AlertDialog.BUTTON_NEUTRAL)?.isEnabled=saved.missing.values.any {it.isNotEmpty()}||plan.downloadsChosen
-            if(plan.downloadsChosen){watchExportDownloadFolder(plan);continueHistoryDownload()}
             ExportDiagnostics.event(this,"stored_data_checked",stage="${saved.rows.size} rows")
+            // What Livia calls a complete day decides what is fetched (D56), not whether a day has any row at all.
+            val days=storedDays.load(plan.window.start,plan.window.end,plan.dexcom.orEmpty()+plan.carelink.orEmpty())
+            if(!validPlan(plan))return
+            plan.missing=DayCoverage.toDownload(days,plan.window.content,storedDays.asked(plan.settings))
+            historyStatus?.text=if(plan.downloadsChosen)"" else DayWords.made(days,plan.window.content,tables.zone)
+            when {
+                plan.downloadsChosen->{watchExportDownloadFolder(plan);continueHistoryDownload()}
+                plan.download==true->chooseHistoryDownloads(plan,all=plan.refreshAll)
+                plan.download==false->{finishHistoryExport(useCache=true)}
+            }
+            renderHistory()
         }catch(e:CancellationException){throw e}
         catch(e:Exception){ExportDiagnostics.event(this,"stored_data_unreadable",error=e);if(validPlan(plan))historyStatus?.text="Could not read stored history: ${e.message}"}
         catch(e:OutOfMemoryError){ExportDiagnostics.event(this,"stored_data_unreadable",error=e);if(validPlan(plan))historyStatus?.text="This phone ran out of memory for so many days. Your downloads are kept. Cancel and export fewer days."}
@@ -993,8 +892,9 @@ open class MainActivity : Activity() {
     private fun chooseHistoryDownloads(plan:HistoryExport,all:Boolean=false){
         if(!validPlan(plan)||!plan.storageChecked||historyInputPlan!=null)return
         if(!plan.downloadsChosen){
-            val ranges=if(all)ExportCollection(plan.window.content,plan.settings.latestDevice?:plan.window.device,plan.window).ranges else plan.stored?.missing?:return
-            plan.collection=ExportCollection(plan.window.content,plan.settings.latestDevice?:plan.window.device,plan.window,ranges)
+            val every=ExportCollection(plan.window.content,LatestDevice.MINIMED_PUMP,plan.window).ranges
+            val ranges=if(all)every.mapValues {(portal,dates)->if(portal in DayCoverage.asked(plan.window.content))dates else emptyList()} else plan.missing
+            plan.collection=ExportCollection(plan.window.content,LatestDevice.MINIMED_PUMP,plan.window,ranges)
             historyStore.ranges(ranges);plan.downloadsChosen=true
         }
         watchExportDownloadFolder(plan);continueHistoryDownload()
@@ -1110,25 +1010,13 @@ open class MainActivity : Activity() {
         if(!plan.storageChecked||!plan.downloadsChosen)return
         if (!validPlan(plan)) { exportError("Sources changed. Start a new export."); return }
         val portal = nextHistoryPortal()
-        if (portal != ExportPortal.CARELINK && plan.collection.count(ExportPortal.CARELINK) > 1 &&
-            ExportPortal.CARELINK in plan.collection.portals && plan.collection.contains(ExportPortal.CARELINK) && !plan.pumpConfirmed) {
-            if (plan.confirmingPump) return
-            plan.confirmingPump = true
-            AlertDialog.Builder(this).setTitle("All Medtronic downloads collected?")
-                .setMessage("${plan.collection.collected(ExportPortal.CARELINK)} files collected for ${plan.window.start} to ${plan.window.end}. Continue to ${portal?.label ?: "the export"}? Overlapping events are merged once; missing days will be shown in coverage.")
-                .setPositiveButton("Yes, continue") { _, _ -> plan.pumpConfirmed = true; continueHistoryDownload() }
-                .setNegativeButton("Review intervals", null)
-                .setOnDismissListener { plan.confirmingPump = false }.show()
-            return
-        }
-        historyActions?.visibility = if (portal == null) View.GONE else View.VISIBLE
-        historyDialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = portal == null
         if (portal == null) {
             stopExportDownloadWatch()
             if (historyStore.making) {
                 ExportDiagnostics.event(this, "last_try_was_cut_short_waiting_for_a_tap")
                 historyStore.making = false
-                historyStatus?.text = "All downloads are here, but the app was closed while it made the ${plan.formatLabel}. Tap Use stored data to try again, or cancel and choose fewer days."
+                historyStatus?.text = "All downloads are here, but the app was closed while it made the ${plan.formatLabel}. Tap Make report to try again, or cancel and choose fewer days."
+                renderHistory()
                 return
             }
             historyStatus?.text = "Downloads ready. Creating the ${plan.formatLabel}…"
@@ -1139,7 +1027,8 @@ open class MainActivity : Activity() {
         ExportDiagnostics.event(this, "portal_open", portal)
         val target = plan.collection.target(portal) ?: ExportDates(plan.window.start, plan.window.end)
         val number = (plan.collection.pending(portal) ?: 0) + 1
-        historyStatus?.text = "Waiting for ${portal.label} CSV $number/${plan.collection.count(portal)} (${target.start} to ${target.end})."
+        historyStatus?.text = "Waiting for the file from ${portal.label}, ${DayWords.range(target)}."
+        renderHistory()
         val portalIntent = Intent(this, ExportPortalActivity::class.java)
             .putExtra("portal", portal.name).putExtra("country", plan.settings.carelinkCountry)
             .putExtra("region", plan.settings.region.name).putExtra("start", target.start.toString())
@@ -1215,10 +1104,12 @@ open class MainActivity : Activity() {
             catch (e: Exception) {
                 ExportDiagnostics.event(this@MainActivity, "import_failed", error = e)
                 cleanup(); if (validPlan(plan)) historyStatus?.text = e.message ?: "CSV import failed"
+                window.decorView.post { renderHistory() }
             }
             catch (e: OutOfMemoryError) {
                 ExportDiagnostics.event(this@MainActivity, "import_failed", error = e)
                 cleanup(); if (validPlan(plan)) historyStatus?.text = "This phone ran out of memory reading the CSV. Export fewer days."
+                window.decorView.post { renderHistory() }
             }
         }
     }
@@ -1240,6 +1131,7 @@ open class MainActivity : Activity() {
                 // A refresh may match retained history exactly. Only files accepted in this
                 // download session count as duplicate inputs that cannot advance another chunk.
                 val index = plan.collection.validate(portal, rows, plan.downloaded[portal].orEmpty(), zone)
+                val asked = plan.collection.target(portal)
                 withContext(Dispatchers.IO) {
                     ReportFiles.archiveCsv(this@MainActivity, portal, text.toByteArray(Charsets.UTF_8),
                         synthetic = BuildConfig.DEBUG && intent.getBooleanExtra("exportPortalPreview", false), order = order)
@@ -1253,6 +1145,7 @@ open class MainActivity : Activity() {
                 else plan.dexcom = merged
                 plan.downloaded[portal]=(plan.downloaded[portal].orEmpty()+rows).distinctBy {it.identity()}
                 plan.collection.accept(portal, index)
+                if (asked != null && !(BuildConfig.DEBUG && intent.getBooleanExtra("exportPortalPreview", false))) storedDays.downloaded(plan.settings, portal, asked)
                 ExportDiagnostics.event(this@MainActivity, "import_accepted", portal)
                 historyStatus?.text = "${portal.label} ready: ${rows.size} events. Times use ${zone.id}."
                 accepted = true
@@ -1269,6 +1162,7 @@ open class MainActivity : Activity() {
                 cleanup()
                 historyLookups.remove("import")
                 if (accepted && validPlan(plan)) continueHistoryDownload()
+                renderHistory()
             }
         }
     }
@@ -1286,9 +1180,7 @@ open class MainActivity : Activity() {
             return
         }
         historyWriting = true; historyStore.making = true
-        historyDialog?.setCancelable(false)
-        listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_NEGATIVE)
-            .forEach { historyDialog?.getButton(it)?.isEnabled = false }
+        historyDialog?.setCancelable(false); renderHistory()
         try {
             historyStatus?.text = "Preparing the ${plan.formatLabel}…"
             ExportDiagnostics.event(this, "reading_stored_data", stage = "${plan.window.start.until(plan.window.end, java.time.temporal.ChronoUnit.DAYS) + 1} days, " +
@@ -1310,7 +1202,8 @@ open class MainActivity : Activity() {
             }
             val knownActivities = if(plan.includeActivities) withContext(Dispatchers.IO) { workoutStore.inWindow(plan.window,tables.zone) } else emptyList()
             val contextRows=WorkoutAnnotations.context(tables.rows,knownActivities,activities)
-            val coverage = tables.coverage(plan.window) + if (plan.includeActivities) " ${activities.size} imported workouts included." else ""
+            val coverage = DayWords.made(storedDays.load(plan.window.start, plan.window.end), plan.window.content, tables.zone) +
+                if (plan.includeActivities || activities.isNotEmpty()) "\nWorkouts from Strava and other imports: ${activities.size}." else ""
             if (!plan.window.allowIncomplete && tables.hasGaps(plan.window)) {
                 ExportDiagnostics.event(this, "coverage_incomplete")
                 val approved = suspendCancellableCoroutine<Boolean> { continuation ->
@@ -1321,7 +1214,7 @@ open class MainActivity : Activity() {
                         .setOnCancelListener { if (continuation.isActive) continuation.resume(false) }.show()
                     continuation.invokeOnCancellation { dialog.dismiss() }
                 }
-                if (!approved) { historyStatus?.text = "Downloads kept. Select Export to try again."; return }
+                if (!approved) { historyStatus?.text = "Downloads kept. Tap Make report to try again."; return }
             }
             historyStatus?.text = "Creating the ${plan.formatLabel}…"
             val prefix = if (BuildConfig.DEBUG && intent.getBooleanExtra("exportPortalPreview", false)) "synthetic-" else ""
@@ -1363,7 +1256,7 @@ open class MainActivity : Activity() {
             if (e !is Exception && e !is OutOfMemoryError) throw e
             ExportDiagnostics.event(this, "failed", error = e)
             if (validPlan(plan)) {
-                historyStatus?.text = "Export failed. Downloads kept; select Export to retry."
+                historyStatus?.text = "Export failed. Downloads kept; tap Make report to try again."
                 val why = when (e) {
                     is OutOfMemoryError -> "This phone ran out of memory for so many days. Try fewer days."
                     // Written in this app for the person: which source is missing, or that the source changed.
@@ -1376,9 +1269,7 @@ open class MainActivity : Activity() {
             historyWriting = false; historyStore.making = false
             if (validPlan(plan)) {
                 historyDialog?.setCancelable(true)
-                historyDialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = plan.stored?.hasData==true||plan.collection.ready
-                historyDialog?.getButton(AlertDialog.BUTTON_NEUTRAL)?.isEnabled = plan.storageChecked
-                historyDialog?.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled = true
+                renderHistory()
             }
         }
     }
@@ -1422,7 +1313,7 @@ open class MainActivity : Activity() {
             .setPositiveButton("Choose a place") { _, _ -> askWhereToSave(artifact) }
             .setNegativeButton("Do not save") { _, _ ->
                 pendingExport = null; pendingArtifacts.clear(); savedArtifacts.clear(); customSavedUris.clear(); pendingExportNote = ""; exportOut.deleteRecursively()
-                if (historyDialog == null) historyStore.clear() else historyStatus?.text = "Not saved. Downloads kept; select Export to save again."
+                if (historyDialog == null) historyStore.clear() else historyStatus?.text = "Not saved. Downloads kept; tap Make report to save again."
             }.show()
     }
 
@@ -1452,11 +1343,11 @@ open class MainActivity : Activity() {
             else "Downloads/${ReportFiles.exports(artifact.mime)}/${artifact.name}"
         }
         val choices = files.map { (_, artifact) -> "Open ${if (artifact.mime == "application/pdf") "PDF" else "CSV"}" }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Export saved").setMessage(message)
-            .setPositiveButton(choices.firstOrNull() ?: "Close") { _, _ -> files.firstOrNull()?.let { openExport(it.first, it.second.mime) } }
-            .setNeutralButton(if (files.size > 1) choices[1] else "Open Downloads") { _, _ ->
-                if (files.size > 1) openExport(files[1].first, files[1].second.mime) else openDownloads()
-            }.setNegativeButton("Close", null).show()
+        ReportProgress(this).apply {
+            heading.text = "Report saved"; status.text = message
+            show(emptyList(), files.mapIndexed { i, (uri, artifact) -> Triple(choices[i], i == 0) { openExport(uri, artifact.mime) } } + Triple("Done", false) { dialog.dismiss() })
+            dialog.show()
+        }
         savedArtifacts.clear(); customSavedUris.clear(); pendingExportNote = ""
     }
     private fun openExport(uri: android.net.Uri, mime: String) {
@@ -1468,16 +1359,6 @@ open class MainActivity : Activity() {
     }
     private fun exportError(message: String) {
         AlertDialog.Builder(this).setTitle("Export").setMessage(message).setPositiveButton("Close", null).show()
-    }
-
-    private fun rememberDevice(device: LatestDevice, since: LocalDate) {
-        store.save(store.load().copy(latestDevice = device, latestDeviceSince = since))
-        if (::latestDevice.isInitialized) {
-            LatestDevice.entries.forEachIndexed { index, item ->
-                (latestDevice.getChildAt(index) as? RadioButton)?.isChecked = item == device
-            }
-            deviceSince.setText(since.toString())
-        }
     }
 
     private fun pickDate(initial: LocalDate, minimum: LocalDate? = null,
@@ -3801,7 +3682,10 @@ open class MainActivity : Activity() {
                 if (historyPortalSource != expectedPortal.source && resultCode != RESULT_OK) return
                 val plan = historyInputPlan
                 historyInputPlan = null; historyPortalSource = null
-                if (resultCode != RESULT_OK) return
+                if (resultCode != RESULT_OK) {
+                    historyStatus?.text = "${expectedPortal.label} was closed before its file came."
+                    renderHistory(); return
+                }
                 val name = data?.getStringExtra("csvFile")?.takeIf(ExportPortalActivity::validFileName) ?: return
                 val file = cacheDir.resolve(name)
                 // Android closed the app while the portal was open: the export is being restored, and this file is its.
