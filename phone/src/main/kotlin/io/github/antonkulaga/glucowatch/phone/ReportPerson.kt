@@ -24,9 +24,8 @@ internal class ReportPerson(private val context: Context) {
     suspend fun unsure(settings: PhoneSettings): Boolean {
         val name = settings.reportPerson
         if (name.isEmpty()) return false
-        val known = prefs.getString(key(settings), null) ?: return
-            // Looked up in the stored days themselves: versions up to 0.1.50 kept no list of the files they added.
-            withContext(Dispatchers.IO) { ExerciseHistoryStore(context).holds(settings, ExportRow.SOURCE_CARELINK) }
+        // Looked up in the stored days themselves: versions up to 0.1.50 kept no list of the files they added.
+        val known = prefs.getString(key(settings), null) ?: return withContext(Dispatchers.IO) { ExerciseHistoryStore(context).holds(settings, ExportRow.SOURCE_CARELINK) }
         return known != name
     }
 
