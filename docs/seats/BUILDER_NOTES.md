@@ -2005,3 +2005,22 @@ Replaces the report and login points of 03:05; the rest there stands.
 - **Livia's CareLink log to 28 December:** read right, three temporary basals and one dual bolus (answered in 655956180); the lead waits for Livia's check on the analysis screen.
 - **Waits on Livia:** the drawing of the new report screen, when a day is complete, the CareLink password, "release" for 0.1.51, their Share logs.
 - **Tests:** `photos90.py`, `single.py`, `login.py` in `jobs/export-fail/`. When a test prints nothing for minutes, the tool that reads the screen has hung: `peek.sh` takes a picture; start it again.
+
+## State on 2026-12-29, 18:40 CET: everything Livia asked for is written; the report branch is in review
+
+Replaces the "waits on Livia" and report-screen points of 03:05 and 05:03.
+
+- **Livia's answers (D56):** a day is complete from 80 % of its 24 hours; save the CareLink password; food is entered "now" or with a date and time; watch and Strava data go into the files.
+  **No release of 0.1.51 until Livia has checked everything and agrees** (656263954). No new background work of any kind (656267519).
+- **On main:** food eaten earlier (8a4e366) and one download count for a whole update (c4387c7, `extra.lock` at 34e5902). For the release the untracked `extra` checkout must be moved to 34e5902.
+- **Branch `feat/report-screen`** (worktree `report-screen`, pushed): report screen with calendar, downloads in the Home chart, CareLink login, watch and Strava data, guides. The lead merges when
+  gluco-astra lifts the hold. Its findings, all fixed there:
+  - A day counts as given only when one file covers it (`DayCoverage.given`, spans kept in `StoredDays`), never because it was asked for. Quiet pump hours count only inside a file.
+  - Reports on one phone are for one person (`ReportPerson`): after a change of the CareLink name the app asks before stored data is read. The page signs out when the saved name changes or goes.
+- **Tests** in `$DATA_ROOT/jobs/export-fail/`, build with `bg.sh BRANCH OUTDIR TASKS`: `report-screen.py`, `partial.py`, `person.py`, `chart.py`, `strava.py` (makes a FIT file), `carelink-login.py`,
+  `pump-login.py`, `long.py` (90 days, app closed midway), `update.py`, `moved.py`. The one failure of `carelink-login.py` is a cookie button the site no longer shows.
+  In a test, `tap('Pump')` also matches "Pump and sensor": compare the whole text.
+- **Not seen on real hardware or real accounts:** a CareLink sign-in to its end, Clarity's download after it, "Install on watch" with the new count. Livia's to check.
+- **Known and left:** on the night the clocks go back Clarity's repeated hour is read as the first one twice, so a false one-hour gap is named (`HistoricalCsv.kt`, `atZone`). A sensor put on in the
+  middle of the first day asked for is asked for again each time. Whose file a hand import is, the app cannot tell.
+- **After the release:** labels on the watch app's chart (picture first), my landed branches and worktrees (lead, 655612086), manual pump stops as sectors, the slow first look at stored data.
