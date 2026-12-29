@@ -7,7 +7,8 @@ import kotlinx.serialization.json.JsonPrimitive
  * sign in and solves any captcha. Values are JSON strings, so no character of a password can leave its string.
  *
  * Each field is filled once, so a person who empties or changes it keeps what they typed. A page that sets a new
- * password (two password fields, or one marked as new) is left alone.
+ * password (two password fields, or one marked as new) is left alone, and so is a field for a phone number: Dexcom's
+ * page offers one marked as a username.
  */
 object PortalLoginFill {
     /** The script answers true when it wrote something. It checks the page's address itself: the page may have moved on. */
@@ -34,7 +35,8 @@ object PortalLoginFill {
               }
               var secrets = all('input[type="password"]');
               if (secrets.length > 1 || secrets.some(function(el) { return el.autocomplete === 'new-password'; })) return false;
-              var names = all('input#username, input[name="username" i], input[autocomplete="username"]');
+              var names = all('input#username, input[name="username" i], input[autocomplete="username"]')
+                .filter(function(el) { return el.type !== 'tel' && !/tel-input|phone/i.test(el.id + ' ' + el.name); });
               var wroteName = write(names[0], user), wroteSecret = write(secrets[0], pass);
               return wroteName || wroteSecret;
             })();

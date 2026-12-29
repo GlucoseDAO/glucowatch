@@ -15,13 +15,14 @@ class ExportPortalPreviewActivity : ExportPortalActivity() {
     private fun loginPage() = """
         <!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:18px sans-serif;padding:24px">
         <h2>Sign-in fixture</h2><div id="form"></div>
-        <button style="padding:16px" onclick="empty()">Empty the name</button> <button style="padding:16px" onclick="change()">New password page</button>
+        <button style="padding:16px" onclick="empty()">Empty the name</button> <button style="padding:16px" onclick="change()">New password page</button> <button style="padding:16px" onclick="phone()">Phone number page</button>
         <p id="seen">waiting</p><p id="sent">not submitted</p>
         <script>
           const box=document.getElementById('form'); let n=0;
           function form(html) { box.innerHTML='<form onsubmit="document.getElementById(\'sent\').textContent=\'SUBMITTED\';return false">'+html+'</form>'; }
           function empty() { box.querySelector('[name=username]').value=''; }
           function change() { form('<input name="username"><input type="password" name="old"><input type="password" name="fresh">'); }
+          function phone() { form('<input type="tel" id="tel-input-input" name="number" autocomplete="username">'); }
           setTimeout(()=>form('<input name="username"><input type="password" name="password">'),1500);
           setInterval(()=>{document.getElementById('seen').textContent='fields: '+[...box.querySelectorAll('input')].map(e=>e.name+'='+(e.value||'empty')).join(', ')},300);
         </script></body></html>
