@@ -101,6 +101,7 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
     private var problem: String? = null
     private var looking: Job? = null
 
+    private val large = activity.resources.configuration.fontScale >= 1.3f
     private val startText = text("", 18f, Brand.TEXT, bold = true)
     private val endText = text("", 18f, Brand.TEXT, bold = true)
     private val endLabel = text("End", 13f)
@@ -153,8 +154,11 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
                 start = end.minusDays(n - 1L); dated()
             }
         })
-        body.addView(section("What")); body.addView(row().apply { contents.forEach { (_, chip) -> addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) }) } }
-            .let { chips -> android.widget.HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false; addView(chips) } })
+        // At large text the three do not fit beside each other, and one past the edge is not seen: they stand below each other.
+        body.addView(section("What")); body.addView(LinearLayout(activity).apply {
+            orientation = if (large) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            contents.forEach { (_, chip) -> addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6); if (large) bottomMargin = dp(8) }) }
+        })
         body.addView(section("Files")); body.addView(row().apply { listOf(pdfChip, csvChip).forEach { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) }) } })
         body.addView(section("Where from")); body.addView(useStored.card); body.addView(getMissing.card)
         body.addView(link("Show days on this phone  ›") { showCalendar() })
@@ -202,7 +206,7 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
     }
 
     private fun render() {
-        startText.text = DayWords.day(start); endText.text = DayWords.day(end); endLabel.text = if (end == today) "End (yesterday)" else "End"
+        startText.text = DayWords.day(start); endText.text = DayWords.day(end); endLabel.text = if (end == today && !large) "End (yesterday)" else "End"
         dateError.text = problem.orEmpty(); dateError.visibility = if (problem == null) View.GONE else View.VISIBLE
         contents.forEach { (value, chip) -> paint(chip, content == value) }
         listOf(pdfChip to pdf, csvChip to csv).forEach { (chip, on) -> paint(chip, on) }
@@ -214,7 +218,7 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
             known == null -> if (problem == null) "Looking at the stored days…" else ""
             known.all { it.empty(content) } -> "Nothing is stored for these days."
             short == 0 -> if (known.size == 1) "The day is complete." else "All ${known.size} days are complete."
-            else -> "$short of ${known.size} ${if (known.size == 1) "day is" else "days are"} not complete."
+            else -> if (known.size == 1) "The day is not complete." else "$short of ${known.size} days ${if (short == 1) "is" else "are"} not complete."
         })
         getMissing.show(download, "Gets them from ${listOfNotNull("CareLink".takeIf { content.pump }, "Clarity".takeIf { content.sensor }).joinToString(" and ")}, adds them to your stored data, then makes the report.\n" + when {
             known == null -> ""
