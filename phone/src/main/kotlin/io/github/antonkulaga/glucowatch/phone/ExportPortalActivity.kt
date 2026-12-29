@@ -48,6 +48,8 @@ open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
     private lateinit var csvCapture: PortalCsvCapture
     /** Fills the Dexcom login of the live connection on Dexcom's pages (D55). Null when the phone holds none. */
     private val loginScript: String? by lazy {
+        // This page has its own process, which may have read the settings before the login was changed: read them anew.
+        @Suppress("DEPRECATION") getSharedPreferences("settings", MODE_MULTI_PROCESS)
         val saved = PhoneSettingsStore(this).load()
         if (portal != ExportPortal.CLARITY || saved.username.isBlank() || saved.password.isEmpty()) null
         else PortalLoginFill.script(saved.username, saved.password, portal.domains)
