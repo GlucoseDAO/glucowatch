@@ -13,9 +13,6 @@ object MealTime {
         return at
     }
 
-    /** Whether a meal can have been eaten at [at]. A minute is allowed for a clock that shows whole minutes only. */
-    fun possible(at: Long, now: Long): Boolean = at in 1..now + 60_000L
-
-    /** [picked], a time in whole minutes, with a time in the current minute meaning now: a meal just eaten is not in the future. */
-    fun settled(picked: Long, now: Long): Long = minOf(picked, now)
+    /** Whether a meal can have been eaten at [at]. A picked time is a whole minute, so the current minute has always begun and the next one never has. */
+    fun possible(at: Long, now: Long): Boolean = at in 1..now
 }

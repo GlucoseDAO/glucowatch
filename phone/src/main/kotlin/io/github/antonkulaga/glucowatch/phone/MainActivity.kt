@@ -2445,9 +2445,8 @@ open class MainActivity : Activity() {
         eatenNow.setOnClickListener { eatenAt = null; status.text = ""; showEaten() }
         eatenDate.setOnClickListener {
             pickDateTime(eatenAt ?: existing?.timeMillis ?: System.currentTimeMillis()) { picked ->
-                val now = System.currentTimeMillis()
-                if (!glucowatch.core.food.MealTime.possible(picked, now)) status.text = "That time has not come yet. Choose an earlier one."
-                else { eatenAt = glucowatch.core.food.MealTime.settled(picked, now); status.text = ""; showEaten() }
+                if (!glucowatch.core.food.MealTime.possible(picked, System.currentTimeMillis())) status.text = "That time has not come yet. Choose an earlier one."
+                else { eatenAt = picked; status.text = ""; showEaten() }
             }
         }
         showEaten()

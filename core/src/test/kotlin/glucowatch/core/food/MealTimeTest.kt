@@ -15,9 +15,8 @@ class MealTimeTest {
     }
 
     @Test fun aMealIsNeverInTheFuture() {
-        val now = ten + 3 * 3_600_000L + 20_000L
-        assertTrue(MealTime.possible(ten, now)); assertTrue(MealTime.possible(now, now))
-        assertFalse(MealTime.possible(now + 3_600_000L, now)); assertFalse(MealTime.possible(0, now))
-        assertEquals(now, MealTime.settled(now + 40_000L, now)); assertEquals(ten, MealTime.settled(ten, now))
+        val minute = ten + 3 * 3_600_000L; val now = minute + 20_000L
+        assertTrue(MealTime.possible(ten, now)); assertTrue(MealTime.possible(minute, now)); assertTrue(MealTime.possible(now, now))
+        assertFalse(MealTime.possible(minute + 60_000L, now), "the very next minute"); assertFalse(MealTime.possible(0, now))
     }
 }
