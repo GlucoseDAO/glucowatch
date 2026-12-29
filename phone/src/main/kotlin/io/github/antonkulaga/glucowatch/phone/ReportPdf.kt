@@ -403,9 +403,11 @@ object ReportPdf {
             title(c, "Pump by day", "Recorded bolus, basal and logged carbohydrates")
             table(c, 116f, listOf("Date", "Bolus U", if (model.programmedBasal) "Basal plan U*" else "Recorded basal U*", "Carbs g", "Pump data"), days.map { day ->
                 val has = model.pumpRows.any { date(it.timeMillis) == day.date }
-                listOf(DateTimeFormatter.ofPattern("d MMM yyyy").format(day.date), fmt(day.bolusU, 2), if (model.programmedBasal && has) fmt(model.programmedUnits(start(day.date), start(day.date.plusDays(1))), 2) else if (model.basalPulses.isNotEmpty() && has) fmt(day.basalU, 2) else "--", fmt(day.carbsG, 0), if (has) "Present" else "Unavailable")
+                listOf(DateTimeFormatter.ofPattern("d MMM yyyy").format(day.date), fmt(day.bolusU, 2), if (model.programmedBasal && has) fmt(model.programmedUnits(start(day.date), start(day.date.plusDays(1))), 2) else model.recordedBasal(start(day.date), start(day.date.plusDays(1)))?.let { fmt(it, 2) } ?: "--", fmt(day.carbsG, 0), if (has) "Present" else "Unavailable")
             }, listOf(145f, 100f, 115f, 90f, 118f), 8.2f, rowHeight = 24f)
-            if (!model.programmedBasal && model.basalPulses.isEmpty()) paragraph(c, 640f, "A dash means the pump's file has no delivered basal amount for the day, only rates. The overview's basal is calculated from those rates and is an estimate.", 8.5f)
+            if (!model.programmedBasal && days.any { model.recordedBasal(start(it.date), start(it.date.plusDays(1))) == null }) paragraph(c, 640f,
+                "A dash means the pump's file has no delivered basal amount for that day." +
+                    if (days.any { model.onlyBasalRates(start(it.date), start(it.date.plusDays(1))) }) " Where it has basal rates instead, basal can only be estimated from them." else "", 8.5f)
             paragraph(c, 670f, "* A basal plan is reconstructed rate x exact interval duration, including temporary settings and suspension. It is not measured delivery. Missing basal doses stay unavailable; rates are never added to recorded dose totals.", 8.5f)
         }
         fun compare(c: Canvas) {

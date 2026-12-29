@@ -61,12 +61,12 @@ This part is for anyone reading a report. The sections after it hold the finer r
 | ICR: black circle and pale step | g per U | How many grams of carbohydrate your pump assumes one unit covers | A pump setting |
 | ISF and ICR: blue diamonds | as above | What glucose actually did after a bolus or a meal. A hollow diamond is an early estimate | **An estimate by the app**, not a pump setting |
 | Food circle, for example `42 g · app` | g | Carbohydrates logged at that time. P is the pump, S the sensor's app, `app` this phone | As the letters say |
-| Heart rate | beats per minute | The average of each minute. The line is open where nothing was measured | Your watch, Health Connect or an imported file |
+| Heart rate | beats per minute | The average of each minute. The line breaks where the wait between two samples is more than twice the usual one that day | Your watch, Health Connect or an imported file |
 | Meal photo and name | | The first photo of the meal, and what it was called | Logged on this phone |
 | Carbohydrates: *typed by hand* | g | You entered the number | You |
-| Carbohydrates: *photo estimate, unchanged* | g | A food model read the photo and you kept its number | **An estimate** |
-| Carbohydrates: *photo estimate, corrected by hand* | g | A food model read the photo and you changed its number | You |
-| Carbohydrates: *photo estimate, later changes not recorded* | g | The meal did not keep the model's answer, so the app cannot tell whether you changed it | **An estimate**, perhaps corrected |
+| Carbohydrates: *matches a photo estimate* | g | A food model read the photo, and the saved number is within half a gram of an answer or of their average | **An estimate** |
+| Carbohydrates: *differs from photo estimates* | g | A food model read the photo, and the saved number is not one of its answers, usually because you changed it | Usually you |
+| Carbohydrates: *photo estimate, no answer kept to compare* | g | The number began as a model's, and the meal did not keep the answer, so the app cannot compare them | **An estimate**, perhaps corrected |
 | Models said | g | Each food model's own answer, before any correction | **An estimate** |
 | Fat, protein, energy, weight | g, kcal | What else is known of the meal | You or a food model |
 | Note | | Your words about the meal. The private comment on a meal's page is never exported | You |
@@ -88,18 +88,18 @@ One row is one event, so most cells of a row are empty. `source` says who record
 | `sensor_state` | | What the sensor said of itself, such as `WARM_UP` | CareLink readings, when sent |
 | `insulin_u` | U | Insulin delivered. Never a rate. On an `other` row from Clarity it is a dose you logged in Dexcom's app, not a pump's record | Boluses, delivered basal, logged doses |
 | `insulin_kind` | | `BOLUS` or `BASAL` | Insulin rows |
-| `automatic` | | `true` when the pump gave it by itself, `false` when a person did | Boluses, when the pump says |
+| `automatic` | | `true` when the pump gave it by itself, `false` when a person did | Boluses, when the pump says; automatic basal deliveries |
 | `activation_type` | | How the bolus was started, in CareLink's words | Boluses, when sent |
-| `bolus_type` | | `FAST` for all at once, `DUAL` for part now and part over time | Boluses, when sent |
+| `bolus_type` | | `FAST` for all at once, `DUAL` for part now and part over time; imported files can also say `Square` or `Extended`, all of it over time | Boluses, when sent |
 | `programmed_fast_u` | U | The part ordered at once | Boluses, when recorded |
 | `delivered_fast_u` | U | The part of it that was delivered | Boluses, when recorded |
 | `programmed_extended_u` | U | The part ordered over time | Extended boluses |
 | `delivered_extended_u` | U | The part of it that was delivered | Extended boluses |
 | `carbs_g` | g | Carbohydrates | Meals |
 | `basal_rate_u_per_h` | U/h | The rate the pump was set to. Not a dose | Basal rates |
-| `basal_percent` | % | A temporary basal as a share of the usual rate; 100 is unchanged | Temporary basals |
+| `basal_percent` | % | A temporary basal as a share of the usual rate. What means unchanged depends on `percent_of_profile` | Temporary basals |
 | `duration_min` | min | How long it was set for, or lasted. 0 on a temporary basal means it was cancelled | Temporary basals, extended boluses, stops, workouts |
-| `percent_of_profile` | | `true` when `basal_percent` counts from 100 as unchanged | Temporary basals |
+| `percent_of_profile` | | `true`: 100 in `basal_percent` means unchanged. `false`: 0 means unchanged, and the number is added or taken away | Temporary basals |
 | `iob_u` | U | Insulin still active, as the pump calculated it at that moment | Pump status |
 | `value` | see `value_unit` | A number with no column of its own: a finger-stick, a calibration, an estimate, a workout reading | Those rows |
 | `value_unit` | | The unit of `value` | With `value` |
@@ -108,7 +108,7 @@ One row is one event, so most cells of a row are empty. `source` says who record
 | `pump_isf_mgdl_per_u` | mg/dL per U | The pump's ISF setting, recorded when its bolus calculator was used. Estimates are separate rows, `isf_response_estimate` | `pump_therapy_settings` rows |
 | `pump_icr_g_per_u` | g per U | The pump's ICR setting, recorded when its bolus calculator was used. Estimates are separate rows, `icr_response_estimate` | `pump_therapy_settings` rows |
 | `bolus_id` | | The pump's own number for a bolus | Boluses from CareLink files |
-| `heart_rate_bpm` | beats per minute | The average of that minute. A minute without a row was not measured | `heart_rate` rows |
+| `heart_rate_bpm` | beats per minute | The average of that minute. A minute without a row has no stored sample | `heart_rate` rows |
 | `meal_name` | | What the meal was called | Meals logged on this phone |
 | `carbs_from` | | Where the grams come from, in the four phrases of the PDF table above | Meals logged on this phone |
 | `fat_g`, `protein_g` | g | Fat and protein | Meals logged on this phone, when known |
@@ -170,7 +170,7 @@ Numbers are rounded to 4 decimal places. Insulin pulses of 0.025 U survive that.
 | `notification` | One item from notification history, at most 200 per fetch | Its own time when the item had one, otherwise the upload time |
 | `algorithm` | `therapyAlgorithmState` | `detail` |
 | `banner` | `pumpBannerState` | `detail` |
-| `heart_rate` | Heart rate, averaged over one minute | `heart_rate_bpm`. Minutes without a row were not measured |
+| `heart_rate` | Heart rate, averaged over one minute | `heart_rate_bpm`. Minutes without a row have no stored sample |
 | `pump_therapy_settings` | The pump's ISF and ICR at the moment its bolus calculator was used | `pump_isf_mgdl_per_u`, `pump_icr_g_per_u` |
 | `isf_response_estimate`, `icr_response_estimate`, `apparent_carb_absorption` | The app's estimates from glucose | `value`. Not measured and not pump settings |
 | `workout_start`, `workout_end` | Start and end of an imported workout | `duration_min`, `detail` |

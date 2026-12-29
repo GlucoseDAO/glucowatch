@@ -34,7 +34,7 @@ class ReportMealDetailTest {
             assertEquals(listOf("60000", "120000", "120000", "180000", "200000", "240000"), lines.map { it[2] })
             assertEquals(listOf("61", "", "62", "", "", "64").sorted(), lines.indices.map { at(it, "heart_rate_bpm") }.sorted())
             val meal = lines.indices.first { at(it, "kind") == "meal" }
-            assertEquals("\"Pasta, tomato\"", at(meal, "meal_name")); assertEquals("\"photo estimate, corrected by hand\"", at(meal, "carbs_from"))
+            assertEquals("\"Pasta, tomato\"", at(meal, "meal_name")); assertEquals("\"differs from photo estimates\"", at(meal, "carbs_from"))
             assertEquals("12.5", at(meal, "protein_g")); assertEquals("1", at(meal, "meal_photos"))
             assertEquals("", at(lines.indices.first { at(it, "source") == "carelink" }, "carbs_from"))
             assertEquals("Tea", at(4, "meal_name")); assertEquals("", at(4, "carbs_g"))

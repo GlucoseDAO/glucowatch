@@ -6,17 +6,17 @@ import kotlin.math.abs
 /** Where the carbohydrates of a meal logged on the phone come from, in the words the PDF and the CSV print. */
 enum class MealOrigin(val words: String) {
     TYPED("typed by hand"),
-    PHOTO("photo estimate, unchanged"),
-    PHOTO_CORRECTED("photo estimate, corrected by hand"),
+    PHOTO("matches a photo estimate"),
+    PHOTO_CORRECTED("differs from photo estimates"),
     /** The meal did not keep the models' answers, so nothing tells whether a person changed the number. */
-    PHOTO_UNKNOWN("photo estimate, later changes not recorded");
+    PHOTO_UNKNOWN("photo estimate, no answer kept to compare");
 
     companion object {
         /** [estimated] says the numbers began as a model's; [answers] are those models' own numbers, where the meal kept them. */
         fun of(estimated: Boolean, carbs: Double, answers: String): MealOrigin {
             if (!estimated) return TYPED
             val seen = FoodComparison.decode(answers) ?: return PHOTO_UNKNOWN
-            // An average, or any one answer, that is the saved number was taken as it came. The meal screen shows whole grams.
+            // An average, or any one answer, that is the saved number matches it: within half a gram, which says nothing of what was edited in between. The meal screen shows whole grams.
             val offered = listOfNotNull(seen.carbs) + seen.answers.mapNotNull(seen::carbs)
             return if (offered.isEmpty()) PHOTO_UNKNOWN else if (offered.any { abs(it - carbs) <= .5 }) PHOTO else PHOTO_CORRECTED
         }
