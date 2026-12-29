@@ -365,9 +365,10 @@ EU files use `;`, decimal commas and mmol/L.
 
 ## RM36 — Reports and exports as Livia asked (2026-12-28, message 655900641)
 
-**State:** urgent: point 6, the release log (7) and the samples (8) now; points 1-5 after Livia agrees to a mockup in
-`#glucowatch` (D28). Livia: "I need it working by January, it can't be I can't export reports by then" (deadline
-2026-12-31).
+**State:** urgent (all points; Livia accepted the report screen drawing on 2026-12-29, D56; "build things according
+to plan, don't let them in some unknown status"). Deadline 2026-12-31. Done on main: 6, 7, 8, 9 (Dexcom), 11. Open:
+1-5 (report screen, merge of downloads into the store and the home chart, complete-day calendar at 80 %), 9 (CareLink
+password, D56), 10 (field guide), 12 (watch and Strava data in the store). 0.1.51 after Livia checks all of it.
 **Owner:** builder
 
 Livia's six points, in her words where they decide:
