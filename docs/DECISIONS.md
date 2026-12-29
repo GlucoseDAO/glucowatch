@@ -687,3 +687,13 @@ autofill (a password manager) is allowed in the portal. The person still presses
 dates stay theirs to choose until RM36 sets defaults. No new password store: a service with no saved login is filled
 by nothing but Android's autofill. Rejected: keeping sign-in fully manual, which costs the person the login at every
 download.
+
+## D56 — A meal is logged now or at a picked date and time, nothing between (2026-12-29)
+
+Livia asked to enter a meal later at the time it was eaten: "if I ate at 10 and now is 13 then I should be able to enter
+it still". The first drawing had quick choices ("1 h ago", "2 h ago", "3 h ago"). Livia: "You have only two choices when
+you enter food - now or select date and you have date and time."
+
+The meal form has **Now**, chosen from the start, and **Select date**, which asks for a date and then a time. A saved
+meal shows its time, and a tap changes it. A time that has not come yet is refused. Rejected: the quick choices, and
+offering the photo's own time as a third choice.
