@@ -30,14 +30,27 @@ class PortalLoginFillTest {
     @Test
     fun theSignInAddressesAreTheRegionsOwn() {
         for (region in Region.entries) {
-            val at = assertNotNull(ExportPortal.CLARITY.signIn(region))
+            val at = assertNotNull(ExportPortal.CLARITY.signIn("DE", region))
             for (origin in listOf(at.name, at.password)) {
                 assertEquals(origin, ExportPortal.origin("$origin/connect/authorize?x=1"))
                 assertTrue(ExportPortal.CLARITY.permits(origin, "DE", region))
                 assertFalse(origin == ExportPortal.CLARITY.url("DE", region))
             }
             assertFalse(at.name == at.password)
-            assertNull(ExportPortal.CARELINK.signIn(region))
         }
+    }
+
+    @Test
+    fun careLinkAsksForBothOnOnePageOfTheAccountsCountry() {
+        for ((country, host) in listOf("DE" to "minimed.eu", "us" to "minimed.com", "US" to "minimed.com", "RO" to "minimed.eu")) for (region in Region.entries) {
+            val at = ExportPortal.CARELINK.signIn(country, region)
+            assertEquals(PortalSignIn("https://carelink-login.$host", "https://carelink-login.$host"), at)
+            assertTrue(ExportPortal.CARELINK.permits(at.name, country, region))
+        }
+        val at = ExportPortal.CARELINK.signIn("DE", Region.OUS)
+        val script = assertNotNull(PortalLoginFill.script(at.name, at, "invented-user", "p\"a\\s"))
+        assertTrue(script.contains(""""p\"a\\s"""")); assertTrue(script.contains("current-password")); assertFalse(script.contains("submit()"))
+        for (other in listOf(null, "https://carelink.minimed.eu", "http://carelink-login.minimed.eu", "https://carelink-login.minimed.com", "https://carelink-login.minimed.eu.example.org"))
+            assertNull(PortalLoginFill.script(other, at, "invented-user", "invented-secret"))
     }
 }

@@ -248,6 +248,8 @@ open class MainActivity : Activity() {
     private lateinit var carelinkFields: List<View>
     private lateinit var carelinkStatus: TextView
     private lateinit var carelinkCountry: EditText
+    private lateinit var carelinkUsername: EditText
+    private lateinit var carelinkPassword: EditText
     private val therapySources = linkedMapOf<LinkSource, CheckBox>()
     private lateinit var watchList: LinearLayout
     private lateinit var pairButton: Button
@@ -2773,6 +2775,10 @@ open class MainActivity : Activity() {
         nightscoutApi = radios(NightscoutApi.entries.map { it.name to it.label }, s.nightscoutApi.name)
         carelinkStatus = hint("")
         carelinkCountry = field("Two-letter country, e.g. DE", PhoneCareLinkStore(this).load()?.country ?: s.carelinkCountry, InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+        carelinkUsername = field("CareLink Personal username", s.carelinkUsername, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        carelinkPassword = field("password", s.carelinkPassword, InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        // Never in the screen's saved state, which Android keeps outside the settings.
+        carelinkPassword.isSaveEnabled = false
         PhoneSettings.THERAPY_SOURCES.forEach { of ->
             therapySources[of] = CheckBox(this).apply {
                 text = s.label(of); setTextColor(Brand.TEXT); isChecked = of in s.alsoFrom
@@ -2812,9 +2818,9 @@ open class MainActivity : Activity() {
             },
             hint(
                 if (BuildConfig.DEBUG && BuildConfig.DEV_CARELINK_PASSWORD.isNotEmpty())
-                    "This debug build fills the CareLink username and password on Medtronic's page. GlucoPhone does not save that password. Solve the captcha there. The country selects the account's regional login server."
+                    "This debug build fills the CareLink username and password on Medtronic's page. Solve the captcha there. The country selects the account's regional login server."
                 else
-                    "Your CareLink username and password are entered only on Medtronic's browser page and are never stored by GlucoPhone. The country selects your account's regional login server. Sign in with a care partner account linked to the patient. To share the combined chart, choose Phone app on the watch.",
+                    "For this connection you type your CareLink login on Medtronic's own page. The country selects your account's regional login server. Sign in with a care partner account linked to the patient. To share the combined chart, choose Phone app on the watch.",
             ),
         )
         configUrl = field("https://your-site.example/config.yaml", "", InputType.TYPE_TEXT_VARIATION_URI)
@@ -2860,6 +2866,9 @@ open class MainActivity : Activity() {
             addView(hint("For example: Dexcom for glucose, CareLink for pump insulin. Basal, bolus and carbs appear on the same timeline."))
             therapySources.values.forEach(::addView)
             carelinkFields.forEach(::addView)
+            addView(label("CareLink login for reports (optional)")); addView(carelinkUsername); addView(carelinkPassword)
+            addView(passwordToggle(carelinkPassword, "Show CareLink password"))
+            addView(hint("The login of CareLink Personal, the patient's own account. It is filled in on CareLink's sign-in when you download a report; you still solve the captcha and press Sign in. It stays in this phone's private storage and is never sent to the watch. Empty both to remove it."))
             addView(label("Latest device"))
             addView(hint("Combined exports start on this day unless you allow incomplete data. Sensor-only or pump-only exports can use earlier dates."))
             addView(latestDevice)
@@ -4216,6 +4225,8 @@ open class MainActivity : Activity() {
             latestDeviceSince = since,
             alsoFrom = therapySources.filterValues { it.isChecked }.keys.toSet(),
             carelinkCountry = carelinkCountry.text.toString().trim().uppercase(),
+            carelinkUsername = carelinkUsername.text.toString().trim(),
+            carelinkPassword = carelinkPassword.text.toString(),
         )
     }
 
@@ -4426,6 +4437,7 @@ open class MainActivity : Activity() {
         username.setText(s.username); password.setText(s.password)
         nightscoutUrl.setText(s.nightscoutUrl); nightscoutToken.setText(s.nightscoutToken)
         carelinkCountry.setText(s.carelinkCountry)
+        carelinkUsername.setText(s.carelinkUsername); carelinkPassword.setText(s.carelinkPassword)
         modelInput.setText(s.modelAddress); modelToken.setText(s.huggingFaceToken); otherModelToken.setText(s.otherModelToken)
         nocturneLink.setText(if (s.nocturne) s.nightscoutUrl else "")
         nocturneToken.setText(if (s.nocturne) s.nightscoutToken else "")

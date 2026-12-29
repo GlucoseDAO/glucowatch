@@ -2,7 +2,7 @@ package glucowatch.core
 
 import java.net.URI
 
-/** Where a provider asks for the name and where for the password: one exact origin each. */
+/** Where a provider asks for the name and where for the password: one exact origin each, the same one when a single page asks for both. */
 data class PortalSignIn(val name: String, val password: String)
 
 /** Manual, patient-account portals. No credentials or access tokens enter these URLs. */
@@ -19,9 +19,12 @@ enum class ExportPortal(val label: String, val source: String) {
     /**
      * The exact addresses of the provider's sign-in, the only ones that may be given a saved login: narrower than what
      * may be browsed. 2026-12-29: both pages seen for Europe; elsewhere the name's is where Clarity's sign-in button
-     * leads, the password's is that region's sign-in service by its public description. CareLink's login is not held.
+     * leads, the password's is that region's sign-in service by its public description. CareLink asks for both on one
+     * page, seen the same day for Europe and the US.
      */
-    fun signIn(region: Region): PortalSignIn? = if (this == CARELINK) null else when (region) {
+    fun signIn(country: String, region: Region): PortalSignIn = if (this == CARELINK) {
+        (if (country.equals("US", true)) "https://carelink-login.minimed.com" else "https://carelink-login.minimed.eu").let { PortalSignIn(it, it) }
+    } else when (region) {
         Region.OUS -> PortalSignIn("https://signup.dexcom.eu", "https://keycloak-prod.dexcom.eu")
         Region.US -> PortalSignIn("https://signup.dexcom.com", "https://keycloak-prod.dexcom.com")
         Region.JP -> PortalSignIn("https://signup.dexcom.jp", "https://keycloak-prod.dexcom.jp")

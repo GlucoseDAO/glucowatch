@@ -28,6 +28,8 @@ class ExportPortalPreviewActivity : ExportPortalActivity() {
             'Password step': account('Invented-User')+secret,
             'Other account': account('someone-else')+secret,
             'Not a sign-in': '<input name="username" autocomplete="username"><input type="password" name="password">',
+            'CareLink': '<input id="username" name="username" autocomplete="username"><input id="password" name="password" type="password" autocomplete="current-password">',
+            'CareLink new password': '<input id="username" name="username" autocomplete="username"><input id="password" type="password" autocomplete="new-password">',
             'Newsletter': name,
             'New password': account('invented-user')+secret+'<input type="password" id="again">'
           };
