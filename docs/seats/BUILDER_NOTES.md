@@ -1990,3 +1990,18 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - **Tests:** `$DATA_ROOT/jobs/export-fail/`, run with `par.sbatch AVD EVENPORT PACKAGE SERVERPORT SCRIPT APK` (several at once: different ports). Build with `local-gradle.sbatch` on
   `--partition=GPUrequeue --account=cluster --constraint=gpu`, 3.5 minutes.
 - **After the export work:** the lead's 655920267 (temporary basals and four dual boluses in Livia's CareLink log, kept off GitHub), then the list of the day before.
+
+## State on 2026-12-29, 05:03 CET: report in main, Dexcom login in main
+
+Replaces the report and login points of 03:05; the rest there stands.
+
+- **Report branch: merged** (3e07b0a). 90 days with 360 photos and heart rate every minute save at 192 and 96 MB; at 64 MB the app says memory ran out. Sensor-only and pump-only exports, run
+  through the screens (`single.py`), hold no phone meals, notes, photos or heart rate: the check asked for before the release is done (655967495).
+- **Dexcom login, `feat/portal-login` [85773ae](https://github.com/GlucoseDAO/glucowatch/commit/85773ae): cleared by gluco-astra (655972915) and merged.** The name only at `signup.dexcom.*`, the password only at
+  `keycloak-prod.dexcom.*` and only for the saved account; each step has its own script (`PortalLoginFill`, `ExportPortal.signIn`). Seen on the real European pages up to the password, never past
+  Log in. Not seen: the US and Japanese password pages, sign-in and download after it, CareLink with a password manager, a real phone. If Dexcom changes its pages, the fields just stay empty.
+- **Slow first look at stored data:** 12 s with 7 days and 28 meals, 129 s with 90 days and 360 meals, about 2 to 7 s later. Likely cause, read in the code and not measured:
+  `PhoneTracks.syncManual` commits meals one by one, and each commit replays the store. The meals and the heart rate grew together in the tests, so they are not told apart.
+- **Livia's CareLink log to 28 December:** read right, three temporary basals and one dual bolus (answered in 655956180); the lead waits for Livia's check on the analysis screen.
+- **Waits on Livia:** the drawing of the new report screen, when a day is complete, the CareLink password, "release" for 0.1.51, their Share logs.
+- **Tests:** `photos90.py`, `single.py`, `login.py` in `jobs/export-fail/`. When a test prints nothing for minutes, the tool that reads the screen has hung: `peek.sh` takes a picture; start it again.
