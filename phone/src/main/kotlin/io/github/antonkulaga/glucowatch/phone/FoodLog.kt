@@ -69,7 +69,7 @@ class FoodLog(context: Context) {
             fat: Double? = null, protein: Double? = null, mass: Double? = null, kcal: Double? = null, estimated: Boolean = false,
             more: List<File> = emptyList(), label: String = "", answers: String = "", at: Long = System.currentTimeMillis()): FoodEntry = synchronized(lock) {
         val shrunk = photo?.takeIf { it.isFile }?.let(::shrink)
-        val entry = FoodEntry(at, carbs, shrunk?.name, note.trim(), insulin, insulinKind, fat, protein, mass, kcal, estimated,
+        val entry = FoodEntry(glucowatch.core.food.MealTime.free(at, all().map { it.timeMillis }), carbs, shrunk?.name, note.trim(), insulin, insulinKind, fat, protein, mass, kcal, estimated,
             more.filter { it.isFile }.mapNotNull(::shrink).map { it.name }, label.trim(), answers)
         write(all() + entry)
         entry
@@ -83,6 +83,22 @@ class FoodLog(context: Context) {
     fun update(changed: FoodEntry, more: List<File> = emptyList()) = synchronized(lock) {
         val added = more.filter { it.isFile }.mapNotNull(::shrink).map { it.name }
         write(all().map { if (it.timeMillis == changed.timeMillis) changed.copy(photo = it.photo, morePhotos = it.morePhotos + added, note = changed.note.trim(), label = changed.label.trim(), comment = it.comment) else it })
+    }
+
+    /**
+     * Moves the entry logged at [from] to [to], the time it was really eaten, with its photos, answers and comment.
+     * Returns it as it now stands, or null when there is no such entry. The stored copy of the old time goes first: if
+     * the app is closed in between, the next [PhoneTracks.syncManual] writes the entry again as the log has it.
+     */
+    fun move(from: Long, to: Long): FoodEntry? = synchronized(lock) {
+        val entries = all()
+        val entry = entries.firstOrNull { it.timeMillis == from } ?: return@synchronized null
+        val moved = entry.copy(timeMillis = glucowatch.core.food.MealTime.free(to, entries.filter { it !== entry }.map { it.timeMillis }))
+        if (moved.timeMillis == from) return@synchronized entry
+        if (entries.none { it !== entry && it.timeMillis == from })
+            glucowatch.core.store.TrackImports(PhoneTracks(app).store).removeMember(PhoneTracks.BODY, "phone_log", from.toString())
+        write(entries.map { if (it === entry) moved else it })
+        moved
     }
 
     /** The person's own comment on the meal logged at [timeMillis]; an empty text removes it. Returns the meal as it now stands. */

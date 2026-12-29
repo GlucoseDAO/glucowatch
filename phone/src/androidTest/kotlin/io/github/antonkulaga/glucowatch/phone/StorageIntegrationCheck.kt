@@ -58,6 +58,20 @@ internal object StorageIntegrationCheck {
             check(StoreTracks(tracks.store,tracks.store.refresh(),setOf(PhoneTracks.BODY)).read("long_acting",meal.timeMillis,meal.timeMillis+1).rows.single().value==2.0)
             log.remove(meal.timeMillis);tracks.syncManual()
             check(StoreTracks(tracks.store,tracks.store.refresh(),setOf(PhoneTracks.BODY)).read("long_acting",meal.timeMillis,meal.timeMillis+1).rows.isEmpty())
+            // Eaten at 10, entered at 13: kept once, at the time it was eaten, in the log, the store and the report.
+            fun stored(at:Long)=StoreTracks(tracks.store,tracks.store.refresh(),setOf(PhoneTracks.BODY)).read("carbs",at,at+1).rows.map {it.value}
+            val eaten=now-3*3_600_000L
+            val dose=log.add(0.0,"",null,insulin=1.0,at=eaten);val late=log.add(42.0,"breakfast",null,label="Oats",answers="",at=eaten)
+            check(dose.timeMillis==eaten&&late.timeMillis==eaten+1) {"A meal and a dose of one minute share an identity"}
+            log.comment(late.timeMillis,"my comment");tracks.syncManual();check(stored(late.timeMillis)==listOf(42.0))
+            val earlier=eaten-24*3_600_000L
+            val moved=log.move(late.timeMillis,earlier)!!;tracks.syncManual()
+            check(moved.timeMillis==earlier&&moved.carbs==42.0&&moved.note=="breakfast"&&moved.label=="Oats"&&moved.comment=="my comment") {"A moved meal lost what it had"}
+            check(log.all().count {it.isMeal&&it.carbs==42.0}==1&&stored(late.timeMillis).isEmpty()&&stored(earlier)==listOf(42.0)) {"A moved meal is kept twice or not at all"}
+            check(log.all().any {it.timeMillis==eaten&&it.insulin==1.0}) {"Moving a meal took the dose of the same minute along"}
+            check(log.reportBody(earlier,earlier+1).meals.single().carbs==42.0&&log.reportBody(eaten,now).meals.isEmpty()) {"The report has a moved meal at its old time"}
+            check(log.move(earlier,earlier)==moved&&log.move(earlier+5,now)==null)
+            log.remove(earlier);log.remove(eaten);tracks.syncManual()
             val foodPrefs=isolated.getSharedPreferences("food",0)
             val oldTime=now-90*86_400_000L
             val photo=folder.resolve("food/old-meal.jpg").apply {parentFile!!.mkdirs();writeBytes(byteArrayOf(1,2,3))}
