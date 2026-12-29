@@ -809,7 +809,12 @@ open class MainActivity : Activity() {
             historyTempFiles.forEach { it.delete() }; historyTempFiles.clear()
         }
         d.show(); renderHistory()
-        if (ReportPerson(this).unsure(plan.settings)) askWhoseReport(plan) else scope.launch {checkStoredHistory(plan)}
+        scope.launch {
+            val ask = try { ReportPerson(this@MainActivity).unsure(plan.settings) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { ExportDiagnostics.event(this@MainActivity, "stored_data_unreadable", error = e); true }
+            if (historyExport === plan) { if (ask) askWhoseReport(plan) else checkStoredHistory(plan) }
+        }
     }
 
     /**
@@ -1066,7 +1071,7 @@ open class MainActivity : Activity() {
                 current.region == plan.settings.region && current.username == plan.settings.username &&
                 current.keyOf(LinkSource.CARELINK) == plan.settings.keyOf(LinkSource.CARELINK) &&
                 current.carelinkCountry == plan.settings.carelinkCountry &&
-                (plan.settings.reportPerson.isEmpty() || current.reportPerson == plan.settings.reportPerson)
+                current.reportPerson == plan.settings.reportPerson
         }
 
     private fun importPortalFile(file: File) {

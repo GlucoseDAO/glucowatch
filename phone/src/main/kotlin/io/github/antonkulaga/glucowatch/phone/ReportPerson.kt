@@ -5,8 +5,12 @@ import android.webkit.CookieManager
 import android.webkit.WebStorage
 import glucowatch.core.DebugDefaults
 import glucowatch.core.ExportPortal
+import glucowatch.core.ExportRow
+import java.time.ZoneOffset
 import kotlin.coroutines.resume
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
 /**
  * Whose reports this phone holds. The history belongs to one set of connections (Dexcom, Nightscout, live CareLink), and the CareLink
@@ -17,12 +21,21 @@ internal class ReportPerson(private val context: Context) {
     private val prefs = context.getSharedPreferences("report-person", Context.MODE_PRIVATE)
     private fun key(settings: PhoneSettings) = ExerciseHistoryStore(context).accountKey(settings)
 
-    /** Whether [settings] name somebody else than the one whose pump files are here, or files are here that came without a name. */
-    fun unsure(settings: PhoneSettings): Boolean {
+    /** Whether [settings] name somebody else than the one whose pump data is here, or pump data is here that came without a name. */
+    suspend fun unsure(settings: PhoneSettings): Boolean {
         val name = settings.reportPerson
         if (name.isEmpty()) return false
-        val known = prefs.getString(key(settings), null) ?: return StoredDays(context).hasFiles(settings, ExportPortal.CARELINK)
+        val known = prefs.getString(key(settings), null) ?: return withContext(Dispatchers.IO) { hasPumpData(settings) }
         return known != name
+    }
+
+    /** Looked up in the stored days themselves: versions up to 0.1.50 kept no list of the files they added. */
+    private fun hasPumpData(settings: PhoneSettings): Boolean {
+        val history = ExerciseHistoryStore(context)
+        return history.days(settings).asReversed().any { day ->
+            val from = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            history.load(settings, from, from + 86_400_000L, listOf(ExportRow.SOURCE_CARELINK)) { it.source == ExportRow.SOURCE_CARELINK }.isNotEmpty()
+        }
     }
 
     /** The person said it is the same patient, or the first file came in under this name. */

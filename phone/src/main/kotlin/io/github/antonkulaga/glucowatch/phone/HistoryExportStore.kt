@@ -69,8 +69,8 @@ class HistoryExportStore(context: Context) {
         if (!metadata.isFile) return null
         val data = JSONObject(metadata.readText())
         require(data.getString("account") == account(settings))
-        // An unfinished report of one CareLink login is not finished under another.
-        require(data.optString("person").let { it.isEmpty() || it == settings.reportPerson })
+        // An unfinished report is not finished under another CareLink login, nor under one that was saved only after it began.
+        require(data.optString("person") == settings.reportPerson)
         require(System.currentTimeMillis() - data.getLong("created") in 0..86_400_000)
         val window = ExportWindow(LatestDevice.valueOf(data.getString("device")), LocalDate.parse(data.getString("since")),
             LocalDate.parse(data.getString("start")), LocalDate.parse(data.getString("end")),
