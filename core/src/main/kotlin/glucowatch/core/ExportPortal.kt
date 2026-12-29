@@ -7,9 +7,15 @@ enum class ExportPortal(val label: String, val source: String) {
     CARELINK("CareLink Personal", ExportRow.SOURCE_CARELINK),
     CLARITY("Dexcom Clarity", ExportRow.SOURCE_DEXCOM_CLARITY);
 
+    /** The provider's own domains; its sign-in pages are on them. */
+    val domains: List<String> get() = when (this) {
+        CARELINK -> listOf("minimed.eu", "minimed.com", "medtronic.com", "medtronic.eu")
+        CLARITY -> listOf("dexcom.com", "dexcom.eu", "dexcom.jp")
+    }
+
     /** No wildcard for the whole web: only CSV-producing provider frames get the message channel. */
     fun captureOrigins(country: String, region: Region): Set<String> = when (this) {
-        CARELINK -> listOf("minimed.eu", "minimed.com", "medtronic.com", "medtronic.eu")
+        CARELINK -> domains
             .flatMap { listOf("https://$it", "https://*.$it") }.toSet()
         CLARITY -> setOf(url(country, region))
     }
@@ -27,11 +33,9 @@ enum class ExportPortal(val label: String, val source: String) {
         val origin = origin(address) ?: return false
         val host = URI(origin).host
         return when (this) {
-            CARELINK -> listOf("minimed.eu", "minimed.com", "medtronic.com", "medtronic.eu")
-                .any { host == it || host.endsWith(".$it") }
+            CARELINK -> domains.any { host == it || host.endsWith(".$it") }
             CLARITY -> if (download) origin == url(country, region)
-                else listOf("dexcom.com", "dexcom.eu", "dexcom.jp")
-                    .any { host == it || host.endsWith(".$it") }
+                else domains.any { host == it || host.endsWith(".$it") }
         }
     }
 

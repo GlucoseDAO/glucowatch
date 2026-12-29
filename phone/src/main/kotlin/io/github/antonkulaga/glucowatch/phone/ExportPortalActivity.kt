@@ -25,11 +25,12 @@ import android.widget.Toast
 import androidx.webkit.JavaScriptReplyProxy
 import glucowatch.core.ExportPortal
 import glucowatch.core.HistoricalCsv
+import glucowatch.core.PortalLoginFill
 import glucowatch.core.Region
 import kotlinx.coroutines.*
 import kotlin.coroutines.CoroutineContext
 
-/** A manual portal with CSV capture. Sign-in and date selection stay manual. */
+/** A portal with CSV capture. A login the phone already holds is filled in; signing in and the dates stay manual. */
 open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
     private val scope = MainScope()
     private val handler = Handler(Looper.getMainLooper())
@@ -45,6 +46,21 @@ open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
     private var fitToScreen = true
     private val gestures = mutableMapOf<WebView, Long>()
     private lateinit var csvCapture: PortalCsvCapture
+    /** Fills the Dexcom login of the live connection on Dexcom's pages (D55). Null when the phone holds none. */
+    private val loginScript: String? by lazy {
+        val saved = PhoneSettingsStore(this).load()
+        if (portal != ExportPortal.CLARITY || saved.username.isBlank() || saved.password.isEmpty()) null
+        else PortalLoginFill.script(saved.username, saved.password, portal.domains)
+    }
+    /** The sign-in form can appear long after its page has loaded, or ask for the password in a second step. */
+    private val fillLogin = object : Runnable {
+        override fun run() {
+            val script = loginScript ?: return
+            if (::web.isInitialized) activeWeb().takeIf { it.parent != null && portal.permits(it.url.orEmpty(), country, region) }
+                ?.evaluateJavascript(script) { if (it == "true") status.text = "Your Dexcom login is filled in. Sign in, choose the dates above, then download the CSV." }
+            handler.postDelayed(this, 700)
+        }
+    }
     private var captureId: String? = null
     private var captureOrigin: String? = null
     private var expectedBytes = 0
@@ -169,6 +185,15 @@ open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
             addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
             putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.providers.downloads.documents/root/downloads"))
         }, REQUEST_CSV)
+    }
+
+    override fun onResume() { super.onResume(); if (::portal.isInitialized) { handler.removeCallbacks(fillLogin); handler.post(fillLogin) } }
+
+    override fun onPause() {
+        handler.removeCallbacks(fillLogin)
+        // A sign-in the site remembers is written out now, so the next download can still find it.
+        CookieManager.getInstance().flush()
+        super.onPause()
     }
 
     private fun activeWeb() = popupOrigins.keys.lastOrNull() ?: web

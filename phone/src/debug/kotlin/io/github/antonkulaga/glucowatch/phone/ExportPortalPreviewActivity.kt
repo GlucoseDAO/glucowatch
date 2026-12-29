@@ -11,6 +11,22 @@ class ExportPortalPreviewActivity : ExportPortalActivity() {
     override fun externalAddress(address: String): String = intent.getStringExtra("fixtureBase")?.let { base ->
         "$base/${if (intent.getStringExtra("portal") == "CARELINK") "pump" else "sensor"}?start=${intent.getStringExtra("start")}&end=${intent.getStringExtra("end")}"
     } ?: address
+    /** A sign-in form that appears late, then a page for a new password. It shows what the fields hold. */
+    private fun loginPage() = """
+        <!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:18px sans-serif;padding:24px">
+        <h2>Sign-in fixture</h2><div id="form"></div>
+        <button style="padding:16px" onclick="empty()">Empty the name</button> <button style="padding:16px" onclick="change()">New password page</button>
+        <p id="seen">waiting</p><p id="sent">not submitted</p>
+        <script>
+          const box=document.getElementById('form'); let n=0;
+          function form(html) { box.innerHTML='<form onsubmit="document.getElementById(\'sent\').textContent=\'SUBMITTED\';return false">'+html+'</form>'; }
+          function empty() { box.querySelector('[name=username]').value=''; }
+          function change() { form('<input name="username"><input type="password" name="old"><input type="password" name="fresh">'); }
+          setTimeout(()=>form('<input name="username"><input type="password" name="password">'),1500);
+          setInterval(()=>{document.getElementById('seen').textContent='fields: '+[...box.querySelectorAll('input')].map(e=>e.name+'='+(e.value||'empty')).join(', ')},300);
+        </script></body></html>
+    """.trimIndent()
+
     private fun syntheticCsv(): String {
         val carelink = intent.getStringExtra("portal") == "CARELINK"
         val start = LocalDate.parse(intent.getStringExtra("start"))
@@ -43,6 +59,8 @@ class ExportPortalPreviewActivity : ExportPortalActivity() {
         val carelink = intent.getStringExtra("portal") == "CARELINK"
         val popup = intent.getBooleanExtra("popup", false)
         val mode = intent.getStringExtra("mode") ?: if (popup) "popup" else "blob"
+        if (mode == "live") return view.loadUrl(address)
+        if (mode == "login") return view.loadDataWithBaseURL(address, loginPage(), "text/html", "utf-8", address)
         val csv = syntheticCsv()
         val html = """
             <!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1">
