@@ -391,3 +391,6 @@ Livia's six points, in her words where they decide:
 10. **Documented for users** (Livia: "log all the data in the documentation, we want users to know what is what"):
    every field and column of the PDF and CSV reports (heart rate, meal photo and food, bolus, basal, ICR, ISF and the
    rest) explained in `docs/export.md`, in plain words, with its unit and source.
+11. **Before the release with the report work** (astra, 655964102): export sensor only and pump only through the
+    screen, and check the saved files hold no phone notes, photos or heart rows. Open: the first stored-data check
+    took 129 s on the emulator after 360 meals were added at once (the test waits 120 s); cause unconfirmed.
