@@ -46,19 +46,19 @@ open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
     private var fitToScreen = true
     private val gestures = mutableMapOf<WebView, Long>()
     private lateinit var csvCapture: PortalCsvCapture
-    /** Fills the Dexcom login of the live connection on Dexcom's pages (D55). Null when the phone holds none. */
+    /** Fills the Dexcom login of the live connection on Dexcom's sign-in, and on no other page (D55). Null when the phone holds none. */
     private val loginScript: String? by lazy {
         // This page has its own process, which may have read the settings before the login was changed: read them anew.
         @Suppress("DEPRECATION") getSharedPreferences("settings", MODE_MULTI_PROCESS)
         val saved = PhoneSettingsStore(this).load()
         if (portal != ExportPortal.CLARITY || saved.username.isBlank() || saved.password.isEmpty()) null
-        else PortalLoginFill.script(saved.username, saved.password, portal.domains)
+        else PortalLoginFill.script(saved.username, saved.password, portal.signInOrigins(region))
     }
     /** The sign-in form can appear long after its page has loaded, or ask for the password in a second step. */
     private val fillLogin = object : Runnable {
         override fun run() {
             val script = loginScript ?: return
-            if (::web.isInitialized) activeWeb().takeIf { it.parent != null && portal.permits(it.url.orEmpty(), country, region) }
+            if (::web.isInitialized) activeWeb().takeIf { it.parent != null && pageOrigin(it) in portal.signInOrigins(region) }
                 ?.evaluateJavascript(script) { if (it == "true") status.text = "Your Dexcom login is filled in. Sign in, choose the dates above, then download the CSV." }
             handler.postDelayed(this, 700)
         }

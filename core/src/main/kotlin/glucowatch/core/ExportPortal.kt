@@ -13,6 +13,16 @@ enum class ExportPortal(val label: String, val source: String) {
         CLARITY -> listOf("dexcom.com", "dexcom.eu", "dexcom.jp")
     }
 
+    /**
+     * The exact addresses of the provider's sign-in, the only ones that may be given a saved login: narrower than what
+     * may be browsed. As Clarity's own sign-in button led there on 2026-12-29. CareLink's login is not held.
+     */
+    fun signInOrigins(region: Region): Set<String> = if (this == CARELINK) emptySet() else when (region) {
+        Region.OUS -> setOf("https://signup.dexcom.eu", "https://uam2.dexcom.eu", "https://uam2.dexcom.com")
+        Region.US -> setOf("https://signup.dexcom.com", "https://uam1.dexcom.com")
+        Region.JP -> setOf("https://signup.dexcom.jp", "https://uam.dexcom.jp")
+    }
+
     /** No wildcard for the whole web: only CSV-producing provider frames get the message channel. */
     fun captureOrigins(country: String, region: Region): Set<String> = when (this) {
         CARELINK -> domains

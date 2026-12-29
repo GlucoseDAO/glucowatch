@@ -8,15 +8,24 @@ import kotlin.test.assertTrue
 class PortalLoginFillTest {
     @Test
     fun aPasswordCannotLeaveItsString() {
-        val script = PortalLoginFill.script("a'b", "p\"a\\s\ns", listOf("dexcom.eu"))
+        val script = PortalLoginFill.script("a'b", "p\"a\\s\ns", setOf("https://signup.dexcom.eu"))
         assertTrue(script.contains(""""p\"a\\s\ns""""))
-        assertTrue(script.contains("""hosts = ["dexcom.eu"]"""))
+        assertTrue(script.contains("""origins = ["https://signup.dexcom.eu"]"""))
         assertFalse(script.contains("submit()"))
     }
 
     @Test
-    fun onlyDexcomsPagesTakeTheDexcomLogin() {
-        assertEquals(listOf("dexcom.com", "dexcom.eu", "dexcom.jp"), ExportPortal.CLARITY.domains)
-        assertFalse(ExportPortal.CARELINK.domains.any { it.contains("dexcom") })
+    fun onlyTheSignInAddressesOfTheRegionTakeTheLogin() {
+        for (region in Region.entries) {
+            val origins = ExportPortal.CLARITY.signInOrigins(region)
+            assertTrue(origins.isNotEmpty())
+            for (origin in origins) {
+                assertEquals(origin, ExportPortal.origin("$origin/connect/authorize?x=1"))
+                assertTrue(ExportPortal.CLARITY.permits(origin, "DE", region))
+            }
+            assertFalse(ExportPortal.CLARITY.url("DE", region) in origins)
+            assertTrue(ExportPortal.CARELINK.signInOrigins(region).isEmpty())
+        }
+        assertFalse(ExportPortal.origin("http://signup.dexcom.eu/") in ExportPortal.CLARITY.signInOrigins(Region.OUS))
     }
 }

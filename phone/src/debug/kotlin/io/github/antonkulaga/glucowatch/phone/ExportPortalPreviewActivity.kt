@@ -11,20 +11,33 @@ class ExportPortalPreviewActivity : ExportPortalActivity() {
     override fun externalAddress(address: String): String = intent.getStringExtra("fixtureBase")?.let { base ->
         "$base/${if (intent.getStringExtra("portal") == "CARELINK") "pump" else "sensor"}?start=${intent.getStringExtra("start")}&end=${intent.getStringExtra("end")}"
     } ?: address
-    /** A sign-in form that appears late, then a page for a new password. It shows what the fields hold. */
+    /** Dexcom's two sign-in steps as invented forms, one that appears late, and pages that must stay empty. It shows what the fields hold. */
     private fun loginPage() = """
-        <!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:18px sans-serif;padding:24px">
-        <h2>Sign-in fixture</h2><div id="form"></div>
-        <button style="padding:16px" onclick="reset()">Page that resets</button> <button style="padding:16px" onclick="change()">New password page</button> <button style="padding:16px" onclick="phone()">Phone number page</button>
+        <!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:16px sans-serif;padding:16px">
+        <h3>Sign-in fixture</h3><div id="form"></div><div id="keys"></div>
         <p id="seen">waiting</p><p id="sent">not submitted</p>
         <script>
-          const box=document.getElementById('form'); let n=0;
-          function form(html) { box.innerHTML='<form onsubmit="document.getElementById(\'sent\').textContent=\'SUBMITTED\';return false">'+html+'</form>'; }
-          function reset() { form('<input name="username">'); const e=box.querySelector('input'); e.addEventListener('input',()=>{ if(!e.wiped) { e.wiped=true; setTimeout(()=>{e.value=''},100); } }); }
-          function change() { form('<input name="username"><input type="password" name="old"><input type="password" name="fresh">'); }
-          function phone() { form('<input type="tel" id="tel-input-input" name="number" autocomplete="username">'); }
-          setTimeout(()=>form('<input name="username"><input type="password" name="password">'),1500);
-          setInterval(()=>{document.getElementById('seen').textContent='fields: '+[...box.querySelectorAll('input')].map(e=>e.name+'='+(e.value||'empty')).join(', ')},300);
+          const box=document.getElementById('form'), at=id=>document.getElementById(id);
+          const choice='<input type="radio" name="m" id="mat-radio-phone-button-input">phone <input type="radio" name="m" id="mat-radio-email-button-input" checked>email ';
+          const name='<input id="email-input" type="text">', secret='<input id="password" type="password">';
+          const account=n=>'<input id="usernameLogin" type="text" value="'+n+'">';
+          const pages={
+            'Name step': choice+name,
+            'Name step resets': choice+name,
+            'Phone chosen': choice.replace(' checked','').replace('button-input">phone','button-input" checked>phone')+name,
+            'Password step': account('Invented-User')+secret,
+            'Other account': account('someone-else')+secret,
+            'Not a sign-in': '<input name="username" autocomplete="username"><input type="password" name="password">',
+            'Newsletter': name,
+            'New password': account('invented-user')+secret+'<input type="password" id="again">'
+          };
+          function form(label) {
+            box.innerHTML='<form onsubmit="document.getElementById(\'sent\').textContent=\'SUBMITTED\';return false">'+pages[label]+'</form>';
+            if(label==='Name step resets') { const e=at('email-input'); let wiped=false; e.addEventListener('input',()=>{ if(!wiped) { wiped=true; setTimeout(()=>{e.value=''},100); } }); }
+          }
+          for(const label in pages) { const b=document.createElement('button'); b.textContent=label; b.style.padding='10px'; b.onclick=()=>form(label); at('keys').append(b,' '); }
+          setTimeout(()=>form('Name step'),1500);
+          setInterval(()=>{at('seen').textContent='fields: '+[...box.querySelectorAll('input:not([type=radio])')].map(e=>(e.id||e.name)+'='+(e.value||'empty')).join(', ')},300);
         </script></body></html>
     """.trimIndent()
 
@@ -63,11 +76,14 @@ class ExportPortalPreviewActivity : ExportPortalActivity() {
         if (mode == "live") {
             // Which fields the real page has and how long their text is; never the text.
             view.postDelayed(object : Runnable { override fun run() {
-                view.evaluateJavascript("[...document.querySelectorAll('input')].map(e=>[e.id,e.type,e.value.length,e.glucoTries||0,!!e.glucoTouched].join(' ')).join('; ')") { android.util.Log.i("PortalFields", it) }
+                view.evaluateJavascript("location.origin+location.pathname+' '+[...document.querySelectorAll('input')].map(e=>[e.id,e.type,e.value.length,e.glucoTries||0,!!e.glucoTouched].join(' ')).join('; ')") { android.util.Log.i("PortalFields", it) }
                 view.postDelayed(this, 2000) } }, 2000)
             return view.loadUrl(address)
         }
-        if (mode == "login") return view.loadDataWithBaseURL(address, loginPage(), "text/html", "utf-8", address)
+        if (mode == "login") {
+            val base = intent.getStringExtra("at") ?: address
+            return view.loadDataWithBaseURL(base, loginPage(), "text/html", "utf-8", base)
+        }
         val csv = syntheticCsv()
         val html = """
             <!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1">
