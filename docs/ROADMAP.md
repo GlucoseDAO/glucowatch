@@ -401,23 +401,3 @@ Livia's six points, in her words where they decide:
 12. **Livia's answers of 2026-12-29 (D56):** the phone keeps the CareLink password and fills it in; the second report
     screen drawing is accepted, a day counting complete at 80 % of 24 h, its coverage shown; the merged store and its
     exports carry the watch's and Strava's data too.
-
-## RM37 — A meal entered later, at the time it was eaten
-
-**State:** urgent (Livia, 2026-12-29 15:2x CET, message 656236640)
-**Owner:** builder
-
-Livia: "I need to be able to enter food historically: if I ate at 10 and now is 13, I should be able to enter it
-still." The meal editor takes the time it is saved. Livia's design (D56): two choices only, "now" (the default) or
-"select date", which gives a date and a time. The forecast, the
-reports and the analysis then use that time. One field more, folded so the quick path stays as it is (D28).
-
-## RM38 — One download progress for a whole update
-
-**State:** after RM36
-**Owner:** builder
-
-Livia, 2026-12-29 (656285611): "When I download multiple updates, like from 0.1.48 to 0.1.50, it should show
-downloading for the whole package. Now I saw it show a download for every part." The full build's updater
-(`core/.../update/WatchRelease.kt` and its phone screens) shows one progress per file (phone app, watch app, face);
-it should show one progress for the whole update, and fetch only the newest version, never the ones between.
