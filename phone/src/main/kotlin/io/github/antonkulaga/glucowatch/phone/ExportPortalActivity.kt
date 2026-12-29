@@ -149,6 +149,7 @@ open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
             try { withContext(Dispatchers.IO) { ReportFiles.ensureLayout(this@ExportPortalActivity) } }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { status.text = "Cannot prepare Downloads/GlucoPhone: ${e.message}"; return@launch }
+            ReportPerson.forgetOtherSession(this@ExportPortalActivity, portal, savedLogin?.first)
         if (preferExternalBrowser()) {
             val dialog = android.app.AlertDialog.Builder(this@ExportPortalActivity).setTitle("${portal.label}: dates to select")
                 .setMessage("${targetDates()}\nInclude both dates.\n\nSelect this interval on the site, then download the English CSV data export. These dates also remain visible when you return to GlucoPhone.")

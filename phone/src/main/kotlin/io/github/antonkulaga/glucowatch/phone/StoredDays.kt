@@ -49,6 +49,8 @@ internal class StoredDays(private val context: Context) {
             if (from == null || until == null) null else from..until
         }
 
+    fun hasFiles(settings: PhoneSettings, portal: ExportPortal) = files(settings, portal).isNotEmpty()
+
     /** The days of [days] that a site has given whole. */
     fun given(settings: PhoneSettings, days: List<DayCoverage>, zone: ZoneId = ZoneId.systemDefault()): Map<ExportPortal, Set<LocalDate>> =
         ExportPortal.entries.associateWith { portal -> DayCoverage.given(days.map { it.day }, files(settings, portal), zone) }

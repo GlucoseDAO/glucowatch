@@ -1,0 +1,48 @@
+package io.github.antonkulaga.glucowatch.phone
+
+import android.content.Context
+import android.webkit.CookieManager
+import android.webkit.WebStorage
+import glucowatch.core.ExportPortal
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
+
+/**
+ * Whose reports this phone holds. The history belongs to one set of connections (Dexcom, Nightscout, live CareLink), and the CareLink
+ * Personal login for reports can be changed without changing any of them. The name whose file came first is remembered, as a fingerprint;
+ * before another name downloads into the same history the person is asked once whether it is the same patient. The password is in no key.
+ */
+internal class ReportPerson(private val context: Context) {
+    private val prefs = context.getSharedPreferences("report-person", Context.MODE_PRIVATE)
+    private fun key(settings: PhoneSettings) = ExerciseHistoryStore(context).accountKey(settings)
+
+    /** Whether [settings] name somebody else than the one whose pump files are here, or files are here that came without a name. */
+    fun unsure(settings: PhoneSettings): Boolean {
+        val name = settings.reportPerson
+        if (name.isEmpty()) return false
+        val known = prefs.getString(key(settings), null) ?: return StoredDays(context).hasFiles(settings, ExportPortal.CARELINK)
+        return known != name
+    }
+
+    /** The person said it is the same patient, or the first file came in under this name. */
+    fun confirm(settings: PhoneSettings) {
+        if (settings.reportPerson.isNotEmpty()) prefs.edit().putString(key(settings), settings.reportPerson).commit()
+    }
+
+    companion object {
+        /**
+         * A site may remember who signed in last. When the saved login of [portal] is another one now, that session is forgotten before the
+         * page opens, or the next file would be the earlier patient's. Runs in the page's own process, which has its own cookies.
+         */
+        suspend fun forgetOtherSession(context: Context, portal: ExportPortal, name: String?) {
+            if (name.isNullOrBlank()) return
+            val prefs = context.getSharedPreferences("portal-session", Context.MODE_PRIVATE)
+            val now = DebugDefaults.fingerprint(name.trim().lowercase())
+            if (prefs.getString(portal.name, null) == now) return
+            suspendCancellableCoroutine<Unit> { done -> CookieManager.getInstance().removeAllCookies { if (done.isActive) done.resume(Unit) } }
+            WebStorage.getInstance().deleteAllData()
+            CookieManager.getInstance().flush()
+            prefs.edit().putString(portal.name, now).commit()
+        }
+    }
+}

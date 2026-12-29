@@ -103,6 +103,9 @@ data class PhoneSettings(
 
     val accountKey get() = keyOf(source)
 
+    /** The CareLink Personal login for reports as a fingerprint of its name, empty without one. A new password changes nothing. */
+    val reportPerson get() = carelinkUsername.trim().lowercase().let { if (it.isEmpty()) "" else DebugDefaults.fingerprint(it) }
+
     /** Includes pump selections: changing one must invalidate the watch's relayed history too. */
     val configurationKey get() = (listOf(accountKey) + extras.map(::keyOf)).joinToString("|")
 

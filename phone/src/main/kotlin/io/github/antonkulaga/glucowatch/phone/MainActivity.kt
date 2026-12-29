@@ -1008,6 +1008,21 @@ open class MainActivity : Activity() {
         return plan.collection.next
     }
 
+    /** Another CareLink name than the one whose files are here: the same patient, or somebody whose data must not be mixed in. */
+    private fun askWhoseReport(plan: HistoryExport) {
+        if (personDialog?.isShowing == true) return
+        historyStatus?.text = "Waiting for your answer: whose CareLink login is this?"
+        renderHistory()
+        personDialog = AlertDialog.Builder(this).setTitle("Is this the same person?")
+            .setMessage("Your CareLink login is now ${plan.settings.carelinkUsername}. The pump data on this phone came with another login, or before one was saved.\n\nReports on this phone are for one person.")
+            .setPositiveButton("Same person") { _, _ -> if (validPlan(plan)) { ReportPerson(this).confirm(plan.settings); continueHistoryDownload() } }
+            .setNegativeButton("Another person") { _, _ ->
+                historyStatus?.text = "Nothing was downloaded. For another person, first change the sensor and pump connections in Connect to theirs, or put the earlier CareLink login back."
+                renderHistory()
+            }.setCancelable(false).show()
+    }
+    private var personDialog: AlertDialog? = null
+
     private fun continueHistoryDownload() {
         if (historyWriting || historyInputPlan != null || historyLookups.values.any { it.isActive }) return
         val plan = historyExport ?: return
@@ -1027,6 +1042,7 @@ open class MainActivity : Activity() {
             scope.launch { finishHistoryExport(useCache = false) }
             return
         }
+        if (portal == ExportPortal.CARELINK && ReportPerson(this).unsure(plan.settings)) { askWhoseReport(plan); return }
         historyInputPlan = plan; historyPortalSource = portal.source
         ExportDiagnostics.event(this, "portal_open", portal)
         val target = plan.collection.target(portal) ?: ExportDates(plan.window.start, plan.window.end)
@@ -1050,7 +1066,8 @@ open class MainActivity : Activity() {
             current.configurationKey == plan.settings.configurationKey &&
                 current.region == plan.settings.region && current.username == plan.settings.username &&
                 current.keyOf(LinkSource.CARELINK) == plan.settings.keyOf(LinkSource.CARELINK) &&
-                current.carelinkCountry == plan.settings.carelinkCountry
+                current.carelinkCountry == plan.settings.carelinkCountry &&
+                (plan.settings.reportPerson.isEmpty() || current.reportPerson == plan.settings.reportPerson)
         }
 
     private fun importPortalFile(file: File) {
@@ -1143,6 +1160,7 @@ open class MainActivity : Activity() {
                         HistoricalCsv.parse(text, portal.source, zone, order).let { all ->
                             ExerciseHistoryStore(this@MainActivity).save(all, plan.settings)
                             storedDays.added(plan.settings, portal, all)
+                            if (portal == ExportPortal.CARELINK) ReportPerson(this@MainActivity).confirm(plan.settings)
                             HistoryImports.added()
                         }
                 }
@@ -2881,7 +2899,7 @@ open class MainActivity : Activity() {
             carelinkFields.forEach(::addView)
             addView(label("CareLink login for reports (optional)")); addView(carelinkUsername); addView(carelinkPassword)
             addView(passwordToggle(carelinkPassword, "Show CareLink password"))
-            addView(hint("The login of CareLink Personal, the patient's own account. It is filled in on CareLink's sign-in when you download a report; you still solve the captcha and press Sign in. It stays in this phone's private storage and is never sent to the watch. It is saved when you leave this page. Empty both to remove it."))
+            addView(hint("The login of CareLink Personal, the patient's own account. It is filled in on CareLink's sign-in when you download a report; you still solve the captcha and press Sign in. It stays in this phone's private storage and is never sent to the watch. It is saved when you leave this page. Empty both to remove it. Reports on this phone are for one person: after a change of the name you are asked whether it is still the same one."))
             addView(label("Latest device"))
             addView(hint("Combined exports start on this day unless you allow incomplete data. Sensor-only or pump-only exports can use earlier dates."))
             addView(latestDevice)

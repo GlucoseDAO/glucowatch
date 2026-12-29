@@ -39,6 +39,7 @@ class ExportPortalPreviewActivity : ExportPortalActivity() {
           }
           for(const label in pages) { const b=document.createElement('button'); b.textContent=label; b.style.padding='10px'; b.onclick=()=>form(label); at('keys').append(b,' '); }
           setTimeout(()=>form('Name step'),1500);
+          const session=document.createElement('p'); session.textContent='session: '+(document.cookie||'none'); document.body.append(session); document.cookie='signedin=yes; max-age=86400; path=/';
           setInterval(()=>{at('seen').textContent='fields: '+[...box.querySelectorAll('input:not([type=radio])')].map(e=>(e.id||e.name)+'='+(e.value||'empty')).join(', ')},300);
         </script></body></html>
     """.trimIndent()
