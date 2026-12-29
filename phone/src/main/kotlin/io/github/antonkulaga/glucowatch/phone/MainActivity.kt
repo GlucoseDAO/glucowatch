@@ -3901,8 +3901,12 @@ open class MainActivity : Activity() {
             val read = try {
                 withContext(Dispatchers.IO) {
                     val now = System.currentTimeMillis()
-                    glucowatch.core.ChartHistory.of(ExerciseHistoryStore(this@MainActivity).load(state.settings, now - PhoneRepository.HISTORY_HOURS * 3_600_000L, now + 1) {
-                        it.kind == ExportRow.KIND_GLUCOSE || it.kind == ExportRow.KIND_BOLUS || it.kind == ExportRow.KIND_MEAL
+                    // What the person removed stays removed, and what they logged here is drawn from the log itself.
+                    val owner = PhoneTracks(this@MainActivity).owner(state.settings)
+                    val removed = PhoneTracks(this@MainActivity).store.refresh().tombstones.filter { it.owner == owner }
+                    glucowatch.core.ChartHistory.of(ExerciseHistoryStore(this@MainActivity).load(state.settings, now - PhoneRepository.HISTORY_HOURS * 3_600_000L, now + 1) { row ->
+                        val signal = when (row.kind) { ExportRow.KIND_GLUCOSE -> "glucose"; ExportRow.KIND_BOLUS -> "bolus"; ExportRow.KIND_MEAL -> "carbs"; else -> null }
+                        signal != null && row.source != "phone_log" && removed.none { it.hides(owner, signal, row.timeMillis) }
                     })
                 }
             } catch (e: CancellationException) { throw e }
