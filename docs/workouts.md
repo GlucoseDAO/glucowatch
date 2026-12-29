@@ -188,7 +188,7 @@ setting disables HR zones. **Pace zones** also accepts five editable min:sec bou
 the reviewed defaults are 6:45, 7:11, 7:40, 8:33 and 9:56 min/km.
 These are the user's report settings, not inferred physiological thresholds or Strava results.
 
-Ordinary **Export data → Include imported activities** defaults on for new export choices and applies independently of the
+Ordinary **Export data → More options → Include workouts from Strava and other imports** defaults on and applies independently of the
 sensor/pump selection and CSV/PDF format. PDF daily charts mark the workout interval
 on glucose, bolus and basal panels, add an HR/GAP graph on exercise days, and append enlarged
 workout pages clipped to the selected report dates. General reports keep their weekly

@@ -5,7 +5,9 @@ import kotlinx.serialization.json.JsonObject
 import java.time.ZoneOffset
 import java.util.Base64
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -180,5 +182,17 @@ class CareLinkExportCacheTest {
         val watch = MapCache()
         SourceSync(watch, transport, retainMs = SourceSync.DAY_MS).fetch(SourceAccount.CareLink(MemoryLogin(token)), 6, now)
         assertNull(watch.map[SourceSync.CARELINK_EXPORT])
+    }
+
+    @Test fun theFileIsTheTextWithItsMarkRowByRow() {
+        val rows = (1..300).map { ExportRow(it * 60_000L, ExportRow.SOURCE_CARELINK, ExportRow.KIND_OTHER, carbsG = it / 10.0, detail = "{\"a\":\"ü, $it\"}") }
+        val file = java.io.File.createTempFile("export", ".csv")
+        try {
+            listOf(rows, emptyList()).forEach {
+                ExportCsv.writeFile(it, ZoneOffset.UTC, file)
+                val text = ExportCsv.write(it, ZoneOffset.UTC)
+                assertContentEquals(ExportCsv.bytes(text), file.readBytes()); assertTrue(text.endsWith("\n")); assertFalse(text.endsWith("\n\n"))
+            }
+        } finally { file.delete() }
     }
 }

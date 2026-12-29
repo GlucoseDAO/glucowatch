@@ -82,17 +82,23 @@ first 120 minutes; its scores do not establish accuracy at 240 minutes.
 
 ## Accessible models
 
-With no key or imported model, the watch and phone use **Linear trend** (`linear`), which the phone's
-chart and Model tab label **Linear trend (simple)**.
+With no imported model the phone starts on **Koopman (EDMD)** (`koopman`). The watch starts on the phone's forecast when the
+phone is its source, otherwise on Koopman. A forecast the person picked is never replaced, by an update or by a screen that
+turns the forecast on (D53, `ForecastStart`). Koopman needs an hour of readings without a gap; until then the apps say so and draw
+no forecast. The phone's chart and Model tab label the simple line **Linear trend (simple)**.
 
-**One tap on the phone.** While the forecast is Linear trend, or the imported model is missing, Today and the
+Until 0.1.50 both apps started on Linear trend. After the update the phone leaves it unless it was picked there; the watch
+leaves it only where its forecast was off, since an older watch app did not note who chose it. That assumes nobody
+picked Linear trend there and then hid the forecast; whoever did has to pick it once more.
+
+**One tap on the phone.** While the forecast is a built-in one, or the imported model is missing, Today and the
 Model tab show the card **Use our forecast model**: KronLSTM R.80, about 41 MB. **Download and use** downloads its
 two graphs with a progress bar, checks them on the phone and makes the model the forecast; no key is needed, and
 nothing is fetched before the tap. **Cancel** stops it at any point, during the check too, and what was fetched
 stays: **Resume download** (or **Check and use**) goes on from there, also after the app was closed. A download
 that was stopped, or overtaken by another choice of model, never changes the forecast. Each graph is compared
 with the SHA-256 the Hub lists for it. **Not now** puts the card on Today aside; the Model tab keeps it. With
-another model imported and Linear trend chosen, the card is not shown. `scripts/default_model_check.py` runs
+another model imported and a built-in forecast chosen, the card is not shown. `scripts/default_model_check.py` runs
 the whole path on the emulator with demo data.
 
 Supplying a GlucoseDao key enables automatic download, validation and selection of **KronLSTM R.80**
@@ -109,8 +115,8 @@ Revisions below are the `main` commits read on 2026-10-12. Pasting `owner/repo@r
 keeps that commit. W38.2 and W34.2 use the same ten-channel contract as W38.7, so the
 GlucoseDao list offers all three.
 
-- **Linear trend** — id `linear`. Least-squares line through the last 20 minutes. This is the forecast that runs with no imported model.
-- **Koopman (EDMD)** — id `koopman`. A fixed linear operator on a lifted state of the last hour (twelve 5-minute readings plus quadratic terms of level, velocity and acceleration), applied once per 5-minute step. Its coefficients are Kotlin source in `KoopmanCoefficients.kt`, fitted offline by ridge regression on the 1,356 training people of MetaboNet 1.1 (the operator was first fitted on 30 simulated patients; the real-data refit lowered MARD on 165 held-out people from 12.7 / 21.7 / 29.8 % to 12.1 / 20.9 / 29.4 % at 30 / 60 / 120 min, against 16.3 / 31.5 / 55.6 % for the linear trend). Only the coefficients come from that data. It returns no forecast when a reading is missing in the last hour, forecasts at most 120 minutes, and drifts towards a typical level over hours. It shows no uncertainty band until one is calibrated on real data.
+- **Linear trend** — id `linear`. Least-squares line through the last 20 minutes.
+- **Koopman (EDMD)** — id `koopman`. A fixed linear operator on a lifted state of the last hour (twelve 5-minute readings plus quadratic terms of level, velocity and acceleration), applied once per 5-minute step. This is the forecast that runs with no imported model. Its coefficients are Kotlin source in `KoopmanCoefficients.kt`, fitted offline by ridge regression on the 1,356 training people of MetaboNet 1.1 (the operator was first fitted on 30 simulated patients; the real-data refit lowered MARD on 165 held-out people from 12.7 / 21.7 / 29.8 % to 12.1 / 20.9 / 29.4 % at 30 / 60 / 120 min, against 16.3 / 31.5 / 55.6 % for the linear trend). Only the coefficients come from that data. It returns no forecast when a reading is missing in the last hour, forecasts at most 120 minutes, and drifts towards a typical level over hours. It shows no uncertainty band until one is calibrated on real data.
 - **KronLSTM R.80** — `GlucoseDao/WHAT_IF_FORECAST-KronLSTM-R.80-10h-planned_bolus-physio_consistency`, verified revision `dce2aea195aedd6cd750d813ca3506a1e35ecdc6` on 2026-11-04. The version 3 bundle imports `history.onnx` and `decode.onnx` together, with metadata from the same commit. All memory outputs are read in one history call. New readings append to memory; corrected inputs or a different history stretch replay it from zero. `config.example.yaml` selects this model.
 - **Timestral R.81** — `GlucoseDao/WHAT_IF_FORECAST-Timestral_28M-R.81-2h-announced_meals-physio_consistency`, verified revision `13bded1cc868e8e64009c36c0340fd1dd851ce8f` on 2026-11-04. Its `history`/`future` tensors and `glucose_mgdl` output use physical units. Persisted scalers must not be applied a second time.
 - **CITRAS** — `GlucoseDao/CITRAS-full-1e-4-cov-lossmard-ctx864-futureallchannels-fdrop0-upperbound-mv1-s42`, revision `267db866277860b81d9f53229de7547c9557d0eb`. Published 2026-09-19, files last updated 2026-10-03. Forecast export with persisted scalers. The live app withholds future glucose, insulin and carbs. Shortcut name: CITRAS.

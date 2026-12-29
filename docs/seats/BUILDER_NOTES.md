@@ -1937,3 +1937,90 @@ Next emulator command file is cmd-214; no job of mine runs except the build abov
 - **Next:** the forecast default (D53, the lead's 655615114): the phone starts on the GlucoseDAO model when downloaded, else Koopman; the watch on the phone's
   forecast when the phone is its source, else Koopman; a chosen forecast is never replaced (check `SettingsActivity` `EXTRA_FORECAST`). Then the pump-stop sectors and RM34.
 - Worktrees of mine left: `crash` (landed, can go), `forecast-wait` (in use). Keep `fdroid-0.1.32` and `install-watch` for the next release.
+
+## State on 2026-12-28, 15:20 CET: 0.1.50 published
+
+- **0.1.50 (55) is out** since 15:17 CET ([release](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.50); not a draft, Latest, 7 files, checksums as built), on the
+  lead's word (655788752) after gluco-astra's clear (655788484). `full-v0.1.50` on [9cf51e2](https://github.com/GlucoseDAO/glucowatch/commit/9cf51e2a806b1cfedd8b5f7e9188dbf986b48761), `v0.1.50` on the F-Droid commit
+  [04b09b8](https://github.com/GlucoseDAO/glucowatch/commit/04b09b89eab2a3dde3bd3742bcfab27dae149d4b). Five compares pass. `check_builds.py` passes too, but was run only after publishing:
+  `full-both-nocheck.sbatch` leaves it out, so run it on the signed files before the tags. Next version commit 55 to 56, "0.1.51".
+- **The missing forecast on the watch (Livia; D54), replaces the plan above:** the phone waits at most 3 s for the current forecast (`WatchAnswer.FORECAST_BRIEFLY_MS`), else sends its last
+  finished one, whose first point is the reading it was made from (`core/.../link/EarlierForecast.kt`); older watch apps reject that. The watch draws it for one more
+  reading (`GlucoseState.earlier`). Alarms and accuracy checks read only `prediction`, which is current only when it came fresh and unmarked in the latest answer (gluco-astra's
+  hold: a dose on the same reading). No extra requests from the watch. Old branch `fix/forecast-wait` is superseded.
+- **Consequence:** when the phone needs more than 3 s, the watch's own forecast alarms have no forecast to read. It is in the release notes.
+- **Cause of the slow forecast still unknown.** Livia's 0.1.48 logs of 28 Dec (655770779): 105 of 131 answers without one after 25 s, battery saver on throughout. The `answer` line now
+  says how often the model ran, how long it waited and took, processor time, cores and screen: read it in Livia's next log. If a run takes longer than the gap
+  between readings, the watch still goes blank.
+- **Tests:** `$DATA_ROOT/jobs/second-request/`: `check.py` (paired emulators, `files/forecast-takes-ms` slows the phone, debug builds only), `pics.py` (tile and face, late forecast),
+  `sheet.py` (pictures side by side, marked as invented). Text on the small tile's last line loses its first digit at the round edge when it is longer than "22.2 in 59 min".
+- **Next:** the forecast default (D53), then the face after an update, the pump-stop sectors and RM34, as above.
+- Worktrees: `forecast-wait` (landed, kept for its debug builds until Livia confirms), `basal`, `analysis` (landed). Keep `fdroid-0.1.32` and `install-watch`.
+
+## State on 2026-12-28, 20:20 CET: forecast default landed, Demo data fix in review
+
+- **Forecast default (D53) is on main** (e3acdca, `core/.../ForecastStart.kt`), out with the next release. A tap on the forecast already checked is a pick. An updated watch keeps a Linear
+  that was on, since older versions did not note who chose it.
+- **Watch face after an update:** measured on an emulator with the published versions (`jobs/forecast-default/face_gap.py`): glucose stayed in seven of eight installs, black for under 2 s in one.
+  None of the lead's three places can empty the face. Why Livia's real watch was empty for hours is still unknown; ask for the log of that hour, sent before a restart.
+- **Demo data on a new watch:** branch `fix/demo-choice` (0937e89, worktree `demo-choice`), tests pass, second review asked of gluco-astra (655858422); the lead merges. Only a tap on
+  Demo data turns the demo on, and the app's first screen says DEMO. Test: `jobs/forecast-default/demo.py`.
+- **Next, picture first:** the watch app's chart writes the rate of every temporary basal, also when it did not change (the demo sets 0.8 U/h every 30 min; a loop that sets one every few minutes
+  should look as bad, not checked), and a dose at the left rim is clipped. Plan: the rate only where it changes. `ChartRenderer.kt`, `basalSectors` in `TempBasal.kt`; look at the phone's chart too.
+- **Then:** the lead's 655612086 (delete my landed branches), manual pump stops as sectors, the CareLink CSV report (RM34).
+- **Builds: use `jobs/local-gradle.sbatch COMMIT OUTDIR TASK…`**, 2.5 minutes. It builds a commit on the node's own disk, because /data was so slow that AAPT2 timed out twice. First
+  `git archive -o jobs/local-src/COMMIT.tar COMMIT` (full hash). The tools come from `jobs/local-src/tools.tar`; run `pack-tools.sbatch` again (45 minutes) when a dependency or the SDK changes.
+  `iotdb-gradle.sbatch` still builds on /data. No release was built the new way yet.
+- **One emulator, one script:** `jobs/forecast-default/one.sbatch AVD PORT PACKAGE SERVERPORT SCRIPT APK`, with `common.py` (settings as files, taps by text, made-up Nightscout).
+
+## State on 2026-12-29, 03:05 CET: reports must work by 31 December (RM36, D55)
+
+- **On main:** the meal photo that survives turning the phone (ae0f924) and the export fix ([b27a674](https://github.com/GlucoseDAO/glucowatch/commit/b27a674)): CSV written to disk, files survive a restart, a failure
+  says why, export log in Share logs. Neither is released; the lead asked Livia to say "release" for 0.1.51. **Cause on Livia's phone unconfirmed**: we reproduced their description with little
+  memory only; their Share logs are asked for (655923599).
+- **Report branch `feat/report-heart-food`** (worktree `report-heart-food`): heart rate and meals page, new CSV columns, field guide in `docs/export.md`. gluco-astra holds the merge
+  (655950246): phone meals and heart rate leaked into sensor-only and pump-only reports (fixed in core `ReportBody.of`, needs the answer to 655950246), and the 90-day report with 360 photos is not
+  measured yet. Test `photos90.py`: job 7060300 before and 7060303 after the PDF is written straight to its file.
+- **Login filled in, branch `feat/portal-login`** (worktree `portal-login`): Dexcom only. Works on the test page. On Dexcom's real page the name field stayed empty while the screen said "filled in";
+  retry written, being tested (`login.py`, uses the `.env` test login, prints no value). Dexcom's sign-in: choose "Email or username", name, Next, then the password on another page.
+  **The app has no CareLink password** (it keeps only a token): Livia asked in 655942270 whether to save one; default without an answer is the phone's password manager, untested on CareLink.
+  Still to do there: `docs/export.md` lines 18 and 30, Android autofill in the page, whether the page keeps a session between downloads.
+- **New report screen:** second drawing 655948225, gluco-astra satisfied, **waits for Livia's yes** (also: when does a day count as complete). When built, also: the same export repeated opens no site
+  and still shows the gap; the saved screen replaces the sign-in steps; both ends of the local day; spoken status per day; large text. Drawing: `jobs/export-mock/mock2.py`.
+- **Tests:** `$DATA_ROOT/jobs/export-fail/`, run with `par.sbatch AVD EVENPORT PACKAGE SERVERPORT SCRIPT APK` (several at once: different ports). Build with `local-gradle.sbatch` on
+  `--partition=GPUrequeue --account=cluster --constraint=gpu`, 3.5 minutes.
+- **After the export work:** the lead's 655920267 (temporary basals and four dual boluses in Livia's CareLink log, kept off GitHub), then the list of the day before.
+
+## State on 2026-12-29, 05:03 CET: report in main, Dexcom login in main
+
+Replaces the report and login points of 03:05; the rest there stands.
+
+- **Report branch: merged** (3e07b0a). 90 days with 360 photos and heart rate every minute save at 192 and 96 MB; at 64 MB the app says memory ran out. Sensor-only and pump-only exports, run
+  through the screens (`single.py`), hold no phone meals, notes, photos or heart rate: the check asked for before the release is done (655967495).
+- **Dexcom login, `feat/portal-login` [85773ae](https://github.com/GlucoseDAO/glucowatch/commit/85773ae): cleared by gluco-astra (655972915) and merged.** The name only at `signup.dexcom.*`, the password only at
+  `keycloak-prod.dexcom.*` and only for the saved account; each step has its own script (`PortalLoginFill`, `ExportPortal.signIn`). Seen on the real European pages up to the password, never past
+  Log in. Not seen: the US and Japanese password pages, sign-in and download after it, CareLink with a password manager, a real phone. If Dexcom changes its pages, the fields just stay empty.
+- **Slow first look at stored data:** 12 s with 7 days and 28 meals, 129 s with 90 days and 360 meals, about 2 to 7 s later. Likely cause, read in the code and not measured:
+  `PhoneTracks.syncManual` commits meals one by one, and each commit replays the store. The meals and the heart rate grew together in the tests, so they are not told apart.
+- **Livia's CareLink log to 28 December:** read right, three temporary basals and one dual bolus (answered in 655956180); the lead waits for Livia's check on the analysis screen.
+- **Waits on Livia:** the drawing of the new report screen, when a day is complete, the CareLink password, "release" for 0.1.51, their Share logs.
+- **Tests:** `photos90.py`, `single.py`, `login.py` in `jobs/export-fail/`. When a test prints nothing for minutes, the tool that reads the screen has hung: `peek.sh` takes a picture; start it again.
+
+## State on 2026-12-29, 18:40 CET: everything Livia asked for is written; the report branch is in review
+
+Replaces the "waits on Livia" and report-screen points of 03:05 and 05:03.
+
+- **Livia's answers (D56):** a day is complete from 80 % of its 24 hours; save the CareLink password; food is entered "now" or with a date and time; watch and Strava data go into the files.
+  **No release of 0.1.51 until Livia has checked everything and agrees** (656263954). No new background work of any kind (656267519).
+- **On main:** food eaten earlier (8a4e366) and one download count for a whole update (c4387c7, `extra.lock` at 34e5902). For the release the untracked `extra` checkout must be moved to 34e5902.
+- **Branch `feat/report-screen`** (worktree `report-screen`, pushed): report screen with calendar, downloads in the Home chart, CareLink login, watch and Strava data, guides. The lead merges when
+  gluco-astra lifts the hold. Its findings, all fixed there:
+  - A day counts as given only when one file covers it (`DayCoverage.given`, spans kept in `StoredDays`), never because it was asked for. Quiet pump hours count only inside a file.
+  - Reports on one phone are for one person (`ReportPerson`): after a change of the CareLink name the app asks before stored data is read. The page signs out when the saved name changes or goes.
+- **Tests** in `$DATA_ROOT/jobs/export-fail/`, build with `bg.sh BRANCH OUTDIR TASKS`: `report-screen.py`, `partial.py`, `person.py`, `chart.py`, `strava.py` (makes a FIT file), `carelink-login.py`,
+  `pump-login.py`, `long.py` (90 days, app closed midway), `update.py`, `moved.py`. The one failure of `carelink-login.py` is a cookie button the site no longer shows.
+  In a test, `tap('Pump')` also matches "Pump and sensor": compare the whole text.
+- **Not seen on real hardware or real accounts:** a CareLink sign-in to its end, Clarity's download after it, "Install on watch" with the new count. Livia's to check.
+- **Known and left:** on the night the clocks go back Clarity's repeated hour is read as the first one twice, so a false one-hour gap is named (`HistoricalCsv.kt`, `atZone`). A sensor put on in the
+  middle of the first day asked for is asked for again each time. Whose file a hand import is, the app cannot tell.
+- **After the release:** labels on the watch app's chart (picture first), my landed branches and worktrees (lead, 655612086), manual pump stops as sectors, the slow first look at stored data.

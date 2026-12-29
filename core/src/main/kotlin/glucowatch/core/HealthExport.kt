@@ -48,6 +48,8 @@ data class ExportRow(
     val pumpIsfMgdlPerU: Double? = null,
     val pumpIcrGPerU: Double? = null,
     val bolusId: String? = null,
+    /** Only while a file is made: what the phone's food log knows of this meal. Never stored with the row. */
+    val meal: ReportMealDetail? = null,
 ) {
     /**
      * A row that says insulin delivery was stopped. Until 0.1.47 a MiniMed 720G's marker with `deliverySuspended=false`
@@ -310,16 +312,34 @@ object ExportCsv {
         "carbs_g", "basal_rate_u_per_h", "basal_percent", "duration_min", "percent_of_profile",
         "iob_u", "value", "value_unit", "marker_type", "detail",
         "pump_isf_mgdl_per_u", "pump_icr_g_per_u", "bolus_id",
+        "heart_rate_bpm", "meal_name", "carbs_from", "fat_g", "protein_g", "energy_kcal", "meal_weight_g", "meal_photos", "meal_note",
     )
 
     private val UTC = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneId.of("UTC"))
     private val LOCAL = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSXXX")
 
-    fun write(rows: List<ExportRow>, zone: ZoneId): String {
+    fun write(rows: List<ExportRow>, zone: ZoneId): String = StringBuilder().also { write(rows, zone, it) }.toString()
+
+    /** The file as Excel opens it, row by row: 90 days held whole, several times over, closed the phone app for want of memory. */
+    fun writeFile(rows: List<ExportRow>, zone: ZoneId, file: java.io.File, heart: List<HeartSample> = emptyList()) = file.outputStream().use { out ->
+        out.write(BOM); out.bufferedWriter(Charsets.UTF_8).also { write(rows, zone, it, heart) }.flush()
+    }
+
+    /** [heart] is a row a minute, 130,000 in 90 days: each is made as it is written, never held as a list of rows. */
+    private fun write(rows: List<ExportRow>, zone: ZoneId, out: Appendable, heart: List<HeartSample> = emptyList()) {
         val local = LOCAL.withZone(zone)
-        val body = rows.sortedWith(ROW_ORDER).joinToString("\n") { row ->
+        out.append(COLUMNS.joinToString(",")).append('\n')
+        val minutes = heart.sortedBy { it.timeMillis }; var next = 0
+        fun heartUntil(time: Long) { while (next < minutes.size && minutes[next].timeMillis < time) line(ExportRow(minutes[next].timeMillis, "body", KIND_HEART), local, out, minutes[next++].bpm) }
+        rows.sortedWith(ROW_ORDER).forEach { row -> heartUntil(row.timeMillis); line(row, local, out) }
+        heartUntil(Long.MAX_VALUE)
+    }
+
+    const val KIND_HEART = "heart_rate"
+
+    private fun line(row: ExportRow, local: DateTimeFormatter, out: Appendable, bpm: Int? = null) {
             val instant = Instant.ofEpochMilli(row.timeMillis)
-            listOf(
+            out.append(listOf(
                 UTC.format(instant),
                 local.format(instant),
                 row.timeMillis.toString(),
@@ -348,15 +368,13 @@ object ExportCsv {
                 row.markerType.orEmpty(),
                 row.detail.orEmpty(),
                 num(row.pumpIsfMgdlPerU), num(row.pumpIcrGPerU), row.bolusId.orEmpty(),
-            ).joinToString(",") { csvField(it) }
-        }
-        return COLUMNS.joinToString(",") + "\n" + body + if (body.isEmpty()) "" else "\n"
+                bpm?.toString().orEmpty(), row.meal?.name.orEmpty(), row.meal?.takeIf { it.carbs > 0 }?.origin?.words.orEmpty(), num(row.meal?.fat), num(row.meal?.protein),
+                num(row.meal?.kcal), num(row.meal?.mass), row.meal?.photos?.size?.toString().orEmpty(), row.meal?.note.orEmpty(),
+            ).joinToString(",") { csvField(it) }).append('\n')
     }
 
-    fun bytes(text: String): ByteArray {
-        val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
-        return bom + text.toByteArray(Charsets.UTF_8)
-    }
+    private val BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+    fun bytes(text: String): ByteArray = BOM + text.toByteArray(Charsets.UTF_8)
 }
 
 /**

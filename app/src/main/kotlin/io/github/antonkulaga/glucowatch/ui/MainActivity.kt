@@ -167,8 +167,8 @@ class MainActivity : Activity() {
         val settings = store.load()
         if (!settings.predictionEnabled) {
             if (settings.source == DataSource.PHONE && PhonePairingStore(this).load() != null) {
-                // The phone is the source and is paired: its model is the forecast to check, so turn it on.
-                store.save(settings.copy(predictionEnabled = true, predictorId = PhoneLink.MODEL_ID))
+                // The phone is the source and is paired: its forecast, or the one the person picked, is ready to check.
+                store.save(settings.copy(predictionEnabled = true))
             } else {
                 // Which forecast to use is the user's choice here; open it ready, and check once they come back.
                 checkOnReturn = true
@@ -206,6 +206,8 @@ class MainActivity : Activity() {
             value.setTextColor(if (state.isStale()) Brand.MUTED else ChartRenderer.colorFor(latest.mgdl.toDouble(), state))
         }
         status.text = listOfNotNull(
+            // Made-up numbers say so beside the number, as on the face and the tiles (D23).
+            "DEMO".takeIf { latest != null && (state.settings.demo || state.relayedSource?.startsWith("Demo") == true) },
             state.readings.lastDelta()?.let { "${unit.formatDelta(it)} ${unit.label}" },
             state.ageMinutes()?.let { if (it < 1) "now" else "${formatAge(it)} ago" },
         ).joinToString("  ·  ")
@@ -229,6 +231,9 @@ class MainActivity : Activity() {
             !state.settings.predictionEnabled -> ""
             p == null && fromLoop -> "No fresh loop forecast"
             p == null && fromPhone -> "No fresh phone forecast"
+            // Said shorter than on the phone: the second line sits where the round screen is narrow.
+            p == null && latest != null && !state.isStale() && glucowatch.core.ForecastStart.needs(state.settings.predictorId) != null ->
+                "Forecast needs 1 h of\nreadings, no gaps"
             p == null -> ""
             state.earlier != null -> "${unit.format(p.mgdl)} in $minutes min\nfrom ${clockTime(state.earlierAt)}"
             else -> "${unit.format(p.mgdl)} in $minutes min" + if (fromLoop) "  ·  ${loop?.forecastName ?: "loop"}" else ""

@@ -27,9 +27,15 @@ class CsvImportActivity : Activity() {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                 finish(); return
             }
-            startActivity(Intent(this, MainActivity::class.java).setAction(ACTION_IMPORT).setData(uri)
-                .apply { clipData = ClipData.newRawUri("CSV", uri) }
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            try {
+                startActivity(Intent(this, MainActivity::class.java).setAction(ACTION_IMPORT).setData(uri)
+                    .apply { clipData = ClipData.newRawUri("CSV", uri) }
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            } catch (e: SecurityException) {
+                // The other app handed over a file it did not let this one read.
+                ExportDiagnostics.event(this, "shared_file_not_readable", error = e)
+                android.widget.Toast.makeText(this, "The other app did not let GlucoPhone read this file. Open it from Files instead.", android.widget.Toast.LENGTH_LONG).show()
+            }
         }
         finish()
     }

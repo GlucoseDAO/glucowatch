@@ -68,7 +68,7 @@ internal class ReportTimelinePdf(val report: GlucoseReport, val generated: Long,
     }
 
     private fun glucose(c: Canvas, dates: List<LocalDate>, top: Float, height: Float, overlay: Boolean) {
-        heading(c, top - 14, "Glucose", note = if (overlay) "One trace per day" else "Food circles label grams and source (P pump / S sensor)")
+        heading(c, top - 14, "Glucose", note = if (overlay) "One trace per day" else "Food circles label grams and source (P pump / S sensor / app: logged on this phone)")
         fun y(v: Double) = top + height - ((v - 40) / 360).coerceIn(0.0, 1.0).toFloat() * height
         shade(c, dates, top, height)
         (50..400 step 50).forEach { v -> line(c, left, y(v.toDouble()), right, y(v.toDouble())); text(c, right + 3, y(v.toDouble()) + 2, "$v", 6f, ReportStyle.GREY) }
@@ -155,7 +155,7 @@ internal class ReportTimelinePdf(val report: GlucoseReport, val generated: Long,
             InsulinReferencePdf.draw(c, report.events, zone, start(d.date), start(d.date.plusDays(1)), if (active) 475f else 555f, if (active) 48f else 80f,response)
         }
         if (active) exercise(c, d.date, activities, if (pump && sensor) 615f else 610f, if (pump && sensor) 65f else 80f)
-        text(c, 22f, 720f, if (activities.any {it.pumpDisconnected}) "Swim pump disconnection is user-reported; FIT session bounds approximate timing. Raw pump events are retained." else if (active) "Grey shows recorded elevation within exercise intervals; activity details follow this day." else "Grey areas mark imported exercise when available. Food circles show grams; P = pump, S = sensor, P+S = identical log in both.", 6.7f)
+        text(c, 22f, 720f, if (activities.any {it.pumpDisconnected}) "Swim pump disconnection is user-reported; FIT session bounds approximate timing. Raw pump events are retained." else if (active) "Grey shows recorded elevation within exercise intervals; activity details follow this day." else "Grey areas mark imported exercise when available. Food circles show grams; P = pump, S = sensor, app = logged on this phone.", 6.7f)
         text(c, 22f, 733f, "${d.readings} sensor samples. Only basal drawing snaps to five minutes. Full native events remain in CSV; no event table is printed.", 6.7f, ReportStyle.GREY)
     }
 
@@ -191,7 +191,7 @@ internal object ReportMealMarkers {
             val xx = x(meal.timeMillis).coerceIn(bounds.left + 3, bounds.right - 3)
             val nearest = glucose.minByOrNull { abs(it.timeMillis - meal.timeMillis) }?.takeIf { abs(it.timeMillis - meal.timeMillis) <= 900_000 }
             val yy = (nearest?.let { y(it.mgdl.toDouble()) } ?: (bounds.bottom - 8)).coerceIn(bounds.top + 10, bounds.bottom - 8)
-            val label = "${String.format(Locale.US, if (meal.grams % 1 == 0.0) "%.0f" else "%.1f", meal.grams)}g ${meal.sourceLabel}"
+            val label = "${String.format(Locale.US, if (meal.grams % 1 == 0.0) "%.0f" else "%.1f", meal.grams)} g · ${meal.sourceLabel}"
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 6.5f; typeface = Typeface.create("sans-serif", Typeface.BOLD) }
             val w = p.measureText(label); val lx = (xx + 5).coerceIn(bounds.left, maxOf(bounds.left, bounds.right - w))
             val candidates = listOf(-10f, 13f, -22f, 25f, -34f, 37f).map { delta -> val base = (yy + delta).coerceIn(bounds.top + 8, bounds.bottom - 3); RectF(lx - 1, base - 7, lx + w + 1, base + 2) }

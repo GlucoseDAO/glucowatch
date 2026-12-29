@@ -147,12 +147,32 @@ internal class PhoneTracks(private val context: Context) {
         val settings=PhoneSettingsStore(context).load()
         val tracks=source(settings,from,until)
         val asOf=System.currentTimeMillis()
-        val read=if(!live)tracks.read("heartrate",from,until,asOf=asOf) else
-            sourcesOf(settings,"heartrate").filter(glucowatch.core.hrv.BodySources::live).map {tracks.read("heartrate",from,until,asOf,it)}
-                .let {parts->TrackRead(parts.flatMap {it.rows}.sortedBy {it.time},Span.merge(parts.flatMap {it.covered}),Span.merge(parts.flatMap {it.unavailable}))}
-        return read.rows.filter {r->read.unavailable.none {r.time in it.from until it.until}}.groupBy {it.time/60_000L}
-            .mapNotNull { (minute,rows)->rows.mapNotNull {it.value}.takeIf {it.isNotEmpty()}?.average()?.let {HeartSample(minute*60_000L,it.toInt())} }
-            .sortedBy {it.timeMillis}
+        val sources=if(live)sourcesOf(settings,"heartrate").filter(glucowatch.core.hrv.BodySources::live) else listOf(null)
+        // A week at a time, cut at whole minutes: 90 days hold 130,000 rows or more, and only the minutes are kept.
+        val cuts=listOf(from)+generateSequence((Math.floorDiv(from,WEEK)+1)*WEEK) {it+WEEK}.takeWhile {it<until}+until
+        return cuts.zipWithNext().flatMap {(a,b)->
+            val parts=sources.map {tracks.read("heartrate",a,b,asOf,it)}
+            val unavailable=Span.merge(parts.flatMap {it.unavailable})
+            // A row that began before this week was read with the week before.
+            parts.flatMap {it.rows}.filter {r->(a==from||r.time>=a)&&unavailable.none {r.time in it.from until it.until}}.groupBy {it.time/60_000L}
+                .mapNotNull { (minute,rows)->rows.mapNotNull {it.value}.takeIf {it.isNotEmpty()}?.average()?.let {HeartSample(minute*60_000L,it.toInt())} }
+        }.sortedBy {it.timeMillis}
+    }
+
+    /** Heart rate variability and resting heart rate kept from the watch, Health Connect and imports, for a report; one night's beats at a time. */
+    fun bodyRows(from:Long,until:Long,zone:java.time.ZoneId=java.time.ZoneId.systemDefault()):List<ExportRow> {
+        val settings=PhoneSettingsStore(context).load();val asOf=System.currentTimeMillis()
+        val clock=glucowatch.core.hrv.NightClock()
+        val tracks=source(settings,from-DAY,until+DAY)
+        fun ready(kind:String)=sourcesOf(settings,kind).flatMap {src->
+            glucowatch.core.BodyRows.ready(kind,src,tracks.read(kind,from,until,asOf,src).rows.mapNotNull {r->r.value?.let {r.time to it}})}
+        // A Samsung export brings its own ready values beside its beats: only the watch's beats are worked out here.
+        val beats=sourcesOf(settings,"beat_interval").filter {it==glucowatch.core.hrv.BodySources.WATCH||it==glucowatch.core.hrv.BodySources.DEBUG}.flatMap {src->
+            val first=Instant.ofEpochMilli(from).atZone(zone).toLocalDate();val last=Instant.ofEpochMilli(until-1).atZone(zone).toLocalDate().plusDays(1)
+            generateSequence(first) {it.plusDays(1)}.takeWhile {it<=last}.flatMap {morning->
+                val night=tracks.read("beat_interval",clock.from(morning,zone),clock.until(morning,zone),asOf,src).rows.mapNotNull {r->r.value?.let {glucowatch.core.hrv.Beat(r.time,it)}}
+                glucowatch.core.BodyRows.beats(src,night,morning,zone,clock)}.filter {it.timeMillis in from until until}.toList()}
+        return ready(glucowatch.core.BodyRows.HRV)+ready(glucowatch.core.BodyRows.RESTING)+beats
     }
 
     /** Existing files stay intact. The small index makes repeated discovery a no-op per unchanged member. */
@@ -258,6 +278,7 @@ internal class PhoneTracks(private val context: Context) {
         const val BODY="body"
         const val WORKOUT="workout"
         const val DAY=86_400_000L
+        private const val WEEK=7*86_400_000L
         private val stores=ConcurrentHashMap<String,TrackStore>()
     }
 }

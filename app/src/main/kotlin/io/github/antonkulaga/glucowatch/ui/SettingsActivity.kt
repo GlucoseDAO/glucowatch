@@ -25,7 +25,7 @@ import android.widget.TextView
 import glucowatch.core.CareLinkToken
 import io.github.antonkulaga.glucowatch.BuildConfig
 import glucowatch.core.GlucoseUnit
-import glucowatch.core.LinearTrendPredictor
+import glucowatch.core.ForecastStart
 import glucowatch.core.LoopStatus
 import glucowatch.core.NightscoutApi
 import glucowatch.core.Predictors
@@ -145,6 +145,8 @@ class SettingsActivity : Activity() {
         }
 
         source = radios(DataSource.entries.map { it.name to it.label }, s.source.name)
+        // A new install shows Demo data checked before anyone chose it, so a tap there changes nothing on the screen.
+        source.findViewWithTag<View>(DataSource.DEMO.name).setOnClickListener { demoTapped = true }
         username = EditText(this).apply {
             hint = "Dexcom username / email"; setText(s.username); isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
@@ -176,6 +178,9 @@ class SettingsActivity : Activity() {
             Predictors.all.map { it.id to it.displayName } + (LoopStatus.MODEL_ID to "Loop (Nightscout)") + (PhoneLink.MODEL_ID to "Phone app model") + (if (io.github.antonkulaga.glucowatch.BuildConfig.DEBUG) listOf("onnx" to "Local ONNX (development)") else emptyList()),
             s.predictorId,
         )
+        predictorPicked = s.predictorPicked
+        // A tap is a pick, also on the one already checked; what the screen checks by itself is none.
+        for (i in 0 until predictor.childCount) predictor.getChildAt(i).setOnClickListener { predictorPicked = true }
         staleAlert = radios(StaleAlert.entries.map { it.name to it.label }, s.staleAlert.name)
         alertPermission = Button(this).apply {
             text = "Allow stale alerts"; Brand.style(this, primary = false)
@@ -327,10 +332,9 @@ class SettingsActivity : Activity() {
         // What the screen showed on opening, after its own corrections; only a change from it is saved.
         opened = fromForm(store.load()).first
         if (intent.getBooleanExtra(EXTRA_FORECAST, false)) {
-            // Sent by Check prediction or Alarms: the forecast on, the phone's model when the phone is the source,
+            // Sent by Check prediction or Alarms: the forecast on, whichever is picked or fits the source,
             // and the screen at that section. It is saved when the user goes back.
             if (!prediction.isChecked) {
-                if (DataSource.valueOf(selected(source)) == DataSource.PHONE) check(predictor, PhoneLink.MODEL_ID)
                 prediction.isChecked = true
             }
             scroll.post { scroll.scrollTo(0, forecastLabel.top) }
@@ -343,6 +347,9 @@ class SettingsActivity : Activity() {
 
     /** The form as it stood when the screen opened; null until then. */
     private var opened: Settings? = null
+
+    /** Demo data was tapped, also where it was checked already: the person's own choice of it. */
+    private var demoTapped = false
 
     /**
      * Settings are saved whenever this screen is left: Back, a swipe, or a screen opened from here.
@@ -664,9 +671,11 @@ class SettingsActivity : Activity() {
      */
     private fun offerPhoneForecast() {
         if (DataSource.valueOf(selected(source)) != DataSource.PHONE || prediction.isChecked) return
-        check(predictor, PhoneLink.MODEL_ID)
         prediction.isChecked = true
     }
+
+    /** The person picked the forecast that is checked; without a pick it follows the source ([ForecastStart]). */
+    private var predictorPicked = false
 
     private fun updateVisibility() {
         val source = DataSource.valueOf(selected(source))
@@ -686,7 +695,9 @@ class SettingsActivity : Activity() {
         phonePredictor.visibility = if (phone) View.VISIBLE else View.GONE
         forecastHint.visibility = if (phone && prediction.isChecked) View.VISIBLE else View.GONE
         val chosen = selected(predictor)
-        if ((!loop && chosen == LoopStatus.MODEL_ID) || (!phone && chosen == PhoneLink.MODEL_ID)) check(predictor, LinearTrendPredictor.ID)
+        // A pick that this source cannot give is no pick any more.
+        if ((!loop && chosen == LoopStatus.MODEL_ID) || (!phone && chosen == PhoneLink.MODEL_ID)) predictorPicked = false
+        if (!predictorPicked) check(predictor, if (phone) PhoneLink.MODEL_ID else ForecastStart.BUILT_IN)
         val choices = Predictors.all.size + (if (loop) 1 else 0) + (if (phone) 1 else 0)
         predictor.visibility = if (prediction.isChecked && choices > 1) View.VISIBLE else View.GONE
     }
@@ -723,8 +734,8 @@ class SettingsActivity : Activity() {
         val picked = DataSource.valueOf(selected(source))
         val new = old.copy(
             source = picked,
-            // Saving Settings with Demo data selected is the person's own choice of made-up numbers (D23).
-            demoChosen = old.demoChosen || picked == DataSource.DEMO,
+            // Made-up numbers are the person's own choice (D23): a tap on Demo data, never a save of something else with it checked.
+            demoChosen = old.demoChosen || picked == DataSource.DEMO && demoTapped,
             username = username.text.toString().trim(),
             password = password.text.toString(),
             region = Region.valueOf(selected(region)),
@@ -739,6 +750,7 @@ class SettingsActivity : Activity() {
             unit = GlucoseUnit.valueOf(selected(unit)),
             predictionEnabled = prediction.isChecked,
             predictorId = selected(predictor),
+            predictorPicked = predictorPicked,
             staleAlert = StaleAlert.valueOf(selected(staleAlert)),
         )
         return new to proxyProblem
@@ -814,6 +826,7 @@ class SettingsActivity : Activity() {
             unit = e.getString("unit")?.let(GlucoseUnit::parse) ?: s.unit,
             predictionEnabled = if (e.containsKey("prediction")) e.getBoolean("prediction") else s.predictionEnabled,
             predictorId = e.getString("predictor") ?: s.predictorId,
+            predictorPicked = s.predictorPicked || e.containsKey("predictor"),
         )
     }
 

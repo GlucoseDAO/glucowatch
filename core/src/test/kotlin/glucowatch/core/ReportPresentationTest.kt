@@ -27,6 +27,17 @@ class ReportPresentationTest {
         assertEquals(1.3, build(rows() + temp.copy(basalPercent = 30.0, percentOfProfile = false)).basalTimeline.single { at(1, 5, 45) in it.start until it.end }.programmedRate!!, 1e-9)
         assertEquals(200.0, temp.basalPercent); assertNull(temp.insulinU)
     }
+    @Test fun `a day without recorded basal has none while a recorded zero stays zero`() {
+        fun pulse(d: Int, units: Double) = ExportRow(at(d, 8), ExportRow.SOURCE_CARELINK, ExportRow.KIND_BASAL_DELIVERY, insulinU = units)
+        fun bolus(d: Int) = ExportRow(at(d, 9), ExportRow.SOURCE_CARELINK, ExportRow.KIND_BOLUS, insulinU = 2.0)
+        val model = build(listOf(pulse(0, .5), bolus(0), bolus(1), pulse(2, .0), bolus(2)))
+        assertEquals(.5, model.recordedBasal(at(0), at(1)))
+        assertEquals(null, model.recordedBasal(at(1), at(2)))
+        assertEquals(.0, model.recordedBasal(at(2), at(3)))
+        assertEquals(false, model.onlyBasalRates(at(1), at(2)))
+        assertEquals(true, build(listOf(pulse(0, .5), rate(1, 6, .8))).onlyBasalRates(at(1), at(2)))
+    }
+
     @Test fun `suspend state survives a native row that also carries a basal rate`() {
         val m = build(rows() + rate(1, 7, 0.0, state = "USER_SUSPEND") + rate(1, 8, .8, state = "NORMAL_PUMPING"))
         assertEquals(ReportBasalChange.SUSPENDED, m.basalTimeline.single { at(1, 7, 30) in it.start until it.end }.change)

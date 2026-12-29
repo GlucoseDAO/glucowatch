@@ -12,7 +12,7 @@ them and the model's name for the meal beside the photo. You correct the number 
 
 **Note** holds your own words about the meal ("only half", "sweet sauce"). The line under it says who reads
 it: an online model gets the note with the photo, and a model on the phone reads the photo only, so the note
-is then for you only. With an online model, **+ photo** adds up to two more pictures of the same meal. If
+then goes to no model; it is printed in a combined report. With an online model, **+ photo** adds up to two more pictures of the same meal. If
 you change the note, a photo or the weight after an estimate, the dialog says the estimate is from before the
 change and keeps your numbers.
 

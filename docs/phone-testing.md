@@ -113,13 +113,12 @@ diagnostic commands, restart requirements, startup timing, and rollback for othe
    Both Model token fields should be filled and masked. They can be edited independently.
    Existing blank preferences must not hide newly supplied debug defaults. Release defaults
    remain empty; never share a debug APK containing your credentials.
-2. In **More → Export data**, change Days to 7. The start date should move six days before
-   the end before a date has been chosen, and the summary should say 7 days including both dates.
-3. Open each date button: both must show a calendar. Choose a different start or end within
-   the allowed interval and check that Days changes. Selecting the same date for both gives
-   one day. Change Days again: it must keep the calendar endpoint chosen most recently and
-   update the other. Future intervals show an error and cannot continue. Cancel keeps the
-   previous saved export draft.
+2. In **More → Export data**, change Days to 7. Start moves to six days before End, and the button counts 7 days.
+3. Tap Start and End: both show a calendar. Choose another day and check that Days changes. The same day for both
+   gives one day. Days after yesterday are not offered, and more than 90 days is refused with a sentence.
+4. Open **Show days on this phone** and tap a complete day, a day with a gap and an empty day.
+5. Choose **Download missing days**, leave the second site before its file came, and check that **Continue** starts
+   there and that the first is not downloaded again.
 
 ## CareLink CSV check
 
@@ -127,7 +126,7 @@ diagnostic commands, restart requirements, startup timing, and rollback for othe
    This workstation's test emulator uses Firefox with the software-rendering override documented above. Country selection was observed to hang without that browser override even with guest Vulkan disabled. Start an export including Pump.
    CareLink Personal opens directly in the browser for the configured account country.
    Sign in with the patient account, select dates and download the English CSV export.
-2. For automatic import on Android 12+, return to **Export sources → Automatic download
+2. For automatic import on Android 12+, open **Export data → More options → Automatic download
    folder** and choose **Downloads/GlucoPhone** in device storage. In Firefox, use
    **Settings → Download Settings → Default download location** to choose the same folder.
    Both grants are retained. On this emulator these two grants are already configured.

@@ -31,6 +31,32 @@ class ReportPreviewActivity : Activity() {
                     runOnUiThread {label.text="Folder and response checks passed."}
                     return@Thread
                 }
+                if(intent.getBooleanExtra("heart_food",false)) {
+                    // One invented day with everything the report can hold; photos are pushed to the cache by the script.
+                    val sample=ReportSampleData.build(cacheDir.resolve("sample-photos").listFiles().orEmpty().sortedBy {it.name})
+                    cacheDir.resolve("sample.pdf").writeBytes(ReportPdf.render(sample.report,body=sample.body,mark="Not real data: invented"))
+                    val day=sample.report.days.single().date.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+                    ExportCsv.writeFile(sample.body.mealRows(MergedHealthExport.rows(sample.report.events,sample.report.readings,emptyList(),day,day+86_400_000L)),java.time.ZoneOffset.UTC,cacheDir.resolve("sample.csv"),sample.body.heart)
+                    runOnUiThread {label.text="Sample ready."}
+                    return@Thread
+                }
+                intent.getIntExtra("seed_body",0).takeIf {it>0}?.let {days->
+                    // Heart rate every minute and four meals a day with a photo each, as a long export on a real phone may have them.
+                    val zone=java.time.ZoneId.systemDefault();val last=java.time.LocalDate.now(zone).minusDays(1)
+                    val pictures=cacheDir.resolve("sample-photos").listFiles().orEmpty().sortedBy {it.name};check(pictures.isNotEmpty()) {"No photos"}
+                    val log=FoodLog(this);val tracks=PhoneTracks(this)
+                    repeat(days) {n->
+                        val from=last.minusDays(n.toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
+                        listOf(8,12,16,20).forEachIndexed {i,hour->
+                            val photo=log.newPhotoFile().resolveSibling("$n-$i.jpg");pictures[(n+i)%pictures.size].copyTo(photo,true)
+                            log.add(30.0+i,"invented meal",photo,fat=9.0,protein=12.0,kcal=300.0,mass=250.0,estimated=true,label="Invented meal ${i+1}",at=from+hour*3_600_000L)
+                        }
+                        tracks.heartRecord("health_connect:invented","day-$n",(0 until 1440).map {m->glucowatch.core.store.TrackRow(from+m*60_000L,from+m*60_000L,60.0+(m+n)%40,recordId="$n:$m")},
+                            listOf(glucowatch.core.store.Span(from,from+86_400_000L)))
+                    }
+                    runOnUiThread {label.text="Seeded $days days: ${log.all().size} meals"}
+                    return@Thread
+                }
                 if(intent.getBooleanExtra("archive_matrix",false)) {
                     val store=WorkoutStore(this)
                     val checks=cacheDir.resolve("workout-cases").listFiles().orEmpty().filter { it.extension=="fit" }.sortedBy { it.name }.map { file->

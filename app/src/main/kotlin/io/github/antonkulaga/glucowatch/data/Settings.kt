@@ -5,7 +5,7 @@ import glucowatch.core.CareLinkLogin
 import glucowatch.core.CareLinkToken
 import glucowatch.core.DohResolver
 import glucowatch.core.GlucoseUnit
-import glucowatch.core.LinearTrendPredictor
+import glucowatch.core.ForecastStart
 import glucowatch.core.NightscoutApi
 import glucowatch.core.Region
 import glucowatch.core.SourceAccount
@@ -53,7 +53,9 @@ data class Settings(
     val highMgdl: Int = 180,
     val chartHours: Int = 3,
     val predictionEnabled: Boolean = false,
-    val predictorId: String = LinearTrendPredictor.ID,
+    val predictorId: String = ForecastStart.BUILT_IN,
+    /** The person picked [predictorId]; until then it follows the source ([ForecastStart]). */
+    val predictorPicked: Boolean = false,
     val horizonMinutes: Int = 30,
     val staleAlert: StaleAlert = StaleAlert.SOUND,
     /** Hex id of the paired phone app (see PhonePairingStore); empty before pairing. */
@@ -163,8 +165,12 @@ class SettingsStore(context: Context) {
 
     private fun read(): Settings {
         val d = Settings()
+        val source = enumOr(prefs.getString("source", null), d.source)
+        val predictor = prefs.getString("predictor", null)
+        val picked = ForecastStart.picked(if (prefs.contains("predictorPicked")) prefs.getBoolean("predictorPicked", false) else null,
+            predictor, prefs.getBoolean("prediction", d.predictionEnabled))
         return Settings(
-            source = enumOr(prefs.getString("source", null), d.source),
+            source = source,
             // Before D23 a saved source was always shown, demo included; such an install keeps its data, labelled.
             demoChosen = prefs.getBoolean("demoChosen", prefs.contains("source")),
             username = prefs.getString("username", d.username)!!,
@@ -183,7 +189,8 @@ class SettingsStore(context: Context) {
             highMgdl = prefs.getInt("high", d.highMgdl),
             chartHours = prefs.getInt("chartHours", d.chartHours),
             predictionEnabled = prefs.getBoolean("prediction", d.predictionEnabled),
-            predictorId = prefs.getString("predictor", d.predictorId)!!,
+            predictorId = ForecastStart.onWatch(predictor, picked, source == DataSource.PHONE, PhoneLink.MODEL_ID),
+            predictorPicked = picked,
             horizonMinutes = prefs.getInt("horizon", d.horizonMinutes),
             // Vibration alone was the default until 0.1.24 and was saved with every other setting, so a saved
             // VIBRATE cannot tell a choice from the default: only Off carries over, the rest starts at sound and vibration.
@@ -213,6 +220,7 @@ class SettingsStore(context: Context) {
             .putInt("chartHours", s.chartHours)
             .putBoolean("prediction", s.predictionEnabled)
             .putString("predictor", s.predictorId)
+            .putBoolean("predictorPicked", s.predictorPicked)
             .putInt("horizon", s.horizonMinutes)
             .putString("staleAlertMode", s.staleAlert.name)
             .putString("phoneId", s.phoneId)

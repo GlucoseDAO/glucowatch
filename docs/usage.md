@@ -50,10 +50,10 @@ notification timestamps may differ from sensor timestamps. For the watch, use **
 **Additional insulin sources:** use your own Nightscout or CareLink alongside your CGM to
 show therapy data. Only combine sources belonging to the same person.
 [CareLink setup](carelink.md) explains browser sign-in and the pump data available.
-On the phone, **More → Export data** uses the newest device and the day it started when those
-are already saved, then asks for an interval of 1 to 90 completed days. Select CSV, PDF, or both.
-The managed portal shows the exact dates to select; sign in and download the native CSV yourself.
-The app creates its folder tree, saves the CSV to its provider folder, closes the portal and opens the next source.
+On the phone, **More → Export data** makes a report of 1 to 90 days as PDF, CSV or both, from the data already on
+the phone or after downloading the days that are missing. It shows how much of each day is stored
+([details](export.md)). For a download you sign in on the provider's page, choose the dates it shows and download the CSV;
+the app saves it, closes the page and opens the next source.
 External browsers are an explicit fallback and retain control of their own download location.
 Source files are kept in `Downloads/GlucoPhone/Raw`, split by provider, and generated reports
 in `Downloads/GlucoPhone/Exports/PDF` and `Exports/CSV`. PDFs open in the built-in offline viewer.
@@ -88,6 +88,12 @@ or in the YAML import (`latest_device`, `device_since`).
 The file starts on the device day when the interval reaches further back. [Export files](export.md)
 describes each column. The CSV is the form to use
 for a model: a basal rate is a setting, not a dose.
+
+### A meal you ate earlier
+
+A meal is saved as eaten **Now** unless you choose otherwise. If you log it later, tap **Select date** in the meal form
+and pick the date and the time you ate. The chart, the forecast, the reports and the exports then use that time. To
+change the time of a saved meal, open the meal, tap **Correct**, then tap the time beside **Eaten**.
 
 ### Meals written in more than one place
 

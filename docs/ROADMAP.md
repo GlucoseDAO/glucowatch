@@ -14,7 +14,7 @@ maintainer may reorder, change or strike any item.
 
 ## RM3 — The phone link tried on a real watch and phone
 
-**State:** waits until 2026-12-29: Livia's logs from a day on 0.1.48 (the phone answers the watch at once, and logs how long each answer took). Her 0.1.47 logs, read 2026-12-27, showed the late answers that 0.1.48 fixes; the lead reads them
+**State:** waits until 2027-01-02: Livia's logs from days on 0.1.50. Her 0.1.48 logs to 2026-12-28 14:33, read on 2026-12-29: the watch reached the phone 130 times in 131 tries, but the phone's answer waited about 25 s on its forecast and carried none in 104 of 131 answers; 0.1.50 stops the wait
 **Owner:** a maintainer (the hardware), the lead (checklist and logs)
 
 `docs/phone-link.md` lists what only hardware shows: collection across real G6 app versions, with the
@@ -341,7 +341,7 @@ item is not done until it arrives.
 
 ## RM30 — CareLink treatments read right from a real MiniMed 780G
 
-**State:** waits until 2026-12-29: the Medtronic log ([#52](https://github.com/GlucoseDAO/glucowatch/issues/52)) ships since 0.1.46; her 26 Dec log had only suspends, no temporary basal or dual bolus; her first shared log with those decides the next fixes
+**State:** waits until 2027-01-02: Livia checks on the analysis screen, on the next release, that her temporary basals and dual boluses show as she set them. The builder read her CareLink log to 2026-12-28 against the code on 2026-12-29: three temporary basals at 200 % and one dual bolus (about 32 min), all read right; nothing to fix
 **Owner:** builder (the reading), lead (reading the log with Livia)
 
 Livia, 2026-12-25: the temporary basal still did not reach the analysis after many releases, because every fix was
@@ -362,3 +362,42 @@ which ends the phone's session): `GET /patient/users/me` (id), `POST /patient/re
 app Sukrara on an EU account on 13 Dec 2026 (its docs/52-carelink-history.md). Gives the ISF and ICR in force at each
 bolus wizard use and basal rate changes; the full schedules seem to be only in the Device Settings report (PDF).
 EU files use `;`, decimal commas and mmol/L.
+
+## RM36 — Reports and exports as Livia asked (2026-12-28, message 655900641)
+
+**State:** urgent (all points; Livia accepted the report screen drawing on 2026-12-29, D56; "build things according
+to plan, don't let them in some unknown status"). Deadline 2026-12-31. Done on main: 6, 7, 8, 9 (Dexcom), 11. Open:
+1-5 (report screen, merge of downloads into the store and the home chart, complete-day calendar at 80 %), 9 (CareLink
+password, D56), 10 (field guide), 12 (watch and Strava data in the store). 0.1.51 after Livia checks all of it.
+Constraint (Livia, 2026-12-29, 656267519): "while doing these changes, don't ruin my battery consumption plan": no new
+background work, polling or wake-ups; merging and coverage run when the person opens or exports, never on a timer.
+**Owner:** builder
+
+Livia's six points, in her words where they decide:
+1. **Dates.** A report starts from now: the end date defaults to yesterday (or today), and she picks the number of
+   days. Start, end and duration can each be edited; the other two follow, with an error where they conflict.
+2. **No second download** of what was downloaded before.
+3. **Pump and sensor both selected:** when one is done, open the other directly.
+4. **Two sources, explained on screen:** "stored data" (what the phone has for those dates) and "downloaded data"
+   (the phone's data merged with what was downloaded).
+5. **Merge downloads into the stored data** ("defragmentation, or whatever you call it"), keeping the format, when
+   exporting or when new data arrives; a button for it is fine. Reuse the exercise tab's calendar to mark which days
+   are complete and which miss data. Repeated downloads then make no duplicates, and the store is ready for export.
+   Livia, 2026-12-29 (656266401): the merged data also shows in the app's charts, filling the gaps it closes.
+6. **Bug:** the phone failed to produce a PDF and a CSV export. Find why ("I simply have no result and the screen disappears").
+7. **A log of export failures in the release build** ("do a log to check for such failures, since I can't give you
+   a screenshot"): the last step done, the step that failed and the error type, with no health values, file names or
+   logins, shared by Share logs.
+8. **Samples** of the reports with the new data: heart rate, the meal photo and food details, bolus, basal, ICR and
+   ISF; the same day as PDF and CSV, checked by astra for missing or doubled entries.
+9. **Login filled in** (D55): the export portal fills the username and password the phone already holds for that
+   service, and allows Android's autofill; the person still signs in and solves the captcha.
+10. **Documented for users** (Livia: "log all the data in the documentation, we want users to know what is what"):
+   every field and column of the PDF and CSV reports (heart rate, meal photo and food, bolus, basal, ICR, ISF and the
+   rest) explained in `docs/export.md`, in plain words, with its unit and source.
+11. **Before the release with the report work** (astra, 655964102): export sensor only and pump only through the
+    screen, and check the saved files hold no phone notes, photos or heart rows. Open: the first stored-data check
+    took 129 s on the emulator after 360 meals were added at once (the test waits 120 s); cause unconfirmed.
+12. **Livia's answers of 2026-12-29 (D56):** the phone keeps the CareLink password and fills it in; the second report
+    screen drawing is accepted, a day counting complete at 80 % of 24 h, its coverage shown; the merged store and its
+    exports carry the watch's and Strava's data too.

@@ -25,11 +25,12 @@ import android.widget.Toast
 import androidx.webkit.JavaScriptReplyProxy
 import glucowatch.core.ExportPortal
 import glucowatch.core.HistoricalCsv
+import glucowatch.core.PortalLoginFill
 import glucowatch.core.Region
 import kotlinx.coroutines.*
 import kotlin.coroutines.CoroutineContext
 
-/** A manual portal with CSV capture. Sign-in and date selection stay manual. */
+/** A portal with CSV capture. A login the phone already holds is filled in; signing in and the dates stay manual. */
 open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
     private val scope = MainScope()
     private val handler = Handler(Looper.getMainLooper())
@@ -45,6 +46,27 @@ open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
     private var fitToScreen = true
     private val gestures = mutableMapOf<WebView, Long>()
     private lateinit var csvCapture: PortalCsvCapture
+    /** The saved login of this portal, filled in on its provider's sign-in and on no other page (D55, D56). Null when the phone holds none. */
+    private val savedLogin: Pair<String, String>? by lazy { typedLogin.takeIf { (name, password) -> name.isNotBlank() && password.isNotEmpty() } }
+    private val typedLogin: Pair<String, String> by lazy {
+        // This page has its own process, which may have read the settings before the login was changed: read them anew.
+        @Suppress("DEPRECATION") getSharedPreferences("settings", MODE_MULTI_PROCESS)
+        val saved = PhoneSettingsStore(this).load()
+        if (portal == ExportPortal.CARELINK) saved.carelinkUsername to saved.carelinkPassword else saved.username to saved.password
+    }
+    /** The sign-in form can appear long after its page has loaded, or ask for the password in a second step. */
+    private val fillLogin = object : Runnable {
+        override fun run() {
+            val (name, password) = savedLogin ?: return
+            val signIn = portal.signIn(country, region)
+            if (::web.isInitialized) activeWeb().takeIf { it.parent != null }?.let { view ->
+                PortalLoginFill.script(pageOrigin(view), signIn, name, password)?.let { script ->
+                    view.evaluateJavascript(script) { if (it == "true") status.text = "Your ${if (portal == ExportPortal.CARELINK) "CareLink" else "Dexcom"} login is filled in. Sign in, choose the dates above, then download the CSV." }
+                }
+            }
+            handler.postDelayed(this, 700)
+        }
+    }
     private var captureId: String? = null
     private var captureOrigin: String? = null
     private var expectedBytes = 0
@@ -71,7 +93,7 @@ open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
         val address = portal.url(country, region)
         csvCapture = PortalCsvCapture(portal, country, region)
         status = TextView(this).apply {
-            text = "${portal.label}: ${intent.getStringExtra("start")} to ${intent.getStringExtra("end")}.\nEnter your login and dates on the site, then download CSV. Use English for the data export. The site closes when its CSV is collected."
+            text = "${portal.label}: ${intent.getStringExtra("start")} to ${intent.getStringExtra("end")}.\n${if (savedLogin != null && portal == ExportPortal.CARELINK) "Your saved CareLink login is filled in: you solve the captcha and press Sign in. Then choose the dates" else if (savedLogin != null) "Choose Email or username: your saved Dexcom login is filled in, and you press Next and Log in. Then choose the dates" else "Enter your login and dates on the site"}, then download CSV. Use English for the data export. The site closes when its CSV is collected."
             setTextColor(Brand.TEXT); textSize = 14f; setPadding(20, 12, 20, 12)
         }
         desktopSite = portal == ExportPortal.CARELINK
@@ -127,6 +149,7 @@ open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
             try { withContext(Dispatchers.IO) { ReportFiles.ensureLayout(this@ExportPortalActivity) } }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { status.text = "Cannot prepare Downloads/GlucoPhone: ${e.message}"; return@launch }
+            ReportPerson.forgetOtherSession(this@ExportPortalActivity, portal, typedLogin.first)
         if (preferExternalBrowser()) {
             val dialog = android.app.AlertDialog.Builder(this@ExportPortalActivity).setTitle("${portal.label}: dates to select")
                 .setMessage("${targetDates()}\nInclude both dates.\n\nSelect this interval on the site, then download the English CSV data export. These dates also remain visible when you return to GlucoPhone.")
@@ -171,6 +194,15 @@ open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
         }, REQUEST_CSV)
     }
 
+    override fun onResume() { super.onResume(); if (::portal.isInitialized) { handler.removeCallbacks(fillLogin); handler.post(fillLogin) } }
+
+    override fun onPause() {
+        handler.removeCallbacks(fillLogin)
+        // A sign-in the site remembers is written out now, so the next download can still find it.
+        CookieManager.getInstance().flush()
+        super.onPause()
+    }
+
     private fun activeWeb() = popupOrigins.keys.lastOrNull() ?: web
 
     private fun pageOrigin(view: WebView): String? = ExportPortal.origin(view.url.orEmpty())
@@ -184,6 +216,7 @@ open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
 
     private fun portalWebView(initialAddress: String): WebView = WebView(this).apply {
             settings.javaScriptEnabled = true
+            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_YES // The person's password manager may offer a login (D55).
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false

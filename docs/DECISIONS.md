@@ -674,3 +674,31 @@ Amended the same day (Livia, 655745751): "don't overengineer something to reduce
 there is a simple solution". So the watch makes no extra Bluetooth requests for the forecast. Each answer carries
 the phone's last finished forecast, the watch draws it under the rule above, and a forecast that finishes late
 reaches the watch at its next regular try.
+
+## D55 — The export portal fills in the login the phone already holds (2026-12-28)
+
+Livia (maintainer, message 655901570): "can we have an automatic fill of the fields, so that I don't have to write the
+username and password every time I download?" Until now `docs/export.md` said the export "does not fill or submit
+login forms" and the phone "does not read or save manually entered passwords".
+
+Decided: when a provider's sign-in page opens in the app's export portal, the phone fills the username and password
+it already holds for that service (the CareLink login of the live connection; Dexcom's likewise), and Android's own
+autofill (a password manager) is allowed in the portal. The person still presses sign in and solves any captcha, and
+dates stay theirs to choose until RM36 sets defaults. No new password store: a service with no saved login is filled
+by nothing but Android's autofill. Rejected: keeping sign-in fully manual, which costs the person the login at every
+download.
+
+## D56 — The phone keeps the CareLink password; reports count a day complete at 80 %; a meal's time is now or a chosen date and time (2026-12-29)
+
+Livia (maintainer, message 656262856), answering the builder's open questions:
+
+- **CareLink password:** "for CareLink store the password". The phone keeps the CareLink patient password in its
+  private storage, beside the Dexcom one, and the export portal fills it in. **Amends D55**, which ruled out a new
+  password store. Rejected: leaving it to the phone's password manager, which works only for people who use one.
+- **Report screen:** the second drawing is accepted, with the builder's complete-day suggestion, and "how much of
+  the whole day we have: if we have 80 % out of 24 h then it is complete". The calendar shows each day's coverage;
+  80 % of 24 h or more counts as complete.
+- **Meal time:** "do it simple. You have only two choices when you enter food: now, or select date, and you have
+  date and time." Rejected: further shortcuts (the photo's own time offered as a choice).
+- **Stored files:** "don't forget to add other info such as data from watch and Strava": the merged store and its
+  exports carry the watch's data and Strava's too.

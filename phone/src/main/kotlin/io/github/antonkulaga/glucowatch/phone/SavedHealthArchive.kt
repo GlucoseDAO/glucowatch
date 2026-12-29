@@ -53,6 +53,8 @@ internal object SavedHealthArchive {
         check(ExerciseHistoryStore(context).accountKey(PhoneSettingsStore(context).load())==ExerciseHistoryStore(context).accountKey(settings)) {"Source changed during import."}
         ReportFiles.archiveCsv(context,portal,raw.toByteArray(Charsets.UTF_8),order=order)
         ExerciseHistoryStore(context).save(rows,settings)
+        StoredDays(context).added(settings,portal,rows)
+        HistoryImports.added()
         return rows.size
     }
     suspend fun recover(activity: Activity, zone: ZoneId): Int {

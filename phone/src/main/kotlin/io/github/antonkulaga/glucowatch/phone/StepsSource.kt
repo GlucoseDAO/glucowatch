@@ -21,7 +21,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 /**
  * Steps for Home's steps lane, from Health Connect while the dashboard is open (Android 14 and later). Health
  * Connect adds them up itself, so steps a watch and the phone both counted are not counted twice. Nothing is
- * kept, uploaded or relayed: each read asks again for the hours the chart shows.
+ * kept, uploaded or relayed: each read asks again for the hours the chart shows. A report asks for its own days ([report]).
  */
 class StepsSource(private val context: Context) {
     @androidx.annotation.ChecksSdkIntAtLeast(api = 34)
@@ -30,6 +30,21 @@ class StepsSource(private val context: Context) {
     @androidx.annotation.ChecksSdkIntAtLeast(api = 34)
     fun permitted() = Build.VERSION.SDK_INT >= 34 &&
         context.checkSelfPermission(HealthPermissions.READ_STEPS) == PackageManager.PERMISSION_GRANTED
+
+    /** The steps of a report's days, a month at a time (Health Connect gives at most 5,000 quarter hours at once); what an import kept when it has none. */
+    suspend fun report(fromMillis: Long, untilMillis: Long): List<glucowatch.core.ExportRow> {
+        val read = ArrayList<StepBin>(); var at = fromMillis
+        val until = minOf(untilMillis, System.currentTimeMillis())
+        while (at < until) { val to = minOf(at + 30L * 86_400_000L, until); read += bins(at, to); at = to }
+        if (read.isNotEmpty()) return glucowatch.core.BodyRows.steps(read.distinctBy { it.startMillis })
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val tracks = PhoneTracks(context); val settings = PhoneSettingsStore(context).load(); val source = tracks.source(settings, fromMillis, untilMillis)
+            tracks.sourcesOf(settings, "steps").flatMap { src ->
+                glucowatch.core.BodyRows.steps(MyViewSeries.stepBins(source.read("steps", fromMillis, untilMillis, source = src).rows.mapNotNull { r ->
+                    r.value?.let { glucowatch.core.StepInterval(r.time, r.end ?: r.time, it) } }, fromMillis, untilMillis), src)
+            }
+        }
+    }
 
     /** Steps per quarter hour from [fromMillis] until [untilMillis], on the lane's own grid; empty without access. */
     suspend fun bins(fromMillis: Long, untilMillis: Long): List<StepBin> {
