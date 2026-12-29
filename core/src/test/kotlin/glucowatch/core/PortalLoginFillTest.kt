@@ -3,29 +3,41 @@ package glucowatch.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PortalLoginFillTest {
+    private val signIn = PortalSignIn("https://signup.dexcom.eu", "https://keycloak-prod.dexcom.eu")
+
     @Test
     fun aPasswordCannotLeaveItsString() {
-        val script = PortalLoginFill.script("a'b", "p\"a\\s\ns", setOf("https://signup.dexcom.eu"))
+        val script = assertNotNull(PortalLoginFill.script(signIn.password, signIn, "a'b", "p\"a\\s\ns"))
         assertTrue(script.contains(""""p\"a\\s\ns""""))
-        assertTrue(script.contains("""origins = ["https://signup.dexcom.eu"]"""))
         assertFalse(script.contains("submit()"))
     }
 
     @Test
-    fun onlyTheSignInAddressesOfTheRegionTakeTheLogin() {
+    fun eachStepHasItsOwnAddressAndTheNameScriptHoldsNoPassword() {
+        val name = assertNotNull(PortalLoginFill.script(signIn.name, signIn, "invented-user", "invented-secret"))
+        val password = assertNotNull(PortalLoginFill.script(signIn.password, signIn, "invented-user", "invented-secret"))
+        assertFalse(name.contains("invented-secret")); assertFalse(name.contains(signIn.password)); assertFalse(name.contains("usernameLogin"))
+        assertTrue(password.contains("invented-secret")); assertFalse(password.contains(signIn.name)); assertFalse(password.contains("email-input"))
+        for (other in listOf(null, "https://clarity.dexcom.eu", "http://signup.dexcom.eu", "https://signup.dexcom.com", "https://signup.dexcom.eu.example.org"))
+            assertNull(PortalLoginFill.script(other, signIn, "invented-user", "invented-secret"))
+    }
+
+    @Test
+    fun theSignInAddressesAreTheRegionsOwn() {
         for (region in Region.entries) {
-            val origins = ExportPortal.CLARITY.signInOrigins(region)
-            assertTrue(origins.isNotEmpty())
-            for (origin in origins) {
+            val at = assertNotNull(ExportPortal.CLARITY.signIn(region))
+            for (origin in listOf(at.name, at.password)) {
                 assertEquals(origin, ExportPortal.origin("$origin/connect/authorize?x=1"))
                 assertTrue(ExportPortal.CLARITY.permits(origin, "DE", region))
+                assertFalse(origin == ExportPortal.CLARITY.url("DE", region))
             }
-            assertFalse(ExportPortal.CLARITY.url("DE", region) in origins)
-            assertTrue(ExportPortal.CARELINK.signInOrigins(region).isEmpty())
+            assertFalse(at.name == at.password)
+            assertNull(ExportPortal.CARELINK.signIn(region))
         }
-        assertFalse(ExportPortal.origin("http://signup.dexcom.eu/") in ExportPortal.CLARITY.signInOrigins(Region.OUS))
     }
 }

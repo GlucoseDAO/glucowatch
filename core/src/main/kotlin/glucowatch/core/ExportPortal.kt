@@ -2,6 +2,9 @@ package glucowatch.core
 
 import java.net.URI
 
+/** Where a provider asks for the name and where for the password: one exact origin each. */
+data class PortalSignIn(val name: String, val password: String)
+
 /** Manual, patient-account portals. No credentials or access tokens enter these URLs. */
 enum class ExportPortal(val label: String, val source: String) {
     CARELINK("CareLink Personal", ExportRow.SOURCE_CARELINK),
@@ -15,14 +18,13 @@ enum class ExportPortal(val label: String, val source: String) {
 
     /**
      * The exact addresses of the provider's sign-in, the only ones that may be given a saved login: narrower than what
-     * may be browsed. The name is asked on the first, the password on the second (2026-12-29: both pages seen for
-     * Europe; elsewhere the first is where Clarity's sign-in button leads, the second is that region's sign-in service
-     * by its public description). CareLink's login is not held.
+     * may be browsed. 2026-12-29: both pages seen for Europe; elsewhere the name's is where Clarity's sign-in button
+     * leads, the password's is that region's sign-in service by its public description. CareLink's login is not held.
      */
-    fun signInOrigins(region: Region): Set<String> = if (this == CARELINK) emptySet() else when (region) {
-        Region.OUS -> setOf("https://signup.dexcom.eu", "https://keycloak-prod.dexcom.eu")
-        Region.US -> setOf("https://signup.dexcom.com", "https://keycloak-prod.dexcom.com")
-        Region.JP -> setOf("https://signup.dexcom.jp", "https://keycloak-prod.dexcom.jp")
+    fun signIn(region: Region): PortalSignIn? = if (this == CARELINK) null else when (region) {
+        Region.OUS -> PortalSignIn("https://signup.dexcom.eu", "https://keycloak-prod.dexcom.eu")
+        Region.US -> PortalSignIn("https://signup.dexcom.com", "https://keycloak-prod.dexcom.com")
+        Region.JP -> PortalSignIn("https://signup.dexcom.jp", "https://keycloak-prod.dexcom.jp")
     }
 
     /** No wildcard for the whole web: only CSV-producing provider frames get the message channel. */

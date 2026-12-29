@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * Fills the saved Dexcom login on Dexcom's own sign-in in the export portal (D55). It never submits: the person presses
  * Next and Log in and solves any captcha. Values are JSON strings, so no character of a password can leave its string.
  *
- * Only two steps are known, and any other page is left to the person:
+ * Only two steps are known, each at its own address, and any other page is left to the person:
  * - the name: the field beside the choice "Email or username", while that is chosen and no password is asked;
  * - the password: the one password field of the page that shows the account's name, and only when that is the saved
  *   one. With another account the person types the password, and one filled before the name was changed is taken out.
@@ -15,13 +15,29 @@ import kotlinx.serialization.json.JsonPrimitive
  * page resets its name field just after showing it. It is tried a few times and no more.
  */
 object PortalLoginFill {
-    /** The script answers true when a field holds what an earlier run wrote. It checks the page's address itself: the page may have moved on. */
-    fun script(username: String, password: String, origins: Set<String>): String {
-        val known = origins.joinToString(",", "[", "]") { JsonPrimitive(it).toString() }
-        return """
+    /**
+     * The script for the page at [origin]: the name's, which holds no password, the password's, or null at any other
+     * address. It answers true when a field holds what an earlier run wrote. It checks the page's address itself: the
+     * page may have moved on.
+     */
+    fun script(origin: String?, signIn: PortalSignIn, username: String, password: String): String? = when (origin) {
+        signIn.name -> step(signIn.name, username, """
+              var name = document.getElementById('email-input'), chosen = document.getElementById('mat-radio-email-button-input');
+              if (secrets.length > 0 || !usable(name) || name.type === 'tel' || !chosen || !chosen.checked) return false;
+              return write(name, user);""")
+        signIn.password -> step(signIn.password, username, """
+              var pass = ${JsonPrimitive(password)}, secret = secrets[0], account = document.getElementById('usernameLogin');
+              if (secrets.length !== 1 || secret.id !== 'password' || secret.autocomplete === 'new-password' || !account) return false;
+              if (account.value.trim().toLowerCase() === user.toLowerCase()) return write(secret, pass);
+              if (secret.glucoTries && !secret.glucoTouched && secret.value === pass) set(secret, '');
+              return false;""")
+        else -> null
+    }
+
+    private fun step(origin: String, username: String, fill: String) = """
             (function() {
-              var user = ${JsonPrimitive(username.trim())}, pass = ${JsonPrimitive(password)}, origins = $known;
-              if (window.top !== window || origins.indexOf(location.origin) < 0) return false;
+              var user = ${JsonPrimitive(username.trim())};
+              if (window.top !== window || location.origin !== ${JsonPrimitive(origin)}) return false;
               function usable(el) {
                 if (!el || el.disabled || el.readOnly) return false;
                 var style = getComputedStyle(el), box = el.getBoundingClientRect();
@@ -41,14 +57,7 @@ object PortalLoginFill {
                 return false;
               }
               var secrets = Array.prototype.filter.call(document.querySelectorAll('input[type="password"]'), usable);
-              var name = document.getElementById('email-input'), chosen = document.getElementById('mat-radio-email-button-input');
-              if (secrets.length === 0) return usable(name) && name.type !== 'tel' && !!chosen && chosen.checked ? write(name, user) : false;
-              var secret = secrets[0], account = document.getElementById('usernameLogin');
-              if (secrets.length > 1 || secret.id !== 'password' || secret.autocomplete === 'new-password' || !account) return false;
-              if (account.value.trim().toLowerCase() === user.toLowerCase()) return write(secret, pass);
-              if (secret.glucoTries && !secret.glucoTouched && secret.value === pass) set(secret, '');
-              return false;
+$fill
             })();
-        """.trimIndent()
-    }
+        """
 }
