@@ -1349,8 +1349,9 @@ open class MainActivity : Activity() {
         exportOut.deleteRecursively()
         val files = savedArtifacts.toList()
         val message = pendingExportNote + "\n\n" + files.joinToString("\n") { (uri, artifact) ->
-            if (uri in customSavedUris) "Selected location: ${artifact.name}"
-            else "Downloads/${ReportFiles.exports(artifact.mime)}/${artifact.name}"
+            val name = ReportFiles.name(this, uri) ?: artifact.name
+            if (uri in customSavedUris) "Selected location: $name"
+            else "Downloads/${ReportFiles.exports(artifact.mime)}/$name"
         }
         val choices = files.map { (_, artifact) -> "Open ${if (artifact.mime == "application/pdf") "PDF" else "CSV"}" }.toTypedArray()
         ReportProgress(this).apply {
