@@ -341,7 +341,7 @@ item is not done until it arrives.
 
 ## RM30 — CareLink treatments read right from a real MiniMed 780G
 
-**State:** unattended: her CareLink log to 2026-12-28 has the first temporary basals (200 %, 1 to 121 min, read as used) and four dual boluses (seen only in the pump's banner, not read); the builder checks each against the analysis
+**State:** waits until 2027-01-02: Livia checks on the analysis screen, on the next release, that her temporary basals and dual boluses show as she set them. The builder read her CareLink log to 2026-12-28 against the code on 2026-12-29: three temporary basals at 200 % and one dual bolus (about 32 min), all read right; nothing to fix
 **Owner:** builder (the reading), lead (reading the log with Livia)
 
 Livia, 2026-12-25: the temporary basal still did not reach the analysis after many releases, because every fix was
