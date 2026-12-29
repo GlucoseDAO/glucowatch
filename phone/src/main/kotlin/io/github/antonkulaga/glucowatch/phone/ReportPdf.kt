@@ -168,7 +168,7 @@ object ReportPdf {
             val a = report.days.firstOrNull()?.date ?: return "No data in requested interval"
             val b = report.days.last().date
             val f = DateTimeFormatter.ofPattern("EEE d MMM yyyy")
-            return "${model.coverage.requestedDays} days | ${f.format(a)} - ${f.format(b)}"
+            return "${model.coverage.requestedDays} ${if (model.coverage.requestedDays == 1) "day" else "days"} | ${f.format(a)} - ${f.format(b)}"
         }
         fun section(c: Canvas, y: Float, label: String, w: Float = width) { text(c, left, y, label, 11f, true); line(c, left, y + 6, left + w, y + 6, ReportStyle.INK, .5f) }
         fun footer(c: Canvas, page: Int, pages: Int) {

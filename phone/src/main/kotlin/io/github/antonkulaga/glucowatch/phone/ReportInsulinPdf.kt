@@ -95,7 +95,7 @@ internal object InsulinReferencePdf {
         fun paint(color: Int=Color.BLACK,size: Float=7f)=Paint(Paint.ANTI_ALIAS_FLAG).apply {this.color=color;textSize=size}
         fun text(x: Float,y: Float,s: String,size: Float=7f,color: Int=Color.BLACK)=c.drawText(s,x,y,paint(color,size))
         text(22f,top-24,"ISF / ICR: pump parameters and observed response",10f)
-        text(22f,top-11,"Blue diamonds: response estimates (hollow = provisional) / pale step: pump wizard setting held up to 24 h",6.2f)
+        text(22f,top-11,"From the pump: black circles, and the pale step that holds each for up to 24 h. Estimated by the app from glucose: blue diamonds (hollow = early estimate)",6.2f)
         val day=response.estimates.filter {it.time in from until until}
         val native=rows.filter {it.timeMillis in from until until&&(it.pumpIsfMgdlPerU!=null||it.pumpIcrGPerU!=null)}
         repeat(2) { panel ->
