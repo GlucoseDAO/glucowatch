@@ -75,7 +75,12 @@ data class Workout(
             addValue("workout_elevation", sample.elevationM, "m")
             addValue("workout_distance", sample.distanceM, "m")
         }
-        if (endMillis in start until endExclusive) add(ExportRow(endMillis, "strava_fit", "workout_end", markerType = id))
+        if (endMillis in start until endExclusive) {
+            fun total(kind: String, value: Double?, unit: String) { if (value != null && value.isFinite()) add(ExportRow(endMillis, "strava_fit", kind, value = value, valueUnit = unit, markerType = id)) }
+            total("workout_total_distance", distanceM, "m"); total("workout_total_ascent", ascentM, "m"); total("workout_moving_time", timerSeconds, "s")
+            total("workout_mean_heart_rate", summaryHeartRateMean, "bpm"); total("workout_max_heart_rate", summaryHeartRateMax, "bpm")
+            add(ExportRow(endMillis, "strava_fit", "workout_end", markerType = id))
+        }
     }
 
     companion object {

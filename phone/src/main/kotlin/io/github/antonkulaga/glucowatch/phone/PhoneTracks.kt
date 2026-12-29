@@ -159,6 +159,22 @@ internal class PhoneTracks(private val context: Context) {
         }.sortedBy {it.timeMillis}
     }
 
+    /** Heart rate variability and resting heart rate kept from the watch, Health Connect and imports, for a report; one night's beats at a time. */
+    fun bodyRows(from:Long,until:Long,zone:java.time.ZoneId=java.time.ZoneId.systemDefault()):List<ExportRow> {
+        val settings=PhoneSettingsStore(context).load();val asOf=System.currentTimeMillis()
+        val clock=glucowatch.core.hrv.NightClock()
+        val tracks=source(settings,from-DAY,until+DAY)
+        fun ready(kind:String)=sourcesOf(settings,kind).flatMap {src->
+            glucowatch.core.BodyRows.ready(kind,src,tracks.read(kind,from,until,asOf,src).rows.mapNotNull {r->r.value?.let {r.time to it}})}
+        // A Samsung export brings its own ready values beside its beats: only the watch's beats are worked out here.
+        val beats=sourcesOf(settings,"beat_interval").filter {it==glucowatch.core.hrv.BodySources.WATCH||it==glucowatch.core.hrv.BodySources.DEBUG}.flatMap {src->
+            val first=Instant.ofEpochMilli(from).atZone(zone).toLocalDate();val last=Instant.ofEpochMilli(until-1).atZone(zone).toLocalDate().plusDays(1)
+            generateSequence(first) {it.plusDays(1)}.takeWhile {it<=last}.flatMap {morning->
+                val night=tracks.read("beat_interval",clock.from(morning,zone),clock.until(morning,zone),asOf,src).rows.mapNotNull {r->r.value?.let {glucowatch.core.hrv.Beat(r.time,it)}}
+                glucowatch.core.BodyRows.beats(src,night,morning,zone,clock)}.filter {it.timeMillis in from until until}.toList()}
+        return ready(glucowatch.core.BodyRows.HRV)+ready(glucowatch.core.BodyRows.RESTING)+beats
+    }
+
     /** Existing files stay intact. The small index makes repeated discovery a no-op per unchanged member. */
     fun prepare(settings: PhoneSettings, from: Long, until: Long, progress:(String)->Unit = {}) {
         syncManual()

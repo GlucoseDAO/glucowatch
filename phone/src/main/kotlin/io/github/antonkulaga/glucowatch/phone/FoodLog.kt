@@ -58,7 +58,7 @@ class FoodLog(context: Context) {
         all().filter { it.isMeal && it.timeMillis in from until until }.map { e ->
             glucowatch.core.ReportMealDetail(e.timeMillis, e.carbs, glucowatch.core.MealOrigin.of(e.estimated, e.carbs, e.answers), e.label, e.note, e.fat, e.protein, e.kcal, e.mass,
                 (listOfNotNull(e.photo) + e.morePhotos).mapNotNull(::photoFile), glucowatch.core.food.FoodComparison.decode(e.answers)?.words().orEmpty())
-        })
+        }, PhoneTracks(app).bodyRows(from, until))
 
     /** The file the camera writes into; [add] keeps it only if the user finishes the entry. */
     fun newPhotoFile(): File = photos.resolve("${System.currentTimeMillis()}.jpg")

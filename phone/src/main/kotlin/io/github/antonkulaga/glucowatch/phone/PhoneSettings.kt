@@ -47,6 +47,12 @@ data class PhoneSettings(
     /** Draw heart rate as a second track on the glucose chart. The current bpm shows either way. */
     val heartTrack: Boolean = false,
     val carelinkAccount: String = "",
+    /**
+     * The patient's own CareLink Personal login, only to fill it in on CareLink's sign-in when a report is downloaded (D56). Kept in this
+     * app's private storage; never sent to the watch, exported or logged, and no part of any key that names stored data.
+     */
+    val carelinkUsername: String = BuildConfig.DEV_CARELINK_USERNAME,
+    val carelinkPassword: String = BuildConfig.DEV_CARELINK_PASSWORD,
     val carelinkCountry: String = BuildConfig.DEV_CARELINK_COUNTRY.takeIf { it.matches(Regex("[A-Z]{2}")) } ?: "DE",
     val alsoFrom: Set<LinkSource> = emptySet(),
     val dexcomNotifications: Boolean = false,
@@ -96,6 +102,9 @@ data class PhoneSettings(
     }
 
     val accountKey get() = keyOf(source)
+
+    /** The CareLink Personal login for reports as a fingerprint of its name, empty without one. A new password changes nothing. */
+    val reportPerson get() = carelinkUsername.trim().lowercase().let { if (it.isEmpty()) "" else DebugDefaults.fingerprint(it) }
 
     /** Includes pump selections: changing one must invalidate the watch's relayed history too. */
     val configurationKey get() = (listOf(accountKey) + extras.map(::keyOf)).joinToString("|")
@@ -164,6 +173,8 @@ class PhoneSettingsStore(context: Context) {
                 else -> runCatching { LocalDate.parse(raw) }.getOrNull()
             },
             carelinkAccount = prefs.getString("carelinkAccount", "").orEmpty(),
+            carelinkUsername = prefs.getString("carelinkUsername", d.carelinkUsername)!!,
+            carelinkPassword = prefs.getString("carelinkPassword", d.carelinkPassword)!!,
             carelinkCountry = prefs.getString("carelinkCountry", null) ?: carelink.load()?.country ?: d.carelinkCountry,
             alsoFrom = prefs.getString("alsoFrom", "").orEmpty().split(',')
                 .mapNotNull { runCatching { LinkSource.valueOf(it) }.getOrNull() }.toSet(),
@@ -212,6 +223,8 @@ class PhoneSettingsStore(context: Context) {
             .putString("latestDevice", s.latestDevice?.name.orEmpty())
             .putString("latestDeviceSince", s.latestDeviceSince?.toString().orEmpty())
             .putString("carelinkAccount", s.carelinkAccount)
+            .putString("carelinkUsername", s.carelinkUsername)
+            .putString("carelinkPassword", s.carelinkPassword)
             .putString("carelinkCountry", s.carelinkCountry)
             .putString("alsoFrom", s.alsoFrom.joinToString(",") { it.name })
             .apply()

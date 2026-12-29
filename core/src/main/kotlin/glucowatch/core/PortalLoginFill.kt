@@ -3,10 +3,11 @@ package glucowatch.core
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * Fills the saved Dexcom login on Dexcom's own sign-in in the export portal (D55). It never submits: the person presses
- * Next and Log in and solves any captcha. Values are JSON strings, so no character of a password can leave its string.
+ * Fills a saved login on the provider's own sign-in in the export portal: Dexcom's (D55) and CareLink's (D56). It never
+ * submits: the person presses Next, Log in or Sign in and solves any captcha. Values are JSON strings, so no character of a password can leave its string.
  *
- * Only two steps are known, each at its own address, and any other page is left to the person:
+ * CareLink asks for both on one page: the password goes in only beside the saved name, and not where a new one is chosen.
+ * Of Dexcom only two steps are known, each at its own address, and any other page is left to the person:
  * - the name: the field beside the choice "Email or username", while that is chosen and no password is asked;
  * - the password: the one password field of the page that shows the account's name, and only when that is the saved
  *   one. With another account the person types the password, and one filled before the name was changed is taken out.
@@ -21,6 +22,14 @@ object PortalLoginFill {
      * page may have moved on.
      */
     fun script(origin: String?, signIn: PortalSignIn, username: String, password: String): String? = when (origin) {
+        null -> null
+        signIn.name.takeIf { it == signIn.password } -> step(signIn.name, username, """
+              var pass = ${JsonPrimitive(password)}, secret = secrets[0], name = document.getElementById('username');
+              if (secrets.length !== 1 || secret.id !== 'password' || secret.autocomplete !== 'current-password' || !usable(name)) return false;
+              write(name, user);
+              if (name.value.trim().toLowerCase() === user.toLowerCase()) return write(secret, pass);
+              if (secret.glucoTries && !secret.glucoTouched && secret.value === pass) set(secret, '');
+              return false;""")
         signIn.name -> step(signIn.name, username, """
               var name = document.getElementById('email-input'), chosen = document.getElementById('mat-radio-email-button-input');
               if (secrets.length > 0 || !usable(name) || name.type === 'tel' || !chosen || !chosen.checked) return false;

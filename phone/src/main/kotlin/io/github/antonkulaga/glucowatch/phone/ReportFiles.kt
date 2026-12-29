@@ -86,6 +86,11 @@ object ReportFiles {
         }
     }
 
+    /** The name a saved file really got: Android adds " (1)" when the folder already has a file of that name. */
+    fun name(context: Context, uri: Uri): String? = runCatching {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+
     fun publish(context: Context, name: String, mime: String, bytes: ByteArray, folder: String): Uri {
         return publishStream(context, name, mime, folder) { it.write(bytes) }
     }

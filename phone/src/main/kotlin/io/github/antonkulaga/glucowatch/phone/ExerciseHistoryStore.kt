@@ -41,6 +41,14 @@ class ExerciseHistoryStore(private val context: Context) {
             runCatching {java.time.LocalDate.parse(name)}.getOrNull()
         }.distinct().sorted()
     }
+    /** Whether any stored day has a row of [source]: one look at the folder, newest day first, and no day is read after the first that has one. */
+    fun holds(settings: PhoneSettings, source: String): Boolean = synchronized(lock) {
+        val prefix = accountKey(settings) + "-"
+        folder.listFiles().orEmpty().filter { it.name.startsWith(prefix) }
+            .map { java.io.File(it.path.removeSuffix(".bak").removeSuffix(".gz")) }.filter { it.name.endsWith(".json") }
+            .distinctBy { it.path }.sortedByDescending { it.name }
+            .any { file -> PrivateHistoryFile.read(file)?.takeIf { source in it }?.let(ExportLog::decode).orEmpty().any { it.source == source } }
+    }
     fun bytes(settings:PhoneSettings):Long = folder.listFiles().orEmpty().filter {it.name.startsWith(accountKey(settings)+"-")}.sumOf {it.length()}
     /**
      * The rows from [from] to [until] that [keep] takes. One day's file is read at a time and the rest of it let go, so a long
