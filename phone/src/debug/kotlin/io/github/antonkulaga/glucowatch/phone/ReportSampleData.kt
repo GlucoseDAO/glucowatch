@@ -33,7 +33,7 @@ internal object ReportSampleData {
         rows += ExportRow(at(23, 0), ExportRow.SOURCE_CARELINK, ExportRow.KIND_BOLUS, insulinU = .6, insulinKind = "BOLUS", automatic = false, bolusType = "FAST", programmedFastU = .6, deliveredFastU = .6, pumpIsfMgdlPerU = 40.0)
         rows += ExportRow(at(23, 59), ExportRow.SOURCE_CARELINK, ExportRow.KIND_REPORTED_BASAL, basalRateUPerH = .8)
         rows += readings.map { ExportRow(it.timeMillis, ExportRow.SOURCE_DEXCOM_CLARITY, ExportRow.KIND_GLUCOSE, glucoseMgdl = it.mgdl) }
-        val names = listOf("Breakfast", "Lunch", "Dinner")
+        val names = listOf("Toast with jam, apple, chicken", "Burgers and fried chicken", "Lasagna and steak")
         val meals = eaten.mapIndexed { i, m ->
             val said = when (i) { 0 -> answers("Model on the phone" to 38.0, "Online model" to 46.0); 1 -> answers("Model on the phone" to 82.0, "Online model" to 88.0); else -> "" }
             ReportMealDetail(m.t, m.grams, MealOrigin.of(i < 2, m.grams, said), names[i], listOf("", "left a quarter of it", "weighed on the scale")[i],
