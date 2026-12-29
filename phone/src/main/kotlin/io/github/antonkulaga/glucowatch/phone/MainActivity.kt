@@ -2197,14 +2197,16 @@ open class MainActivity : Activity() {
         // A filled field shows no hint, so each number keeps its name beside it: four bare numbers in a
         // column cannot be told apart.
         // Beside the carbohydrates: how far apart the readings of the photo were ("read as 60–102").
-        val spread = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(dp(8), 0, 0, 0); tag = "carbRange"; minWidth = dp(74) }
+        // With very large letters a row has no room to spare: the end is not kept free, and the long word is the short one everybody uses.
+        val largeText = resources.configuration.fontScale >= 1.5f
+        val spread = TextView(this).apply { textSize = 13f; setTextColor(Brand.MUTED); setPadding(dp(8), 0, 0, 0); tag = "carbRange"; minWidth = if (largeText) 0 else dp(74) }
         fun named(name: String, field: EditText, extra: View? = null) = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(TextView(this@MainActivity).apply { text = name; textSize = 15f; setTextColor(Brand.TEXT) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f))
             addView(field, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(TextView(this@MainActivity).apply { text = "g"; textSize = 15f; setTextColor(Brand.MUTED); setPadding(dp(6), 0, 0, 0) })
             // Every row keeps the same room at its end, so the number fields line up whether or not a range stands there.
-            addView(extra ?: View(this@MainActivity), LinearLayout.LayoutParams(if (extra == null) dp(74) else LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(extra ?: View(this@MainActivity), LinearLayout.LayoutParams(if (extra == null) (if (largeText) 0 else dp(74)) else LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         // Who estimates: a food model on this phone when there is one, else the online service. With both, the
         // person chooses behind the link.
@@ -2335,7 +2337,7 @@ open class MainActivity : Activity() {
         val summary = TextView(this).apply { textSize = 14f; setTextColor(Brand.MUTED); maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END; tag = "mealLabel" }
         val photoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(10), 0, dp(4)) }
         val summaryBelow = android.widget.FrameLayout(this)
-        val carbsRow = named("Carbohydrates", grams, spread)
+        val carbsRow = named(if (largeText) "Carbs" else "Carbohydrates", grams, spread)
         val carbsTop = android.widget.FrameLayout(this)
         val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         // Several models: one small link to their own screen, only with two or more, or with answers kept earlier.
