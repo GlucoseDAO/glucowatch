@@ -13,9 +13,9 @@ internal object HistoryImports {
     @Synchronized fun added() { revision++ }
 }
 
-/** Which days this phone holds, for the report screen and its calendar, and which days were downloaded already. */
+/** Which days this phone holds, for the report screen and its calendar, and which time the added files cover. */
 internal class StoredDays(private val context: Context) {
-    private val prefs = context.getSharedPreferences("downloaded-days", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("history-files", Context.MODE_PRIVATE)
     private fun key(settings: PhoneSettings, portal: ExportPortal) = "${ExerciseHistoryStore(context).accountKey(settings)}-${portal.name}"
 
     /** [first] to [last], judged from times alone: the rows themselves are let go as they are read. */
@@ -29,7 +29,7 @@ internal class StoredDays(private val context: Context) {
         fun wanted(row: ExportRow) = DayCoverage.counts(row) &&
             removed.none { it.hides(owner, if (row.kind == ExportRow.KIND_GLUCOSE) "glucose" else "bolus", row.timeMillis) }
         val rows = PhoneRepository(context).historyRows(from, until, ::wanted) + extra.filter { it.timeMillis in from until until && wanted(it) }
-        withContext(Dispatchers.Default) { DayCoverage.of(rows, first, last, zone) }
+        withContext(Dispatchers.Default) { DayCoverage.of(rows, first, last, zone, files(settings, ExportPortal.CARELINK)) }
     }
 
     /** What else is kept of one day: the heart rate and the workouts, which come from the watch, Health Connect, Strava and files. */
@@ -43,13 +43,19 @@ internal class StoredDays(private val context: Context) {
         )
     }
 
-    fun asked(settings: PhoneSettings): Map<ExportPortal, Set<LocalDate>> = ExportPortal.entries.associateWith { portal ->
-        prefs.getStringSet(key(settings, portal), emptySet()).orEmpty().mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet()
-    }
+    private fun files(settings: PhoneSettings, portal: ExportPortal): List<LongRange> =
+        prefs.getStringSet(key(settings, portal), emptySet()).orEmpty().mapNotNull { text ->
+            val (from, until) = text.split("..").map { it.toLongOrNull() }.takeIf { it.size == 2 } ?: return@mapNotNull null
+            if (from == null || until == null) null else from..until
+        }
 
-    /** The site gave its file for [dates]: a gap that is left there is the site's own, and is not downloaded again by itself. */
-    fun downloaded(settings: PhoneSettings, portal: ExportPortal, dates: ExportDates) {
-        val days = generateSequence(dates.start) { it.plusDays(1) }.takeWhile { it <= dates.end }.map { it.toString() }.toSet()
-        prefs.edit().putStringSet(key(settings, portal), prefs.getStringSet(key(settings, portal), emptySet()).orEmpty() + days).apply()
+    /** The days of [days] that a site has given whole. */
+    fun given(settings: PhoneSettings, days: List<DayCoverage>, zone: ZoneId = ZoneId.systemDefault()): Map<ExportPortal, Set<LocalDate>> =
+        ExportPortal.entries.associateWith { portal -> DayCoverage.given(days.map { it.day }, files(settings, portal), zone) }
+
+    /** A file with [rows] was added: the time it covers is kept, never the dates that were asked for. */
+    fun added(settings: PhoneSettings, portal: ExportPortal, rows: List<ExportRow>) = synchronized(HistoryImports) {
+        val span = DayCoverage.fileSpan(rows) ?: return
+        prefs.edit().putStringSet(key(settings, portal), DayCoverage.addFile(files(settings, portal), span).map { "${it.first}..${it.last}" }.toSet()).apply()
     }
 }

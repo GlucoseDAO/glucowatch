@@ -7,11 +7,11 @@ GlucoPhone exports from **More → Export data**. Everything is chosen on one sc
 - **Files:** **PDF**, **CSV** or both. At least one is needed.
 - **Where from:**
   - **Use stored data** makes the report from what is on the phone. No sign-in. It says how many of the days are not complete.
-  - **Download missing days** opens CareLink or Clarity only for the days that are not complete, adds them to the stored data and then makes the report. It names the days before you tap. A day the site has already given its file for is not asked for again, even when a gap is left in it.
+  - **Download missing days** opens CareLink or Clarity only for the days that are not complete, adds them to the stored data and then makes the report. It names the days before you tap. A day that a downloaded file covers from beginning to end is not asked for again, even when a gap is left in it. A day the file does not reach is asked for the next time.
 - **Show days on this phone** opens a calendar of the stored days. Tap a day to read how much of it is there, its sensor gaps, its heart rate and its workouts. **Add downloaded files** takes CSV files you already have.
 - **More options** has the workouts, downloading every day again, and three months at once.
 
-**What complete means.** A day is complete when at least 80 % of its 24 hours is there, for each source by itself: sensor readings no more than 7.5 minutes apart, and pump records with no silence over 12 hours. Gaps over 30 minutes are still named on a complete day. Heart rate, workouts, steps and meals never count toward it.
+**What complete means.** A day is complete when at least 80 % of its 24 hours is there, for each source by itself: sensor readings no more than 7.5 minutes apart, and pump records with no silence over 12 hours inside a downloaded file. Pump events that came over the live connection count only where they follow each other within 30 minutes, since a few single boluses do not show that the whole day was read. Gaps over 30 minutes are still named on a complete day. Heart rate, workouts, steps and meals never count toward it.
 
 **What stays on the phone.** Downloaded and imported files are added to the stored data. They also fill the holes in Home's chart, for as far back as it reaches (14 days): the live readings stay as they are, and the forecast, the alarms and the watch do not use them. The chart reads the stored data when the app opens and after an import, not on a timer.
 

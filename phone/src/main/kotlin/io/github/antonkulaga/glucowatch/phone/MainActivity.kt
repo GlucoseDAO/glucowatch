@@ -880,7 +880,7 @@ open class MainActivity : Activity() {
             // What Livia calls a complete day decides what is fetched (D56), not whether a day has any row at all.
             val days=storedDays.load(plan.window.start,plan.window.end,plan.dexcom.orEmpty()+plan.carelink.orEmpty())
             if(!validPlan(plan))return
-            plan.missing=DayCoverage.toDownload(days,plan.window.content,storedDays.asked(plan.settings))
+            plan.missing=DayCoverage.toDownload(days,plan.window.content,storedDays.given(plan.settings,days))
             historyStatus?.text=if(plan.downloadsChosen)"" else DayWords.made(days,plan.window.content,tables.zone)
             when {
                 plan.downloadsChosen->{watchExportDownloadFolder(plan);continueHistoryDownload()}
@@ -1135,13 +1135,16 @@ open class MainActivity : Activity() {
                 // A refresh may match retained history exactly. Only files accepted in this
                 // download session count as duplicate inputs that cannot advance another chunk.
                 val index = plan.collection.validate(portal, rows, plan.downloaded[portal].orEmpty(), zone)
-                val asked = plan.collection.target(portal)
                 withContext(Dispatchers.IO) {
                     ReportFiles.archiveCsv(this@MainActivity, portal, text.toByteArray(Charsets.UTF_8),
                         synthetic = BuildConfig.DEBUG && intent.getBooleanExtra("exportPortalPreview", false), order = order)
                     historyStore.record(portal, text, order, index)
                     if (!(BuildConfig.DEBUG && intent.getBooleanExtra("exportPortalPreview", false)))
-                        ExerciseHistoryStore(this@MainActivity).save(HistoricalCsv.parse(text, portal.source, zone, order), plan.settings).also { HistoryImports.added() }
+                        HistoricalCsv.parse(text, portal.source, zone, order).let { all ->
+                            ExerciseHistoryStore(this@MainActivity).save(all, plan.settings)
+                            storedDays.added(plan.settings, portal, all)
+                            HistoryImports.added()
+                        }
                 }
                 if (!validPlan(plan)) return@launch
                 val merged = (previous + rows).distinctBy { it.identity() }.sortedBy { it.timeMillis }
@@ -1149,7 +1152,6 @@ open class MainActivity : Activity() {
                 else plan.dexcom = merged
                 plan.downloaded[portal]=(plan.downloaded[portal].orEmpty()+rows).distinctBy {it.identity()}
                 plan.collection.accept(portal, index)
-                if (asked != null && !(BuildConfig.DEBUG && intent.getBooleanExtra("exportPortalPreview", false))) storedDays.downloaded(plan.settings, portal, asked)
                 ExportDiagnostics.event(this@MainActivity, "import_accepted", portal)
                 historyStatus?.text = "${portal.label} ready: ${rows.size} events. Times use ${zone.id}."
                 accepted = true

@@ -15,7 +15,7 @@ class DayCoverageTest {
     private fun glucose(ms: Long, source: String = ExportRow.SOURCE_DEXCOM_CLARITY) = ExportRow(ms, source, ExportRow.KIND_GLUCOSE, glucoseMgdl = 120)
     private fun sensor(d: LocalDate, from: Long, until: Long) = (from until until step 5 * M).map { glucose(at(d, it)) }
     private fun pump(ms: Long, kind: String = ExportRow.KIND_BOLUS) = ExportRow(ms, ExportRow.SOURCE_CARELINK, kind, insulinU = 1.0)
-    private fun one(rows: List<ExportRow>, d: LocalDate = day) = DayCoverage.of(rows, d, d, zone).single()
+    private fun one(rows: List<ExportRow>, d: LocalDate = day, files: List<LongRange> = emptyList()) = DayCoverage.of(rows, d, d, zone, files).single()
 
     @Test fun nineteenHoursTwelveIsExactlyEnough() {
         val enough = one(sensor(day, 0, 19 * H + 10 * M) + sensor(day, 0, H)).sensor
@@ -44,11 +44,38 @@ class DayCoverageTest {
     }
 
     @Test fun aQuietPumpNightIsCoveredAndAMissingHalfDayIsNot() {
-        val quiet = one(listOf(-2 * H, 8 * H, 13 * H, 22 * H, 33 * H).map { pump(at(day, it)) }).pump
+        val quiet = one(listOf(-2 * H, 8 * H, 13 * H, 22 * H, 33 * H).map { pump(at(day, it)) }, files = listOf(at(day, -2 * H)..at(day, 33 * H))).pump
         assertEquals(100, quiet.percent)
-        val ends = one(listOf(1 * H, 8 * H, 15 * H).map { pump(at(day, it)) }).pump
+        val ends = one(listOf(1 * H, 8 * H, 15 * H).map { pump(at(day, it)) }, files = listOf(at(day, H)..at(day, 15 * H))).pump
         assertEquals(14 * H, ends.covered); assertFalse(ends.complete); assertEquals(2, ends.gaps.size)
-        assertTrue(one(listOf(pump(at(day, 1 * H)), pump(at(day, 20 * H)))).pump.empty, "nineteen silent hours are not covered")
+        assertTrue(one(listOf(pump(at(day, 1 * H)), pump(at(day, 20 * H))), files = listOf(at(day)..at(day, 24 * H))).pump.empty, "nineteen silent hours are not covered")
+    }
+
+    @Test fun aFewLiveBolusesAreNoRecordOfTheDayButCloseEventsAre() {
+        val three = listOf(0L, 12 * H, 23 * H).map { pump(at(day, it)) }
+        assertTrue(one(three).pump.empty, "nothing says what the pump did between them")
+        assertEquals(95, one(three, files = listOf(at(day)..at(day, 23 * H))).pump.percent)
+        assertTrue(one(three, files = listOf(at(day, -24 * H)..at(day, 13 * H))).pump.covered == 12 * H, "only the part the file reaches")
+        assertEquals(100, one((0L..24 * H step 5 * M).map { pump(at(day, it), ExportRow.KIND_REPORTED_BASAL) }).pump.percent)
+    }
+
+    @Test fun aFileWithOnlyTheLastDayDoesNotAnswerForTheWeek() {
+        val week = (0L..6).map { day.plusDays(it) }; val last = sensor(week.last(), 0, 24 * H)
+        val files = DayCoverage.addFile(emptyList(), DayCoverage.fileSpan(last)!!)
+        assertEquals(setOf(week.last()), DayCoverage.given(week, files, zone))
+        val days = DayCoverage.of(last, week.first(), week.last(), zone)
+        assertEquals(listOf(ExportDates(week[0], week[5])), DayCoverage.toDownload(days, ExportContent.SENSOR, mapOf(ExportPortal.CLARITY to DayCoverage.given(week, files, zone))).getValue(ExportPortal.CLARITY))
+        // Then the whole week comes, and the site itself has nothing for the third day: that day is not asked for again.
+        val all = week.filter { it != week[2] }.flatMap { sensor(it, 0, 24 * H) }; val both = DayCoverage.addFile(files, DayCoverage.fileSpan(all)!!)
+        assertEquals(1, both.size); assertEquals(week.toSet(), DayCoverage.given(week, both, zone))
+        assertTrue(DayCoverage.toDownload(DayCoverage.of(all, week.first(), week.last(), zone), ExportContent.SENSOR, mapOf(ExportPortal.CLARITY to DayCoverage.given(week, both, zone))).getValue(ExportPortal.CLARITY).isEmpty())
+    }
+
+    @Test fun aDayAFileOnlyBeginsOrEndsInIsNotGivenWhole() {
+        val file = at(day, 9 * H)..at(day.plusDays(2), 15 * H); val days = (0L..3).map { day.plusDays(it) }
+        assertEquals(setOf(day.plusDays(1)), DayCoverage.given(days, listOf(file), zone))
+        assertEquals(2, DayCoverage.addFile(listOf(file), at(day.plusDays(3), H)..at(day.plusDays(3), 2 * H)).size, "files that do not meet stay apart")
+        assertTrue(DayCoverage.given(days, emptyList(), zone).isEmpty())
     }
 
     @Test fun onlyTheRightRowsCount() {
@@ -63,7 +90,7 @@ class DayCoverageTest {
         val first = day; val last = day.plusDays(4)
         val rows = listOf(0L, 1, 4).flatMap { sensor(day.plusDays(it), 0, 24 * H) } + sensor(day.plusDays(2), 0, 6 * H) +
             (0L..40).map { pump(at(day, it * 3 * H)) }
-        val days = DayCoverage.of(rows, first, last, zone)
+        val days = DayCoverage.of(rows, first, last, zone, listOf(at(day)..at(day, 120 * H)))
         assertEquals(listOf(ExportDates(day.plusDays(2), day.plusDays(3))), DayCoverage.toDownload(days, ExportContent.SENSOR).getValue(ExportPortal.CLARITY))
         assertTrue(DayCoverage.toDownload(days, ExportContent.SENSOR).getValue(ExportPortal.CARELINK).isEmpty())
         assertTrue(DayCoverage.toDownload(days, ExportContent.PUMP).values.all { it.isEmpty() })

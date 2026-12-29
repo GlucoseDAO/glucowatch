@@ -242,7 +242,7 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
         val known = days ?: return emptyMap()
         return if (refreshAll) ExportCollection(content, LatestDevice.MINIMED_PUMP, ExportWindow(LatestDevice.MINIMED_PUMP, start, start, end, start, content, true)).ranges
             .filterKeys { it in DayCoverage.asked(content) }
-        else DayCoverage.toDownload(known, content, stored.asked(PhoneSettingsStore(activity).load()))
+        else DayCoverage.toDownload(known, content, stored.given(PhoneSettingsStore(activity).load(), known))
     }
 
     private fun make() {
