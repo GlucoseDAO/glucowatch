@@ -380,6 +380,7 @@ Livia's six points, in her words where they decide:
 5. **Merge downloads into the stored data** ("defragmentation, or whatever you call it"), keeping the format, when
    exporting or when new data arrives; a button for it is fine. Reuse the exercise tab's calendar to mark which days
    are complete and which miss data. Repeated downloads then make no duplicates, and the store is ready for export.
+   Livia, 2026-12-29 (656266401): the merged data also shows in the app's charts, filling the gaps it closes.
 6. **Bug:** the phone failed to produce a PDF and a CSV export. Find why ("I simply have no result and the screen disappears").
 7. **A log of export failures in the release build** ("do a log to check for such failures, since I can't give you
    a screenshot"): the last step done, the step that failed and the error type, with no health values, file names or
