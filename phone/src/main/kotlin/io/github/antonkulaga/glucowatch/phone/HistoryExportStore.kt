@@ -31,7 +31,7 @@ class HistoryExportStore(context: Context) {
               includeActivities: Boolean = false, eventWorkoutIds: List<String> = emptyList(), csv: Boolean = true) = synchronized(lock) {
         clear()
         sessionId = java.util.UUID.randomUUID().toString()
-        val data = JSONObject().put("id", sessionId).put("account", account(settings)).put("created", createdAt)
+        val data = JSONObject().put("id", sessionId).put("account", account(settings)).put("person", settings.reportPerson).put("created", createdAt)
             .put("device", window.device.name).put("since", window.deviceSince.toString())
             .put("start", window.start.toString()).put("end", window.end.toString())
             .put("requestedStart", window.requestedStart.toString()).put("content", window.content.name)
@@ -69,6 +69,8 @@ class HistoryExportStore(context: Context) {
         if (!metadata.isFile) return null
         val data = JSONObject(metadata.readText())
         require(data.getString("account") == account(settings))
+        // An unfinished report of one CareLink login is not finished under another.
+        require(data.optString("person").let { it.isEmpty() || it == settings.reportPerson })
         require(System.currentTimeMillis() - data.getLong("created") in 0..86_400_000)
         val window = ExportWindow(LatestDevice.valueOf(data.getString("device")), LocalDate.parse(data.getString("since")),
             LocalDate.parse(data.getString("start")), LocalDate.parse(data.getString("end")),

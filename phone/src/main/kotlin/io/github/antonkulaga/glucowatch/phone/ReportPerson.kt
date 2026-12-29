@@ -3,6 +3,7 @@ package io.github.antonkulaga.glucowatch.phone
 import android.content.Context
 import android.webkit.CookieManager
 import android.webkit.WebStorage
+import glucowatch.core.DebugDefaults
 import glucowatch.core.ExportPortal
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -10,7 +11,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 /**
  * Whose reports this phone holds. The history belongs to one set of connections (Dexcom, Nightscout, live CareLink), and the CareLink
  * Personal login for reports can be changed without changing any of them. The name whose file came first is remembered, as a fingerprint;
- * before another name downloads into the same history the person is asked once whether it is the same patient. The password is in no key.
+ * before a report is made under another name the person is asked once whether it is the same patient. The password is in no key.
  */
 internal class ReportPerson(private val context: Context) {
     private val prefs = context.getSharedPreferences("report-person", Context.MODE_PRIVATE)
@@ -31,14 +32,14 @@ internal class ReportPerson(private val context: Context) {
 
     companion object {
         /**
-         * A site may remember who signed in last. When the saved login of [portal] is another one now, that session is forgotten before the
+         * A site may remember who signed in last. When the saved login of [portal] is another one now, or was removed, that session is forgotten before the
          * page opens, or the next file would be the earlier patient's. Runs in the page's own process, which has its own cookies.
          */
-        suspend fun forgetOtherSession(context: Context, portal: ExportPortal, name: String?) {
-            if (name.isNullOrBlank()) return
+        suspend fun forgetOtherSession(context: Context, portal: ExportPortal, name: String) {
             val prefs = context.getSharedPreferences("portal-session", Context.MODE_PRIVATE)
-            val now = DebugDefaults.fingerprint(name.trim().lowercase())
-            if (prefs.getString(portal.name, null) == now) return
+            val now = name.trim().lowercase().let { if (it.isEmpty()) "" else DebugDefaults.fingerprint(it) }
+            // Nobody saved a login before or now: the session is the one the person signed in to by hand.
+            if (prefs.getString(portal.name, "") == now) return
             suspendCancellableCoroutine<Unit> { done -> CookieManager.getInstance().removeAllCookies { if (done.isActive) done.resume(Unit) } }
             WebStorage.getInstance().deleteAllData()
             CookieManager.getInstance().flush()

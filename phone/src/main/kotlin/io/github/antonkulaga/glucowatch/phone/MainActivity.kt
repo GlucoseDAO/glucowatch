@@ -809,7 +809,22 @@ open class MainActivity : Activity() {
             historyTempFiles.forEach { it.delete() }; historyTempFiles.clear()
         }
         d.show(); renderHistory()
-        scope.launch {checkStoredHistory(plan)}
+        if (ReportPerson(this).unsure(plan.settings)) askWhoseReport(plan) else scope.launch {checkStoredHistory(plan)}
+    }
+
+    /**
+     * Another CareLink name than the one whose pump data is here: the same patient, or somebody whose data must not be mixed in. Asked before
+     * anything stored is read, so it holds for a report from stored data and for one that goes on after a restart too.
+     */
+    private fun askWhoseReport(plan: HistoryExport) {
+        historyStatus?.text = "Waiting for your answer: whose CareLink login is this?"
+        AlertDialog.Builder(this).setTitle("Is this the same person?")
+            .setMessage("Your CareLink login is now ${plan.settings.carelinkUsername}. The pump data on this phone came with another login, or before one was saved.\n\nReports on this phone are for one person.")
+            .setPositiveButton("Same person") { _, _ -> if (historyExport === plan) { ReportPerson(this).confirm(plan.settings); scope.launch { checkStoredHistory(plan) } } }
+            .setNegativeButton("Another person") { _, _ ->
+                if (historyExport === plan) historyDialog?.dismiss()
+                exportError("No report was made. For another person, first change the sensor and pump connections in Connect to theirs, or put the earlier CareLink login back.")
+            }.setCancelable(false).show()
     }
 
     /** Where the report stands: a step for each site, one for the files, and only the buttons that lead on from here. */
@@ -1008,21 +1023,6 @@ open class MainActivity : Activity() {
         return plan.collection.next
     }
 
-    /** Another CareLink name than the one whose files are here: the same patient, or somebody whose data must not be mixed in. */
-    private fun askWhoseReport(plan: HistoryExport) {
-        if (personDialog?.isShowing == true) return
-        historyStatus?.text = "Waiting for your answer: whose CareLink login is this?"
-        renderHistory()
-        personDialog = AlertDialog.Builder(this).setTitle("Is this the same person?")
-            .setMessage("Your CareLink login is now ${plan.settings.carelinkUsername}. The pump data on this phone came with another login, or before one was saved.\n\nReports on this phone are for one person.")
-            .setPositiveButton("Same person") { _, _ -> if (validPlan(plan)) { ReportPerson(this).confirm(plan.settings); continueHistoryDownload() } }
-            .setNegativeButton("Another person") { _, _ ->
-                historyStatus?.text = "Nothing was downloaded. For another person, first change the sensor and pump connections in Connect to theirs, or put the earlier CareLink login back."
-                renderHistory()
-            }.setCancelable(false).show()
-    }
-    private var personDialog: AlertDialog? = null
-
     private fun continueHistoryDownload() {
         if (historyWriting || historyInputPlan != null || historyLookups.values.any { it.isActive }) return
         val plan = historyExport ?: return
@@ -1042,7 +1042,6 @@ open class MainActivity : Activity() {
             scope.launch { finishHistoryExport(useCache = false) }
             return
         }
-        if (portal == ExportPortal.CARELINK && ReportPerson(this).unsure(plan.settings)) { askWhoseReport(plan); return }
         historyInputPlan = plan; historyPortalSource = portal.source
         ExportDiagnostics.event(this, "portal_open", portal)
         val target = plan.collection.target(portal) ?: ExportDates(plan.window.start, plan.window.end)

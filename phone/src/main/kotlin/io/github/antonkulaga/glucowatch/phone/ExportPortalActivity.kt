@@ -47,12 +47,12 @@ open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
     private val gestures = mutableMapOf<WebView, Long>()
     private lateinit var csvCapture: PortalCsvCapture
     /** The saved login of this portal, filled in on its provider's sign-in and on no other page (D55, D56). Null when the phone holds none. */
-    private val savedLogin: Pair<String, String>? by lazy {
+    private val savedLogin: Pair<String, String>? by lazy { typedLogin.takeIf { (name, password) -> name.isNotBlank() && password.isNotEmpty() } }
+    private val typedLogin: Pair<String, String> by lazy {
         // This page has its own process, which may have read the settings before the login was changed: read them anew.
         @Suppress("DEPRECATION") getSharedPreferences("settings", MODE_MULTI_PROCESS)
         val saved = PhoneSettingsStore(this).load()
-        val (name, password) = if (portal == ExportPortal.CARELINK) saved.carelinkUsername to saved.carelinkPassword else saved.username to saved.password
-        if (name.isBlank() || password.isEmpty()) null else name to password
+        if (portal == ExportPortal.CARELINK) saved.carelinkUsername to saved.carelinkPassword else saved.username to saved.password
     }
     /** The sign-in form can appear long after its page has loaded, or ask for the password in a second step. */
     private val fillLogin = object : Runnable {
@@ -149,7 +149,7 @@ open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
             try { withContext(Dispatchers.IO) { ReportFiles.ensureLayout(this@ExportPortalActivity) } }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { status.text = "Cannot prepare Downloads/GlucoPhone: ${e.message}"; return@launch }
-            ReportPerson.forgetOtherSession(this@ExportPortalActivity, portal, savedLogin?.first)
+            ReportPerson.forgetOtherSession(this@ExportPortalActivity, portal, typedLogin.first)
         if (preferExternalBrowser()) {
             val dialog = android.app.AlertDialog.Builder(this@ExportPortalActivity).setTitle("${portal.label}: dates to select")
                 .setMessage("${targetDates()}\nInclude both dates.\n\nSelect this interval on the site, then download the English CSV data export. These dates also remain visible when you return to GlucoPhone.")
