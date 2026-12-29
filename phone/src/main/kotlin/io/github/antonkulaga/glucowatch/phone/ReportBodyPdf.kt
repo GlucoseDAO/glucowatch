@@ -38,6 +38,9 @@ internal class ReportBodyPdf(private val report: GlucoseReport, private val body
         return listOf<(Canvas) -> Unit>({ c -> curves(c, date, heart, food); cards(c, 408f, first) }) + rest.map { chunk -> { c: Canvas -> cards(c, 120f, chunk) } }
     }
 
+    /** A watch measures every minute or every ten: a gap is a wait over twice the day's usual one, and is left open. */
+    private fun spacing(heart: List<HeartSample>): Long = heart.zipWithNext { a, b -> b.timeMillis - a.timeMillis }.sorted().let { if (it.isEmpty()) 60_000L else it[it.size / 2] } * 2
+
     private fun curves(c: Canvas, date: LocalDate, heart: List<HeartSample>, food: List<ReportMealDetail>) {
         val from = date.atStartOfDay(zone).toInstant().toEpochMilli(); val until = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         fun x(t: Long) = left + (right - left) * ((t - from).toDouble() / (until - from)).toFloat()
@@ -48,6 +51,8 @@ internal class ReportBodyPdf(private val report: GlucoseReport, private val body
             food.forEach { m -> c.drawLine(x(m.timeMillis), top, x(m.timeMillis), top + height, paint(ReportStyle.GREY).apply { strokeWidth = .7f }) }
             val path = Path(); var previous: Long? = null
             points.forEach { (t, v) -> if (previous == null || t - previous!! > gap) path.moveTo(x(t), y(v)) else path.lineTo(x(t), y(v)); previous = t }
+            // A reading with none beside it has no line: a dot, or it would not be seen at all.
+            points.forEachIndexed { i, (t, v) -> if ((i == 0 || t - points[i - 1].first > gap) && (i == points.lastIndex || points[i + 1].first - t > gap)) c.drawCircle(x(t), y(v), .9f, paint(color)) }
             c.drawPath(path, paint(color).apply { style = Paint.Style.STROKE; strokeWidth = .9f })
             if (points.isEmpty()) text(c, left + 8, top + height / 2, empty, color = ReportStyle.GREY)
             (0..24 step 3).forEach { h -> val t = from + (until - from) * h / 24; text(c, x(t) - 7, top + height + 11, if (h == 24) "24:00" else clock.format(Instant.ofEpochMilli(t)), 6.5f) }
@@ -56,9 +61,9 @@ internal class ReportBodyPdf(private val report: GlucoseReport, private val body
             glucose[date].orEmpty().map { it.timeMillis to it.mgdl.toDouble() }, 900_000L, "No sensor readings on this day.")
         food.forEachIndexed { i, m -> text(c, x(m.timeMillis) + 2, 132f, "${i + 1}", 7f, true) }
         val values = heart.map { it.bpm }
-        val note = if (values.isEmpty()) "" else "beats per minute, averaged by the minute. Lowest ${values.min()}, average ${values.average().toInt()}, highest ${values.max()}; measured in ${values.size} of ${(until - from) / 60_000} minutes"
+        val note = if (values.isEmpty()) "" else "beats per minute, averaged by the minute. Lowest ${values.min()}, average ${Math.round(values.average())}, highest ${values.max()}; measured in ${values.size} of ${(until - from) / 60_000} minutes"
         val top = maxOf(160, ((values.maxOrNull() ?: 0) + 19) / 20 * 20)
-        panel(270f, 90f, "Heart rate", note, 40.0, top.toDouble(), listOf(40, 80, 120, top).distinct(), ReportStyle.HEART, heart.map { it.timeMillis to it.bpm.toDouble() }, 600_000L, "No heart rate stored for this day.")
+        panel(270f, 90f, "Heart rate", note, 40.0, top.toDouble(), listOf(40, 80, 120, top).distinct(), ReportStyle.HEART, heart.map { it.timeMillis to it.bpm.toDouble() }, spacing(heart), "No heart rate stored for this day.")
     }
 
     private fun cards(c: Canvas, top: Float, food: List<ReportMealDetail>) {

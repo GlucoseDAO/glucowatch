@@ -191,7 +191,7 @@ internal object ReportMealMarkers {
             val xx = x(meal.timeMillis).coerceIn(bounds.left + 3, bounds.right - 3)
             val nearest = glucose.minByOrNull { abs(it.timeMillis - meal.timeMillis) }?.takeIf { abs(it.timeMillis - meal.timeMillis) <= 900_000 }
             val yy = (nearest?.let { y(it.mgdl.toDouble()) } ?: (bounds.bottom - 8)).coerceIn(bounds.top + 10, bounds.bottom - 8)
-            val label = "${String.format(Locale.US, if (meal.grams % 1 == 0.0) "%.0f" else "%.1f", meal.grams)}g ${meal.sourceLabel}"
+            val label = "${String.format(Locale.US, if (meal.grams % 1 == 0.0) "%.0f" else "%.1f", meal.grams)} g · ${meal.sourceLabel}"
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 6.5f; typeface = Typeface.create("sans-serif", Typeface.BOLD) }
             val w = p.measureText(label); val lx = (xx + 5).coerceIn(bounds.left, maxOf(bounds.left, bounds.right - w))
             val candidates = listOf(-10f, 13f, -22f, 25f, -34f, 37f).map { delta -> val base = (yy + delta).coerceIn(bounds.top + 8, bounds.bottom - 3); RectF(lx - 1, base - 7, lx + w + 1, base + 2) }

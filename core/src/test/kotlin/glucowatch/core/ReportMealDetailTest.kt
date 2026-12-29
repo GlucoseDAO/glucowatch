@@ -17,7 +17,7 @@ class ReportMealDetailTest {
         assertEquals(MealOrigin.PHOTO, MealOrigin.of(true, 50.0, answers))
         assertEquals(MealOrigin.PHOTO, MealOrigin.of(true, 60.0, answers))
         assertEquals(MealOrigin.PHOTO_CORRECTED, MealOrigin.of(true, 35.0, answers))
-        assertEquals(MealOrigin.PHOTO, MealOrigin.of(true, 35.0, ""))
+        assertEquals(MealOrigin.PHOTO_UNKNOWN, MealOrigin.of(true, 35.0, ""))
     }
 
     @Test fun csvCarriesMealDetailsAndHeartRateInOrder() {

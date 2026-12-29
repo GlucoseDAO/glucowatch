@@ -18,7 +18,7 @@ internal object ReportSampleData {
         fun at(h: Int, m: Int = 0) = zero + (h * 60L + m) * 60_000L
         fun answers(vararg a: Pair<String, Double>) = FoodComparison(a.map { (n, g) -> FoodAnswer(FoodSource(n), carbsG = g, counted = true) }, used = true).encode()
         class Meal(val t: Long, val grams: Double, val units: Double, val rise: Double)
-        val eaten = listOf(Meal(at(7, 40), 42.0, 4.2, 62.0), Meal(at(13, 5), 65.0, 5.4, 85.0), Meal(at(19, 20), 50.0, 4.2, 70.0))
+        val eaten = listOf(Meal(at(7, 40), 42.0, 4.2, 62.0), Meal(at(13, 5), 65.0, 5.4, 85.0), Meal(at(19, 20), 50.0, 4.2, 70.0), Meal(at(10, 30), 12.0, 1.0, 14.0), Meal(at(16, 50), 15.0, 1.2, 18.0))
         val readings = (0 until 288).map { i -> val t = zero + i * 300_000L
             val v = 112 + 9 * sin(i / 21.0) + 3 * sin(i / 3.1) + eaten.sumOf { m -> val h = (t - m.t) / 3_600_000.0; if (h <= 0) 0.0 else m.rise * h * 1.35 * exp(1 - h * 1.35) }
             GlucoseReading(t, v.toInt(), Trend.Flat) }
@@ -27,19 +27,19 @@ internal object ReportSampleData {
         rows += ExportRow(at(16), ExportRow.SOURCE_CARELINK, ExportRow.KIND_TEMP_BASAL, basalPercent = 60.0, durationMin = 90.0, percentOfProfile = true)
         eaten.forEachIndexed { i, m ->
             rows += ExportRow(m.t - 600_000, ExportRow.SOURCE_CARELINK, ExportRow.KIND_BOLUS, insulinU = m.units, insulinKind = "BOLUS", automatic = false, bolusType = "FAST",
-                programmedFastU = m.units, deliveredFastU = m.units, pumpIsfMgdlPerU = if (i == 1) 45.0 else 40.0, pumpIcrGPerU = if (i == 1) 12.0 else 10.0 + i)
+                programmedFastU = m.units, deliveredFastU = m.units, pumpIsfMgdlPerU = if (i == 1) 45.0 else 40.0, pumpIcrGPerU = if (i == 0 || i == 3) 10.0 else 12.0)
             rows += ExportRow(m.t, ReportBody.PHONE_LOG, ExportRow.KIND_MEAL, carbsG = m.grams, detail = "Entered on this phone")
         }
         rows += ExportRow(at(23, 0), ExportRow.SOURCE_CARELINK, ExportRow.KIND_BOLUS, insulinU = .6, insulinKind = "BOLUS", automatic = false, bolusType = "FAST", programmedFastU = .6, deliveredFastU = .6, pumpIsfMgdlPerU = 40.0)
         rows += ExportRow(at(23, 59), ExportRow.SOURCE_CARELINK, ExportRow.KIND_REPORTED_BASAL, basalRateUPerH = .8)
         rows += readings.map { ExportRow(it.timeMillis, ExportRow.SOURCE_DEXCOM_CLARITY, ExportRow.KIND_GLUCOSE, glucoseMgdl = it.mgdl) }
-        val names = listOf("Toast with jam, apple, chicken", "Burgers and fried chicken", "Lasagna and steak")
+        val names = listOf("Toast with jam, apple, chicken", "Burgers and fried chicken", "Lasagna and steak", "Yoghurt", "Burger, second half")
         val meals = eaten.mapIndexed { i, m ->
-            val said = when (i) { 0 -> answers("Model on the phone" to 38.0, "Online model" to 46.0); 1 -> answers("Model on the phone" to 82.0, "Online model" to 88.0); else -> "" }
-            ReportMealDetail(m.t, m.grams, MealOrigin.of(i < 2, m.grams, said), names[i], listOf("", "left a quarter of it", "weighed on the scale")[i],
-                listOf(12.0, 21.0, 14.0)[i], listOf(14.0, 28.0, 31.0)[i], listOf(335.0, 560.0, 450.0)[i], listOf(260.0, 410.0, 380.0)[i], listOfNotNull(photos.getOrNull(i)), FoodComparison.decode(said)?.words().orEmpty())
+            val said = when (i) { 0 -> answers("Model on the phone" to 38.0, "Online model" to 46.0); 1 -> answers("Model on the phone" to 82.0, "Online model" to 88.0); else -> "" }; val photo = if (i == 4) 1 else i
+            ReportMealDetail(m.t, m.grams, MealOrigin.of(i < 2 || i == 4, m.grams, said), names[i], listOf("", "left a quarter of it", "weighed on the scale", "", "")[i],
+                listOf(12.0, 21.0, 14.0, null, 9.0)[i], listOf(14.0, 28.0, 31.0, 6.0, 8.0)[i], listOf(335.0, 560.0, 450.0, null, 175.0)[i], listOf(260.0, 410.0, 380.0, 150.0, null)[i], listOfNotNull(photos.getOrNull(photo)), FoodComparison.decode(said)?.words().orEmpty())
         }
-        val heart = DemoData.heartRate(at(23, 59), 24).filter { it.timeMillis !in at(3, 10)..at(3, 50) }.map { if (it.timeMillis in at(16, 5)..at(16, 50)) it.copy(bpm = it.bpm + 48) else it }
+        val heart = DemoData.heartRate(at(23, 59), 24).filter { it.timeMillis !in at(3, 10)..at(3, 50) && it.timeMillis !in at(12, 0)..at(12, 6) }.map { if (it.timeMillis in at(16, 5)..at(16, 50)) it.copy(bpm = it.bpm + 48) else it }
         val treatments = rows.filter { it.kind == ExportRow.KIND_BOLUS }.map { Treatment(it.timeMillis, insulin = it.insulinU ?: 0.0) } + eaten.map { Treatment(it.t, carbs = it.grams) }
         val window = ExportWindow(LatestDevice.MINIMED_PUMP, day, day, day, day, allowIncomplete = true)
         return Sample(GlucoseReport.build(readings, treatments, "Dexcom Clarity", ZoneOffset.UTC, at(23, 59) + 59_000, window, rows), ReportBody(heart, meals))
