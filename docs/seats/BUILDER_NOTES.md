@@ -2024,3 +2024,19 @@ Replaces the "waits on Livia" and report-screen points of 03:05 and 05:03.
 - **Known and left:** on the night the clocks go back Clarity's repeated hour is read as the first one twice, so a false one-hour gap is named (`HistoricalCsv.kt`, `atZone`). A sensor put on in the
   middle of the first day asked for is asked for again each time. Whose file a hand import is, the app cannot tell.
 - **After the release:** labels on the watch app's chart (picture first), my landed branches and worktrees (lead, 655612086), manual pump stops as sectors, the slow first look at stored data.
+
+## State on 2026-12-29, 21:55 CET: 0.1.51 published
+
+- **0.1.51 (56) is out** since 21:50 CET ([release](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.51); public, Latest, 7 files, checksums as built), on Livia's
+  word (656390354: "just release 51 and i will comment on the working version"), after gluco-astra lifted both holds (656347726). `full-v0.1.51` on
+  [5f279d7](https://github.com/GlucoseDAO/glucowatch/commit/5f279d7040f7cba5f09b202aa593d30b0d385a81) (`release/0.1.51`; the lead is asked to take it into main), `v0.1.51` on the F-Droid
+  commit [b8d403a](https://github.com/GlucoseDAO/glucowatch/commit/b8d403a1cfdf95bd00ea2019157ac6a44ced7df8). Five compares and `check_builds.py` passed before the tags. Next version commit 56 to 57, "0.1.52".
+- **Faster release builds:** `$DATA_ROOT/jobs/local-modules.sbatch TAR OUTDIR free|full MODULE...` builds from inside each module on the node's own disk (2 to 4 min). `TAR` is
+  `jobs/local-src/TAR.tar`: the F-Droid commit's archive for free, the release commit's archive with `extra/` at the `extra.lock` commit for full. No worktree or `extra` symlink is
+  needed. The packed Gradle cache (`tools.tar`) holds two incomplete entries, which the script drops; pack it again some time. Signing: `jobs/sign-release-0.1.51.sh`.
+- **Update test:** `jobs/export-fail/upgrade51.py` installs the published 0.1.50, downloads 7 invented days with it, and puts the signed new file over it (17 min). It works as the
+  emulator's root, since a release build has no `run-as`; files are shared to the app with `su 2000 am start`. `watch51.py` does a short start check of the watch app and face.
+- **Not checked:** a real phone or watch, the battery, a finished CareLink sign-in with a real account. Livia comments on the released version.
+- **Draft release `test-0.1.50-1`** (the test version for Livia) is superseded and can go.
+- **Known, for later:** the repeated hour in Clarity files when the clocks go back; a sensor put on in the middle of the first requested day is asked for again; the app cannot
+  tell whose file a hand import is; the lead's branch cleanup (655612086), now also `feat/meal-time`, `fix/one-download`, `feat/report-screen`.
