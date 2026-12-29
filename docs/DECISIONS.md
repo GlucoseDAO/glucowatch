@@ -687,3 +687,18 @@ autofill (a password manager) is allowed in the portal. The person still presses
 dates stay theirs to choose until RM36 sets defaults. No new password store: a service with no saved login is filled
 by nothing but Android's autofill. Rejected: keeping sign-in fully manual, which costs the person the login at every
 download.
+
+## D56 — The phone keeps the CareLink password; reports count a day complete at 80 %; a meal's time is now or a chosen date and time (2026-12-29)
+
+Livia (maintainer, message 656262856), answering the builder's open questions:
+
+- **CareLink password:** "for CareLink store the password". The phone keeps the CareLink patient password in its
+  private storage, beside the Dexcom one, and the export portal fills it in. **Amends D55**, which ruled out a new
+  password store. Rejected: leaving it to the phone's password manager, which works only for people who use one.
+- **Report screen:** the second drawing is accepted, with the builder's complete-day suggestion, and "how much of
+  the whole day we have: if we have 80 % out of 24 h then it is complete". The calendar shows each day's coverage;
+  80 % of 24 h or more counts as complete.
+- **Meal time:** "do it simple. You have only two choices when you enter food: now, or select date, and you have
+  date and time." Rejected: further shortcuts (the photo's own time offered as a choice).
+- **Stored files:** "don't forget to add other info such as data from watch and Strava": the merged store and its
+  exports carry the watch's data and Strava's too.
