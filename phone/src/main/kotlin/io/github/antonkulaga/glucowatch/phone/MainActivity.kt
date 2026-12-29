@@ -2877,7 +2877,7 @@ open class MainActivity : Activity() {
             carelinkFields.forEach(::addView)
             addView(label("CareLink login for reports (optional)")); addView(carelinkUsername); addView(carelinkPassword)
             addView(passwordToggle(carelinkPassword, "Show CareLink password"))
-            addView(hint("The login of CareLink Personal, the patient's own account. It is filled in on CareLink's sign-in when you download a report; you still solve the captcha and press Sign in. It stays in this phone's private storage and is never sent to the watch. Empty both to remove it."))
+            addView(hint("The login of CareLink Personal, the patient's own account. It is filled in on CareLink's sign-in when you download a report; you still solve the captcha and press Sign in. It stays in this phone's private storage and is never sent to the watch. It is saved when you leave this page. Empty both to remove it."))
             addView(label("Latest device"))
             addView(hint("Combined exports start on this day unless you allow incomplete data. Sensor-only or pump-only exports can use earlier dates."))
             addView(latestDevice)
