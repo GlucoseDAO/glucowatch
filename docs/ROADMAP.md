@@ -401,3 +401,11 @@ Livia's six points, in her words where they decide:
 12. **Livia's answers of 2026-12-29 (D56):** the phone keeps the CareLink password and fills it in; the second report
     screen drawing is accepted, a day counting complete at 80 % of 24 h, its coverage shown; the merged store and its
     exports carry the watch's and Strava's data too.
+
+## RM44 — The 30-day report runs out of memory on 0.1.52 (2026-12-31, Livia's logs, 657024208)
+
+**State:** urgent.
+**Owner:** builder
+Export log, 31 Dec 01:07 to 01:11: Clarity import accepted, then "checking rows: 270738 rows" at 231 MB and
+OutOfMemoryError at 254 of 256 MB; no report. Fix: the row check reads the stored history one day at a time (D64: the
+whole history, bounded memory), tested on a history of her size with a 256 MB heap; astra reviews; urgent 0.1.53.
