@@ -765,3 +765,13 @@ lead's choices where she did not say, told to her and reversible on her word: zo
 apart) merge into one zone, their carbs and insulin summed, so no unit is counted twice; a zone whose delivered
 insulin is not known gives no number. Rejected: the response-based meal ICR (glucose change through the pump's ISF),
 which leaned on the pump's settings. Built by the builder under RM42.
+
+## D61 — ISF from the 1800 rule on her total daily insulin (2026-12-30; amends the RM42 "rule lines off" default)
+
+Livia (maintainer, message 656752847): "For ISF since I can't extract according to insulin type how it works just go
+with the default value of 1800". Decided, as the lead read it: the screen's ISF is 1800 divided by each day's total
+delivered insulin (boluses and all basal), in mg/dL per unit (100 divided by it in mmol/L), with the rule written beside
+it; several days give the mean of the days. The ISF measured from isolated corrections stays beside it, labelled as
+measured, unless she says to drop it. Why: the constant depends on the insulin, and no source gives one per insulin
+(astra, 656749836), so the common default is used and named. Rejected: no rule-based ISF at all (the lead's default
+of 656749415).
