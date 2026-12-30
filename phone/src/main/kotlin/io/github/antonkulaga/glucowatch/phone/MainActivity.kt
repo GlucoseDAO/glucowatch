@@ -536,7 +536,11 @@ open class MainActivity : Activity() {
             setIntent(Intent(next).setAction(Intent.ACTION_MAIN))
         }
         // For a test: another login is saved while a report window is open, as a paired watch can do.
-        if (BuildConfig.DEBUG) next.getStringExtra("switchNow")?.let { name -> store.save(store.load().copy(carelinkUsername = name)); ExportDiagnostics.event(this, "login_switched") }
+        // At once is before the window is back on the screen; "switchLater" is while it stands there.
+        if (BuildConfig.DEBUG) for ((extra, wait) in listOf("switchNow" to 0L, "switchLater" to 3_000L)) next.getStringExtra(extra)?.let { name ->
+            fun switch() { store.save(store.load().copy(carelinkUsername = name)); ExportDiagnostics.event(this, "login_switched") }
+            if (wait == 0L) switch() else scope.launch { delay(wait); switch() }
+        }
         if (next.action == CsvImportActivity.ACTION_IMPORT) {
             queuedHistoryUri = next.data; queuedFromSite = BuildConfig.DEBUG && next.getBooleanExtra(CsvImportActivity.FROM_SITE, false)
             setIntent(Intent(next).setAction(Intent.ACTION_MAIN).setData(null))
@@ -926,12 +930,13 @@ open class MainActivity : Activity() {
             }
             renderHistory()
         }catch(e:CancellationException){throw e}
-        catch(e:Exception){ExportDiagnostics.event(this,"stored_data_unreadable",error=e);if(validPlan(plan))historyStatus?.text="Could not read stored history: ${e.message}"}
-        catch(e:OutOfMemoryError){ExportDiagnostics.event(this,"stored_data_unreadable",error=e);if(validPlan(plan))historyStatus?.text="This phone ran out of memory for so many days. Your downloads are kept. Cancel and export fewer days."}
+        catch(e:Exception){ExportDiagnostics.event(this,"stored_data_unreadable",error=e);if(!validPlan(plan))stopChanged(plan) else historyStatus?.text="Could not read stored history: ${e.message}"}
+        catch(e:OutOfMemoryError){ExportDiagnostics.event(this,"stored_data_unreadable",error=e);if(!validPlan(plan))stopChanged(plan) else historyStatus?.text="This phone ran out of memory for so many days. Your downloads are kept. Cancel and export fewer days."}
     }
 
     private fun chooseHistoryDownloads(plan:HistoryExport,all:Boolean=false){
-        if(!validPlan(plan)||!plan.storageChecked||historyInputPlan!=null)return
+        if(!validPlan(plan)){stopChanged(plan);return}
+        if(!plan.storageChecked||historyInputPlan!=null)return
         if(!plan.downloadsChosen){
             val every=ExportCollection(plan.window.content,LatestDevice.MINIMED_PUMP,plan.window).ranges
             val ranges=if(all)every.mapValues {(portal,dates)->if(portal in DayCoverage.asked(plan.window.content))dates else emptyList()} else plan.missing
@@ -1154,12 +1159,12 @@ open class MainActivity : Activity() {
             } catch (e: CancellationException) { cleanup(); throw e }
             catch (e: Exception) {
                 ExportDiagnostics.event(this@MainActivity, "import_failed", error = e)
-                cleanup(); if (validPlan(plan)) historyStatus?.text = e.message ?: "CSV import failed"
+                cleanup(); if (!validPlan(plan)) stopChanged(plan) else historyStatus?.text = e.message ?: "CSV import failed"
                 window.decorView.post { renderHistory() }
             }
             catch (e: OutOfMemoryError) {
                 ExportDiagnostics.event(this@MainActivity, "import_failed", error = e)
-                cleanup(); if (validPlan(plan)) historyStatus?.text = "This phone ran out of memory reading the CSV. Export fewer days."
+                cleanup(); if (!validPlan(plan)) stopChanged(plan) else historyStatus?.text = "This phone ran out of memory reading the CSV. Export fewer days."
                 window.decorView.post { renderHistory() }
             }
         }
@@ -1207,16 +1212,16 @@ open class MainActivity : Activity() {
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 ExportDiagnostics.event(this@MainActivity, "import_rejected", portal, error = e)
-                if (validPlan(plan)) historyStatus?.text = e.message ?: "CSV import failed"
+                if (!validPlan(plan)) stopChanged(plan) else historyStatus?.text = e.message ?: "CSV import failed"
             }
             catch (e: OutOfMemoryError) {
                 ExportDiagnostics.event(this@MainActivity, "import_failed", portal, error = e)
-                if (validPlan(plan)) historyStatus?.text = "This phone ran out of memory reading the CSV. Export fewer days."
+                if (!validPlan(plan)) stopChanged(plan) else historyStatus?.text = "This phone ran out of memory reading the CSV. Export fewer days."
             }
             finally {
                 cleanup()
                 historyLookups.remove("import")
-                if (accepted && validPlan(plan)) continueHistoryDownload()
+                if (accepted) { if (validPlan(plan)) continueHistoryDownload() else stopChanged(plan) }
                 renderHistory()
             }
         }
@@ -3652,6 +3657,12 @@ open class MainActivity : Activity() {
     }
 
     // ---------------------------------------------------------------- lifecycle and results
+
+    override fun onResume() {
+        super.onResume()
+        // The account may have changed while another screen was in front. A report being written checks this itself.
+        historyExport?.let { if (!historyWriting && !validPlan(it)) stopChanged(it) }
+    }
 
     override fun onStart() {
         super.onStart()
