@@ -565,8 +565,14 @@ open class MainActivity : Activity() {
                         saved to rows
                     }
                 }
-                if (restored != null && historyExport == null && !isFinishing) {
-                    // The account of the saved export, not the one selected by now: after a switch while it was read, [validPlan] refuses it.
+                if (BuildConfig.DEBUG) intent.getStringExtra("restoreSwitch")?.let { name ->
+                    // For a test of the moment below: the read is held, and another login is saved meanwhile. The same login only holds it.
+                    delay(8_000); store.save(store.load().copy(carelinkUsername = name)); ExportDiagnostics.event(this@MainActivity, "restore_held")
+                }
+                if (restored != null && historyExport == null && !isFinishing && !sameSources(store.load(), settings)) {
+                    // Another account was selected while the saved export was read: nothing of it is shown or goes on.
+                    ExportDiagnostics.event(this@MainActivity, "restore_dropped_sources_changed"); historyStore.clear()
+                } else if (restored != null && historyExport == null && !isFinishing) {
                     beginHistoryExport(restored.first.window, restored.first.pdf, restored.second, resumeOnly = true, startedAt = restored.first.createdAt,
                         includeActivities = restored.first.includeActivities, eventWorkoutIds = restored.first.eventWorkoutIds, csv = restored.first.csv, restoredChunks = restored.first.files.mapValues { (_, files) -> files.map { it.index } },restoredRanges=restored.first.ranges, owner = settings)
                     historyExport?.notes = restored.first.notes
@@ -906,7 +912,7 @@ open class MainActivity : Activity() {
             // What Livia calls a complete day decides what is fetched (D56), not whether a day has any row at all. Only times are read here:
             // every stored row held while a page was open (258,000 in Livia's month) is why Android ended the app behind it.
             val days=storedDays.load(plan.window.start,plan.window.end,plan.dexcom.orEmpty()+plan.carelink.orEmpty())
-            if(!validPlan(plan))return
+            if(!validPlan(plan)){stopChanged(plan);return}
             plan.hasStored=days.any {!it.empty(plan.window.content)};plan.storageChecked=true
             ExportDiagnostics.event(this,"stored_data_checked",stage="${days.count {it.missing(plan.window.content).isEmpty()}} of ${days.size} days complete")
             plan.missing=DayCoverage.toDownload(days,plan.window.content,storedDays.given(plan.settings,days),notes=plan.download==true)
@@ -1041,7 +1047,7 @@ open class MainActivity : Activity() {
         if (historyWriting || historyInputPlan != null || historyLookups.values.any { it.isActive }) return
         val plan = historyExport ?: return
         if(!plan.storageChecked||!plan.downloadsChosen)return
-        if (!validPlan(plan)) { exportError("Sources changed. Start a new export."); return }
+        if (!validPlan(plan)) { stopChanged(plan); return }
         val portal = nextHistoryPortal()
         if (portal == null) {
             stopExportDownloadWatch()
@@ -1074,14 +1080,22 @@ open class MainActivity : Activity() {
         startActivityForResult(portalIntent, REQUEST_HISTORY_PORTAL + portal.ordinal * 100)
     }
 
-    private fun validPlan(plan: HistoryExport): Boolean = historyExport === plan &&
-        store.load().let { current ->
-            current.configurationKey == plan.settings.configurationKey &&
-                current.region == plan.settings.region && current.username == plan.settings.username &&
-                current.keyOf(LinkSource.CARELINK) == plan.settings.keyOf(LinkSource.CARELINK) &&
-                current.carelinkCountry == plan.settings.carelinkCountry &&
-                current.reportPerson == plan.settings.reportPerson
-        }
+    private fun validPlan(plan: HistoryExport): Boolean = historyExport === plan && sameSources(store.load(), plan.settings)
+
+    /** An export whose account changed on the way ends here and says so: its window would wait for nothing. */
+    private fun stopChanged(plan: HistoryExport) {
+        if (historyExport !== plan) return
+        ExportDiagnostics.event(this, "stopped_sources_changed")
+        historyDialog?.dismiss()
+        exportError("The connected accounts changed, so this report was stopped. Start a new one.")
+    }
+
+    private fun sameSources(current: PhoneSettings, before: PhoneSettings): Boolean =
+        current.configurationKey == before.configurationKey &&
+                current.region == before.region && current.username == before.username &&
+                current.keyOf(LinkSource.CARELINK) == before.keyOf(LinkSource.CARELINK) &&
+                current.carelinkCountry == before.carelinkCountry &&
+                current.reportPerson == before.reportPerson
 
     private fun importPortalFile(file: File) {
         historyTempFiles += file
@@ -1157,7 +1171,7 @@ open class MainActivity : Activity() {
                 val zone = java.time.ZoneId.systemDefault()
                 val all = withContext(Dispatchers.IO) { HistoricalCsv.parse(text, portal.source, zone, order) }
                 val rows = all.filter { plan.window.contains(it.timeMillis, zone) }
-                if (!validPlan(plan)) return@launch
+                if (!validPlan(plan)) { stopChanged(plan); return@launch }
                 require(rows.isNotEmpty()) { "This CSV has no events in ${plan.window.start} to ${plan.window.end}. Download the selected dates." }
                 val required = if (portal == ExportPortal.CARELINK) ExportContent.PUMP else ExportContent.SENSOR
                 require(rows.any(required::includes)) { "This CSV has no ${required.label.lowercase()} events in the selected interval. Download the correct data export." }
@@ -1176,7 +1190,7 @@ open class MainActivity : Activity() {
                     }
                     historyStore.record(portal, text, order, index, plan.notes)
                 }
-                if (!validPlan(plan)) return@launch
+                if (!validPlan(plan)) { stopChanged(plan); return@launch }
                 if (portal == ExportPortal.CARELINK && rememberOrder) historyStore.learn(plan.settings, order)
                 if (portalPreview) {
                     val previous = if (portal == ExportPortal.CARELINK) plan.carelink.orEmpty() else plan.dexcom.orEmpty()
@@ -1213,7 +1227,7 @@ open class MainActivity : Activity() {
             return
         }
         val plan = historyExport ?: return
-        if (!validPlan(plan)) { exportError("Sources changed. Start a new export."); return }
+        if (!validPlan(plan)) { stopChanged(plan); return }
         if (!useCache && !plan.collection.ready) {
             historyStatus?.text = "Download the selected sources before exporting."
             return
@@ -1232,7 +1246,7 @@ open class MainActivity : Activity() {
             val tables = withContext(Dispatchers.Default) {
                 cached.within(plan.window).select(plan.window.content)
             }
-            if (!validPlan(plan)) { ExportDiagnostics.event(this, "stopped_sources_changed"); return }
+            if (!validPlan(plan)) { stopChanged(plan); return }
             ExportDiagnostics.event(this, "checking_rows", stage = "${tables.rows.size} rows")
             require(tables.rows.isNotEmpty()) { "No selected events in this interval." }
             require(plan.window.content != ExportContent.SENSOR_AND_PUMP || plan.window.allowIncomplete ||
@@ -1292,7 +1306,7 @@ open class MainActivity : Activity() {
                     }
                 }
             }
-            if (!validPlan(plan)) { ExportDiagnostics.event(this, "stopped_sources_changed"); return }
+            if (!validPlan(plan)) { stopChanged(plan); return }
             pendingArtifacts.clear(); savedArtifacts.clear(); customSavedUris.clear()
             pendingArtifacts.addAll(artifacts); pendingExportNote = listOf(coverage, others).filter { it.isNotEmpty() }.joinToString("\n")
             saveNextArtifact()
