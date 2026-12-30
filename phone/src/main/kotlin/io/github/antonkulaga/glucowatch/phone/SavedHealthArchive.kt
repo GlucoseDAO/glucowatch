@@ -57,6 +57,23 @@ internal object SavedHealthArchive {
         HistoryImports.added()
         return rows.size
     }
+    private suspend fun same(activity: Activity, settings: PhoneSettings, zone: ZoneId): Boolean =
+        suspendCancellableCoroutine<Boolean> { continuation ->
+            val dialog=AlertDialog.Builder(activity).setTitle("Link history to this profile?")
+                .setMessage("Use files for the same person as ${settings.sourceLabel}. Their dates will be interpreted in ${zone.id}. This reuses the saved originals and does not download data or change live glucose readings.")
+                .setPositiveButton("Link and load"){_,_->continuation.resume(true)}.setNegativeButton("Cancel"){_,_->continuation.resume(false)}
+                .setOnCancelListener {continuation.cancel()}.show()
+            continuation.invokeOnCancellation {dialog.dismiss()}
+        }
+    /** One file that the person chose, from any folder. */
+    suspend fun pick(activity: Activity, uri: Uri, zone: ZoneId): Int {
+        val settings=PhoneSettingsStore(activity).load()
+        val raw=withContext(Dispatchers.IO){activity.contentResolver.openInputStream(uri)?.use {StravaArchive.bounded(it,HistoricalCsv.MAX_BYTES).toString(Charsets.UTF_8)}?:error("Could not read this file.")}
+        withContext(Dispatchers.Default){runCatching{HistoricalCsv.source(raw)}.getOrNull()}?:error("This is neither a Dexcom Clarity nor a CareLink CSV file.")
+        if(!same(activity,settings,zone))return 0
+        val order=order(activity,raw)
+        return withContext(Dispatchers.IO){importRaw(activity,raw,settings,zone,order)}.also {ExportDiagnostics.event(activity,"chosen_file_added",stage="$it rows")}
+    }
     suspend fun recover(activity: Activity, zone: ZoneId): Int {
         val settings=PhoneSettingsStore(activity).load()
         val files=withContext(Dispatchers.IO){list(activity)}
@@ -70,13 +87,7 @@ internal object SavedHealthArchive {
             continuation.invokeOnCancellation {dialog.dismiss()}
         }
         require(choices.isNotEmpty()) {"Choose at least one saved file."}
-        val confirmed=suspendCancellableCoroutine<Boolean> { continuation ->
-            val dialog=AlertDialog.Builder(activity).setTitle("Link history to this profile?")
-                .setMessage("Use files for the same person as ${settings.sourceLabel}. Their dates will be interpreted in ${zone.id}. This reuses the saved originals and does not download data or change live glucose readings.")
-                .setPositiveButton("Link and load"){_,_->continuation.resume(true)}.setNegativeButton("Cancel"){_,_->continuation.resume(false)}
-                .setOnCancelListener {continuation.cancel()}.show()
-            continuation.invokeOnCancellation {dialog.dismiss()}
-        }
+        val confirmed=same(activity,settings,zone)
         if(!confirmed)return 0
         var count=0
         for(file in choices){

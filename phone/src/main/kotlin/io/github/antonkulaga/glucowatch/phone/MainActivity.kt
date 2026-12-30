@@ -89,6 +89,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -769,7 +770,7 @@ open class MainActivity : Activity() {
         if (historyExport != null || restoringHistory) { exportError("Finish or cancel the current export first."); return }
         val today = ExportNames.lastCompletedDay(LocalDate.now())
         ReportScreen(this, scope, today, pickDate = { from, picked -> pickDate(from, maximum = today, onPicked = picked) },
-            addFiles = { SavedHealthArchive.recover(this, java.time.ZoneId.systemDefault()) },
+            addFiles = { SavedHealthArchive.pick(this, pickCsv(), java.time.ZoneId.systemDefault()) },
             folder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ({ chooseExportDownloadFolder() }) else null) { choice ->
             // The start of a device no longer cuts the dates: the calendar has shown what each day holds, and the report says what is missing.
             beginHistoryExport(ExportWindow(LatestDevice.MINIMED_PUMP, choice.dates.start, choice.dates.start, choice.dates.end, choice.dates.start, choice.content, allowIncomplete = true),
@@ -951,9 +952,16 @@ open class MainActivity : Activity() {
         watchExportDownloadFolder(plan);continueHistoryDownload()
     }
 
+    private var pickedCsv: CompletableDeferred<android.net.Uri?>? = null
+    private suspend fun pickCsv(): android.net.Uri {
+        val picked = CompletableDeferred<android.net.Uri?>(); pickedCsv?.cancel(); pickedCsv = picked
+        @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQUEST_PICK_CSV)
+        return picked.await() ?: throw CancellationException("No file was chosen.")
+    }
+
     private fun chooseExportDownloadFolder() {
-        AlertDialog.Builder(this).setTitle("Automatic browser downloads")
-            .setMessage("Choose Downloads/GlucoPhone/Raw in device storage. Its category subfolders are included. Set your browser to download there, or select its existing download folder. New CSVs will be checked and imported during an active export, then the next source opens. If Android cannot confirm a file is ready, use Open or Share in the browser to send it to GlucoPhone.")
+        AlertDialog.Builder(this).setTitle("Your GlucoPhone folder")
+            .setMessage("Android opens Downloads/GlucoPhone/Raw. Tap \"Use this folder\" there, and set your browser to save its downloads in it. New Dexcom and CareLink CSV files are then added when you open Export or Storage. Nothing runs in the background.")
             .setPositiveButton("Choose folder") { _, _ ->
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
@@ -3768,6 +3776,7 @@ open class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         when (requestCode) {
             REQUEST_WORKOUT -> if (resultCode == RESULT_OK) data?.let(::beginWorkoutReport)
+            REQUEST_PICK_CSV -> { pickedCsv?.complete(data?.data?.takeIf { resultCode == RESULT_OK }); pickedCsv = null }
             REQUEST_EXPORT_FOLDER -> {
                 val uri = data?.data?.takeIf { resultCode == RESULT_OK } ?: return
                 runCatching {
@@ -4749,6 +4758,7 @@ open class MainActivity : Activity() {
         const val REQUEST_EXPORT = 6
         const val REQUEST_EXPORT_FOLDER = 7
         const val REQUEST_HISTORY_PORTAL = 8
+        const val REQUEST_PICK_CSV = 10
         const val REQUEST_WORKOUT = 9
         const val REQUEST_MEAL_IMAGE = 41
         const val REQUEST_CAMERA_PHOTO = 42

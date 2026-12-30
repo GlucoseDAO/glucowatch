@@ -121,6 +121,11 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
         textSize = 15f; setTextColor(Brand.TEXT); minHeight = dp(48); setOnCheckedChangeListener { _, on -> download = !on; render() }
     }
     private var writing = false
+    private val imports = FolderImport(activity)
+    private var finding: Job? = null
+    private var news: String? = null
+    private val found = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val lastLook = text("", 14f)
 
     init {
         fun box(label: TextView, value: View, onTap: (() -> Unit)?) = LinearLayout(activity).apply {
@@ -147,6 +152,7 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
             }
         })
         // At large text the three do not fit beside each other, and one past the edge is not seen: they stand below each other.
+        body.addView(found)
         body.addView(section("What")); body.addView(LinearLayout(activity).apply {
             orientation = if (large) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             contents.forEach { (_, chip) -> addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6); if (large) bottomMargin = dp(8) }) }
@@ -164,15 +170,61 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
         more.addView(tick("Include workouts from Strava and other imports", activities) { activities = it })
         more.addView(tick("Download every day again, also the complete ones", refreshAll) { refreshAll = it; if (it) offline.isChecked = false })
         more.addView(link("Three months (90 days)") { start = end.minusDays(ExportWindow.MAX_DAYS - 1L); dated() })
-        folder?.let { more.addView(link("Automatic download folder") { it() }) }
+        more.addView(link("Add a file from another folder") { scope.launch {
+            try { val n = addFiles(); if (n > 0) { said("Added."); look() } }
+            catch (e: CancellationException) { if (!dialog.isShowing) throw e }
+            catch (e: Exception) { said(e.message ?: "The file could not be added.") }
+        } })
+        folder?.let { more.addView(link("Choose the download folder again") { it() }); more.addView(lastLook) }
         more.addView(link("Storage: what takes space") { StorageScreen(activity, scope).show() })
         body.addView(more)
         foot.addView(make); if (!large) foot.addView(plan)
-        dialog.setOnDismissListener { looking?.cancel() }
+        dialog.setOnDismissListener { looking?.cancel(); finding?.cancel() }
+        // Also when the person comes back from a browser that saved a file meanwhile; never while the screen is not in front.
+        body.viewTreeObserver.addOnWindowFocusChangeListener { if (it) find() }
         dated()
     }
 
     fun show() = dialog.show()
+
+    private fun said(words: String) { found.removeAllViews(); found.addView(text(words, 15f, Brand.TEXT).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE; setPadding(0, dp(12), 0, 0) }) }
+
+    /** Looks into the GlucoPhone folder and adds what is new there; asks only about files whose person or dates are not clear. */
+    private fun find(allow: Set<FolderImport.Waiting> = emptySet(), orders: Map<FolderImport.Waiting, HistoricalCsv.DateOrder> = emptyMap()) {
+        if (folder == null || finding?.isActive == true) return
+        if (!imports.ready()) {
+            if (found.childCount == 0) found.addView(link("Add your downloaded files by themselves: allow the GlucoPhone folder once  ›") { folder.invoke() })
+            return
+        }
+        finding = scope.launch {
+            val result = imports.look(allow, orders) ?: return@launch
+            lastLook.text = "Downloads/GlucoPhone was last read at ${java.time.LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))}: " +
+                if (result.added == 0) "nothing added." else "${files(result.added)} added."
+            if (result.added > 0) { news = "Added ${files(result.added)} from your GlucoPhone folder."; look() }
+            if (result.failed > 0) news = listOfNotNull(news, "${files(result.failed)} could not be read. Share logs says why.").joinToString(" ")
+            found.removeAllViews(); news?.let { found.addView(text(it, 15f, Brand.TEXT).apply { setPadding(0, dp(12), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }) }
+            result.waiting.groupBy { it.why }.toSortedMap().entries.firstOrNull()?.let { (why, waiting) -> found.addView(question(why, waiting)) }
+        }
+    }
+    private fun files(n: Int) = if (n == 1) "1 file" else "$n files"
+
+    private fun question(why: FolderImport.Why, waiting: List<FolderImport.Waiting>) = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL; background = frame(null, Brand.YELLOW); setPadding(dp(12), dp(10), dp(12), dp(12))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) }
+        val new = "${waiting.size} new ${if (waiting.size == 1) "file" else "files"} in your GlucoPhone folder"
+        addView(text(when (why) {
+            FolderImport.Why.PERSON -> "$new. Are the files in this folder from the same person as the data on this phone?"
+            FolderImport.Why.CONTRADICTS -> "$new: the values do not match the data on this phone. ${if (waiting.size == 1) "It" else "They"} may be another person's."
+            FolderImport.Why.DATES -> "$new: is the first number of a date the day or the month?"
+        }, 16f, Brand.TEXT))
+        fun answer(label: String, main: Boolean, act: () -> Unit) = addView(button(label, main) { if (finding?.isActive != true) act() })
+        when (why) {
+            FolderImport.Why.PERSON -> { answer("Yes, add them", true) { imports.confirm(); find() }; answer("No, leave them out", false) { imports.leave(waiting); find() } }
+            FolderImport.Why.CONTRADICTS -> { answer("Leave out", true) { imports.leave(waiting); find() }; answer("Same person, add anyway", false) { find(waiting.toSet()) } }
+            FolderImport.Why.DATES -> { answer("Day first: 31/12", true) { find(orders = waiting.associateWith { HistoricalCsv.DateOrder.DAY_FIRST }) }
+                answer("Month first: 12/31", false) { find(orders = waiting.associateWith { HistoricalCsv.DateOrder.MONTH_FIRST }) } }
+        }
+    }
 
     private fun dated() {
         problem = when {
@@ -237,14 +289,14 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
         onMake(ReportChoice(ExportDates(start, end), content, pdf, csv, activities, download && wanted().values.any { it.isNotEmpty() }, refreshAll))
     }
 
-    private fun showCalendar() = StoredCalendar(activity, scope, stored, content, start, end, today) { val n = addFiles(); if (n > 0) look(); n }.dialog.show()
+    private fun showCalendar() = StoredCalendar(activity, scope, stored, content, start, end, today).dialog.show()
 
     private companion object { const val MOST = "Up to 90 days fit in one report." }
 }
 
 /** A month at a time: the more of a day is stored, the stronger its green (D57); on a tap, what is known of it. */
 internal class StoredCalendar(activity: Activity, private val scope: CoroutineScope, private val stored: StoredDays, private val content: ExportContent,
-    private val start: LocalDate, private val end: LocalDate, private val today: LocalDate, private val addFiles: suspend () -> Int) : ReportPage(activity, "Days on this phone") {
+    private val start: LocalDate, private val end: LocalDate, private val today: LocalDate) : ReportPage(activity, "Days on this phone") {
     private var month = YearMonth.from(end)
     private var picked: LocalDate? = null
     private var looking: Job? = null
@@ -273,13 +325,6 @@ internal class StoredCalendar(activity: Activity, private val scope: CoroutineSc
         })
         body.addView(text("A day counts as whole when at least 80% of it is there. Any other shows its percentage, and a red letter for what is missing, P pump or S sensor.", 14f).apply { setPadding(0, dp(12), 0, 0) })
         body.addView(text("White frames mark the first and last day of the report.", 14f).apply { setPadding(0, dp(12), 0, 0) })
-        foot.addView(button("Add downloaded files", false) {
-            scope.launch {
-                try { val n = addFiles(); if (n > 0) { look(); about.text = "Added. The calendar shows the days again." } }
-                catch (e: CancellationException) { about.text = "Nothing was added."; if (!dialog.isShowing) throw e }
-                catch (e: Exception) { about.text = e.message ?: "The files could not be added." }
-            }
-        })
         foot.addView(button("Back", false) { dialog.dismiss() })
         dialog.setOnDismissListener { looking?.cancel(); telling?.cancel() }
         look()

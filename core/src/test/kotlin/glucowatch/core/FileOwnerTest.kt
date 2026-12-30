@@ -1,0 +1,44 @@
+package glucowatch.core
+
+import kotlin.math.sin
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class FileOwnerTest {
+    private val day = 1_798_000_000_000L; private val m = 60_000L
+    private fun reading(at: Long, mgdl: Int, source: String = ExportRow.SOURCE_DEXCOM_CLARITY) = ExportRow(at, source, ExportRow.KIND_GLUCOSE, glucoseMgdl = mgdl)
+    private fun bolus(at: Long, units: Double, automatic: Boolean? = null) = ExportRow(at, ExportRow.SOURCE_CARELINK, ExportRow.KIND_BOLUS, insulinU = units, automatic = automatic)
+    private fun curve(n: Int, phase: Double, source: String, shift: Long = 0) = List(n) { reading(day + it * 5 * m + shift, (140 + 50 * sin(it / 20.0 + phase)).toInt(), source) }
+
+    @Test fun theSameSensorSeenTwiceIsTheSamePerson() = assertEquals(FileOwner.Match.SAME,
+        FileOwner.match(curve(100, 0.0, ExportRow.SOURCE_DEXCOM_CLARITY, 20_000), curve(100, 0.0, ExportRow.SOURCE_DEXCOM_SHARE)))
+
+    @Test fun anotherCurveOfTheSameTimeIsAnotherPerson() = assertEquals(FileOwner.Match.OTHER,
+        FileOwner.match(curve(100, 3.0, ExportRow.SOURCE_DEXCOM_CLARITY), curve(100, 0.0, ExportRow.SOURCE_DEXCOM_SHARE)))
+
+    @Test fun littleOrNothingInCommonSaysNothing() {
+        assertEquals(FileOwner.Match.UNKNOWN, FileOwner.match(curve(10, 0.0, ExportRow.SOURCE_DEXCOM_CLARITY), curve(10, 0.0, ExportRow.SOURCE_DEXCOM_SHARE)))
+        assertEquals(FileOwner.Match.UNKNOWN, FileOwner.match(curve(100, 0.0, ExportRow.SOURCE_DEXCOM_CLARITY), curve(100, 0.0, ExportRow.SOURCE_DEXCOM_SHARE, 86_400_000)))
+        assertEquals(FileOwner.Match.UNKNOWN, FileOwner.match(curve(100, 0.0, ExportRow.SOURCE_DEXCOM_CLARITY), emptyList()))
+    }
+
+    @Test fun aPumpsSensorIsNotComparedWithADexcom() = assertEquals(FileOwner.Match.UNKNOWN,
+        FileOwner.match(curve(100, 3.0, ExportRow.SOURCE_CARELINK), curve(100, 0.0, ExportRow.SOURCE_DEXCOM_SHARE)))
+
+    @Test fun bolusesTellToo() {
+        val own = listOf(0L to 4.2, 300L to 3.1, 600L to 6.0, 900L to 2.5).map { (at, u) -> bolus(day + at * m, u) }
+        assertEquals(FileOwner.Match.SAME, FileOwner.match(own.map { it.copy(timeMillis = it.timeMillis + 40_000) }, own))
+        assertEquals(FileOwner.Match.OTHER, FileOwner.match(own.map { it.copy(timeMillis = it.timeMillis + 100 * m, insulinU = it.insulinU!! + 1) }, own))
+        assertEquals(FileOwner.Match.UNKNOWN, FileOwner.match(own.take(2), own))
+    }
+
+    @Test fun whatAPumpGivesByItselfIsNoBolusToCompare() {
+        val own = List(4) { bolus(day + it * 300 * m, 4.0 + it) }
+        assertEquals(FileOwner.Match.UNKNOWN, FileOwner.match(List(4) { bolus(day + it * 300 * m + 60 * m, .3, true) }, own))
+    }
+
+    @Test fun oneContradictionIsEnough() {
+        val own = List(4) { bolus(day + it * 100 * m, 4.0 + it) }
+        assertEquals(FileOwner.Match.OTHER, FileOwner.match(own + curve(100, 3.0, ExportRow.SOURCE_DEXCOM_CLARITY), own + curve(100, 0.0, ExportRow.SOURCE_DEXCOM_SHARE)))
+    }
+}
