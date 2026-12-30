@@ -227,7 +227,17 @@ internal class PhoneTracks(private val context: Context) {
 
     /** Rich original metadata survives; committed numeric corrections replace observations at the same source/time. */
     fun healthRows(settings:PhoneSettings,raw:List<ExportRow>,from:Long,until:Long):List<ExportRow> {
-        val owner=owner(settings);val owners=owners(settings)
+        val result=healthRowsOf(owner(settings),raw,from,until)
+        check(guard(settings)) {"Source changed while reading tracks."}
+        return result
+    }
+    /** [rows] without what the person deleted from the history [owner]. */
+    internal fun without(rows:List<ExportRow>,owner:String):List<ExportRow> {
+        val removed=store.refresh().tombstones
+        return rows.filter {row->removed.none {it.hides(owner,HealthTracks.signal(row).orEmpty(),row.timeMillis)}}
+    }
+    internal fun healthRowsOf(owner:String,raw:List<ExportRow>,from:Long,until:Long):List<ExportRow> {
+        val owners=setOf(owner,BODY)
         val generation=store.refresh();val tracks=StoreTracks(store,generation,owners)
         // Every row keeps its place, and is found by source, kind and time: until 0.1.38 each stored time went through
         // the whole list several times, which on two weeks of pump history kept Analysis on its first line for minutes.
@@ -265,7 +275,6 @@ internal class PhoneTracks(private val context: Context) {
             }
         }
         val result=order.filter {it.live}.map {it.row}
-        check(guard(settings)) {"Source changed while reading tracks."}
         return result.distinctBy {it.source+it.identity()}.sortedBy {it.timeMillis}
     }
 

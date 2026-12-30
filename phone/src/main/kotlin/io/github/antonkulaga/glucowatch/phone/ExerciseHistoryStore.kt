@@ -34,8 +34,11 @@ class ExerciseHistoryStore(private val context: Context) {
         }
         if(changed)WorkoutUpdates.changed()
     }
-    fun days(settings: PhoneSettings): List<java.time.LocalDate> {
-        val prefix=accountKey(settings)+"-"
+    /** The settings this phone has saved days under, the ones in use among them. */
+    internal fun keys(): List<String> = folder.listFiles().orEmpty().mapNotNull {NAME.find(it.name)?.groupValues?.get(1)}.distinct().sorted()
+    fun days(settings: PhoneSettings): List<java.time.LocalDate> = daysOf(accountKey(settings))
+    internal fun daysOf(key: String): List<java.time.LocalDate> {
+        val prefix="$key-"
         return folder.listFiles().orEmpty().filter {it.name.startsWith(prefix)}.mapNotNull {
             val name=it.name.removePrefix(prefix).removeSuffix(".bak").removeSuffix(".gz").removeSuffix(".json")
             runCatching {java.time.LocalDate.parse(name)}.getOrNull()
@@ -50,8 +53,9 @@ class ExerciseHistoryStore(private val context: Context) {
             .any { file -> PrivateHistoryFile.read(file)?.takeIf { source in it }?.let(ExportLog::decode).orEmpty().any { it.source == source } }
     }
     /** Each stored day (UTC) with the size and time of its file: another value means that the day was written again. */
-    fun state(settings: PhoneSettings): Map<String, String> = synchronized(lock) {
-        val prefix = accountKey(settings) + "-"
+    fun state(settings: PhoneSettings): Map<String, String> = stateOf(accountKey(settings))
+    internal fun stateOf(key: String): Map<String, String> = synchronized(lock) {
+        val prefix = "$key-"
         folder.listFiles().orEmpty().filter { it.name.startsWith(prefix) }.sortedBy { it.name }
             .groupBy({ it.name.removePrefix(prefix).take(10) }) { "${it.name.length} ${it.length()} ${it.lastModified()}" }.mapValues { it.value.toString() }
     }
@@ -61,8 +65,10 @@ class ExerciseHistoryStore(private val context: Context) {
      * history costs the memory of what is kept, not of everything stored: a CareLink refresh leaves several status rows, some
      * hundred times a day. A day whose text holds none of [words] is not decoded at all.
      */
-    fun load(settings: PhoneSettings, from: Long, until: Long, words: List<String> = emptyList(), keep: (ExportRow) -> Boolean = { true }): List<ExportRow> = synchronized(lock) {
-        val prefix = accountKey(settings) + "-"
+    fun load(settings: PhoneSettings, from: Long, until: Long, words: List<String> = emptyList(), keep: (ExportRow) -> Boolean = { true }): List<ExportRow> =
+        loadOf(accountKey(settings), from, until, words, keep)
+    internal fun loadOf(key: String, from: Long, until: Long, words: List<String> = emptyList(), keep: (ExportRow) -> Boolean = { true }): List<ExportRow> = synchronized(lock) {
+        val prefix = "$key-"
         // Date filenames allow years of history without decoding unrelated days.
         val first = java.time.Instant.ofEpochMilli(from).atZone(ZoneId.of("UTC")).toLocalDate().toString()
         val last = java.time.Instant.ofEpochMilli(until).atZone(ZoneId.of("UTC")).toLocalDate().toString()
@@ -95,5 +101,5 @@ class ExerciseHistoryStore(private val context: Context) {
     }
     /** The bytes on disk for [base] in any of the forms PrivateHistoryFile keeps it. */
     private fun stored(base: java.io.File) = listOf("", ".bak", ".gz", ".gz.bak").sumOf { java.io.File(base.path + it).length() }
-    companion object { private val lock = Any(); private const val MERGED = "history-merged" }
+    companion object { private val lock = Any(); private val NAME = Regex("^(.+)-\\d{4}-\\d\\d-\\d\\d\\.json"); private const val MERGED = "history-merged" }
 }

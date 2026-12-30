@@ -35,10 +35,12 @@ internal class StorageScreen(activity: Activity, private val scope: CoroutineSco
         work = scope.launch {
             try {
                 // The page shows what is in the history: what a browser saved meanwhile is added first (D63).
+                val old = if (quiet) null else EarlierDays(activity).look()
                 val added = if (quiet) null else FolderImport(activity).look()
                 val (items, space, verdicts) = withContext(Dispatchers.IO) { val all = files.items(); Triple(all, files.space(), files.verdicts(all)) }
                 if (quiet && drawn == items to verdicts) return@launch
-                draw(items, space, verdicts, listOfNotNull(note, added?.added?.takeIf { it > 0 }?.let { "Added ${count(it)} from your GlucoPhone folder." },
+                draw(items, space, verdicts, listOfNotNull(note, old?.added?.takeIf { it > 0 }?.let { "Added $it earlier days that this phone had saved under other settings." },
+                    old?.waiting?.sumOf { it.days.size }?.takeIf { it > 0 }?.let { "$it days saved under earlier settings wait for your answer on the Export screen." }, added?.added?.takeIf { it > 0 }?.let { "Added ${count(it)} from your GlucoPhone folder." },
                     added?.waiting?.size?.takeIf { it > 0 }?.let { "${count(it)} in your GlucoPhone folder ${if (it == 1) "waits" else "wait"} for your answer on the Export screen." }).joinToString("\n").ifEmpty { null }); drawn = items to verdicts
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { page.removeAllViews(); page.addView(text("The files could not be read: ${e.message ?: e.javaClass.simpleName}", 16f, Brand.TEXT)) }

@@ -88,12 +88,19 @@ data class ExportRow(
         num(pumpIsfMgdlPerU), num(pumpIcrGPerU), bolusId.orEmpty(),
     ).joinToString("|") + (if (ClarityNotes.isNote(this)) ClarityNotes.content(this) else "") + alarm()
 
-    /** The alarm a CareLink CSV names in this row: a pump can write two different ones in the same second, and both are kept. */
+    /**
+     * What tells two rows of one second apart that say nothing in the fields above: the alarm or the stop a CareLink CSV names, and the active
+     * insulin. A pump can write two different ones in the same second, and both are kept.
+     */
     private fun alarm(): String {
+        if (kind == KIND_IOB) return if (iobU == null) "" else "|iob=${num(iobU)}"
         val words = detail ?: return ""
+        if (source == SOURCE_CARELINK && kind == KIND_SUSPEND) return if ("\"Suspend\"" !in words) "" else named(words, "Suspend")?.let { "|suspend=$it" }.orEmpty()
         if (source != SOURCE_CARELINK || (kind != KIND_ALARM && kind != KIND_OTHER) || "\"Alarm\"" !in words) return ""
-        return runCatching { ((Json.parseToJsonElement(words) as JsonObject)["Alarm"] as? JsonPrimitive)?.contentOrNull }.getOrNull()?.let { "|alarm=${it.trim()}" }.orEmpty()
+        return named(words, "Alarm")?.let { "|alarm=$it" }.orEmpty()
     }
+
+    private fun named(words: String, key: String) = runCatching { ((Json.parseToJsonElement(words) as JsonObject)[key] as? JsonPrimitive)?.contentOrNull }.getOrNull()?.trim()
 
     private fun toJson(): JsonObject = buildJsonObject {
         put("timeMillis", timeMillis)
