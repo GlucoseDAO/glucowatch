@@ -411,6 +411,7 @@ to a reading.
 **State:** part 1 decided, owner builder, after RM41; part 2 waits on Livia (lead's question 656745339).
 1. A window with a basal change of unknown size (`basalUnknown`, e.g. a pump stop with no end) shows no ISF or ICR
    number, only the reason. On 0.1.51 it shows one (ISF 21.1 mg/dL/U on 30 Dec, beside a stop on 29 Dec 21:13).
+   An ICR computed from such an ISF carries the same warning, or no number (astra, 656745384: possible in the code).
 2. D52 says "delivered basal counts as insulin"; the code counts only basal above or below the pump's pattern. Livia
    chooses: keep the difference from the pattern (default), or count all basal that ran.
 
