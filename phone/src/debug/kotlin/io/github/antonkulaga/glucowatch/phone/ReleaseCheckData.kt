@@ -70,7 +70,7 @@ class LiveAnalysisPreviewActivity : InsulinAnalysisActivity() {
         val file=getExternalFilesDir(null)?.resolve("analysis.json")
         if(file?.exists()==true) {
             val rows=ExportLog.decode(file.readText());val glucose=rows.mapNotNull(ExportRow::toReading)
-            return Sample(InsulinResponse.analyse(rows,glucose,now),glucose.maxOfOrNull {it.timeMillis},"Record from a file",null,rows,glucose)
+            val response=InsulinResponse.analyse(rows,glucose,now);return Sample(response,glucose.maxOfOrNull {it.timeMillis},"Record from a file",null,rows,glucose,daily=daily(rows,response,now))
         }
         val f=ReleaseCheckData.fixture()
         return Sample(InsulinResponse.analyse(f.events,f.readings),f.readings.last().timeMillis,"Synthetic CGM and pump - not personal data",null,f.events,f.readings)

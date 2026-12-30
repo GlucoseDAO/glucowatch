@@ -15,7 +15,7 @@ internal class InsulinDayChart(context: android.content.Context,private val poin
     private val changes: List<BasalSpan>,private val from: Long,private val until: Long,private val zone: ZoneId): View(context) {
     /** [value] picks the single measurements to draw; null in the basal's panel. */
     class Panel(val name: String,val unit: String,val set: List<Double?>,val measured: List<DayLines.Band?>,val value: ((InsulinResponse.Estimate)->Double?)?,val none: String,
-        /** The rule of thumb for the whole day ([InsulinRules]), a dotted line. */
+        /** The ISF of the 1800 rule ([InsulinDays]), a dotted line. */
         val rule: Double?=null) {
         /** Whether any part of the day has both a measured value and what was set. */
         val comparable=measured.indices.any { i->measured[i]!=null&&((if(value==null)measured[i]?.beside else set[i])?:0.0)>0 }
@@ -143,7 +143,7 @@ internal fun insulinLegend(context: android.content.Context): android.widget.Lin
     key("Set in the pump") {c,_,y,_->c.across(y,line(Brand.MUTED,2.6f,DashPathEffect(floatArrayOf(7*d,5*d),0f)))}
     key("From your data: the middle value of that hour, or the basal that ran on average") {c,_,y,_->c.across(y,line(Brand.TEXT,2.6f))}
     key("The middle half of your days, boluses or meals") {c,_,y,_->c.drawRect(2*d,y-7*d,42*d,y+7*d,Paint().apply {color=Brand.TEXT;alpha=46})}
-    key("Rule of thumb from your total daily insulin") {c,_,y,_->c.across(y,rule(d))}
+    key("ISF by the 1800 rule") {c,_,y,_->c.across(y,rule(d))}
     key("Circle: one estimate, after one bolus or meal. Hollow: still changing") {c,x,y,paint->c.drawCircle(x-8*d,y,3.2f*d,paint(false));c.drawCircle(x+8*d,y,3.2f*d,paint(true))}
     key("The same, while the basal ran above ▲ or below ▼ the pump's pattern") {c,x,y,paint->
         for(up in listOf(-1,1)) {val at=x+up*8*d;val r=4.5f*d;c.drawPath(Path().apply {moveTo(at,y+up*r);lineTo(at-r,y-up*r*.8f);lineTo(at+r,y-up*r*.8f);close()},paint(false))} }

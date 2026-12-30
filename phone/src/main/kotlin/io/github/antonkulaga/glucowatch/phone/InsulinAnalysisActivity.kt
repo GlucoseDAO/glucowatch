@@ -18,7 +18,7 @@ import java.util.Locale
 open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYSIS) {
     /** [problem]: what the sources said when the refresh before this sample failed; the saved history is shown all the same. */
     protected data class Sample(val response: InsulinResponse.Result, val sensorTime: Long?, val source: String, val problem: String? = null,
-        val rows: List<ExportRow> = emptyList(), val glucose: List<GlucoseReading> = emptyList(), val owner: String = "")
+        val rows: List<ExportRow> = emptyList(), val glucose: List<GlucoseReading> = emptyList(), val owner: String = "", val daily: List<InsulinDays.Day> = emptyList())
     /**
      * The last sample, with when it was made and whether the sources were still being read: a span tap redraws exactly that. Beside it the
      * pump settings from further back than the analysis reads: an imported CareLink file may be months old. Both only of the selected account.
@@ -113,12 +113,16 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         val shared=HealthHistoryRepository(this)
         val rows=shared.rows(from,now+1,ExportRow::forAnalysis)
         val glucose=shared.glucose(rows)
-        val response=withContext(Dispatchers.Default) {
-            val workouts=WorkoutStore(this@InsulinAnalysisActivity).inWindow(window,zone)
-            InsulinResponse.analyse(WorkoutAnnotations.add(rows,workouts),glucose,now)
+        val (response,daily)=withContext(Dispatchers.Default) {
+            val annotated=WorkoutAnnotations.add(rows,WorkoutStore(this@InsulinAnalysisActivity).inWindow(window,zone))
+            InsulinResponse.analyse(annotated,glucose,now).let {it to daily(annotated,it,now)}
         }
         check(owner()==owner) { "Source changed; refreshing the selected account." }
-        return Sample(response,glucose.maxOfOrNull {it.timeMillis},"Saved history + available live cache",problem,rows,glucose,owner)
+        return Sample(response,glucose.maxOfOrNull {it.timeMillis},"Saved history + available live cache",problem,rows,glucose,owner,daily)
+    }
+    protected fun daily(rows: List<ExportRow>,response: InsulinResponse.Result,now: Long): List<InsulinDays.Day> {
+        val zone=ZoneId.systemDefault();val today=Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        return InsulinDays.of(rows.filter {it.timeMillis<=now},response.estimates,zone,today.minusDays(spans.maxOf {it.first}.toLong()).atStartOfDay(zone).toInstant().toEpochMilli(),now)
     }
     /** The Bolus Wizard's recorded ISF and ICR of the last half year, with the account they are from. */
     protected open suspend fun olderSettings(now: Long): Pair<String,List<ExportRow>> =
@@ -148,13 +152,31 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         val known=(settings+data.rows).filter {it.timeMillis<=now}
         val set=mapOf(true to InsulinComparison.setByHour(known,zone,InsulinComparison.Parameter.ISF),false to InsulinComparison.setByHour(known,zone,InsulinComparison.Parameter.ICR))
         val rates=BasalDelivery.rates(data.rows)
-        val rule=InsulinRules.of(data.rows.filter {it.timeMillis<=now},zone,since,now)
+        // Calendar days: the last whole ones of the span and today, which has no total yet.
+        val from=Instant.ofEpochMilli(now).atZone(zone).toLocalDate().minusDays(days.toLong())
+        val daily=data.daily.filter {it.date>=from}
+        val rule=InsulinDays.mean(daily) {it.isf}
         val few="Too few in the last $span for a line"
         val panels=listOf(
             InsulinDayChart.Panel("Basal delivered","U/h",DayLines.scheduled(rates,zone,now),DayLines.delivered(rates,data.response.basalChanges,zone,since,now),null,"No basal rate in this span"),
-            InsulinDayChart.Panel("ISF estimated","mg/dL per U",set.getValue(true),DayLines.estimated(points,zone) {it.isf},{it.isf},few,rule?.isf),
-            InsulinDayChart.Panel("ICR estimated","g per U",set.getValue(false),DayLines.estimated(points,zone) {it.icr},{it.icr},few,rule?.icr))
+            InsulinDayChart.Panel("ISF measured from corrections","mg/dL per U",set.getValue(true),DayLines.estimated(points,zone) {it.isf},{it.isf},few,rule?.value),
+            InsulinDayChart.Panel("ICR from food zones","g per U",set.getValue(false),DayLines.estimated(points,zone) {it.icr},{it.icr},few))
         // The key stands above the graphs: a first look needs it. They are there without points too, for the set values and the basal.
+        fun number(v: Double)="%.1f".format(Locale.US,v)
+        fun days(n: Int)=if(n==1)"1 day" else "mean of $n days"
+        val meals=InsulinDays.mean(daily) {it.icr}
+        /** What the pump is set to, to compare: one value, or the lowest and highest over the day. */
+        fun inPump(isf: Boolean,unit: String)=set.getValue(isf).filterNotNull().takeIf {it.isNotEmpty()}?.let { v->
+            text("Set in your pump: ${number(v.min())}${if(v.max()-v.min()>.05)" to ${number(v.max())}" else ""} $unit",17f) }
+        text(rule?.let {"ISF ${number(it.value)} mg/dL/U"}?:"ISF: no whole day with all its insulin known",22f)
+        inPump(true,"mg/dL/U")
+        text("The ${InsulinDays.ISF_RULE} rule: ${InsulinDays.ISF_RULE} ÷ all insulin of the day, boluses and basal"+(rule?.let {", ${days(it.days)}."}?:".")+" The ${InsulinDays.ISF_RULE} is a common value for rapid insulin, not one measured on you.",14f,true)
+        text(meals?.let {"ICR ${number(it.value)} g/U"}?:"ICR: no meal with all its insulin known",22f)
+        inPump(false,"g/U")
+        text("Food zones: a meal's carbs ÷ its bolus and all basal from 3 h before to 3 h after"+(meals?.let {", ${days(it.days)}, ${daily.sumOf {d->d.meals}} meals."}?:".")+" Between closer meals the time is split in half.",14f,true)
+        InsulinDays.mean(daily) {it.carbsPerUnit}?.let {
+            text("Carbs per unit of all insulin: ${number(it.value)} g/U",17f)
+            text("All carbs of a day ÷ all its insulin, ${days(it.days)}. Right only on days with every meal logged.",14f,true) }
         body.addView(insulinLegend(this))
         body.addView(InsulinDayChart(this,points,panels,data.response.basalChanges,since,now,zone),LinearLayout.LayoutParams(-1,(660*resources.displayMetrics.density).toInt()))
         text("An ISF or ICR line needs ${DayLines.ENOUGH} boluses or meals in an hour and the ones beside it; each counts once. Up to 3 days, short grey bars are the single basal changes. A ? over a dotted axis: no set value recorded for these hours. A ? beside an upright mark: the basal changed there, and nobody knows for how long.",14f,true)
@@ -171,30 +193,32 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         }
         for(isf in listOf(true,false)) {
             val point=points.lastOrNull {if(isf)it.isf!=null else it.icr!=null}
-            val name=if(isf)"ISF" else "ICR";val unit=if(isf)"mg/dL/U" else "g/U"
+            val name=if(isf)"Latest measured ISF" else "Latest meal's ICR";val unit=if(isf)"mg/dL/U" else "g/U"
             if(point==null)text("$name: no point in the last $span",19f)
             else {
                 text("$name: %.1f %s".format(Locale.US,if(isf)point.isf else point.icr,unit),22f)
-                text("Observed ${stamp(point.time)}; window ${stamp(point.windowStart)} to ${stamp(point.time)} (${point.minutes} min). "+
-                    (if(point.provisional)"Provisional: response is still evolving." else "Model window complete; remains a conditional estimate.")+" Method: ${point.method.replace('_',' ')}.",muted=true)
+                text(if(isf)"Observed ${stamp(point.time)}; window ${stamp(point.windowStart)} to ${stamp(point.windowEnd)} (${point.minutes} min). "+
+                    (if(point.provisional)"Provisional: response is still evolving." else "Model window complete; remains a conditional estimate.")
+                    else "Meal at ${stamp(point.time)}, ${"%.0f".format(Locale.US,point.carbsG)} g; food zone ${stamp(point.windowStart)} to ${stamp(point.windowEnd)}.",muted=true)
                 set.getValue(isf)[Instant.ofEpochMilli(point.time).atZone(zone).hour]?.let {text("Set in the pump for this hour: %.1f $unit".format(Locale.US,it))}
-                text("Insulin acting in this window: ${units(point.effectiveU)}, of it ${units(point.effectiveBasalU)} basal.",14f,true)
+                text((if(isf)"Insulin acting in this window" else "Insulin delivered: bolus and basal")+": ${units(point.effectiveU)}, of it ${units(point.effectiveBasalU)} basal.",14f,true)
                 basalNote(point)?.let {text(it)}
             }
         }
-        text(rule?.let {"Rule of thumb, from ${"%.1f".format(Locale.US,it.dailyU)} U a day in all (${it.days} whole ${if(it.days==1)"day" else "days"}): "+
-            "ISF about ${"%.0f".format(Locale.US,it.isf)} mg/dL/U (${InsulinRules.ISF_RULE} ÷ units), ICR about ${"%.0f".format(Locale.US,it.icr)} g/U (${InsulinRules.ICR_RULE} ÷ units). Only to compare: it is not used in your ISF and ICR, and other sources use other numbers."}
-            ?:"No rule of thumb: no whole day in this span has all its insulin known.",14f)
         if(points.isEmpty())text(all.lastOrNull()?.let {"No response point in the last $span; the latest is from ${stamp(it.time)}."+
                 if(it.time>=now-spans.maxOf {s->s.first}*InsulinAnalytics.DAY&&days<spans.maxOf {s->s.first})" Pick more days above to see it." else ""}
             ?:data.response.noPointsReason?:"Waiting for observations.",muted=true)
         read(data,since,now,span).forEach {text(it,14f)}
         if(points.isNotEmpty()) {
+            text("Day by day",18f)
+            daily.filter {it.units!=null||it.icr!=null}.reversed().forEach { d->
+                text(DateTimeFormatter.ofPattern("EEE d MMM",Locale.ENGLISH).format(d.date)+"  "+listOfNotNull(d.isf?.let {"ISF ${number(it)}"},
+                    d.icr?.let {"ICR ${number(it)} (${d.meals} ${if(d.meals==1)"meal" else "meals"})"},d.units?.let {"${number(it)} U in all"}).joinToString(" · "),14f) }
             text("Latest value of each bolus or meal",18f)
             points.groupBy {it.windowStart to (it.isf!=null)}.values.map {it.last()}.sortedBy {it.time}.takeLast(12).reversed().forEach { p->text("${stamp(p.time)}  "+if(p.isf!=null)"ISF %.1f mg/dL/U".format(Locale.US,p.isf) else "ICR %.1f g/U".format(Locale.US,p.icr)+(basalNote(p)?.let {"\n$it"}?:""),14f) }
         }
-        text("ISF uses isolated correction windows from 90 minutes. ICR uses meal windows from 3 hours, with the ISF of an earlier correction, never the pump's; near starting glucose it can use carbs / effective insulin. Another meal, exercise, an unconfirmed dose, a gap in the sensor readings, or a basal nobody knows the amount of leaves a point out. A known basal change does not: it is counted and shown.",muted=true)
-        text("Assumptions: 6-hour triangular insulin action and complete food logs. All basal counts, also what covers the glucose your body makes itself, so these values come out lower than the ones set in a pump. Meal estimates also assume the logged food has appeared. This is retrospective analysis updated with incoming readings, not measured absorption or a dose recommendation. Recorded pump settings stay separate in exports.",muted=true)
+        text("The measured ISF uses corrections without food, from 90 minutes: another meal, exercise, an unconfirmed dose or a gap in the sensor readings leaves one out. A basal nobody knows the amount of leaves out a correction, a food zone or a day. A known basal change is counted and shown.",muted=true)
+        text("Assumptions: 6-hour triangular insulin action and complete food logs. All basal counts, also what covers the glucose your body makes itself, so these values come out lower than the ones set in a pump. This is retrospective analysis updated with incoming readings, not measured absorption or a dose recommendation. Recorded pump settings stay separate in exports.",muted=true)
     }
     private fun units(u: Double)="%.2f U".format(Locale.US,u)
     /** What the basal did in a point's window, with its size and direction; null when it kept to the pattern. */
