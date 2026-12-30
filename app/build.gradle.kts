@@ -61,8 +61,8 @@ android {
         applicationId = "io.github.antonkulaga.glucowatch"
         minSdk = 33
         targetSdk = 36
-        versionCode = 56
-        versionName = "0.1.51"
+        versionCode = 57
+        versionName = "0.1.52"
     }
 
     buildFeatures {
@@ -100,7 +100,7 @@ kotlin {
 }
 
 dependencies {
-    debugImplementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
+    debugImplementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     implementation(project(":core"))
     // The full build's seams (D17); free code, with no implementation in the F-Droid build.
     implementation(project(":extras-api"))

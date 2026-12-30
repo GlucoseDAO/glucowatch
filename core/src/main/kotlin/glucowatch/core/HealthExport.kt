@@ -86,7 +86,14 @@ data class ExportRow(
         if (kind == KIND_BOLUS) listOf(bolusType.orEmpty(), num(programmedFastU), num(deliveredFastU),
             num(programmedExtendedU), num(deliveredExtendedU), num(durationMin)).joinToString(":") else "",
         num(pumpIsfMgdlPerU), num(pumpIcrGPerU), bolusId.orEmpty(),
-    ).joinToString("|")
+    ).joinToString("|") + (if (ClarityNotes.isNote(this)) ClarityNotes.content(this) else "") + alarm()
+
+    /** The alarm a CareLink CSV names in this row: a pump can write two different ones in the same second, and both are kept. */
+    private fun alarm(): String {
+        val words = detail ?: return ""
+        if (source != SOURCE_CARELINK || (kind != KIND_ALARM && kind != KIND_OTHER) || "\"Alarm\"" !in words) return ""
+        return runCatching { ((Json.parseToJsonElement(words) as JsonObject)["Alarm"] as? JsonPrimitive)?.contentOrNull }.getOrNull()?.let { "|alarm=${it.trim()}" }.orEmpty()
+    }
 
     private fun toJson(): JsonObject = buildJsonObject {
         put("timeMillis", timeMillis)

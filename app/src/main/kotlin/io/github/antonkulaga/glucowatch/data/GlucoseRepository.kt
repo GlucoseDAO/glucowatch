@@ -194,6 +194,20 @@ class GlucoseRepository(context: Context) {
         }
     }
 
+    /**
+     * Bluetooth came back to the device at [address]: true when that is the paired phone and the wait after failed tries should end now
+     * ([glucowatch.core.link.LinkBackoff.askOnReconnect]). The next [refresh] then asks the phone also while the watch fetches for itself.
+     */
+    fun phoneIsBack(address: String, now: Long = System.currentTimeMillis()): Boolean {
+        val settings = settingsStore.load()
+        if (settings.source != DataSource.PHONE) return false
+        val pairing = PhonePairingStore(appContext).load()?.takeIf { it.phoneId == settings.phoneId } ?: return false
+        if (pairing.address != address || !glucowatch.core.link.LinkBackoff.askOnReconnect(cache.getInt(LINK_FAILURES, 0),
+                PhoneConnection.tryingUntil(), cache.getLong(RECONNECT_AT, 0L), now)) return false
+        cache.edit().putLong(RECONNECT_AT, now).remove(PHONE_TRY_AT).apply()
+        return true
+    }
+
     /** [PhoneFallback.active] for this watch: turned on, a login of the phone's current account held, the phone quiet. */
     private fun fallbackActive(settings: Settings, now: Long): Boolean {
         val copied = PhoneFallbackStore(appContext)
@@ -637,6 +651,7 @@ class GlucoseRepository(context: Context) {
         private const val LINK_STEPS = "linkSteps"
         private const val PHONE_OK_AT = "phoneOkAt"
         private const val PHONE_TRY_AT = "phoneTryAt"
+        private const val RECONNECT_AT = "reconnectAt"
         private const val FALLBACK = "withoutPhone:"
         private const val FALLBACK_AT = "withoutPhoneAt"
         private const val FALLBACK_ERROR = "withoutPhoneError"

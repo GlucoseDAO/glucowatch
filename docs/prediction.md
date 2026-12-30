@@ -18,7 +18,7 @@ from a file or URL, save credentials and automatically download/select the suppl
 
 ## Phone and watch runtimes
 
-The normal GlucoPhone release APK includes ONNX Runtime Android 1.28.0 (MIT licensed)
+The normal GlucoPhone release APK includes ONNX Runtime Android 1.32.0 (MIT licensed)
 from Maven Central. It runs the GlucoseDao exports below locally, including on x86_64
 emulators. Import your private configuration on Connect; no separate development APK
 is needed. A glucose model's graph has no size limit: above 50 MB (a streamed model's two graphs counted
@@ -43,7 +43,7 @@ files are never part of the repository, APK or phone link.
 Startup loading also runs in the background: a labelled 30-minute glucose trend is available
 while an imported graph is being prepared. Even a cached graph may take time to initialize.
 
-Version 1.28's Android package has no telemetry initializer or transport classes. The
+Version 1.32's Android package starts a telemetry sender with the app; our build leaves that component out. The
 adapter also disables telemetry before creating sessions. Later runtime versions must
 be checked again for telemetry before upgrading. Release minification keeps the JNI
 classes and members by their Java names, as required by the runtime.

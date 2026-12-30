@@ -22,8 +22,17 @@ data class DayCoverage(val day: LocalDate, val sensor: SourceDay, val pump: Sour
     fun of(portal: ExportPortal) = if (portal == ExportPortal.CARELINK) pump else sensor
     fun missing(content: ExportContent): List<ExportPortal> = asked(content).filter { !of(it).complete }
     fun empty(content: ExportContent) = asked(content).all { of(it).empty }
+    /** How much of the day is there, over the asked sources together: a full sensor day without its pump data is half a day. */
+    fun percent(content: ExportContent) = asked(content).map { of(it).percent }.average().toInt()
+    /** The strength of the day's colour in the calendar (D57): 0 nothing stored, 1 to 3 part of it, [FULL] complete. */
+    fun level(content: ExportContent): Int = when {
+        empty(content) -> 0
+        missing(content).isEmpty() -> FULL
+        else -> 1 + (percent(content) / 34).coerceIn(0, 2)
+    }
 
     companion object {
+        const val FULL = 4
         /** A sensor reading stands for the five minutes after it. Readings a little further apart than that are one unbroken run. */
         const val READING_MS = 5 * 60_000L
         const val RUN_MS = 7 * 60_000L + 30_000L
@@ -56,13 +65,20 @@ data class DayCoverage(val day: LocalDate, val sensor: SourceDay, val pump: Sour
         /** The days from [first] to [last]. Rows from just outside them are used too, so a run that crosses midnight covers both sides. */
         fun of(rows: List<ExportRow>, first: LocalDate, last: LocalDate, zone: ZoneId, pumpFiles: List<LongRange> = emptyList()): List<DayCoverage> {
             val sensor = runs(sensorTimes(rows), READING_MS) { a, b -> b - a <= RUN_MS }
-            val pump = runs(pumpTimes(rows), 0) { a, b -> b - a <= LIVE_SILENCE_MS || b - a <= PUMP_SILENCE_MS && pumpFiles.any { a in it && b in it } }
+            val pump = pumpRecord(rows, pumpFiles)
             return generateSequence(first) { it.plusDays(1) }.takeWhile { it <= last }.map { day ->
                 val from = day.atStartOfDay(zone).toInstant().toEpochMilli()
                 val until = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
                 DayCoverage(day, within(sensor, from, until), within(pump, from, until))
             }.toList()
         }
+
+        /**
+         * The stretches in which the pump's record is unbroken. Only there does silence mean that nothing else was given: one basal rate at
+         * midnight and no other event says nothing of the day after it (astra's review, 2026-12-30).
+         */
+        fun pumpRecord(rows: List<ExportRow>, pumpFiles: List<LongRange> = emptyList()): List<LongRange> =
+            runs(pumpTimes(rows), 0) { a, b -> b - a <= LIVE_SILENCE_MS || b - a <= PUMP_SILENCE_MS && pumpFiles.any { a in it && b in it } }
 
         /** The time one file covers: from its first event to its last, whatever dates were asked for. */
         fun fileSpan(rows: List<ExportRow>): LongRange? = if (rows.isEmpty()) null else rows.minOf { it.timeMillis }..rows.maxOf { it.timeMillis }
@@ -108,23 +124,36 @@ data class DayCoverage(val day: LocalDate, val sensor: SourceDay, val pump: Sour
             return SourceDay(covered, until - from, gaps)
         }
 
-        /**
-         * What to download for [content]: the days that are not complete, joined into the longest stretches the site gives at once, newest
-         * first. A day in [given] came whole and the site had no more, so it is not fetched a second time by itself.
-         */
-        fun toDownload(days: List<DayCoverage>, content: ExportContent, given: Map<ExportPortal, Set<LocalDate>> = emptyMap()): Map<ExportPortal, List<ExportDates>> =
+        /** The days of each asked source that are not complete and that the site may still have, newest first. */
+        fun wanted(days: List<DayCoverage>, content: ExportContent, given: Map<ExportPortal, Set<LocalDate>> = emptyMap()): Map<ExportPortal, List<LocalDate>> =
             ExportPortal.entries.associateWith { portal ->
-                if (portal !in asked(content)) return@associateWith emptyList()
+                if (portal !in asked(content)) emptyList()
+                else days.filter { !it.of(portal).complete && it.day !in given[portal].orEmpty() }.map { it.day }.sortedDescending()
+            }
+
+        /**
+         * What to download for [content]: the days that are not complete, newest first, in as few downloads as the site allows. Each is a
+         * sign-in, so days that fit into one download come together, with the complete days between them (D57). A day in [given] came
+         * whole and the site had no more, so it is not fetched a second time by itself. With [notes] Clarity is read for all of [days]
+         * at once, complete or not: a person's notes may have changed since (D57).
+         */
+        fun toDownload(days: List<DayCoverage>, content: ExportContent, given: Map<ExportPortal, Set<LocalDate>> = emptyMap(), notes: Boolean = false): Map<ExportPortal, List<ExportDates>> =
+            wanted(days, content, given).mapValues { (portal, wanted) ->
                 val limit = if (portal == ExportPortal.CARELINK) 30 else ExportWindow.MAX_DAYS
-                val wanted = days.filter { !it.of(portal).complete && it.day !in given[portal].orEmpty() }.map { it.day }.sortedDescending()
                 buildList {
                     var i = 0
                     while (i < wanted.size) {
                         var j = i
-                        while (j + 1 < wanted.size && wanted[j + 1] == wanted[j].minusDays(1) && j + 1 - i < limit) j++
+                        while (j + 1 < wanted.size && wanted[j + 1] > wanted[i].minusDays(limit.toLong())) j++
                         add(ExportDates(wanted[j], wanted[i])); i = j + 1
                     }
                 }
-            }
+            }.let { if (notes && content.sensor && days.isNotEmpty()) it + (ExportPortal.CLARITY to listOf(ExportDates(days.minOf { d -> d.day }, days.maxOf { d -> d.day }))) else it }
+
+        /** [days] as unbroken stretches, oldest first. */
+        fun stretches(days: List<LocalDate>): List<ExportDates> = days.distinct().sorted().fold(emptyList()) { all, day ->
+            val last = all.lastOrNull()
+            if (last != null && last.end.plusDays(1) == day) all.dropLast(1) + ExportDates(last.start, day) else all + ExportDates(day, day)
+        }
     }
 }

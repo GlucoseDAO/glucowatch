@@ -33,6 +33,7 @@ open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
     }
     private fun storage(){
         text("Health history is stored on this phone. There is no GlucoWatch server or shared cloud database. Views use the same local health archive, kept separate for each source/account profile.")
+        button("What takes space, and which files can go"){StorageScreen(this,scope).show()}
         title("Provider archive for this profile",21f)
         text(PhoneSettingsStore(this).load().sourceLabel,14f)
         val totals=text("Counting saved records…")

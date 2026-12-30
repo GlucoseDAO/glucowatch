@@ -43,7 +43,8 @@ internal class StoredDays(private val context: Context) {
         )
     }
 
-    private fun files(settings: PhoneSettings, portal: ExportPortal): List<LongRange> =
+    /** The time each added file of [portal] covers. */
+    fun files(settings: PhoneSettings, portal: ExportPortal): List<LongRange> =
         prefs.getStringSet(key(settings, portal), emptySet()).orEmpty().mapNotNull { text ->
             val (from, until) = text.split("..").map { it.toLongOrNull() }.takeIf { it.size == 2 } ?: return@mapNotNull null
             if (from == null || until == null) null else from..until
@@ -58,4 +59,45 @@ internal class StoredDays(private val context: Context) {
         val span = DayCoverage.fileSpan(rows) ?: return
         prefs.edit().putStringSet(key(settings, portal), DayCoverage.addFile(files(settings, portal), span).map { "${it.first}..${it.last}" }.toSet()).apply()
     }
+
+    /** The person's Dexcom notes in [file] against the stored ones; called before the file is added (D62). */
+    fun compareNotes(settings: PhoneSettings, file: List<ExportRow>): ClarityNotes.Change {
+        val span = DayCoverage.fileSpan(file) ?: return ClarityNotes.Change(emptyList(), emptyList())
+        return ClarityNotes.compare(ExerciseHistoryStore(context).load(settings, span.first, span.last + 1, listOf(ExportRow.SOURCE_DEXCOM_CLARITY), ClarityNotes::isNote), file)
+    }
+
+    /**
+     * A site has just given [rows]. The day of it is kept for the time they cover, and which stored notes it no longer had. Not for a file
+     * added by hand: that one may be old, and says nothing of what the site has now.
+     */
+    fun downloaded(settings: PhoneSettings, portal: ExportPortal, rows: List<ExportRow>, notes: ClarityNotes.Change?, now: Long = System.currentTimeMillis()) = synchronized(HistoryImports) {
+        val span = DayCoverage.fileSpan(rows) ?: return
+        val edit = prefs.edit().putStringSet(CHECKED + key(settings, portal),
+            (checks(settings, portal).filterNot { (old, _) -> old.first >= span.first && old.last <= span.last } + (span to now)).map { (s, at) -> "${s.first}..${s.last}@$at" }.toSet())
+        if (notes != null) edit.putStringSet(GONE + key(settings, portal),
+            gone(settings).filterNot { it.substringBefore('|').toLongOrNull()?.let { at -> at in span } ?: true }.toSet() + notes.gone.map(ClarityNotes::key))
+        edit.apply()
+    }
+
+    private fun checks(settings: PhoneSettings, portal: ExportPortal): List<Pair<LongRange, Long>> =
+        prefs.getStringSet(CHECKED + key(settings, portal), emptySet()).orEmpty().mapNotNull { text ->
+            val at = text.substringAfter('@', "").toLongOrNull(); val (from, until) = text.substringBefore('@').split("..").map { it.toLongOrNull() }.takeIf { it.size == 2 } ?: return@mapNotNull null
+            if (at == null || from == null || until == null) null else (from..until) to at
+        }
+
+    /** When [portal] last gave a file with some of every day from [first] to [last], as a day of the calendar; null when it is not known. */
+    fun checkedOn(portal: ExportPortal, first: LocalDate, last: LocalDate = first, zone: ZoneId = ZoneId.systemDefault()): LocalDate? {
+        val settings = PhoneSettingsStore(context).load(); val checks = checks(settings, portal)
+        val days = generateSequence(first) { it.plusDays(1) }.takeWhile { it <= last }.map { day ->
+            val from = day.atStartOfDay(zone).toInstant().toEpochMilli(); val until = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            checks.filter { (span, _) -> span.first < until && span.last >= from }.maxOfOrNull { it.second }
+        }.toList()
+        // The oldest of them: "last checked on" must be true of the whole time.
+        return if (days.isEmpty() || days.any { it == null }) null else java.time.Instant.ofEpochMilli(days.minOf { it!! }).atZone(zone).toLocalDate()
+    }
+
+    /** The stored notes, by [ClarityNotes.key], that the last file from Clarity's own page for their time did not have. */
+    fun gone(settings: PhoneSettings): Set<String> = prefs.getStringSet(GONE + key(settings, ExportPortal.CLARITY), emptySet()).orEmpty()
+
+    private companion object { const val CHECKED = "checked-"; const val GONE = "gone-" }
 }

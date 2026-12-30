@@ -29,7 +29,7 @@ class CsvImportActivity : Activity() {
             }
             try {
                 startActivity(Intent(this, MainActivity::class.java).setAction(ACTION_IMPORT).setData(uri)
-                    .apply { clipData = ClipData.newRawUri("CSV", uri) }
+                    .apply { clipData = ClipData.newRawUri("CSV", uri); if (BuildConfig.DEBUG) putExtra(FROM_SITE, intent.getBooleanExtra(FROM_SITE, false)) }
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
             } catch (e: SecurityException) {
                 // The other app handed over a file it did not let this one read.
@@ -39,5 +39,9 @@ class CsvImportActivity : Activity() {
         }
         finish()
     }
-    companion object { const val ACTION_IMPORT = "io.github.antonkulaga.glucowatch.phone.IMPORT_HISTORY_CSV" }
+    companion object {
+        const val ACTION_IMPORT = "io.github.antonkulaga.glucowatch.phone.IMPORT_HISTORY_CSV"
+        /** Debug builds only: an emulator has no account to sign in with, so a shared file stands for the one the site's page gives. */
+        const val FROM_SITE = "fromSite"
+    }
 }

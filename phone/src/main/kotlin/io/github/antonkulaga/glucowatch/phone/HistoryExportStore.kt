@@ -13,7 +13,7 @@ class HistoryExportStore(context: Context) {
     data class NativeFile(val file: java.io.File, val order: HistoricalCsv.DateOrder, val index: Int)
     data class Saved(val window: ExportWindow, val pdf: Boolean, val createdAt: Long, val files: Map<ExportPortal, List<NativeFile>>,
         val includeActivities: Boolean = false, val eventWorkoutIds: List<String> = emptyList(), val csv: Boolean = true,
-        val ranges:Map<ExportPortal,List<ExportDates>>?=null)
+        val ranges:Map<ExportPortal,List<ExportDates>>?=null, val notes: String = "")
     private val folder = context.filesDir.resolve("pending-history-export")
     private var sessionId: String? = null
     private val metadata get() = folder.resolve("session.json")
@@ -39,7 +39,7 @@ class HistoryExportStore(context: Context) {
             .put("activities", includeActivities).put("workouts", org.json.JSONArray(eventWorkoutIds))
         write(metadata, data.toString().toByteArray(Charsets.UTF_8))
     }
-    fun record(portal: ExportPortal, text: String, order: HistoricalCsv.DateOrder, index: Int = 0) = synchronized(lock) {
+    fun record(portal: ExportPortal, text: String, order: HistoricalCsv.DateOrder, index: Int = 0, notes: String = "") = synchronized(lock) {
         require(index in 0 until ExportWindow.MAX_DAYS)
         require(text.toByteArray(Charsets.UTF_8).size <= HistoricalCsv.MAX_BYTES)
         val data = JSONObject(metadata.readText())
@@ -53,7 +53,7 @@ class HistoryExportStore(context: Context) {
         require((0 until entries.length()).none { entries.getJSONObject(it).getInt("index") == index }) { "This download interval is already saved." }
         write(folder.resolve(name), text.toByteArray(Charsets.UTF_8))
         entries.put(JSONObject().put("file", name).put("order", order.name).put("index", index))
-        sources.put(portal.name, entries)
+        sources.put(portal.name, entries); data.put("notes", notes)
         write(metadata, data.toString().toByteArray(Charsets.UTF_8))
     }
     fun ranges(ranges:Map<ExportPortal,List<ExportDates>>) = synchronized(lock) {
@@ -105,7 +105,7 @@ class HistoryExportStore(context: Context) {
                             }
                         }
                     }
-                })
+                }, data.optString("notes"))
     }.getOrElse { if (it is OutOfMemoryError) throw it; clear(); null } }
     /** Set while the files are being made. Still set at a start, the app was ended in the middle: that try is not repeated by itself. */
     var making: Boolean

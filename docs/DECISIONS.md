@@ -702,3 +702,112 @@ Livia (maintainer, message 656262856), answering the builder's open questions:
   date and time." Rejected: further shortcuts (the photo's own time offered as a choice).
 - **Stored files:** "don't forget to add other info such as data from watch and Strava": the merged store and its
   exports carry the watch's data and Strava's too.
+
+## D57 — The export plan for reports: completeness per day, Dexcom notes fetched fresh, one CareLink file (2026-12-30)
+
+Livia, on the lead's eight-point plan (message 656737633), in her reply 656740094: "So I agree with 1 but maybe you
+should put also a percentage of whole day so I know that it is not complete and a red letter of what it is missing S
+sensor or P pump", and "I agree with the rest till 8".
+
+- **Calendar:** each day is shaded by how complete it is, and a day short of complete also shows its percentage of
+  the whole day and a red S (sensor) or P (pump) for what it lacks. This amends the "no letters" of the first plan.
+- **Notes:** a new report downloads Dexcom Clarity once for the whole period, so food, illness and other notes added
+  later reach the report; what comes is compared with stored data and no note is doubled. The open choice (always
+  fetch, or reuse notes a few days old) falls to the default she did not reject: always fetch.
+- **Pump:** one CareLink file for the whole missing stretch, even if a few complete days come again.
+- The app's own meals are always in the report; a report without sign-in stays under More options and says when its
+  notes were last checked; the screen says what is already on the phone and what will be downloaded; the export
+  resumes after a file instead of restarting.
+
+Why: 0.1.51 split her 30-day report into three CareLink trips, and a full glucose day said nothing about late Dexcom
+notes. Rejected: the colour-only calendar of the first plan, and reusing stored notes without asking Clarity.
+
+## D58 — The Analysis screen computes ISF and ICR from all insulin that ran, then compares them with the pump's (2026-12-30; amends D52)
+
+Livia (maintainer, message 656746615), answering the lead's question 656745339 (count only basal above or below the
+pump's pattern, or all basal that ran): "I did not want to compute a difference in numbers. I want the real ISF and
+icr based on data from pump and sensor. Meaning you compute everything then we compare the results." Also: "The
+charts are ok. Maybe add a legend so I don't wonder what the circle is".
+
+Decided: every unit the pump delivered in a window, boluses and all basal that ran, counts as insulin in the ISF and
+ICR the screen computes; the values set in the pump are drawn beside them for comparison, not used as a baseline. A
+window whose delivered insulin is not known shows no number, only the reason. The charts get a legend. Why: the
+screen exists to compare what her data shows with what is set (D52); a baseline taken from the settings puts the
+settings inside the result. Rejected: the pump's basal pattern as a neutral baseline (the code since RM31), whose
+numbers stay comparable with the pump's own definition but depend on the pattern being right. Known consequence,
+told to her beforehand: the computed values include the body's own glucose output and come out lower than the set
+ones. Built by the builder under RM42.
+
+## D59 — ONNX Runtime 1.32.0: as packaged in the full build, telemetry removed in the F-Droid build (2026-12-30)
+
+Anton (owner, message 656751148), on the lead's question about ONNX Runtime 1.28.3's security fixes (656749540,
+656750628): "So for full release we do not care and take 1.32.0 as is and for f-droid we remove it, check if does
+not break and if no break it will put it? Sounds good". Correspondence (656750664): 1.31.0 and 1.32.0 carry all eight
+fixes of 1.28.3; 1.29 and 1.30 do not.
+
+Decided: both builds move to 1.32.0. The full build (D17) takes the package as it is. The commit tagged for F-Droid
+removes the `TelemetryInitializer` provider and the permissions it adds from the phone's merged manifest; it lands
+only if the built APK has no telemetry component, the app still runs models on the emulator and sends nothing there,
+and F-Droid's scanner passes. Otherwise the F-Droid build stays on 1.28.0 and the owner is told. Rejected: staying on
+1.28.0 everywhere (no fixes), and building 1.28.3 from source (a large native build F-Droid must repeat). Amends the
+"stays at 1.28.0" line of AGENTS.md once it lands. Built by the builder under RM43.
+
+## D60 — ICR from food zones: a meal's carbs over its bolus and the basal from 3 h before to 3 h after (2026-12-30)
+
+Livia (maintainer, message 656752322): "compute icr based on food areas. For a meal take the effect of insulin logged
+in bolus plus 3h before and 3h after for basal including changes. Compute these food areas whenever food appears.
+Per multiple days you average the result for a single number, per day you average the food zones" (typos corrected).
+
+Decided: every logged meal opens a food zone from 3 h before it to 3 h after it. Its ICR is the meal's carbs divided by
+the insulin of the zone: the meal's bolus plus all basal delivered in the zone, temporary basals and stops included
+(D58). A day's ICR is the mean of its zones; a span of several days gives one number, the mean of its days. The
+lead's choices where she did not say, told to her and reversible on her word: zones that overlap (meals less than 6 h
+apart) merge into one zone, their carbs and insulin summed, so no unit is counted twice; a zone whose delivered
+insulin is not known gives no number. Rejected: the response-based meal ICR (glucose change through the pump's ISF),
+which leaned on the pump's settings. Built by the builder under RM42.
+
+## D61 — ISF from the 1800 rule on her total daily insulin (2026-12-30; amends the RM42 "rule lines off" default)
+
+Livia (maintainer, message 656752847): "For ISF since I can't extract according to insulin type how it works just go
+with the default value of 1800". Decided, as the lead read it: the screen's ISF is 1800 divided by each day's total
+delivered insulin (boluses and all basal), in mg/dL per unit (100 divided by it in mmol/L), with the rule written beside
+it; several days give the mean of the days. The ISF measured from isolated corrections stays beside it, labelled as
+measured, unless she says to drop it. Why: the constant depends on the insulin, and no source gives one per insulin
+(astra, 656749836), so the common default is used and named. Rejected: no rule-based ISF at all (the lead's default
+of 656749415).
+
+**D60 amended the same day** (Livia, 656753482 and 656753977): "For food zones that interfere split the area of influence
+in half in between the foods. Like food at 14 and snack at 16 then 14 to 15 goes to the 14 food batch the rest to 16."
+Overlapping zones are no longer merged: the time between two meals closer than 6 h apart is split at its midpoint, the
+basal before the midpoint going to the earlier meal and after it to the later one. Each meal keeps its own ICR.
+## D62 — How the export plan of D57 is built (2026-12-30)
+
+- **Missing days that fit into one download come together**, with the complete days between them: 30 days for CareLink, 90 for
+  Clarity. Rejected: fetching only the missing days, three sign-ins in Livia's month.
+- **A note counts as stored when the history would not keep it twice.** One that Clarity no longer has stays, and its `detail` in the
+  CSV says so. A file added by hand is not taken as what Clarity has now: it may be old.
+- **The stored rows are not held in memory while a download page is open**, and a restarted export does not read its files again. On
+  Livia's phone 229 of 256 MB were in use at the last line before the app had to start again; the log does not say why it ended.
+- **The calendar's letters stand in red on black**: on the green of the day red is hard to read.
+
+**D59 as built** (lead, 2026-12-30, on the builder's question 656831619): the telemetry provider is removed from both
+the full and the F-Droid build, so one tested tree serves both. Anton's "for full release we do not care" allows either;
+one tree means one set of checks and no telemetry difference between builds. Built on `feat/onnx-132` (7fd470e).
+
+## D63 — Downloaded files are read from the existing GlucoPhone folders (2026-12-30)
+
+Livia (656846720), on the RM39 point 7 pick: "we DO have folders for glucophone - they were created a long time ago - use
+those not generic downloads or documents folders". The phone reads new CSVs from `Downloads/GlucoPhone/Raw` and its
+category subfolders, which the app already writes to and already asks for in Workouts → Import; the person points the
+browser's downloads there. Granted once, read when the export or storage screen opens; nothing in the background (her
+battery rule). Rejected: "all files" access (broad, refused by Play) and the generic Downloads or Documents folders.
+She also asked for "ways to track stuff happening in the background": each read of the folder and each import writes a
+line to the log that Share logs sends.
+
+## D64 — No check or import limits itself to recent history unless the person asks (2026-12-30)
+
+Anton (656886696), on the folder import comparing a new file with only the latest 5 shared days: "never do this again! It is
+important to collect historical data and dropping it at 5 days is harassment unless user explicitly wants it". Every
+comparison, import and archive covers the whole history the person has; a window shorter than that needs the person's
+explicit choice. Reading day by day keeps memory bounded instead. Rejected: a fixed recent window to save work. The
+branch's limit never dropped rows; it was removed before merging.

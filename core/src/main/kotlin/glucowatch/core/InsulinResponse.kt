@@ -5,8 +5,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** Conditional observed-response points, recomputed as CGM arrives. These are not therapy
- * settings. The explicit 10/75/360-minute triangular action approximation and the assumption that the pump's
- * basal pattern is neutral cannot identify physiological absorption or both ISF and ICR from a mixed meal.
+ * settings. All insulin that ran counts, boluses and basal alike, and the values set in the pump are never used (decision D58): they
+ * are what the result is compared with. What the body makes on its own is therefore inside the result, which is why it
+ * is another number than a setting that rests on a basal covering it. The 10/75/360-minute triangular action is an approximation.
  * See https://loopkit.github.io/loopdocs/operation/algorithm/prediction/ for the balance model.
  */
 object InsulinResponse {
@@ -14,13 +15,15 @@ object InsulinResponse {
     data class Estimate(val time: Long, val isf: Double? = null, val icr: Double? = null, val count: Int = 1,
         val windowStart: Long = time, val effectiveU: Double = 0.0, val glucoseChange: Double = 0.0,
         val carbsG: Double? = null, val method: String = "response", val provisional: Boolean = true,
-        /** Basal units above and below the pump's own pattern in this window and the 6 h before it; both are in [effectiveU]. */
+        /** The part of [effectiveU] that came from the basal. In an ISF both are what acted in the window, in an ICR what was delivered in the food zone. */
+        val effectiveBasalU: Double = 0.0,
+        /** Basal units above and below the pump's own pattern in this window and the 6 h before it, to show that it changed. */
         val basalAboveU: Double = 0.0, val basalBelowU: Double = 0.0,
-        /** The basal changed by an amount the source does not give, so it is not in [effectiveU]. */
-        val basalUnknown: Boolean = false) {
+        /** A food zone reaches past its meal, which is its [time]. */
+        val windowEnd: Long = time) {
         val basalNetU get() = basalAboveU - basalBelowU
-        val basalChanged get() = basalUnknown || basalAboveU >= .05 || basalBelowU >= .05
-        val minutes get() = (time - windowStart) / 60_000
+        val basalChanged get() = basalAboveU >= .05 || basalBelowU >= .05
+        val minutes get() = (windowEnd - windowStart) / 60_000
     }
     data class Appearance(val time: Long, val mealTime: Long, val loggedG: Double, val apparentG: Double,
         val effectiveU: Double, val glucoseChange: Double, val baselineIsf: Double, val baselineIcr: Double)
@@ -34,7 +37,10 @@ object InsulinResponse {
         EXERCISE("exercise within 6 h"),
         DISCONNECTED("pump disconnected"),
         UNCONFIRMED("a bolus not confirmed as delivered"),
-        NO_ISF("no ISF to work a meal out with, and glucose did not come back to its start"),
+        BASAL("not known how much basal ran"),
+        RECORD("the pump's record has a break there"),
+        TWICE("the same grams from two sources within 15 minutes: one meal or two is not known"),
+        NO_BOLUS("no bolus within 30 minutes of the meal"),
         NO_MATCH("glucose did not move the way the insulin alone would explain")
     }
     /** One dose without food ([food] false) or one meal, and why it gave no point; null when it gave one. */
@@ -45,11 +51,13 @@ object InsulinResponse {
             if (e.isf != null) "isf_response_estimate" else "icr_response_estimate",
             value = e.isf ?: e.icr, valueUnit = if (e.isf != null) "mg/dL/U" else "g/U",
             detail = buildJsonObject {
-                put("window_start_millis", e.windowStart); put("observed_at_millis", e.time)
-                put("model_effective_insulin_u", e.effectiveU); put("glucose_change_mgdl", e.glucoseChange)
+                put("window_start_millis", e.windowStart); put("observed_at_millis", e.windowEnd)
+                val kind = if (e.icr != null) "delivered" else "model_effective"
+                put("${kind}_insulin_u", e.effectiveU); put("${kind}_basal_u", e.effectiveBasalU)
+                if (e.icr == null) put("glucose_change_mgdl", e.glucoseChange)
                 e.carbsG?.let { put("logged_carbs_g", it) }; put("method", e.method); put("provisional", e.provisional)
-                put("basal_above_pattern_u", e.basalAboveU); put("basal_below_pattern_u", e.basalBelowU); put("basal_change_of_unknown_size", e.basalUnknown)
-                put("assumptions", "Triangular 6h insulin action; pump basal pattern neutral, basal above or below it counted as insulin; logged meals complete; not a dose recommendation")
+                put("basal_above_pattern_u", e.basalAboveU); put("basal_below_pattern_u", e.basalBelowU)
+                put("assumptions", if (e.icr != null) "Food zone: carbs over the meal bolus and all basal delivered from 3 h before to 3 h after, split halfway to a nearer meal; pump settings not used; logged meals complete; not a dose recommendation" else "Triangular 6h insulin action; all delivered insulin counted, boluses and basal; pump settings not used; logged meals complete; not a dose recommendation")
             }.toString()) } + appearance.map { a -> ExportRow(a.time, "response_model", "apparent_carb_absorption",
             value = a.apparentG, valueUnit = "g", detail = buildJsonObject {
                 put("meal_time_millis", a.mealTime); put("logged_carbs_g", a.loggedG); put("model_effective_insulin_u", a.effectiveU)
@@ -70,7 +78,9 @@ object InsulinResponse {
         }
         return items.subList(bound(from,false),bound(until,true))
     }
-    fun analyse(rows: List<ExportRow>, readings: List<GlucoseReading>, nowMillis: Long = Long.MAX_VALUE): Result {
+    /** [record]: where the pump's record is unbroken. Without the files' own spans only what was read live from minute to minute is. */
+    fun analyse(rows: List<ExportRow>, readings: List<GlucoseReading>, nowMillis: Long = Long.MAX_VALUE,
+        record: List<LongRange> = DayCoverage.pumpRecord(rows)): Result {
         val glucose = readings.filter { it.timeMillis <= nowMillis }.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
         if (glucose.isEmpty()) return Result(emptyList(), emptyList(), 0, "Waiting for sensor readings.")
         val cutoff = minOf(nowMillis, glucose.last().timeMillis)
@@ -88,13 +98,18 @@ object InsulinResponse {
                 (0 until n).map { i -> Pulse(r.timeMillis + ((i+.5)*r.durationMin*60_000/n).toLong(), r.insulinU!!/n, confirmedAt(r)) }
             } else listOf(Pulse(r.timeMillis, r.insulinU!!, confirmedAt(r)))
         }.sortedBy { it.time }
-        // Decision D52: a basal change does not drop a window. What ran above or below the pump's pattern is insulin like
-        // any other, in pieces of 5 minutes and negative below it.
+        // Decision D52: a basal change does not drop a window. Decision D58: all the basal that ran is insulin like any other.
         val basalChanges = BasalDelivery.changes(events, cutoff)
-        val basal = basalChanges.filter { !it.unknown }.flatMap { s ->
+        fun pieces(s: BasalSpan, units: Double): List<Pulse> {
             val n = kotlin.math.ceil((s.end - s.start) / 300_000.0).toInt().coerceAtLeast(1)
-            (0 until n).map { i -> val at = s.start + ((i + .5) * (s.end - s.start) / n).toLong(); Pulse(at, s.netU / n, at) }
-        }.sortedBy { it.time }
+            return (0 until n).map { i -> val at = s.start + ((i + .5) * (s.end - s.start) / n).toLong(); Pulse(at, units / n, at) }
+        }
+        val beside = basalChanges.filter { !it.unknown }.flatMap { pieces(it, it.netU) }.sortedBy { it.time }
+        val ran = BasalDelivery.delivered(events, cutoff, basalChanges)
+        val basal = ran.filter { (it.delivered ?: 0.0) > 0 }.flatMap { pieces(it, it.delivered!! * (it.end - it.start) / HOUR) }
+        // Where the known basal has a hole: before its first moment, after its last, and wherever a span does not say how much ran.
+        val holes = ran.filter { it.delivered == null }
+        fun basalKnown(a: Long, b: Long) = ran.isNotEmpty() && ran.first().start <= a && ran.last().end >= b && holes.none { it.start < b && it.end > a }
         val meals = ReportMeal.read(events)
         val confounds = events.filter { it.kind in setOf("workout_start", "pump_disconnected") }
         val settings = events.filter { (it.pumpIsfMgdlPerU ?: 0.0)>0 || (it.pumpIcrGPerU ?: 0.0)>0 }.sortedBy { it.timeMillis }
@@ -104,19 +119,21 @@ object InsulinResponse {
         val windows = mutableListOf<Window>()
         val estimates = mutableListOf<Estimate>(); val appearances = mutableListOf<Appearance>(); var excluded = 0
         fun nearest(t: Long) = between(glucose,t-450_000,t+450_000) { it.timeMillis }.minByOrNull { abs(it.timeMillis-t) }
-        fun effective(a: Long, b: Long) = listOf(pulses, basal).sumOf { list -> between(list,a-6*HOUR+1,b-1) { it.time }.filter { it.knownAt <= b }
+        fun effective(a: Long, b: Long, vararg lists: List<Pulse>) = lists.sumOf { list -> between(list,a-6*HOUR+1,b-1) { it.time }.filter { it.knownAt <= b }
             .sumOf { it.units*(effect((b-it.time)/60_000.0)-effect((a-it.time)/60_000.0)) } }
         /** Adds what the basal did in the window and the 6 h before it. */
         fun Estimate.withBasal(): Estimate {
-            val a = windowStart-6*HOUR; val near = between(basal,a+1,time-1) { it.time }
-            return copy(basalAboveU = near.sumOf { it.units.coerceAtLeast(0.0) }, basalBelowU = near.sumOf { (-it.units).coerceAtLeast(0.0) },
-                basalUnknown = basalChanges.any { it.unknown && it.start < time && it.end > a })
+            val near = between(beside,windowStart-6*HOUR+1,time-1) { it.time }
+            return copy(effectiveBasalU = effective(windowStart,time,basal),
+                basalAboveU = near.sumOf { it.units.coerceAtLeast(0.0) }, basalBelowU = near.sumOf { (-it.units).coerceAtLeast(0.0) })
         }
         fun problem(a: Long, b: Long): Reason? {
             if (glucose.first().timeMillis > a-6*HOUR+450_000) return Reason.HISTORY
             if (WorkoutAnnotations.disconnected(confounds.filter { it.timeMillis <= b }, a-6*HOUR, b)) return Reason.DISCONNECTED
             if (exercise.any { (start, end) -> start <= b && end >= a-6*HOUR }) return Reason.EXERCISE
             if (between(records,a-6*HOUR,b) { it.timeMillis }.any { it.insulinU == null || confirmedAt(it) > b }) return Reason.UNCONFIRMED
+            if (!basalKnown(a-6*HOUR, b)) return Reason.BASAL
+            if (record.none { a-6*HOUR >= it.first && b <= it.last }) return Reason.RECORD
             val samples = between(glucose,a,b) { it.timeMillis }
             return Reason.GAP.takeIf { samples.size < ((b-a)/300_000.0+1)*.8 || samples.zipWithNext().any { it.second.timeMillis-it.first.timeMillis > 900_000 } }
         }
@@ -136,47 +153,36 @@ object InsulinResponse {
                 val b = after.timeMillis
                 val problem = if (meals.any { it.timeMillis in (a-6*HOUR)..b }) Reason.FOOD else problem(a,b)
                 if (problem != null) { if (first == null) first = problem; return@observation }
-                val used = effective(a,b); val delta = (after.mgdl-before.mgdl).toDouble(); val ratio = -delta/used
+                val used = effective(a,b,pulses,basal); val delta = (after.mgdl-before.mgdl).toDouble(); val ratio = -delta/used
                 if (!(used > .25 && ratio in 5.0..400.0)) { if (first == null) first = Reason.NO_MATCH } else estimates += Estimate(b, isf=ratio, windowStart=a,
                     effectiveU=used, glucoseChange=delta, method="isolated_correction_response", provisional=b-a<4*HOUR).withBasal()
             }
             if (!withFood) close(a, false, estimates.size > had, first, 90*60_000L)
         }
+        val confirmed = records.map { if (confirmedAt(it) > cutoff) it.copy(insulinU = null) else it }
+        FoodZones.of(meals, confirmed, ran, cutoff, record) { a, b -> WorkoutAnnotations.disconnected(confounds, a, b) }.forEach { z ->
+            windows += Window(z.meal, true, z.reason); if (z.reason != null) excluded++
+            val near = between(beside,z.start+1,z.end-1) { it.time }
+            z.icr?.let { estimates += Estimate(z.meal, icr=it, windowStart=z.start, windowEnd=z.end, effectiveU=z.units, effectiveBasalU=z.basalU, carbsG=z.grams,
+                method="food_zone", provisional=false, basalAboveU=near.sumOf { p -> p.units.coerceAtLeast(0.0) }, basalBelowU=near.sumOf { p -> (-p.units).coerceAtLeast(0.0) }) }
+        }
         meals.forEach { meal ->
-            val a = meal.timeMillis; val before = nearest(a) ?: run { windows += Window(a, true, Reason.NO_START); return@forEach }
-            var first: Reason? = null
+            val a = meal.timeMillis; val before = nearest(a) ?: return@forEach
             val nativeIsf = between(settings,a-InsulinAnalytics.DAY,a) { it.timeMillis }.lastOrNull { (it.pumpIsfMgdlPerU ?: 0.0)>0 }?.pumpIsfMgdlPerU
-            val observedIsf = estimates.filter { it.isf != null && it.time <= a && it.time >= a-14*InsulinAnalytics.DAY }
-                .maxByOrNull { it.time }?.isf
-            val isf = observedIsf ?: nativeIsf
-            val priorCount = estimates.size
-            between(glucose,a+3*HOUR,a+6*HOUR) { it.timeMillis }.forEach observation@ { after ->
-                val b = after.timeMillis
-                val problem = if (meals.any { it != meal && it.timeMillis in (a-6*HOUR)..b }) Reason.FOOD else problem(a,b)
-                if (problem != null) { if (first == null) first = problem; return@observation }
-                val used = effective(a,b); val delta = (after.mgdl-before.mgdl).toDouble()
-                val denominator = if (isf != null && isf > 0) used+delta/isf else if (abs(delta)<=15) used else { if (first == null) first = Reason.NO_ISF; return@observation }
-                val ratio = meal.grams/denominator
-                if (!(used > .25 && denominator > 0 && ratio in 1.0..200.0)) { if (first == null) first = Reason.NO_MATCH } else estimates += Estimate(b, icr=ratio, windowStart=a,
-                    effectiveU=used, glucoseChange=delta, carbsG=meal.grams,
-                    method=when { observedIsf!=null -> "meal_balance_observed_isf"; nativeIsf!=null -> "meal_balance_recorded_isf"; else -> "meal_return_to_baseline" },
-                    provisional=b-a<6*HOUR).withBasal()
-            }
-            if (estimates.size == priorCount) excluded++
-            close(a, true, estimates.size > priorCount, first, 3*HOUR)
-            // Appearance is separate: it needs independently recorded baseline settings.
+            // Appearance is separate: it reads a meal with the pump's own settings, and those rest on a basal pattern that keeps
+            // glucose level. So here, and only here, the basal counts by what it did beside the pattern.
             val nativeIcr = between(settings,a-InsulinAnalytics.DAY,a) { it.timeMillis }.lastOrNull { (it.pumpIcrGPerU ?: 0.0)>0 }?.pumpIcrGPerU
             if (nativeIsf != null && nativeIsf > 0 && nativeIcr != null && nativeIcr > 0) for (m in 15..240 step 15) {
                 val end = a+m*60_000L
                 val point = nearest(end)?.takeIf { it.timeMillis <= cutoff && it.timeMillis >= end-450_000 } ?: continue
                 if (end > cutoff || !clear(a,point.timeMillis) || meals.any { it!=meal && it.timeMillis in (a-6*HOUR)..point.timeMillis }) continue
-                val consumed = effective(a,point.timeMillis); val delta = (point.mgdl-before.mgdl).toDouble()
+                val consumed = effective(a,point.timeMillis,pulses,beside); val delta = (point.mgdl-before.mgdl).toDouble()
                 appearances += Appearance(point.timeMillis,a,meal.grams,nativeIcr*(delta/nativeIsf+consumed),consumed,delta,nativeIsf,nativeIcr)
             }
         }
         val points = estimates.distinctBy { Triple(it.time,it.isf!=null,it.windowStart) }.sortedBy { it.time }
         val reason = if (points.isNotEmpty()) null else if (records.none { (it.insulinU ?: 0.0)>0 }) "Waiting for confirmed pump boluses."
-            else "Waiting for an eligible response window: correction 90 min, meal 3 h, with CGM coverage and no overlapping meals or exercise."
+            else "Waiting for an eligible response window: a correction 90 min with sensor readings and no meal or exercise near it, a meal 3 h."
         return Result(points, appearances, excluded, reason, windows.sortedBy { it.time }, basalChanges)
     }
 }

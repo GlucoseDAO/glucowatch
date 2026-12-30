@@ -98,6 +98,29 @@ class DayCoverageTest {
         assertTrue(again.values.all { it.isEmpty() }); assertEquals(listOf(ExportPortal.CLARITY), days[2].missing(ExportContent.SENSOR_AND_PUMP))
     }
 
+    /** Livia's month, 2026-12-30: pump days missing 30 Nov to 7 Dec, on 12 and on 21 Dec were three sign-ins. */
+    @Test fun missingDaysThatFitIntoOneDownloadComeTogether() {
+        val first = LocalDate.of(2026, 11, 30); val whole = SourceDay(24 * H, 24 * H); val nothing = SourceDay(0, 24 * H)
+        val short = (0L..7).map { first.plusDays(it) } + LocalDate.of(2026, 12, 12) + LocalDate.of(2026, 12, 21)
+        val days = (0L..29).map { first.plusDays(it) }.map { DayCoverage(it, whole, if (it in short) nothing else whole) }
+        assertEquals(10, DayCoverage.wanted(days, ExportContent.SENSOR_AND_PUMP).getValue(ExportPortal.CARELINK).size)
+        assertEquals(listOf(ExportDates(first, LocalDate.of(2026, 12, 21))), DayCoverage.toDownload(days, ExportContent.SENSOR_AND_PUMP).getValue(ExportPortal.CARELINK))
+        // Two days 30 days apart do not fit into CareLink's 30; 29 apart do.
+        val far = DayCoverage.toDownload(listOf(0L, 30).map { DayCoverage(first.plusDays(it), whole, nothing) }, ExportContent.PUMP).getValue(ExportPortal.CARELINK)
+        assertEquals(listOf(1, 1), far.map { it.days })
+        assertEquals(listOf(30), DayCoverage.toDownload(listOf(0L, 29).map { DayCoverage(first.plusDays(it), whole, nothing) }, ExportContent.PUMP).getValue(ExportPortal.CARELINK).map { it.days })
+    }
+
+    /** A person's notes may be written days later, so Clarity is read for the whole report even when every reading is there. */
+    @Test fun aNewReportReadsClarityOnceForAllItsDays() {
+        val first = LocalDate.of(2026, 11, 30); val whole = SourceDay(24 * H, 24 * H); val days = (0L..29).map { DayCoverage(first.plusDays(it), whole, whole) }
+        val all = listOf(ExportDates(first, first.plusDays(29)))
+        assertEquals(mapOf(ExportPortal.CARELINK to emptyList(), ExportPortal.CLARITY to all), DayCoverage.toDownload(days, ExportContent.SENSOR_AND_PUMP, notes = true))
+        assertTrue(DayCoverage.toDownload(days, ExportContent.PUMP, notes = true).values.all { it.isEmpty() }, "a pump report has no Dexcom notes")
+        assertTrue(DayCoverage.toDownload(days, ExportContent.SENSOR_AND_PUMP).values.all { it.isEmpty() }, "a report from stored data asks for nothing")
+        assertEquals(90, DayCoverage.toDownload((0L..89).map { DayCoverage(first.plusDays(it), whole, whole) }, ExportContent.SENSOR, notes = true).getValue(ExportPortal.CLARITY).single().days)
+    }
+
     @Test fun aLongStretchIsCutToWhatEachSiteGives() {
         val days = DayCoverage.of(emptyList(), day.minusDays(69), day, zone)
         val wanted = DayCoverage.toDownload(days, ExportContent.SENSOR_AND_PUMP)
@@ -119,16 +142,38 @@ class DayWordsTest {
         assertEquals("28 Nov – 22 Dec", DayWords.range(ExportDates(LocalDate.of(2026, 11, 28), day), en))
     }
 
-    @Test fun theMarkCountsOnlyTheChosenSource() {
-        val d = DayCoverage(day, full, SourceDay(6 * H, 24 * H))
-        assertEquals("P", DayWords.mark(d, ExportContent.SENSOR_AND_PUMP)); assertEquals("✓", DayWords.mark(d, ExportContent.SENSOR))
-        assertEquals("P S", DayWords.mark(DayCoverage(day, SourceDay(H, 24 * H), none), ExportContent.SENSOR_AND_PUMP))
-        assertEquals("–", DayWords.mark(DayCoverage(day, none, none), ExportContent.SENSOR_AND_PUMP))
+    @Test fun theColourIsStrongerTheMoreOfTheDayIsThere() {
+        val both = ExportContent.SENSOR_AND_PUMP; fun d(sensor: Long, pump: Long) = DayCoverage(day, SourceDay(sensor * H, 24 * H), SourceDay(pump * H, 24 * H))
+        assertEquals(listOf(0, 1, 2, 3, 4), listOf(d(0, 0), d(6, 0), d(24, 0), d(24, 12), d(24, 20)).map { it.level(both) })
+        assertEquals(3, d(24, 19).level(both), "a source just short of 80% keeps the day from the full colour")
+        assertEquals(DayCoverage.FULL, d(24, 0).level(ExportContent.SENSOR)); assertEquals(0, d(24, 0).level(ExportContent.PUMP))
+        assertEquals("50% there, pump data missing", DayWords.spoken(d(24, 0), both)); assertEquals("complete", DayWords.spoken(d(24, 20), both)); assertEquals("nothing stored", DayWords.spoken(d(0, 0), both))
     }
 
-    @Test fun aGapThatIsLeftIsNamedAlsoOnACompleteDay() {
-        val gaps = listOf(CoverageGap(at(3 * H + H / 6), at(4 * H)), CoverageGap(at(23 * H), at(24 * H)))
-        val text = DayWords.made(listOf(DayCoverage(day, SourceDay(22 * H, 24 * H, gaps), none)), ExportContent.SENSOR_AND_PUMP, zone, en)
-        assertEquals("Pump: nothing is stored for these days.\nSensor: the day is complete.\nSensor gaps over 30 minutes: 22 Dec, 03:10 to 04:00, 22 Dec, 23:00 to 24:00.", text)
+    /** Livia, 2026-12-30: "Even if I am missing 10 days you should make it clear." The month of that report. */
+    @Test fun thePlanNamesWhatIsHereAndWhatIsFetched() {
+        val both = ExportContent.SENSOR_AND_PUMP; val first = LocalDate.of(2026, 11, 30)
+        val short = (0L..7).map { first.plusDays(it) } + LocalDate.of(2026, 12, 12) + LocalDate.of(2026, 12, 21)
+        val days = (0L..29).map { first.plusDays(it) }.map { DayCoverage(it, full, if (it in short) none else full) }
+        assertEquals("Already on this phone: 8–11 Dec, 13–20 Dec, 22–29 Dec.\nDownloaded now: Dexcom readings and notes for all 30 days; pump data 30 Nov – 21 Dec.",
+            DayWords.plan(days, both, DayCoverage.toDownload(days, both, notes = true), en))
+        assertEquals("Already on this phone: 8–11 Dec, 13–20 Dec, 22–29 Dec.\nNothing is downloaded.", DayWords.plan(days, both, emptyMap(), en))
+        assertEquals("Already on this phone: all 30 days.\nNothing is downloaded.", DayWords.plan(days, ExportContent.SENSOR, emptyMap(), en))
+        assertEquals("No day is complete on this phone yet.\nDownloaded now: pump data for the day.", DayWords.plan(days.take(1), ExportContent.PUMP, DayCoverage.toDownload(days.take(1), ExportContent.PUMP), en))
+        val scattered = (0L..29).map { DayCoverage(first.plusDays(it), if (it % 2 == 0L) full else none, full) }
+        assertEquals("Already on this phone: 15 of 30 days.", DayWords.plan(scattered, both, emptyMap(), en).lines().first(), "too many stretches to read")
+    }
+
+    @Test fun anIncompleteDayNamesWhatItLacks() {
+        val both = ExportContent.SENSOR_AND_PUMP
+        assertEquals(listOf("", "P", "S", "P S"), listOf(DayCoverage(day, full, full), DayCoverage(day, full, none), DayCoverage(day, none, full), DayCoverage(day, none, none)).map { DayWords.lacks(it, both) })
+        assertEquals("", DayWords.lacks(DayCoverage(day, full, none), ExportContent.SENSOR), "a source nobody asked for is not missing")
+    }
+
+    @Test fun aReportSaysHowManyDaysNotWhichOnes() {
+        val days = listOf(DayCoverage(day, full, full), DayCoverage(day.plusDays(1), full, SourceDay(6 * H, 24 * H)))
+        assertEquals("Pump: 1 of 2 days are complete.\nSensor: all 2 days are complete.", DayWords.made(days, ExportContent.SENSOR_AND_PUMP))
+        assertEquals("Pump: 25% of the day is there.\nSensor: the day is complete.", DayWords.made(days.drop(1), ExportContent.SENSOR_AND_PUMP))
+        assertEquals("Pump: nothing is stored for these days.", DayWords.made(listOf(DayCoverage(day, full, none)), ExportContent.PUMP))
     }
 }

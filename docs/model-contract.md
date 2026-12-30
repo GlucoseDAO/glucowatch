@@ -115,7 +115,7 @@ W38.7's ten-feature layout.
 
 ## What is checked at import
 
-`ImportedModels.load` parses the metadata, opens the graphs in ONNX Runtime Android 1.28.0, and
+`ImportedModels.load` parses the metadata, opens the graphs in ONNX Runtime Android 1.32.0, and
 runs one synthetic case: flat glucose of 120 mg/dL over the model's past window, basal of 1 U/h,
 one treatment of 1 U and 10 g at the origin. The import passes when the output is long enough and
 finite. It does not compare against the exporter's reference outputs, although the metadata

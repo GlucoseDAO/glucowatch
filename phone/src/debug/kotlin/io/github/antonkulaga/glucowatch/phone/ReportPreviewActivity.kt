@@ -17,7 +17,7 @@ class ReportPreviewActivity : Activity() {
                     ReleaseCheckData.verifyFolders(this)
                     ReleaseCheckData.verifyCollection(this)
                     val fixture=ReleaseCheckData.fixture()
-                    val response=InsulinResponse.analyse(fixture.events,fixture.readings)
+                    val response=InsulinResponse.analyse(fixture.events,fixture.readings,record=WHOLE)
                     check(response.estimates.any {it.isf!=null} && response.estimates.any {it.icr!=null})
                     cacheDir.resolve("response-points-synthetic.pdf").writeBytes(ReportPdf.render(fixture))
                     val from=fixture.days.first().date.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()

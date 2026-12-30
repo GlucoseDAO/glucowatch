@@ -22,7 +22,7 @@ internal object ReviewedReportPdf {
         val until=report.days.maxOf { it.date }.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         val selected=workouts.filter { it.overlaps(first,until) }.distinctBy { it.id }.sortedByDescending { it.startMillis }
         val pages=mutableListOf<(Canvas)->Unit>()
-        val response=InsulinResponse.analyse(report.events,report.readings)
+        val response=InsulinResponse.analyse(report.events, report.readings, record = report.pumpRecord ?: DayCoverage.pumpRecord(report.events))
         report.days.sortedByDescending { it.date }.forEach { day ->
             val a=day.date.atStartOfDay(zone).toInstant().toEpochMilli()
             val b=minOf(day.date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(),generated)
