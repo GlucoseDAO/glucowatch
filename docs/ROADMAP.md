@@ -382,8 +382,10 @@ EU files use `;`, decimal commas and mmol/L.
    so a note is never doubled; a tapped day shows its glucose and pump percentages and when its notes were last
    downloaded; the app's own meals are always in the report; always fetch Clarity notes for a new report.
 6. Watch link gap on 30 Dec 11:10 to 11:48, five failed requests while the phone ran (astra, 656737261); builder
-   finds the cause. Builder (656740269): the watch had lost Bluetooth to the phone altogether; our part is that after
-   four failures the watch waits 15 minutes. Fix: one try when Bluetooth reconnects, no new polling or timer. ETA 18:00.
+   finds the cause. Cause unknown: at 11:10 the watch connected and got no answer, then four tries failed to connect
+   (astra, 656743247: the log's "network none" is Android's active network and also appears on 308 good exchanges, so it
+   does not show Bluetooth was lost). Our part: after four failures the watch waits 15 minutes. Fix: one try when
+   Bluetooth reconnects, no new polling or timer; test with no active network but a working watch socket. ETA 18:00.
 
 ## RM40 — Storage on the phone: what takes space, and which raw files are safe to delete (2026-12-30, Livia, 656740094)
 
@@ -401,7 +403,8 @@ has checked that the store holds all of its rows and notes.
 27 minutes of processor time per hour: most readings got two or more runs, and three of four logged runs were long.
 Likely cause (not yet proven by a test): the model reuses its last run only when the history starts at exactly the
 same millisecond, and Dexcom's times move by about a second. Fix with a test that forecasts stay the same. Her battery
-rule (RM36) applies.
+rule (RM36) applies. How much battery this costs is unknown (astra, 656743247); the logs cannot attribute each run
+to a reading.
 
 ## RM36 — Reports and exports as Livia asked (2026-12-28, message 655900641)
 
