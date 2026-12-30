@@ -293,6 +293,7 @@ open class MainActivity : Activity() {
     private var restoringHistory = false
     private var queuedWorkoutReport: Intent? = null
     private var queuedHistoryUri: android.net.Uri? = null
+    private var queuedFromSite = false
     /** A portal's CSV that came back to a rebuilt app before its export was restored: imported then, not downloaded again. */
     private var queuedPortalFile: File? = null
     private var historyInputPlan: HistoryExport? = null
@@ -494,7 +495,7 @@ open class MainActivity : Activity() {
 
         render(repository.state())
         if (intent.action == CsvImportActivity.ACTION_IMPORT) {
-            queuedHistoryUri = intent.data
+            queuedHistoryUri = intent.data; queuedFromSite = BuildConfig.DEBUG && intent.getBooleanExtra(CsvImportActivity.FROM_SITE, false)
             setIntent(Intent(intent).setAction(Intent.ACTION_MAIN).setData(null))
         }
         restoreHistoryExport()
@@ -535,7 +536,7 @@ open class MainActivity : Activity() {
             setIntent(Intent(next).setAction(Intent.ACTION_MAIN))
         }
         if (next.action == CsvImportActivity.ACTION_IMPORT) {
-            queuedHistoryUri = next.data
+            queuedHistoryUri = next.data; queuedFromSite = BuildConfig.DEBUG && next.getBooleanExtra(CsvImportActivity.FROM_SITE, false)
             setIntent(Intent(next).setAction(Intent.ACTION_MAIN).setData(null))
             if (historyExport == null) restoreHistoryExport() else consumeSharedHistoryCsv()
         }
@@ -565,8 +566,9 @@ open class MainActivity : Activity() {
                     }
                 }
                 if (restored != null && historyExport == null && !isFinishing) {
+                    // The account of the saved export, not the one selected by now: after a switch while it was read, [validPlan] refuses it.
                     beginHistoryExport(restored.first.window, restored.first.pdf, restored.second, resumeOnly = true, startedAt = restored.first.createdAt,
-                        includeActivities = restored.first.includeActivities, eventWorkoutIds = restored.first.eventWorkoutIds, csv = restored.first.csv, restoredChunks = restored.first.files.mapValues { (_, files) -> files.map { it.index } },restoredRanges=restored.first.ranges)
+                        includeActivities = restored.first.includeActivities, eventWorkoutIds = restored.first.eventWorkoutIds, csv = restored.first.csv, restoredChunks = restored.first.files.mapValues { (_, files) -> files.map { it.index } },restoredRanges=restored.first.ranges, owner = settings)
                     historyExport?.notes = restored.first.notes
                 }
             } catch (e: CancellationException) { throw e }
@@ -591,8 +593,9 @@ open class MainActivity : Activity() {
         queuedHistoryUri = null
         if (historyExport == null) { exportError("Start an export before opening or sharing a portal CSV."); return }
         historyInputPlan = null; historyPortalSource = null
+        val fromSite = queuedFromSite; queuedFromSite = false
         importHistoryCsv({ contentResolver.openInputStream(uri)?.use { readExportBytes(it).toString(Charsets.UTF_8) }
-            ?: error("Could not open CSV") })
+            ?: error("Could not open CSV") }, fromSite)
     }
 
     private fun openDownloads() {
@@ -783,7 +786,7 @@ open class MainActivity : Activity() {
     private fun beginHistoryExport(window: ExportWindow, pdf: Boolean,
                                    restored: Map<ExportPortal, List<ExportRow>>? = null, resumeOnly: Boolean = false, startedAt: Long = System.currentTimeMillis(),
                                    includeActivities: Boolean = false, eventWorkoutIds: List<String> = emptyList(), csv: Boolean = true, restoredChunks: Map<ExportPortal, List<Int>> = emptyMap(),
-                                   restoredRanges:Map<ExportPortal,List<ExportDates>>?=null, download: Boolean? = null, refreshAll: Boolean = false) {
+                                   restoredRanges:Map<ExportPortal,List<ExportDates>>?=null, download: Boolean? = null, refreshAll: Boolean = false, owner: PhoneSettings = store.load()) {
         if (window.end > ExportNames.lastCompletedDay(LocalDate.now())) {
             historyStore.clear()
             exportError("Choose completed days for this export. CareLink cannot export today; the latest date is ${ExportNames.lastCompletedDay(LocalDate.now())}.")
@@ -793,7 +796,7 @@ open class MainActivity : Activity() {
         if (historyExport != null) return
         // A killed process cannot run its normal cleanup. A new export owns no previous portal downloads.
         cacheDir.listFiles()?.filter { it.isFile && ExportPortalActivity.validFileName(it.name) && it != queuedPortalFile }?.forEach { it.delete() }
-        val plan = HistoryExport(window, pdf, store.load(), startedAt = startedAt, includeActivities = includeActivities, eventWorkoutIds = eventWorkoutIds, csv = csv, download = download, refreshAll = refreshAll)
+        val plan = HistoryExport(window, pdf, owner, startedAt = startedAt, includeActivities = includeActivities, eventWorkoutIds = eventWorkoutIds, csv = csv, download = download, refreshAll = refreshAll)
         if(restoredRanges!=null){plan.collection=ExportCollection(window.content,LatestDevice.MINIMED_PUMP,window,restoredRanges);plan.downloadsChosen=true}
         restored?.forEach { (portal, rows) ->
             if (portal == ExportPortal.CARELINK) plan.carelink = rows else plan.dexcom = rows
@@ -1082,7 +1085,7 @@ open class MainActivity : Activity() {
 
     private fun importPortalFile(file: File) {
         historyTempFiles += file
-        importHistoryCsv({ file.inputStream().use { readExportBytes(it).toString(Charsets.UTF_8) } }) { file.delete(); historyTempFiles -= file }
+        importHistoryCsv({ file.inputStream().use { readExportBytes(it).toString(Charsets.UTF_8) } }, fromSite = true) { file.delete(); historyTempFiles -= file }
     }
 
     private fun readExportBytes(stream: java.io.InputStream): ByteArray {
@@ -1096,7 +1099,8 @@ open class MainActivity : Activity() {
         return output.toByteArray()
     }
 
-    private fun importHistoryCsv(read: () -> String, cleanup: () -> Unit = {}) {
+    /** [fromSite]: the site's own page inside the app has just given it. A file shared or picked may be old: it is added, and never says what the site has now. */
+    private fun importHistoryCsv(read: () -> String, fromSite: Boolean = false, cleanup: () -> Unit = {}) {
         val plan = historyExport ?: run { cleanup(); return }
         if (historyLookups.values.any { it.isActive }) { cleanup(); return }
         historyStatus?.text = "Checking downloaded CSV…"
@@ -1124,12 +1128,12 @@ open class MainActivity : Activity() {
                     historyLookups.remove("import")
                     AlertDialog.Builder(this@MainActivity).setTitle("Confirm this account's date format once")
                         .setMessage("Every date in this CSV fits both formats, even within the selected interval. Choose once; the format will be remembered for this account. A longer export containing a day after the 12th can identify it automatically.")
-                        .setPositiveButton("Day / month") { _, _ -> acceptHistoryCsv(plan, portal, text, HistoricalCsv.DateOrder.DAY_FIRST, cleanup) }
-                        .setNegativeButton("Month / day") { _, _ -> acceptHistoryCsv(plan, portal, text, HistoricalCsv.DateOrder.MONTH_FIRST, cleanup) }
+                        .setPositiveButton("Day / month") { _, _ -> acceptHistoryCsv(plan, portal, text, HistoricalCsv.DateOrder.DAY_FIRST, cleanup, fromSite) }
+                        .setNegativeButton("Month / day") { _, _ -> acceptHistoryCsv(plan, portal, text, HistoricalCsv.DateOrder.MONTH_FIRST, cleanup, fromSite) }
                         .setNeutralButton("Cancel") { _, _ -> cleanup() }.setOnCancelListener { cleanup() }.show()
                 } else {
                     historyLookups.remove("import")
-                    acceptHistoryCsv(plan, portal, text, order, cleanup, inferred.remember)
+                    acceptHistoryCsv(plan, portal, text, order, cleanup, fromSite, inferred.remember)
                 }
             } catch (e: CancellationException) { cleanup(); throw e }
             catch (e: Exception) {
@@ -1146,7 +1150,7 @@ open class MainActivity : Activity() {
     }
 
     private fun acceptHistoryCsv(plan: HistoryExport, portal: ExportPortal, text: String,
-                                 order: HistoricalCsv.DateOrder, cleanup: () -> Unit, rememberOrder: Boolean = true) {
+                                 order: HistoricalCsv.DateOrder, cleanup: () -> Unit, fromSite: Boolean, rememberOrder: Boolean = true) {
         historyLookups["import"] = scope.launch {
             var accepted = false
             try {
@@ -1165,10 +1169,10 @@ open class MainActivity : Activity() {
                     if (!portalPreview) {
                         val notes = if (portal == ExportPortal.CLARITY) storedDays.compareNotes(plan.settings, all) else null
                         ExerciseHistoryStore(this@MainActivity).save(all, plan.settings)
-                        storedDays.added(plan.settings, portal, all); storedDays.downloaded(plan.settings, portal, all, notes)
+                        storedDays.added(plan.settings, portal, all); if (fromSite) storedDays.downloaded(plan.settings, portal, all, notes)
                         if (portal == ExportPortal.CARELINK) ReportPerson(this@MainActivity).confirm(plan.settings)
                         HistoryImports.added()
-                        notes?.let { plan.notes = ClarityNotes.words(it) }
+                        notes?.let { plan.notes = ClarityNotes.words(it, fromSite) }
                     }
                     historyStore.record(portal, text, order, index, plan.notes)
                 }

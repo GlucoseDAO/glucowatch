@@ -270,7 +270,7 @@ internal class StoredCalendar(activity: Activity, private val scope: CoroutineSc
             SHADES.indices.forEach { addView(View(activity).apply { background = shade(it, null) }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(5) }) }
             addView(text("whole day", 14f, Brand.TEXT).apply { setPadding(dp(4), 0, 0, 0) })
         })
-        body.addView(text("Not a whole day: its percentage, and a red letter for what is missing, P pump or S sensor.", 14f).apply { setPadding(0, dp(12), 0, 0) })
+        body.addView(text("A day counts as whole when at least 80% of it is there. Any other shows its percentage, and a red letter for what is missing, P pump or S sensor.", 14f).apply { setPadding(0, dp(12), 0, 0) })
         body.addView(text("White frames mark the first and last day of the report.", 14f).apply { setPadding(0, dp(12), 0, 0) })
         foot.addView(button("Add downloaded files", false) {
             scope.launch {

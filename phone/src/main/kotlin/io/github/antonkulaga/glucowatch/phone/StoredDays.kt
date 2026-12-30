@@ -96,7 +96,7 @@ internal class StoredDays(private val context: Context) {
         return if (days.isEmpty() || days.any { it == null }) null else java.time.Instant.ofEpochMilli(days.minOf { it!! }).atZone(zone).toLocalDate()
     }
 
-    /** The stored notes, by [ClarityNotes.key], that Clarity's latest file for their time did not have. */
+    /** The stored notes, by [ClarityNotes.key], that the last file from Clarity's own page for their time did not have. */
     fun gone(settings: PhoneSettings): Set<String> = prefs.getStringSet(GONE + key(settings, ExportPortal.CLARITY), emptySet()).orEmpty()
 
     private companion object { const val CHECKED = "checked-"; const val GONE = "gone-" }

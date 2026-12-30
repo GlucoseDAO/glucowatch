@@ -86,7 +86,7 @@ data class ExportRow(
         if (kind == KIND_BOLUS) listOf(bolusType.orEmpty(), num(programmedFastU), num(deliveredFastU),
             num(programmedExtendedU), num(deliveredExtendedU), num(durationMin)).joinToString(":") else "",
         num(pumpIsfMgdlPerU), num(pumpIcrGPerU), bolusId.orEmpty(),
-    ).joinToString("|")
+    ).joinToString("|") + if (ClarityNotes.isNote(this)) ClarityNotes.content(this) else ""
 
     private fun toJson(): JsonObject = buildJsonObject {
         put("timeMillis", timeMillis)
