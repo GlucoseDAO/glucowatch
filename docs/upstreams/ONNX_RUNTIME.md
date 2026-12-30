@@ -96,6 +96,9 @@ releases. Maven Central's `onnxruntime-android` metadata, read 2026-12-30, lists
   `ConvTransposeWithDynamicPads` / `getInputData` (#32679, #32681), hardened contrib-op shape
   inference (#32607), and invalid graph structures rejected (#32633, #32641).
 
+Checked 2026-12-30 with GitHub's compare against each tag: all eight fix commits above were merged to `main`
+between 2026-09-17 and 2026-09-23 and are in the 1.31.0 and 1.32.0 tags; 1.30.0 (2026-09-10) predates them.
+
 What it touches here: the phone runs ONNX files the user imports (`docs/prediction.md`), so a
 crafted model reaches exactly the code 1.28.3 hardens. 1.28.0 lacks these fixes. Taking them means
 either an Android build of 1.28.3 from source (no telemetry, but a build F-Droid would have to
