@@ -432,3 +432,9 @@ Analysis read 183 days on 28 Dec. Likely (lead's reading, unproven): `ExerciseHi
 files by configurationKey, CareLink key and country; a change of those leaves earlier days under an old key. First a
 Share logs diagnostic of day counts per stored key (no key values), then reattach earlier keys of the same person,
 losslessly (D64), astra reviews. Also: Storage lists Strava originals only when the app saved them (657028391).
+Astra (657030243): moving the CareLink session to the watch clears the phone's CareLink account ID (PhoneRepository
+handOverCareLink), and changing primary or additional sources can also move the key; a password change cannot. Not yet
+shown on her phone. Reattaching must not join two people's histories on a blank ID or matching country alone; the key
+must not move when the session moves. Astra (657030136): Storage gives a false green for two different values in one
+second (Active Insulin 1.1 and 2.2 save only the first; iobU is not in the row identity or the comparison); fix before
+green is relied on for deleting.
