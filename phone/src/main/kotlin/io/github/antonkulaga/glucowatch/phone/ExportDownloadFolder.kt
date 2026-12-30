@@ -62,18 +62,26 @@ class ExportDownloadFolder(private val context: Context) {
     }
     /** ExternalStorageProvider indexes writes when their descriptor closes. Never trigger a scan
      * here: opening the document to read can itself scan a file that is still being written. */
-    fun indexed(file: Csv): Boolean {
+    fun indexed(file: Csv): Boolean = state(file) == State.READY
+
+    /** [OWN]: this app wrote it, and has read it by then. [NOT_YET]: still being written, or not known to Android yet. */
+    enum class State { READY, OWN, NOT_YET }
+    fun state(file: Csv): State {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            file.uri.authority != "com.android.externalstorage.documents") return false
+            file.uri.authority != "com.android.externalstorage.documents") return State.NOT_YET
         return runCatching {
-            val media = MediaStore.getMediaUri(context, file.uri) ?: return false
+            val media = MediaStore.getMediaUri(context, file.uri) ?: return State.NOT_YET
             context.contentResolver.query(media, arrayOf(MediaStore.MediaColumns.SIZE,
                 MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.MediaColumns.IS_PENDING,
                 MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null)?.use {
-                it.moveToFirst() && !it.isNull(0) && it.getLong(0) == file.size &&
-                    it.getLong(1) == file.modified / 1000 && it.getInt(2) == 0 && it.getString(3) != context.packageName
-            } == true
-        }.getOrDefault(false)
+                when {
+                    !it.moveToFirst() -> State.NOT_YET
+                    it.getString(3) == context.packageName -> State.OWN
+                    !it.isNull(0) && it.getLong(0) == file.size && it.getLong(1) == file.modified / 1000 && it.getInt(2) == 0 -> State.READY
+                    else -> State.NOT_YET
+                }
+            } ?: State.NOT_YET
+        }.getOrDefault(State.NOT_YET)
     }
     fun read(file: Csv): String = context.contentResolver.openInputStream(file.uri)?.use { stream ->
         val output = java.io.ByteArrayOutputStream()
