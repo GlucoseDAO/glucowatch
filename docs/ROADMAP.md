@@ -408,12 +408,13 @@ to a reading.
 
 ## RM42 — Analysis: no ISF or ICR from a window whose insulin is not known; how basal counts (2026-12-30, Livia, 656744931)
 
-**State:** part 1 decided, owner builder, after RM41; part 2 waits on Livia (lead's question 656745339).
-1. A window with a basal change of unknown size (`basalUnknown`, e.g. a pump stop with no end) shows no ISF or ICR
-   number, only the reason. On 0.1.51 it shows one (ISF 21.1 mg/dL/U on 30 Dec, beside a stop on 29 Dec 21:13).
-   An ICR computed from such an ISF carries the same warning, or no number (astra, 656745384: possible in the code).
-2. D52 says "delivered basal counts as insulin"; the code counts only basal above or below the pump's pattern. Livia
-   chooses: keep the difference from the pattern (default), or count all basal that ran.
+**State:** decided (D58), owner builder, after RM41.
+1. A window whose delivered insulin is not known (e.g. a pump stop with no end) shows no ISF or ICR number, only the
+   reason. On 0.1.51 it shows one (ISF 21.1 mg/dL/U on 30 Dec, beside a stop on 29 Dec 21:13). An ICR computed from
+   such an ISF carries the same warning, or no number (astra, 656746491: reproduced on 0.1.51's code).
+2. All insulin that ran counts, boluses and all delivered basal (D58, amends D52); the pump's set ISF and ICR are drawn
+   beside the result, not used as a baseline.
+3. The charts get a legend (what the circle and each mark are).
 
 ## RM36 — Reports and exports as Livia asked (2026-12-28, message 655900641)
 

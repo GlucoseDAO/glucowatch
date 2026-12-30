@@ -721,3 +721,19 @@ sensor or P pump", and "I agree with the rest till 8".
 
 Why: 0.1.51 split her 30-day report into three CareLink trips, and a full glucose day said nothing about late Dexcom
 notes. Rejected: the colour-only calendar of the first plan, and reusing stored notes without asking Clarity.
+
+## D58 — The Analysis screen computes ISF and ICR from all insulin that ran, then compares them with the pump's (2026-12-30; amends D52)
+
+Livia (maintainer, message 656746615), answering the lead's question 656745339 (count only basal above or below the
+pump's pattern, or all basal that ran): "I did not want to compute a difference in numbers. I want the real ISF and
+icr based on data from pump and sensor. Meaning you compute everything then we compare the results." Also: "The
+charts are ok. Maybe add a legend so I don't wonder what the circle is".
+
+Decided: every unit the pump delivered in a window, boluses and all basal that ran, counts as insulin in the ISF and
+ICR the screen computes; the values set in the pump are drawn beside them for comparison, not used as a baseline. A
+window whose delivered insulin is not known shows no number, only the reason. The charts get a legend. Why: the
+screen exists to compare what her data shows with what is set (D52); a baseline taken from the settings puts the
+settings inside the result. Rejected: the pump's basal pattern as a neutral baseline (the code since RM31), whose
+numbers stay comparable with the pump's own definition but depend on the pattern being right. Known consequence,
+told to her beforehand: the computed values include the body's own glucose output and come out lower than the set
+ones. Built by the builder under RM42.
