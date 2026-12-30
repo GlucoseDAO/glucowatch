@@ -12,10 +12,10 @@ object InsulinDays {
     /** ISF = 1800 / the day's insulin, in mg/dL per unit. A rule of thumb for rapid-acting insulin; the constant is no one's own. */
     const val ISF_RULE = 1800
 
-    /** [units]: all insulin of a whole day, boluses and basal; null where not all of it is known, or the pump's record has a break. [icr]: the mean of [meals] food zones. */
-    data class Day(val date: LocalDate, val units: Double?, val carbs: Double, val icr: Double?, val meals: Int) {
+    /** [units]: all insulin of a whole day, boluses and basal; null where not all of it is known, or the pump's record has a break. [carbs]: null where the same food may be there twice. [icr]: the mean of [meals] food zones. */
+    data class Day(val date: LocalDate, val units: Double?, val carbs: Double?, val icr: Double?, val meals: Int) {
         val isf get() = units?.takeIf { it > 0 }?.let { ISF_RULE / it }
-        val carbsPerUnit get() = units?.takeIf { it > 0 && carbs > 0 }?.let { carbs / it }
+        val carbsPerUnit get() = if (carbs != null && carbs > 0) units?.takeIf { it > 0 }?.let { carbs / it } else null
     }
     data class Mean(val value: Double, val days: Int)
     fun mean(days: List<Day>, value: (Day) -> Double?): Mean? = days.mapNotNull(value).takeIf { it.isNotEmpty() }?.let { Mean(it.average(), it.size) }
@@ -25,7 +25,7 @@ object InsulinDays {
         val ran = BasalDelivery.delivered(rows, until)
         val boluses = BolusLedger.records(rows)
         val disconnects = rows.filter { it.kind == "pump_disconnected" }
-        val meals = FoodZones.food(rows).filter { it.timeMillis in from until until }.groupBy { date(it.timeMillis) }
+        val meals = ReportMeal.read(rows).filter { it.timeMillis in from until until }.groupBy { date(it.timeMillis) }
         val zones = estimates.filter { it.icr != null && it.time in from until until }.groupBy { date(it.time) }
         return generateSequence(date(from)) { it.plusDays(1) }.takeWhile { it <= date(until - 1) }.map { day ->
             val a = day.atStartOfDay(zone).toInstant().toEpochMilli()
@@ -37,7 +37,7 @@ object InsulinDays {
             val units = if (!known) null else BolusLedger.unitsBetween(boluses, a, b) +
                 basal.sumOf { it.delivered!! * (minOf(it.end, b) - maxOf(it.start, a)) / 3_600_000.0 }
             val icrs = zones[day].orEmpty().mapNotNull { it.icr }
-            Day(day, units, meals[day].orEmpty().sumOf { it.grams }, icrs.takeIf { it.isNotEmpty() }?.average(), icrs.size)
+            Day(day, units, meals[day].orEmpty().let { food -> if (FoodZones.twice(food).isEmpty()) food.sumOf { it.grams } else null }, icrs.takeIf { it.isNotEmpty() }?.average(), icrs.size)
         }.toList()
     }
 }

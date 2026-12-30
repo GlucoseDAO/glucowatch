@@ -39,6 +39,7 @@ object InsulinResponse {
         UNCONFIRMED("a bolus not confirmed as delivered"),
         BASAL("not known how much basal ran"),
         RECORD("the pump's record has a break there"),
+        TWICE("the same grams from two sources within 15 minutes: one meal or two is not known"),
         NO_BOLUS("no bolus within 30 minutes of the meal"),
         NO_MATCH("glucose did not move the way the insulin alone would explain")
     }
@@ -109,7 +110,7 @@ object InsulinResponse {
         // Where the known basal has a hole: before its first moment, after its last, and wherever a span does not say how much ran.
         val holes = ran.filter { it.delivered == null }
         fun basalKnown(a: Long, b: Long) = ran.isNotEmpty() && ran.first().start <= a && ran.last().end >= b && holes.none { it.start < b && it.end > a }
-        val meals = FoodZones.food(events)
+        val meals = ReportMeal.read(events)
         val confounds = events.filter { it.kind in setOf("workout_start", "pump_disconnected") }
         val settings = events.filter { (it.pumpIsfMgdlPerU ?: 0.0)>0 || (it.pumpIcrGPerU ?: 0.0)>0 }.sortedBy { it.timeMillis }
         val exercise = confounds.filter { it.kind == "workout_start" }.map { row ->

@@ -21,12 +21,12 @@ object FoodZones {
         val icr get() = if (reason == null) grams / units else null
     }
 
-    /** The food of [rows], each once: the same grams told by the pump and by the phone within a few minutes are one entry. */
-    fun food(rows: List<ExportRow>): List<ReportMeal> = ReportMeal.read(rows).fold(mutableListOf<ReportMeal>()) { kept, m ->
-        val twin = kept.indexOfLast { m.timeMillis - it.timeMillis <= ONE_MEAL && it.grams == m.grams && it.sources.none(m.sources::contains) }
-        if (twin < 0) kept += m else kept[twin] = kept[twin].copy(sources = kept[twin].sources + m.sources)
-        kept
-    }
+    /**
+     * Entries of the same grams from two sources a few minutes apart: one meal logged twice, or two meals. Nothing in the record says which, so
+     * both stay as they are and what rests on them is no number (astra's review, 2026-12-30, 656773809).
+     */
+    fun twice(meals: List<ReportMeal>): Set<ReportMeal> = meals.filterTo(HashSet()) { m ->
+        meals.any { it !== m && it.grams == m.grams && kotlin.math.abs(it.timeMillis - m.timeMillis) <= ONE_MEAL && it.sources.none(m.sources::contains) } }
 
     /**
      * [boluses] and [ran] are what was delivered up to [until] ([BolusLedger.records], [BasalDelivery.delivered]), [record] where the pump's
@@ -47,6 +47,7 @@ object FoodZones {
             if (dosed.size < 2) listOf(all) else all.groupBy { i -> dosed.minByOrNull { kotlin.math.abs(entries[it].timeMillis - entries[i].timeMillis) } }.values.toList()
         }.sortedBy { it.first() }
         val groups = parts.map { part -> part.map(entries::get) }
+        val unsure = twice(entries)
         val times = groups.map { it.first().timeMillis }
         val own = parts.mapIndexed { i, part -> i to part.flatMap { ofEntry[it].orEmpty() } }.toMap()
         return groups.mapIndexed { i, group ->
@@ -57,6 +58,7 @@ object FoodZones {
             val doses = own[i].orEmpty()
             val reason = when {
                 end > until -> InsulinResponse.Reason.TOO_RECENT
+                group.any(unsure::contains) -> InsulinResponse.Reason.TWICE
                 doses.any { it.insulinU == null } -> InsulinResponse.Reason.UNCONFIRMED
                 doses.none { it.insulinU!! > 0 } -> InsulinResponse.Reason.NO_BOLUS
                 disconnected(start, end) -> InsulinResponse.Reason.DISCONNECTED

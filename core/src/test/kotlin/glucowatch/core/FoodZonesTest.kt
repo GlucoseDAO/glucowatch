@@ -16,7 +16,7 @@ class FoodZonesTest {
     private fun bolus(h: Double, u: Double?) = row(h, ExportRow.KIND_BOLUS).copy(insulinU = u, programmedFastU = u ?: 1.0)
     private fun zones(vararg rows: ExportRow, until: Double = 24.0) = rows.toList().let { all ->
         val end = day + (until * hour).toLong()
-        FoodZones.of(FoodZones.food(all), BolusLedger.records(all), BasalDelivery.delivered(all, end), end, whole) }
+        FoodZones.of(ReportMeal.read(all), BolusLedger.records(all), BasalDelivery.delivered(all, end), end, whole) }
     private fun at(t: Long) = (t - day) / hour.toDouble()
 
     @Test fun aMealsBolusAndTheBasalOfThreeHoursEachSide() {
@@ -60,9 +60,20 @@ class FoodZonesTest {
     @Test fun twoMealsWithABolusEachStayTwoHoweverClose() {
         val (one, two) = zones(rate(0.0, 0.0), meal(12.0, 40.0), bolus(12.0, 4.0), meal(12.2, 20.0), bolus(12.2, 1.0))
         assertEquals(listOf(10.0, 20.0), listOf(one.icr, two.icr)); assertEquals(one.end, two.start)
-        // The same food told by the pump and by the phone is one entry.
-        val twice = zones(rate(0.0, 0.0), meal(12.0, 40.0), meal(12.1, 40.0).copy(source = "phone_log"), bolus(12.0, 4.0)).single()
-        assertEquals(40.0, twice.grams)
+    }
+
+    /** One meal logged twice with a split bolus, or two equal meals: the same rows (astra, 656773809). */
+    @Test fun equalFoodFromTwoSourcesIsNeitherOneMealNorTwo() {
+        val clarity = meal(12.2, 30.0).copy(source = ExportRow.SOURCE_DEXCOM_CLARITY)
+        val rows = listOf(rate(0.0, 1.0), rate(24.0, 1.0), meal(12.0, 30.0), bolus(12.0, 3.0), clarity, bolus(12.2, 3.0), meal(19.0, 50.0), bolus(19.0, 4.0))
+        val z = zones(*rows.toTypedArray())
+        assertEquals(listOf(InsulinResponse.Reason.TWICE, InsulinResponse.Reason.TWICE, null), z.map { it.reason }); assertEquals(listOf(30.0, 30.0, 50.0), z.map { it.grams }, "both entries stay")
+        assertEquals(5.0, z.last().icr!!, 1e-9, "another meal of the day keeps its number")
+        val oneBolus = zones(*(rows - rows[5]).toTypedArray()); assertEquals(InsulinResponse.Reason.TWICE, oneBolus.first().reason); assertNull(oneBolus.first().icr)
+        val day = InsulinDays.of(rows, emptyList(), ZoneOffset.UTC, day, day + 24 * hour, whole).single()
+        assertEquals(34.0, day.units); assertNull(day.carbs); assertNull(day.carbsPerUnit)
+        // The same source twice, other grams, or half an hour between them: no doubt.
+        assertTrue(FoodZones.twice(ReportMeal.read(listOf(meal(12.0, 30.0), meal(12.2, 30.0), clarity.copy(carbsG = 31.0), meal(13.0, 31.0)))).isEmpty())
     }
 
     @Test fun oneRateAndSilenceAreNoDay() {
