@@ -365,7 +365,8 @@ EU files use `;`, decimal commas and mmol/L.
 
 ## RM39 — Report screen: completeness as shading, a button that names the report (2026-12-30, Livia, message 656734430)
 
-**State:** urgent; owner builder; plan agreed (D57); a mockup goes to Livia in `#glucowatch` before it is built (D28). Found on 0.1.51.
+**State:** urgent; plan agreed (D57); a mockup goes to Livia in `#glucowatch` before it is built (D28). Found on 0.1.51.
+**Owner:** builder
 1. The "Days on this phone" calendar shades each day by how complete it is; a day short of complete also shows its
    percentage of the whole day and a red S (sensor) or P (pump) for what it lacks (Livia, 656740094; D57).
 2. With 30 days chosen and 10 of them missing, the button reads "Download 10 days and make report", which reads as a
@@ -389,7 +390,9 @@ EU files use `;`, decimal commas and mmol/L.
 
 ## RM40 — Storage on the phone: what takes space, and which raw files are safe to delete (2026-12-30, Livia, 656740094)
 
-**State:** unattended; owner builder; a mockup goes to Livia first (D28). Livia: "do somewhere a file storage space
+**State:** unattended; a mockup goes to Livia first (D28).
+**Owner:** builder
+ Livia: "do somewhere a file storage space
 presentation so I know when to clean my dexcom and pump files and strava from raw since we would have archived
 everything". One screen lists the space each kind takes (stored tracks, downloaded CareLink and Clarity files, Strava
 originals, meal photos, reports) and marks each raw file whose rows are all in the store, so she can delete it. Nothing
@@ -399,7 +402,9 @@ has checked that the store holds all of its rows and notes.
 
 ## RM41 — The phone's forecast runs far more than it should (2026-12-30, builder, 656740269)
 
-**State:** urgent; owner builder; ETA 21:00 CET today. On Livia's phone (0.1.51, 30 Dec) the forecast model used about
+**State:** urgent; ETA 21:00 CET today.
+**Owner:** builder
+ On Livia's phone (0.1.51, 30 Dec) the forecast model used about
 27 minutes of processor time per hour: most readings got two or more runs, and three of four logged runs were long.
 Likely cause (not yet proven by a test): the model reuses its last run only when the history starts at exactly the
 same millisecond, and Dexcom's times move by about a second. Fix with a test that forecasts stay the same. Her battery
@@ -408,7 +413,8 @@ to a reading.
 
 ## RM42 — Analysis: no ISF or ICR from a window whose insulin is not known; how basal counts (2026-12-30, Livia, 656744931)
 
-**State:** decided (D58), owner builder, after RM41.
+**State:** after RM41 (decided, D58).
+**Owner:** builder
 1. A window whose delivered insulin is not known (e.g. a pump stop with no end) shows no ISF or ICR number, only the
    reason. On 0.1.51 it shows one (ISF 21.1 mg/dL/U on 30 Dec, beside a stop on 29 Dec 21:13). An ICR computed from
    such an ISF carries the same warning, or no number (astra, 656746491: reproduced on 0.1.51's code).
@@ -441,7 +447,10 @@ to a reading.
 
 ## RM43 — ONNX Runtime security fixes of 1.28.3 (2026-12-30, correspondence, 656748722)
 
-**State:** decided (D59), unattended, owner builder. Both builds move to 1.32.0 (it carries all of 1.28.3's fixes,
+**State:** unattended (decided, D59).
+**Owner:** builder
+
+Both builds move to 1.32.0 (it carries all of 1.28.3's fixes,
 correspondence 656750664). Full build: as packaged. F-Droid tag: the `TelemetryInitializer` provider and its permissions
 removed from the merged manifest; lands only if the APK has no telemetry component, models still run and nothing is
 sent on the emulator, and F-Droid's scanner passes; otherwise that build stays on 1.28.0 and Anton is told. AGENTS.md's
