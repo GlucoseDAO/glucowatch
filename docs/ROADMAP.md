@@ -438,3 +438,7 @@ shown on her phone. Reattaching must not join two people's histories on a blank 
 must not move when the session moves. Astra (657030136): Storage gives a false green for two different values in one
 second (Active Insulin 1.1 and 2.2 save only the first; iobU is not in the row identity or the comparison); fix before
 green is relied on for deleting.
+Livia (657034889): old Dexcom CSVs she moved into GlucoPhone/Raw with a file manager do not appear in Storage's counts,
+which query only files GlucoPhone owns (StoredFiles line 33); others show only under "Your download folder" once the
+folder is granted. Storage should count every file in GlucoPhone/Raw by kind, whoever put it there, and say plainly
+when the folder is not granted yet, with the one tap that grants it.
