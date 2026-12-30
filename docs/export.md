@@ -28,7 +28,7 @@ The phone reads new Dexcom Clarity and CareLink CSV files from **Downloads/Gluco
 - **What it did** stands on the Export screen. Every look, added file, waiting file, skipped file and failure is a line in **Share logs**, without names of files, addresses or readings.
 - Nothing is copied, moved or deleted: the file stays where the browser saved it.
 
-The check compares up to five days that both have. After you said that the folder is yours, a file with nothing to compare is added: one of other days, or with another kind of data than the stored one. Such a file of another person is not noticed.
+The check compares every day that both have, and one day that contradicts is enough to ask. After you said that the folder is yours, a file with nothing to compare is added: one of other days, or with another kind of data than the stored one. Such a file of another person is not noticed.
 
 ## Historical downloads
 

@@ -1,5 +1,6 @@
 package glucowatch.core
 
+import java.time.LocalDate
 import kotlin.math.abs
 
 /**
@@ -20,6 +21,22 @@ object FileOwner {
         return listOf(Match.OTHER, Match.SAME, Match.UNCLEAR).firstOrNull { it in answers } ?: Match.NOTHING
     }
 
+    /**
+     * [file] against every day (UTC) that the history has too, which [stored] gives. One day that contradicts is enough, however well the others
+     * agree; what is too little on each day may still tell over all of them.
+     */
+    fun match(file: List<ExportRow>, days: Set<LocalDate>, stored: (LocalDate) -> List<ExportRow>): Match {
+        val shared = file.filter(::telling).groupBy(OriginalFile::day).filterKeys { it in days }.toSortedMap()
+        val kept = ArrayList<ExportRow>()
+        for ((day, rows) in shared) {
+            val known = stored(day).filter(::telling)
+            if (match(rows, known) == Match.OTHER) return Match.OTHER
+            kept += known
+        }
+        return match(shared.values.flatten(), kept)
+    }
+
+    private fun telling(row: ExportRow) = row.kind == ExportRow.KIND_GLUCOSE || row.kind == ExportRow.KIND_BOLUS
     private fun pump(row: ExportRow) = row.source == ExportRow.SOURCE_CARELINK
 
     /** Each row of [file] with the nearest one of [stored] that no other row has taken. Both in order of time. */

@@ -98,8 +98,7 @@ internal class FolderImport(private val context: Context) {
         val kept = OriginalFile.missing(rows) { day -> stored(settings, day).mapTo(HashSet(), OriginalFile::key) }.isEmpty()
         if (kept) return "already in the history"
         if (!yes) {
-            val both = history.days(settings).toSet().intersect(rows.mapTo(HashSet(), OriginalFile::day)).sortedDescending().take(COMPARED).toSet()
-            when (FileOwner.match(rows.filter { OriginalFile.day(it) in both }, both.flatMap { stored(settings, it) })) {
+            when (FileOwner.match(rows, history.days(settings).toSet()) { stored(settings, it) }) {
                 FileOwner.Match.SAME -> {}
                 FileOwner.Match.OTHER -> return Why.CONTRADICTS
                 FileOwner.Match.UNCLEAR -> return Why.UNCLEAR
@@ -123,8 +122,6 @@ internal class FolderImport(private val context: Context) {
     companion object {
         private const val ROOT = "primary:Download/GlucoPhone"
         private const val RAW = "$ROOT/Raw"
-        /** Days compared at most: five of them hold over a thousand readings. */
-        private const val COMPARED = 5
         private val lock = Mutex()
         val supported get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     }

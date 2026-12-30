@@ -59,4 +59,27 @@ class FileOwnerTest {
 
     @Test fun oneStoredReadingAnswersForOneOfTheFile() = assertEquals(FileOwner.Match.UNCLEAR,
         FileOwner.match(List(30) { reading(day + it * 5_000L, 100 + it % 3) }, listOf(reading(day + 60_000, 101))))
+
+    private fun days(file: List<ExportRow>, stored: List<ExportRow>): FileOwner.Match {
+        val kept = stored.groupBy(OriginalFile::day); return FileOwner.match(file, kept.keys) { kept[it].orEmpty() }
+    }
+    private val midnight = day - day % 86_400_000
+
+    /** Astra's second review: the first of six shared days contradicts, and the later ones hold nothing to compare. */
+    @Test fun aContradictionOnTheOldestOfManyDaysIsFound() {
+        fun rows(mgdl: Int, late: Long) = List(24) { reading(midnight + it * 5 * m, mgdl) } + List(5) { reading(midnight + (it + 1) * 86_400_000L + late, mgdl) }
+        assertEquals(FileOwner.Match.OTHER, days(rows(200, 0), rows(90, 60 * m)))
+    }
+
+    @Test fun oneDayThatContradictsCountsAmongManyThatAgree() {
+        val own = List(30) { d -> List(100) { reading(midnight + d * 86_400_000L + it * 5 * m, (140 + 50 * sin(it / 20.0 + d)).toInt()) } }
+        assertEquals(FileOwner.Match.SAME, days(own.flatten(), own.flatten()))
+        val mixed = own.mapIndexed { d, rows -> if (d == 3) rows.map { it.copy(glucoseMgdl = it.glucoseMgdl!! + 60) } else rows }
+        assertEquals(FileOwner.Match.OTHER, days(mixed.flatten(), own.flatten()))
+    }
+
+    @Test fun aLittleOnEachDayTellsOverAllOfThem() {
+        val own = List(10) { d -> List(6) { reading(midnight + d * 86_400_000L + it * 5 * m, 100 + d * 7 + it) } }.flatten()
+        assertEquals(FileOwner.Match.SAME, days(own, own))
+    }
 }
