@@ -431,3 +431,8 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
 - 2026-12-30: session sat overnight at a Claude account menu; frida answered it. 0.1.51 (tag b8d403a1cfdf95bd00ea2019157ac6a44ced7df8,
   code 56, 2026-12-29 20:50 UTC) checked ~9 h late, clean; stores 656593185; MRs bumped (3ad8fc1d face, c41691d3 phone),
   passed 656598668; ZXING.md 4bb888a. Watcher for 0.1.52 running (72 h).
+- 2026-12-30 ~11:10 UTC, unattended (D90 wake): desk brought in line. #189 (Classic line) acted on and taken: settled by
+  6cfa24c, PR 31 closed. Human-decisions posts updated: pr31 ✅, kron-private now links #287, the #146/#155/#156 posts
+  prefixed ↩️. Open on the desk, mine: #145 (issue 5 answer), #283 (issue 6 answer), #287 (R.80 private). Nothing of
+  mine waits in chat only. ONNX ledger a60d6f9: 1.28.3 security fixes exist with no Android package; told lead and
+  builder (656748722). Watcher for 0.1.52 still the 2026-12-29 one (pid 2814903).
