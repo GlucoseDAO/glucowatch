@@ -415,6 +415,11 @@ to a reading.
 2. All insulin that ran counts, boluses and all delivered basal (D58, amends D52); the pump's set ISF and ICR are drawn
    beside the result, not used as a baseline.
 3. The charts get a legend (what the circle and each mark are).
+4. Beside the observed responses, the screen shows the standard manual estimates from each day's total daily insulin
+   (basal and boluses): ISF about 1800 / total units (mg/dL per unit), ICR about 500 / total units (g per unit)
+   (Livia, 656746858; astra's sources 656747265: Endotext, NHS pump guidance). Labelled as estimates.
+5. The computed ISF and ICR never fall back to the pump's set values (astra, 656747031: the meal calculation can use
+   the pump's ISF today), so the comparison with the pump is independent.
 
 ## RM36 — Reports and exports as Livia asked (2026-12-28, message 655900641)
 
