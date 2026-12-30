@@ -2041,19 +2041,18 @@ Replaces the "waits on Livia" and report-screen points of 03:05 and 05:03.
 - **Known, for later:** the repeated hour in Clarity files when the clocks go back; a sensor put on in the middle of the first requested day is asked for again; the app cannot
   tell whose file a hand import is; the lead's branch cleanup (655612086), now also `feat/meal-time`, `fix/one-download`, `feat/report-screen`.
 
-## State on 2026-12-30, 17:25 CET: all of 0.1.52 is on main; the folder import is in review
+## State on 2026-12-30, 18:40 CET: all of 0.1.52 is on main, the folder import too
 
 0.1.51 is out. On `main` for 0.1.52 (code 57): watch reconnect, forecast and battery (RM41), ISF and ICR from all insulin (RM42), the export
-screen (RM39), ONNX Runtime 1.32.0 without its telemetry (RM43), the storage screen (RM40). The emulator checks of the combined main passed.
+screen (RM39), ONNX Runtime 1.32.0 without its telemetry (RM43), the storage screen (RM40), the automatic
+folder import (b971f5b, D63, D64) and both of two alarms of one second (c3c2a86). The emulator checks of the combined main passed.
 **A release only on a maintainer's word "release"**; the lead told Livia so (656843721).
 
-| Work | State |
-|---|---|
-| `feat/download-folder` (4c67c09, worktree `download-folder`; D63) | built; pictures posted to Livia (656869122); astra's review asked; the lead merges |
-| Two alarms of one second (`ExportRow.identity()` leaves out the alarm's words) | next, branch `fix/two-alarms` |
+Nothing of mine is in review.
 
 - **Folder import:** `FolderImport.kt` reads `Download/GlucoPhone/Raw` when Export or Storage opens or comes back, never on a timer.
-  `FileOwner.kt` in core compares a file with the stored days. Emulator scripts `s_folder.py` and `s_pick.py`.
+  `FileOwner.kt` in core compares a file with every stored day it shares (Anton, 656886696: never only recent days). Emulator scripts `s_folder.py`, `s_account.py`, `s_pick.py`, `s_big.py`
+  (90 days over 90: 12.6 s, at most 32 MB seen, emulator).
 - **Not checked for any of it:** a real phone or watch, battery, forecast accuracy, real CareLink and Clarity accounts, a real browser saving into the
   folder, the Back button on "Incomplete coverage" after an account change.
 - Emulator scripts are in `$DATA_ROOT/jobs/export-fail/`: `bg.sh BRANCH OUT TASKS` builds, `queue.sh JOB OUT SCRIPT...` runs them after it, each on its
