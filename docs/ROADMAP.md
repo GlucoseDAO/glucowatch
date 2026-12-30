@@ -447,3 +447,6 @@ Livia (657036733): one folder for everything. The folder scan reads GlucoPhone/R
 Livia (657037100): on the report screen she found neither the first-time folder link nor the folder choice; the choice
 sits under More options below "Add a file from another folder". Make the folder state visible at the top (allowed or
 not, last read, files added), with the grant one tap away.
+Livia (657038251): the links under More options do not look like buttons ("Why would I randomly click on text?"): make
+every tappable option a button. After choosing the folder again, her moved Dexcom CSVs in a subfolder gave "nothing
+added"; the walk recurses three levels, so a skip reason (size limit, kept, key) is suspected; her next logs tell.
