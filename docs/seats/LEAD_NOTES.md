@@ -593,3 +593,4 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
 - 2026-12-30 19:29 CET: Livia said release (656920720); builder asked to publish 0.1.52 from 9fa161a. Check gh (not draft, Latest, 7 files, both tags) then tell Livia.
 - 2026-12-30 19:47 CET: 0.1.52 published (gh: not draft, see files); main ff to a2bf83d. Astra confirms to Livia. Next: Livia's logs on 0.1.52; dated items 2 and 4 Jan.
 - 2026-12-31 00:15 CET: Livia's 0.1.52 logs (657024208) in data/output/livia-logs/0.1.52/. Report export OOM (270,738 rows, 254/256 MB): RM44 urgent to builder (657024707); Livia told (657024766). Watch link 61/62, forecast 62/62 since 19:46.
+- 2026-12-31 00:18 CET: builder ETA fix/stream-report ~02:30 for astra (657025297); astra traced OOM to heart-rate read (PhoneTracks.heartSamples, 657025466). RM45 widened to Avro/TsFile for history and logs (Anton 657025371, answered 657025872).

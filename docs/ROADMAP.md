@@ -413,11 +413,12 @@ Livia (657024665): the report screen shows where it is, for example "checking da
 12 of 30", in the existing steps (a screenshot to her before landing, D28). Anton (657024691) asked for streaming, as a
 lazy frame does: that is the fix, by Kotlin sequences over the day files, with no new library.
 
-## RM45 — The stored history in TsFile instead of one gzipped JSON file per day (2026-12-31, Anton, 657024691)
+## RM45 — Internal data in Avro/TsFile, not text: the history and the logs (2026-12-31, Anton, 657024691, 657025371)
 
 **State:** after RM44.
 **Owner:** builder
-Anton asked whether the IoT format is more efficient. TsFile (org.apache.tsfile, already in core/ for dense signals)
-could make the per-day history smaller and faster to read. Measure first on a history of Livia's size: size on disk,
-time and peak memory to read 30 and 180 days, against the JSON files; migrate existing files only if it wins, losslessly.
-Logs stay CSV (small, read by people).
+Anton: "can we rewrite stuff to iot or avro formats and dispose shitty txt/csv?" The track store is already Avro and
+TsFile (docs/multimodal-storage.md). Still text: the glucose and pump history (one gzipped JSON file per day) and the
+logs (CSV). Move the history into the track store, measured first on a history of Livia's size (size on disk, time and
+peak memory for 30 and 180 days) and migrated losslessly; write the logs in Avro, with Share logs converting to CSV only
+when sent, so the person can open them. CSV stays only for the person: the report's CSV and the provider downloads read.
