@@ -38,21 +38,23 @@ internal class EarlierDays(private val context: Context) {
     /** Finds earlier days and adds those that are this person's, [allow] among them. [onDay] is told which day of how many is copied. */
     suspend fun look(allow: Set<Group> = emptySet(), onDay: (Int, Int) -> Unit = { _, _ -> }): Look? = lock.withLock { withContext(Dispatchers.IO) {
         val settings = PhoneSettingsStore(context).load(); if (settings.demo) return@withContext null
-        val now = history.accountKey(settings); val here = history.days(settings).toSet()
+        val now = history.accountKey(settings); var here = history.days(settings).toSet()
         val groups = history.keys().filter { it != now }
         if (groups.isEmpty() && compared.put(now, FileOwner.Match.NOTHING) == null) ExportDiagnostics.event(context, "earlier_days", stage = "none, here ${words(here.sorted())}")
         if (groups.isEmpty()) return@withContext Look(0, emptyList(), emptyList(), false)
-        val joined = noted("joined", now); val left = noted("left", now)
+        val left = noted("left", now)
         val waiting = mutableListOf<Group>(); val out = mutableListOf<Group>(); var added = 0; var failed = false
-        for (key in groups) {
+        // Days just added may tell whose the days of another setting are, so those are compared again rather than asked about.
+        val todo = ArrayDeque(groups)
+        while (todo.isNotEmpty()) {
             ensureActive()
-            val mark = mark(key); if (mark in joined) continue
+            val key = todo.removeFirst(); val mark = mark(key); if (mark in noted("joined", now)) continue
             try {
                 val days = history.daysOf(key); if (days.isEmpty()) continue
                 val yes = allow.any { it.key == key && it.asked == now }
                 // Once while the app runs: the screen looks each time it comes to the front, and this reads every day that both have.
-                val known = compared["$now|$mark"]
-                val match = if (yes) FileOwner.Match.SAME else known ?: compare(key, days, now, here).also { compared["$now|$mark"] = it }
+                val at = "$now|$mark|${noted("joined", now).size}|${here.size}"; val known = compared[at]
+                val match = if (yes) FileOwner.Match.SAME else known ?: compare(key, days, now, here).also { compared[at] = it }
                 val group = Group(key, days, match, now)
                 if (match != FileOwner.Match.SAME) {
                     if (mark in left || match == FileOwner.Match.OTHER) out += group else waiting += group
@@ -62,7 +64,8 @@ internal class EarlierDays(private val context: Context) {
                 ExportDiagnostics.event(context, "earlier_days_adding", stage = "${words(days)}, ${if (yes) "said to be the same person" else "same person"}, here ${words(here.sorted())}")
                 val rows = copy(key, days, settings, now, onDay)
                 StoredDays(context).join(key, settings); HistoryImports.added()
-                note("joined", now, mark); added += days.size
+                note("joined", now, mark); added += days.size; here = history.days(settings).toSet()
+                (waiting + out).forEach { todo += it.key }; waiting.clear(); out.clear()
                 ExportDiagnostics.event(context, "earlier_days_added", stage = "${days.size} days, $rows rows")
             } catch (e: CancellationException) { throw e }
             // What was copied so far stays; the group is not marked, so the next look goes on with it.
