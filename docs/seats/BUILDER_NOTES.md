@@ -2041,24 +2041,22 @@ Replaces the "waits on Livia" and report-screen points of 03:05 and 05:03.
 - **Known, for later:** the repeated hour in Clarity files when the clocks go back; a sensor put on in the middle of the first requested day is asked for again; the app cannot
   tell whose file a hand import is; the lead's branch cleanup (655612086), now also `feat/meal-time`, `fix/one-download`, `feat/report-screen`.
 
-## State on 2026-12-30, 15:15 CET: Livia's comments on 0.1.51 are on main; the storage screen is in review
+## State on 2026-12-30, 17:25 CET: all of 0.1.52 is on main; the folder import is in review
 
-0.1.51 is out. All four fixes from Livia's 30 December comments passed gluco-astra and are merged by the lead: watch reconnect (f37a7e7), forecast
-(f370795, RM41), ISF and ICR from all insulin (458fd8c, RM42), the export plan (54ca484, RM39). The lead asked Livia: **release** 0.1.52 now, or
-**wait** for the storage screen (656810955). A release only on a maintainer's word; the next is code 57.
-
-Not checked for any of them: a real phone or watch, battery, forecast accuracy, real CareLink and Clarity accounts, the Back button on
-"Incomplete coverage" after an account change.
+0.1.51 is out. On `main` for 0.1.52 (code 57): watch reconnect, forecast and battery (RM41), ISF and ICR from all insulin (RM42), the export
+screen (RM39), ONNX Runtime 1.32.0 without its telemetry (RM43), the storage screen (RM40). The emulator checks of the combined main passed.
+**A release only on a maintainer's word "release"**; the lead told Livia so (656843721).
 
 | Work | State |
 |---|---|
-| `feat/storage` (9dd2039, worktree `storage`; RM40) | built as Livia approved (656799737), pictures posted (656817192); astra's review asked. Not checked: real files, years of downloads, files from another app in the granted folder |
-| Downloads added without a button (RM39 point 7) | waits on Livia's pick between three options (lead's 656800362); default: a GlucoPhone folder in Downloads, granted once, read on opening |
-| ONNX Runtime 1.32.0 (RM43, D59) | begun next, branch `feat/onnx-132` |
+| `feat/download-folder` (4c67c09, worktree `download-folder`; D63) | built; pictures posted to Livia (656869122); astra's review asked; the lead merges |
+| Two alarms of one second (`ExportRow.identity()` leaves out the alarm's words) | next, branch `fix/two-alarms` |
 
-- Found while building the storage check: the import keeps one of two alarms that the pump wrote in the same second with the same type
-  (`ExportRow.identity()` leaves out `detail`). The check counts the other as missing; the import itself is unchanged. To be put to the lead.
+- **Folder import:** `FolderImport.kt` reads `Download/GlucoPhone/Raw` when Export or Storage opens or comes back, never on a timer.
+  `FileOwner.kt` in core compares a file with the stored days. Emulator scripts `s_folder.py` and `s_pick.py`.
+- **Not checked for any of it:** a real phone or watch, battery, forecast accuracy, real CareLink and Clarity accounts, a real browser saving into the
+  folder, the Back button on "Incomplete coverage" after an account change.
 - Emulator scripts are in `$DATA_ROOT/jobs/export-fail/`: `bg.sh BRANCH OUT TASKS` builds, `queue.sh JOB OUT SCRIPT...` runs them after it, each on its
-  own node. Debug-only intent extras: `fromSite` (a shared file stands for the site's own), `restoreSwitch NAME`, `switchNow NAME`,
+  own node. Debug-only intent extras: `fromSite` (a shared file stands for the site's own), `restoreSwitch NAME`, `switchNow NAME` (or `site=URL`),
   `switchLater NAME`, `failWriting NAME`. A changed CareLink name alone keeps the same history; another sensor source has another one.
 - The replay test of a real record is kept outside git, in `$DATA_ROOT/jobs/export-fail/real-old/RealStreamTest.kt`.

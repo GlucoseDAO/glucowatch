@@ -59,7 +59,7 @@ object HistoricalCsv {
         return DateOrderInference(null)
     }
 
-    /** [every]: also the rows that the history takes for one, such as two alarms of one second. */
+    /** [every]: also the rows that the history takes for one, such as two events of one second that differ only in their words. */
     fun parse(text: String, source: String, zone: ZoneId, order: DateOrder = DateOrder.DAY_FIRST, every: Boolean = false): List<ExportRow> {
         require(text.length <= MAX_BYTES) { "CSV exceeds 20 MB" }
         val records = records(text.removePrefix("\uFEFF"))
