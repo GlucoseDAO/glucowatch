@@ -427,3 +427,7 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
   Issue 59 closed with a comment (fix released in 0.1.48). 0.1.50 (tag 04b09b89eab2a3dde3bd3742bcfab27dae149d4b, code 55,
   14:17 UTC) clean; stores 655795975; MRs bumped (cf459978 face, e580fc5d phone) and passed (655798372). ZXING.md
   updated per tag. Watcher for 0.1.51 running. Desk #146 refiled as #283 (issue 6 answer, sign-off form).
+- 2026-12-28 night: desk #248 refiled as #287 (R.80 private; facts of 0.1.50 and decision 53).
+- 2026-12-30: session sat overnight at a Claude account menu; frida answered it. 0.1.51 (tag b8d403a1cfdf95bd00ea2019157ac6a44ced7df8,
+  code 56, 2026-12-29 20:50 UTC) checked ~9 h late, clean; stores 656593185; MRs bumped (3ad8fc1d face, c41691d3 phone),
+  passed 656598668; ZXING.md 4bb888a. Watcher for 0.1.52 running (72 h).
