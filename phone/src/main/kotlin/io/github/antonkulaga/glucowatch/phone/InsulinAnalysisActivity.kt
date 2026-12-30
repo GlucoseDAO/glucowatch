@@ -141,22 +141,23 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         body.removeAllViews()
         fun text(s: String,size: Float=15f,muted: Boolean=false) {body.addView(TextView(this).apply {text=s;textSize=size;setTextColor(if(muted)Brand.MUTED else Brand.TEXT);setPadding(0,10,0,10)})}
         text("Observed insulin response",24f)
-        text("Calculated from CGM change, confirmed pump insulin and logged food. Everything stands at its time of day, beside the value set in the pump for that hour.",muted=true)
+        text("Calculated from your sensor, all the insulin the pump gave (boluses and all basal) and logged food. The values set in the pump are not used: they stand beside the result, to compare.",muted=true)
         val since=now-days*InsulinAnalytics.DAY
         val all=data.response.estimates
         val points=all.filter {it.time in since..now}
         val known=(settings+data.rows).filter {it.timeMillis<=now}
         val set=mapOf(true to InsulinComparison.setByHour(known,zone,InsulinComparison.Parameter.ISF),false to InsulinComparison.setByHour(known,zone,InsulinComparison.Parameter.ICR))
         val rates=BasalDelivery.rates(data.rows)
+        val rule=InsulinRules.of(data.rows.filter {it.timeMillis<=now},zone,since,now)
         val few="Too few in the last $span for a line"
         val panels=listOf(
             InsulinDayChart.Panel("Basal delivered","U/h",DayLines.scheduled(rates,zone,now),DayLines.delivered(rates,data.response.basalChanges,zone,since,now),null,"No basal rate in this span"),
-            InsulinDayChart.Panel("ISF estimated","mg/dL per U",set.getValue(true),DayLines.estimated(points,zone) {it.isf},{it.isf},few),
-            InsulinDayChart.Panel("ICR estimated","g per U",set.getValue(false),DayLines.estimated(points,zone) {it.icr},{it.icr},few))
+            InsulinDayChart.Panel("ISF estimated","mg/dL per U",set.getValue(true),DayLines.estimated(points,zone) {it.isf},{it.isf},few,rule?.isf),
+            InsulinDayChart.Panel("ICR estimated","g per U",set.getValue(false),DayLines.estimated(points,zone) {it.icr},{it.icr},few,rule?.icr))
         // The key stands above the graphs: a first look needs it. They are there without points too, for the set values and the basal.
-        text("Dashed line: set in the pump. White line: what the pump gave on average, and what your ISF and ICR came out as. Grey band: the middle half of the days, boluses or meals.",14f)
+        body.addView(insulinLegend(this))
         body.addView(InsulinDayChart(this,points,panels,data.response.basalChanges,since,now,zone),LinearLayout.LayoutParams(-1,(660*resources.displayMetrics.density).toInt()))
-        text("An ISF or ICR line needs ${DayLines.ENOUGH} boluses or meals in an hour and the ones beside it; each counts once. Behind the lines: circles are single estimates, ▲ or ▼ those made while the basal ran above or below the pump's pattern, hollow ones are still changing. Up to 3 days, short grey bars are the single basal changes. A ? over a dotted axis: no set value recorded for these hours. A ? beside an upright mark in the basal graph: a change of unknown length.",14f,true)
+        text("An ISF or ICR line needs ${DayLines.ENOUGH} boluses or meals in an hour and the ones beside it; each counts once. Up to 3 days, short grey bars are the single basal changes. A ? over a dotted axis: no set value recorded for these hours. A ? beside an upright mark: the basal changed there, and nobody knows for how long.",14f,true)
         if(set.values.all {hours->hours.all {it==null}})text("The set ISF and ICR are not in your data: GlucoWatch does not get them from CareLink's live connection. Import a CareLink CSV report to see them (Export, CareLink).",14f)
         else if(set.values.any {hours->hours.any {it==null}})text("The set ISF and ICR come from your Bolus Wizard entries. An hour in which you never used it has no set value.",14f,true)
         // A stop whose end nobody saw is said with its start: it is not in any sum.
@@ -166,7 +167,7 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
                 var i=stops.indexOf(s);while(i>0&&stops[i-1].end==stops[i].start)i--
                 stops[i].start
             }.distinct().filter {it>=since}.takeLast(5).forEach {text("Pump stopped ${stamp(it)}, length unknown.",14f)}
-            stops.filter {!it.openEnd&&it.scheduled==null}.takeLast(5).forEach {text("Pump stopped ${stamp(it.start)} to ${stamp(it.end)}, scheduled rate unknown: the units left out are not counted.",14f)}
+            stops.filter {!it.openEnd&&it.scheduled==null}.takeLast(5).forEach {text("Pump stopped ${stamp(it.start)} to ${stamp(it.end)}, scheduled rate unknown.",14f)}
         }
         for(isf in listOf(true,false)) {
             val point=points.lastOrNull {if(isf)it.isf!=null else it.icr!=null}
@@ -177,9 +178,13 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
                 text("Observed ${stamp(point.time)}; window ${stamp(point.windowStart)} to ${stamp(point.time)} (${point.minutes} min). "+
                     (if(point.provisional)"Provisional: response is still evolving." else "Model window complete; remains a conditional estimate.")+" Method: ${point.method.replace('_',' ')}.",muted=true)
                 set.getValue(isf)[Instant.ofEpochMilli(point.time).atZone(zone).hour]?.let {text("Set in the pump for this hour: %.1f $unit".format(Locale.US,it))}
+                text("Insulin acting in this window: ${units(point.effectiveU)}, of it ${units(point.effectiveBasalU)} basal.",14f,true)
                 basalNote(point)?.let {text(it)}
             }
         }
+        text(rule?.let {"Rule of thumb, from ${"%.1f".format(Locale.US,it.dailyU)} U a day in all (${it.days} whole ${if(it.days==1)"day" else "days"}): "+
+            "ISF about ${"%.0f".format(Locale.US,it.isf)} mg/dL/U (${InsulinRules.ISF_RULE} ÷ units), ICR about ${"%.0f".format(Locale.US,it.icr)} g/U (${InsulinRules.ICR_RULE} ÷ units). Only to compare: it is not used in your ISF and ICR, and other sources use other numbers."}
+            ?:"No rule of thumb: no whole day in this span has all its insulin known.",14f)
         if(points.isEmpty())text(all.lastOrNull()?.let {"No response point in the last $span; the latest is from ${stamp(it.time)}."+
                 if(it.time>=now-spans.maxOf {s->s.first}*InsulinAnalytics.DAY&&days<spans.maxOf {s->s.first})" Pick more days above to see it." else ""}
             ?:data.response.noPointsReason?:"Waiting for observations.",muted=true)
@@ -188,8 +193,8 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
             text("Latest value of each bolus or meal",18f)
             points.groupBy {it.windowStart to (it.isf!=null)}.values.map {it.last()}.sortedBy {it.time}.takeLast(12).reversed().forEach { p->text("${stamp(p.time)}  "+if(p.isf!=null)"ISF %.1f mg/dL/U".format(Locale.US,p.isf) else "ICR %.1f g/U".format(Locale.US,p.icr)+(basalNote(p)?.let {"\n$it"}?:""),14f) }
         }
-        text("ISF uses isolated correction windows from 90 minutes. ICR uses meal windows from 3 hours, with an independently observed or recorded ISF; near starting glucose it can use carbs / effective insulin. Another meal, exercise, an unconfirmed dose or a gap in the sensor readings leaves a point out. A basal change never does: it is counted as insulin and shown.",muted=true)
-        text("Assumptions: 6-hour triangular insulin action, a basal pattern that by itself keeps glucose level, and complete food logs. Meal estimates also assume the logged food has appeared. This is retrospective analysis updated with incoming readings, not measured absorption or a dose recommendation. Recorded pump settings stay separate in exports.",muted=true)
+        text("ISF uses isolated correction windows from 90 minutes. ICR uses meal windows from 3 hours, with the ISF of an earlier correction, never the pump's; near starting glucose it can use carbs / effective insulin. Another meal, exercise, an unconfirmed dose, a gap in the sensor readings, or a basal nobody knows the amount of leaves a point out. A known basal change does not: it is counted and shown.",muted=true)
+        text("Assumptions: 6-hour triangular insulin action and complete food logs. All basal counts, also what covers the glucose your body makes itself, so these values come out lower than the ones set in a pump. Meal estimates also assume the logged food has appeared. This is retrospective analysis updated with incoming readings, not measured absorption or a dose recommendation. Recorded pump settings stay separate in exports.",muted=true)
     }
     private fun units(u: Double)="%.2f U".format(Locale.US,u)
     /** What the basal did in a point's window, with its size and direction; null when it kept to the pattern. */
@@ -197,9 +202,8 @@ open class InsulinAnalysisActivity : PhoneScreenActivity(PhoneDestination.ANALYS
         val parts=listOfNotNull(
             "▲ ${units(p.basalAboveU)} above".takeIf {p.basalAboveU>=.05},
             "▼ ${units(p.basalBelowU)} below".takeIf {p.basalBelowU>=.05})
-        val size=if(parts.isEmpty())null else "Basal ${parts.joinToString(" and ")} the pump's pattern, counted in."
-        val open="Basal changed by an amount the pump data does not give; not counted in.".takeIf {p.basalUnknown}
-        return listOfNotNull(size,open).joinToString(" ").ifEmpty {null}
+        val size=if(parts.isEmpty())null else "Basal ${parts.joinToString(" and ")} the pump's pattern."
+        return size
     }
     /** What was read in this span, and why doses and meals gave no point. */
     private fun read(data: Sample,since: Long,now: Long,span: String): List<String> {

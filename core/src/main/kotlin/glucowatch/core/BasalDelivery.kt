@@ -13,9 +13,9 @@ data class BasalSpan(val start: Long, val end: Long, val scheduled: Double?, val
 }
 
 /**
- * What the basal did beside the pump's own pattern (decision D52). The pattern itself is no extra insulin, also where it
- * steps from one hour to the next: it covers what the body needs without food. Only a temporary basal, a suspend or an
- * automatic loop's own delivery adds to it or takes from it. Nothing after a moment changes what is said about the time
+ * The basal that ran: all of it ([delivered], what the ISF and ICR of the Analysis screen count, decision D58), and what it did beside
+ * the pump's own pattern ([changes], decision D52): a temporary basal, a suspend or an automatic loop's own delivery. The
+ * pattern stepping from one hour to the next is no change. Nothing after a moment changes what is said about the time
  * before it, so a point worked out live and the same point worked out later agree.
  */
 object BasalDelivery {
@@ -120,6 +120,30 @@ object BasalDelivery {
                 if (last != null && last.end == a && last.scheduled == usual && last.delivered == delivered && last.stopped == stopped && last.openEnd == open) out[out.lastIndex] = last.copy(end = b)
                 else out += BasalSpan(a, b, usual, delivered, stopped, open)
             }
+        }
+        return out
+    }
+
+    /**
+     * All the basal that ran, without gaps from the first known moment to [until] (decision D58): the pattern where nothing changed it, what
+     * ran instead where something did. [BasalSpan.delivered] is null where nobody knows how much it was: before the first reported
+     * rate, more than a day after the last one, and in a change of unknown size.
+     */
+    fun delivered(rows: List<ExportRow>, until: Long, changes: List<BasalSpan> = changes(rows, until)): List<BasalSpan> {
+        val rates = rates(rows)
+        val first = listOfNotNull(rates.firstOrNull()?.first, changes.firstOrNull()?.start).minOrNull() ?: return emptyList()
+        val cuts = (rates.flatMap { listOf(it.first, it.first + DAY + 1) } + changes.flatMap { listOf(it.start, it.end) } + first + until)
+            .filter { it in first..until }.distinct().sorted()
+        val out = mutableListOf<BasalSpan>()
+        var rate = -1
+        var change = 0
+        cuts.zipWithNext().forEach { (a, b) ->
+            while (rate + 1 < rates.size && rates[rate + 1].first <= a) rate++
+            while (change < changes.size && changes[change].end <= a) change++
+            val usual = rates.getOrNull(rate)?.takeIf { a - it.first <= DAY }?.second
+            val span = changes.getOrNull(change)?.takeIf { it.start <= a }?.copy(start = a, end = b) ?: BasalSpan(a, b, usual, usual)
+            val last = out.lastOrNull()
+            if (last != null && last.copy(start = a, end = b) == span) out[out.lastIndex] = last.copy(end = b) else out += span
         }
         return out
     }

@@ -6,6 +6,8 @@ import kotlin.test.*
 class InsulinResponseTest {
     private val start=1_767_225_600_000L
     private val settings=ExportRow(start,ExportRow.SOURCE_CARELINK,"pump_therapy_settings",pumpIsfMgdlPerU=50.0,pumpIcrGPerU=10.0)
+    /** The basal is known, and none ran: what the glucose of these tests is made from is the bolus alone. */
+    private val none=ExportRow(start-7*3_600_000,ExportRow.SOURCE_CARELINK,ExportRow.KIND_REPORTED_BASAL,basalRateUPerH=0.0)
     @Test fun nativeSettingsAndBolusNumberResolveProgramAndDelivery() {
         val text="""Index,Date,Time,Bolus Type,Bolus Volume Selected (U),Bolus Volume Delivered (U),Bolus Number,BWZ Carb Ratio (g/U),BWZ Insulin Sensitivity (mg/dL/U)
 1,2026-01-01,12:00:00,Normal,2,,45,10,50
@@ -30,7 +32,7 @@ class InsulinResponseTest {
         assertTrue(values.zipWithNext().all { it.first<=it.second })
     }
     @Test fun syntheticMealRecoversConditionalRatioAndApparentCarbCurve() {
-        val rows=listOf(settings,ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,insulinU=6.0),
+        val rows=listOf(none,settings,ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,insulinU=6.0),
             ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_MEAL,carbsG=60.0))
         val glucose=(-72..48).map { i->val m=i*5.0;GlucoseReading(start+i*300_000L,(100+300*m.coerceAtLeast(0.0)/240-300*InsulinResponse.effect(m)).toInt(),Trend.None) }
         val result=InsulinResponse.analyse(rows,glucose)
@@ -41,12 +43,12 @@ class InsulinResponseTest {
         assertTrue(InsulinResponse.analyse(rows+exercise,glucose).estimates.isEmpty())
     }
     @Test fun isolatedCorrectionRecoversSensitivityWithoutUsingMealICR() {
-        val rows=listOf(settings,ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,insulinU=2.0))
+        val rows=listOf(none,settings,ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,insulinU=2.0))
         val glucose=(-72..48).map { i->GlucoseReading(start+i*300_000L,(250-100*InsulinResponse.effect(i*5.0)).toInt(),Trend.None) }
         assertEquals(50.0,InsulinResponse.analyse(rows,glucose).estimates.last().isf!!,1.0)
     }
     @Test fun liveCorrectionPointsAreCausalAndAppearBeforeFourHours() {
-        val rows=listOf(ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,insulinU=2.0))
+        val rows=listOf(none,ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,insulinU=2.0))
         val glucose=(-72..72).map { i->GlucoseReading(start+i*300_000L,(250-100*InsulinResponse.effect(i*5.0)).toInt(),Trend.None) }
         val now=start+2*3_600_000
         val live=InsulinResponse.analyse(rows,glucose,now)
@@ -60,7 +62,7 @@ class InsulinResponseTest {
         assertTrue(live.exportRows().all { it.timeMillis<=now && it.detail!!.contains("observed_at_millis") })
     }
     @Test fun mealNearBaselineDoesNotNeedConfiguredIsfOrIcr() {
-        val rows=listOf(ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,insulinU=6.0),
+        val rows=listOf(none,ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,insulinU=6.0),
             ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_MEAL,carbsG=60.0))
         val glucose=(-72..72).map { GlucoseReading(start+it*300_000L,100,Trend.None) }
         val result=InsulinResponse.analyse(rows,glucose)
@@ -73,23 +75,25 @@ class InsulinResponseTest {
         assertTrue(InsulinResponse.analyse(rows,risen).estimates.isEmpty())
     }
     @Test fun missingCgmAndExerciseNeverProduceResponsePoints() {
-        val rows=listOf(ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,insulinU=2.0))
+        val rows=listOf(none,ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,insulinU=2.0))
         val glucose=(-72..48).map { i->GlucoseReading(start+i*300_000L,(250-100*InsulinResponse.effect(i*5.0)).toInt(),Trend.None) }
         assertTrue(InsulinResponse.analyse(rows,glucose.filterNot { it.timeMillis in (start+20*60_000)..(start+100*60_000) }).estimates.isEmpty())
         assertTrue(InsulinResponse.analyse(rows+ExportRow(start,"strava_fit","workout_start",durationMin=30.0),glucose).estimates.isEmpty())
-        val basal=listOf(ExportRow(start-3_600_000,ExportRow.SOURCE_CARELINK,ExportRow.KIND_REPORTED_BASAL,basalRateUPerH=.8),
+        val basal=listOf(ExportRow(start-7*3_600_000+1,ExportRow.SOURCE_CARELINK,ExportRow.KIND_REPORTED_BASAL,basalRateUPerH=.8),
             ExportRow(start+3_600_000,ExportRow.SOURCE_CARELINK,ExportRow.KIND_REPORTED_BASAL,basalRateUPerH=1.2))
-        // The pump's own pattern stepping from one hour to the next is no extra insulin and hides nothing (D52).
-        assertEquals(InsulinResponse.analyse(rows,glucose).estimates,InsulinResponse.analyse(rows+basal,glucose).estimates)
+        // The pattern's own insulin counts too (D58): the same fall over more units is a lower ISF. A step in it hides nothing.
+        val all=InsulinResponse.analyse(rows+basal,glucose).estimates
+        assertEquals(InsulinResponse.analyse(rows,glucose).estimates.map {it.time},all.map {it.time})
+        assertTrue(all.last().isf!!<45&&all.last().effectiveBasalU>.5&&!all.last().basalChanged)
     }
     @Test fun lateDeliveryConfirmationCannotRewriteEarlierObservationPoints() {
         val programmed=ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,programmedFastU=2.0,bolusId="42")
         val delivered=programmed.copy(timeMillis=start+3*3_600_000,insulinU=2.0,deliveredFastU=2.0)
         val glucose=(-72..48).map { i->GlucoseReading(start+i*300_000L,(250-100*InsulinResponse.effect(i*5.0)).toInt(),Trend.None) }
-        val result=InsulinResponse.analyse(listOf(programmed,delivered),glucose)
+        val result=InsulinResponse.analyse(listOf(none,programmed,delivered),glucose)
         assertTrue(result.estimates.isNotEmpty())
         assertTrue(result.estimates.all { it.time>=delivered.timeMillis })
-        assertTrue(InsulinResponse.analyse(listOf(programmed,delivered),glucose,start+2*3_600_000).estimates.isEmpty())
+        assertTrue(InsulinResponse.analyse(listOf(none,programmed,delivered),glucose,start+2*3_600_000).estimates.isEmpty())
     }
     @Test fun swimDisconnectionHasProvenanceAndZeroEstimatedBasalWithoutChangingNativeRates() {
         val swim=Workout("a".repeat(64),"swim","Swim",start+3_600_000,start+7_200_000,null,null,null,null,null,emptyList(),pumpDisconnected=true)
@@ -103,5 +107,37 @@ class InsulinResponseTest {
         assertTrue(clipped.all {it.timeMillis<start+5_400_000})
         val hidden=WorkoutAnnotations.context(emptyList(),listOf(swim),emptyList())
         assertTrue(hidden.any {it.source=="activity_context"&&it.kind=="workout_start"})
+    }
+
+    /** Livia, 2026-12-30: "I want the real ISF and icr based on data from pump and sensor", compared with the pump's afterwards. */
+    @Test fun thePumpsSettingsNeverReachTheResult() {
+        val meal=listOf(none,ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,insulinU=6.0),ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_MEAL,carbsG=60.0))
+        val glucose=(-72..72).map { GlucoseReading(start+it*300_000L,if(it>6)160 else 100,Trend.None) }
+        for(isf in listOf(20.0,50.0,200.0)) {
+            val result=InsulinResponse.analyse(meal+settings.copy(pumpIsfMgdlPerU=isf),glucose)
+            assertTrue(result.estimates.isEmpty());assertEquals(InsulinResponse.Reason.NO_ISF,result.windows.last().reason)
+        }
+    }
+
+    /** Astra, 656746491: a correction whose basal is not known, and a meal two days later that took its ISF without a word. */
+    @Test fun anIsfWithUnknownBasalIsNotMadeAndNoLaterMealUsesIt() {
+        val day=InsulinAnalytics.DAY;val later=start+2*day
+        val rows=(-1..2).map {none.copy(timeMillis=start-7*3_600_000+it*day)}+ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,insulinU=2.0)+
+            ExportRow(later,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,insulinU=6.0)+ExportRow(later,ExportRow.SOURCE_CARELINK,ExportRow.KIND_MEAL,carbsG=60.0)
+        val glucose=(-72..(2*288+72)).map { i->val m=i*5.0;val since=m-2*1440
+            GlucoseReading(start+i*300_000L,(if(since<0)250-100*InsulinResponse.effect(m) else 150+40*InsulinResponse.effect(since)).toInt(),Trend.None) }
+        val known=InsulinResponse.analyse(rows,glucose).estimates
+        assertEquals("meal_balance_observed_isf",known.last {it.icr!=null}.method)
+        val temp=ExportRow(start-3_600_000,ExportRow.SOURCE_CARELINK,ExportRow.KIND_TEMP_BASAL,insulinKind=InsulinKind.BASAL.name,basalPercent=130.0,percentOfProfile=true)
+        val result=InsulinResponse.analyse(rows+temp,glucose)
+        assertTrue(result.estimates.isEmpty())
+        assertEquals(listOf(InsulinResponse.Reason.BASAL,InsulinResponse.Reason.NO_ISF),result.windows.map {it.reason})
+    }
+
+    @Test fun withoutAnyBasalRecordNothingIsClaimed() {
+        val rows=listOf(ExportRow(start,ExportRow.SOURCE_CARELINK,ExportRow.KIND_BOLUS,insulinU=2.0))
+        val glucose=(-72..48).map { i->GlucoseReading(start+i*300_000L,(250-100*InsulinResponse.effect(i*5.0)).toInt(),Trend.None) }
+        val result=InsulinResponse.analyse(rows,glucose)
+        assertTrue(result.estimates.isEmpty());assertEquals(InsulinResponse.Reason.BASAL,result.windows.single().reason)
     }
 }
