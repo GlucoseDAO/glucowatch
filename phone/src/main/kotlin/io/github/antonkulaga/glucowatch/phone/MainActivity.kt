@@ -284,6 +284,8 @@ open class MainActivity : Activity() {
         var downloadsChosen=false
         /** Whether anything asked for is stored. The rows themselves are read when the files are made, never held while a download page is open. */
         var hasStored=false
+        /** Ended because the account changed: said once. */
+        var stopped=false
         val downloaded=mutableSetOf<ExportPortal>()
         /** What became of the person's Dexcom notes, for the finished report. */
         var notes=""
@@ -294,6 +296,8 @@ open class MainActivity : Activity() {
     private var queuedWorkoutReport: Intent? = null
     private var queuedHistoryUri: android.net.Uri? = null
     private var queuedFromSite = false
+    /** Debug builds only, for a test: the login to save while the files are written, before the writing fails. */
+    private var failWriting: String? = null
     /** A portal's CSV that came back to a rebuilt app before its export was restored: imported then, not downloaded again. */
     private var queuedPortalFile: File? = null
     private var historyInputPlan: HistoryExport? = null
@@ -535,6 +539,7 @@ open class MainActivity : Activity() {
             beginWorkoutReport(next)
             setIntent(Intent(next).setAction(Intent.ACTION_MAIN))
         }
+        if (BuildConfig.DEBUG) next.getStringExtra("failWriting")?.let { failWriting = it }
         // For a test: another login is saved while a report window is open, as a paired watch can do.
         // At once is before the window is back on the screen; "switchLater" is while it stands there.
         if (BuildConfig.DEBUG) for ((extra, wait) in listOf("switchNow" to 0L, "switchLater" to 3_000L)) next.getStringExtra(extra)?.let { name ->
@@ -1091,7 +1096,8 @@ open class MainActivity : Activity() {
 
     /** An export whose account changed on the way ends here and says so: its window would wait for nothing. */
     private fun stopChanged(plan: HistoryExport) {
-        if (historyExport !== plan) return
+        if (historyExport !== plan || plan.stopped) return
+        plan.stopped = true
         ExportDiagnostics.event(this, "stopped_sources_changed")
         historyDialog?.dismiss()
         exportError("The connected accounts changed, so this report was stopped. Start a new one.")
@@ -1241,6 +1247,7 @@ open class MainActivity : Activity() {
         }
         historyWriting = true; historyStore.making = true
         historyDialog?.setCancelable(false); renderHistory()
+        var closing = false; var made = false
         try {
             historyStatus?.text = "Preparing the ${plan.formatLabel}…"
             ExportDiagnostics.event(this, "reading_stored_data", stage = "${plan.window.start.until(plan.window.end, java.time.temporal.ChronoUnit.DAYS) + 1} days, " +
@@ -1313,11 +1320,16 @@ open class MainActivity : Activity() {
                     }
                 }
             }
+            if (BuildConfig.DEBUG) failWriting?.let { name ->
+                // For a test: another login is saved while the files are written, and the writing fails. The same login only fails.
+                failWriting = null; store.save(store.load().copy(carelinkUsername = name)); ExportDiagnostics.event(this, "write_failed_for_test"); throw java.io.IOException("Invented failure")
+            }
             if (!validPlan(plan)) { stopChanged(plan); return }
+            made = true
             pendingArtifacts.clear(); savedArtifacts.clear(); customSavedUris.clear()
             pendingArtifacts.addAll(artifacts); pendingExportNote = listOf(coverage, others).filter { it.isNotEmpty() }.joinToString("\n")
             saveNextArtifact()
-        } catch (e: CancellationException) { ExportDiagnostics.event(this, "stopped_screen_closed"); throw e }
+        } catch (e: CancellationException) { closing = true; ExportDiagnostics.event(this, "stopped_screen_closed"); throw e }
         // Too little memory is no Exception: uncaught, it closed the app with nothing said.
         catch (e: Throwable) {
             if (e !is Exception && e !is OutOfMemoryError) throw e
@@ -1334,10 +1346,11 @@ open class MainActivity : Activity() {
             }
         } finally {
             historyWriting = false; historyStore.making = false
-            if (validPlan(plan)) {
+            // The window could not be closed while the files were made, so every way out opens it again or ends it.
+            if (made || validPlan(plan)) {
                 historyDialog?.setCancelable(true)
                 renderHistory()
-            }
+            } else if (!closing) stopChanged(plan)
         }
     }
 
@@ -3661,7 +3674,8 @@ open class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         // The account may have changed while another screen was in front. A report being written checks this itself.
-        historyExport?.let { if (!historyWriting && !validPlan(it)) stopChanged(it) }
+        // Files already made are that account's own and are still saved.
+        historyExport?.let { if (!historyWriting && pendingArtifacts.isEmpty() && !validPlan(it)) stopChanged(it) }
     }
 
     override fun onStart() {
