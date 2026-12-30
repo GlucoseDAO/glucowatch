@@ -436,3 +436,8 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
   prefixed ↩️. Open on the desk, mine: #145 (issue 5 answer), #283 (issue 6 answer), #287 (R.80 private). Nothing of
   mine waits in chat only. ONNX ledger a60d6f9: 1.28.3 security fixes exist with no Android package; told lead and
   builder (656748722). Watcher for 0.1.52 still the 2026-12-29 one (pid 2814903).
+- 2026-12-30 18:55 UTC: 0.1.52 (tag 827e793d167aacaf3392fa23b327e19390fd4a07, code 57, published 18:46 UTC) passes; first on
+  ONNX 1.32.0 (D59): phone APK has no TelemetryInitializer, 2 uncalled telemetry classes, permissions unchanged. Stores
+  656928833. MRs bumped (2f1c3c05 face, 80275abf phone), pipes52.log running. ZXING.md 54e79f4. Watcher for 0.1.53 (72 h).
+  From now on the tag check also reads the phone APK's manifest and dex for ONNX telemetry (aapt2 and dexdump in
+  the SDK build-tools 36.0.0).
