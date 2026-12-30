@@ -418,6 +418,10 @@ to a reading.
 4. Beside the observed responses, the screen shows the standard manual estimates from each day's total daily insulin
    (basal and boluses): ISF about 1800 / total units (mg/dL per unit), ICR about 500 / total units (g per unit)
    (Livia, 656746858; astra's sources 656747265: Endotext, NHS pump guidance). Labelled as estimates.
+   Livia (656748395): "Be careful of 1800 and 500". The constants are rules of thumb that vary by source, insulin and
+   unit (1500 to 2200 for ISF in mg/dL, about 100 in mmol/L; 400 to 500 for ICR): the rule used is written beside each
+   number, in the unit the app shows, and never feeds the observed ISF and ICR. Which constants: Livia's pick
+   (question 656748395's answer), default 1800 and 500.
 5. The computed ISF and ICR never fall back to the pump's set values (astra, 656747031: the meal calculation can use
    the pump's ISF today), so the comparison with the pump is independent.
 
