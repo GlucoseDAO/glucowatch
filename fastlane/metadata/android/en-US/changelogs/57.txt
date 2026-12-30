@@ -1,0 +1,1 @@
+After the Bluetooth link to the phone was lost, the watch asks the phone again as soon as Bluetooth reconnects. Before, it could wait up to 15 minutes.

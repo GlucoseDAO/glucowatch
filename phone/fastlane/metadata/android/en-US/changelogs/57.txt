@@ -1,0 +1,1 @@
+Export has a plan: which days are here and what is downloaded, and you sign in fewer times. CSV files saved in Downloads/GlucoPhone/Raw are added when you open Export or Storage. A new Storage screen shows what takes space and which original files are already in your history. ISF and ICR use all insulin, basal too. The watch reconnects sooner. The forecast runs less often.
