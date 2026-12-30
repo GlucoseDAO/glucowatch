@@ -376,6 +376,9 @@ EU files use `;`, decimal commas and mmol/L.
 3. Missing pump days go to CareLink as one download where the dates fit in one file, not one request per gap
    (0.1.51 asked three times, newest gap first: 21 Dec, 12 Dec, 30 Nov to 7 Dec). The progress screen keeps the
    report's dates beside the file's dates (astra, 656735504).
+4. On Livia's phone (0.1.51, 30 Dec 12:26) the export restarted itself after the first CareLink file, with one file
+   saved and no report; memory was at 229 of 256 MB when that file was accepted (astra, 656736233). Reproduce with a
+   large history, resume from the files saved, and keep memory down while CareLink's page is open.
 
 ## RM36 — Reports and exports as Livia asked (2026-12-28, message 655900641)
 
