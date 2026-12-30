@@ -425,13 +425,19 @@ to a reading.
    for regular insulin, later 1800 and 500; 1800 is tied to rapid-acting insulin; 500 is empirical. Default now (astra's
    third option): show only the pump's recorded settings beside the independent estimates; the rule-of-thumb lines
    only if Livia asks for them.
+6. Per day, "carbs per unit of all insulin": total carbs logged divided by all insulin given in the same period
+   (Livia, 656750101), beside the meal ICR and the pump's setting, with its limits on screen (right only when every
+   meal was logged; lower than a meal ICR because basal is in it). No ISF or ICR is filled in from an insulin brand
+   (astra, 656749836: no official chart).
 5. The computed ISF and ICR never fall back to the pump's set values (astra, 656747031: the meal calculation can use
    the pump's ISF today), so the comparison with the pump is independent.
 
 ## RM43 — ONNX Runtime security fixes of 1.28.3 (2026-12-30, correspondence, 656748722)
 
-**State:** blocked: the owner's pick in `#glucowatch>human decisions` (656749540); default stay on 1.28.0 with the risk
-written in `docs/prediction.md` and the import screen saying to import only trusted models. 1.28.3 fixes out-of-bounds
+**State:** unattended, owner builder (lead's default after the owner's question 656750225, answered 656750628). Try
+1.32.0 on a branch with the `TelemetryInitializer` provider removed from the merged manifest, `ORT_DISABLE_TELEMETRY`
+set at start, and the existing `setTelemetry(false)`; land only if the APK has no telemetry component, sends nothing,
+and F-Droid's scanner passes; otherwise stay on 1.28.0 and say so. First confirm 1.32.0 carries 1.28.3's fixes. 1.28.3 fixes out-of-bounds
 reads and a heap overflow a crafted model can trigger; the phone runs imported and downloaded ONNX models. No Android
 package between 1.28.0 and 1.29.0, and 1.29.0 on carries telemetry (AGENTS.md). Options: build 1.28.3 from source (F-Droid
 builds it too), strip telemetry from a newer package at build time, or stay.
