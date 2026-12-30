@@ -16,6 +16,7 @@ import glucowatch.core.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -193,11 +194,15 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
     private fun find(allow: Set<FolderImport.Waiting> = emptySet(), orders: Map<FolderImport.Waiting, HistoricalCsv.DateOrder> = emptyMap()) {
         if (folder == null || finding?.isActive == true) return
         if (!imports.ready()) {
-            if (found.childCount == 0) found.addView(link("Add your downloaded files by themselves: allow the GlucoPhone folder once  ›") { folder.invoke() })
+            if (found.childCount == 0) found.addView(link("Let the app add your downloaded CSV files: allow the GlucoPhone folder once  ›") { folder.invoke() })
             return
         }
         finding = scope.launch {
-            val result = imports.look(allow, orders) ?: return@launch
+            // The first look can meet many old files.
+            val slow = launch { delay(800); said("Reading your GlucoPhone folder…") }
+            val result = try { imports.look(allow, orders) } finally { slow.cancel() }
+            if (result == null) { found.removeAllViews(); return@launch }
+            if (result.added + result.failed + result.waiting.size > 0) news = null
             lastLook.text = "Downloads/GlucoPhone was last read at ${java.time.LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))}: " +
                 if (result.added == 0) "nothing added." else "${files(result.added)} added."
             if (result.added > 0) { news = "Added ${files(result.added)} from your GlucoPhone folder."; look() }

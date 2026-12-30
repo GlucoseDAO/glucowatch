@@ -73,8 +73,9 @@ internal class FolderImport(private val context: Context) {
                     else -> { finish(owner, file); ExportDiagnostics.event(context, "folder_file_skipped", bytes = file.size, fileKey = file.fingerprint, stage = end.toString()) }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { failed++; ExportDiagnostics.event(context, "folder_file_failed", bytes = file.size, fileKey = file.fingerprint, error = e) }
-            catch (e: OutOfMemoryError) { failed++; ExportDiagnostics.event(context, "folder_file_failed", bytes = file.size, fileKey = file.fingerprint, error = e) }
+            // One that could not be opened is tried at the next look; one that cannot be understood would fail each time, and is said once.
+            catch (e: Exception) { failed++; if (e !is java.io.IOException && e !is SecurityException && e !is IllegalStateException) finish(owner, file); ExportDiagnostics.event(context, "folder_file_failed", bytes = file.size, fileKey = file.fingerprint, error = e) }
+            catch (e: OutOfMemoryError) { failed++; finish(owner, file); ExportDiagnostics.event(context, "folder_file_failed", bytes = file.size, fileKey = file.fingerprint, error = e) }
         }
         Look(added, waiting, failed, System.currentTimeMillis())
     } }
