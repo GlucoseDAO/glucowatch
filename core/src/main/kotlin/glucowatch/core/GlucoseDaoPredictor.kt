@@ -130,7 +130,7 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
 
     @Synchronized
     fun predict(history: List<GlucoseReading>, treatments: List<Treatment>, horizonMinutes: Int, therapy: ForecastTherapy = ForecastTherapy(),
-        plan: List<ForecastAnnouncement> = emptyList(), madeAt: Long? = null): Prediction? {
+        plan: List<ForecastAnnouncement> = emptyList(), madeAt: Long? = null, owner: String = ""): Prediction? {
         // The keys below outlive this call: they hold copies, so a caller that later changes the list it passed
         // (a corrected or added reading, a profile's entries) asks a new question and is not handed the old answer.
         @Suppress("NAME_SHADOWING") val history = history.toList()
@@ -148,7 +148,7 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
         }, therapy.profiles.map { it.copy(entries = it.entries.toList()) })
         val matchingTreatments = treatments.filter { t -> t.timeMillis in firstGlucose..origin ||
             (t.durationMinutes != null && t.timeMillis <= origin && t.timeMillis + (t.durationMinutes * 60_000).toLong() > firstGlucose) }
-        val key = listOf(history, matchingTreatments, horizonMinutes, overlapping, known)
+        val key = listOf(history, matchingTreatments, horizonMinutes, overlapping, known, owner)
         if (key == previous) return previousResult
         previous = null
         previousResult = null
@@ -157,11 +157,11 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
             matchingTreatments.isNotEmpty() -> "Partial pump history · using available events"
             else -> "Glucose only · pump history unavailable"
         }
-        val inputKey = listOf(history, matchingTreatments, overlapping, known)
+        val inputKey = listOf(history, matchingTreatments, overlapping, known, owner)
         val raw = rawValues?.takeIf { inputKey == rawKey }
             ?: run {
                 val began = System.nanoTime()
-                forecastValues(history, matchingTreatments, overlapping, known, made).also { rawKey = inputKey; rawValues = it; onRun?.invoke((System.nanoTime() - began) / 1_000_000) }
+                forecastValues(history, matchingTreatments, overlapping, known, made, owner).also { rawKey = inputKey; rawValues = it; onRun?.invoke((System.nanoTime() - began) / 1_000_000) }
             }
         previous = key
         val offset = contract.gapStart ?: 0
@@ -228,8 +228,8 @@ class GlucoseDaoPredictor(val contract: GlucoseDaoContract, private val engine: 
     /** Raw physical output for bundle validation, before the labelled live fallback. */
     @Synchronized
     fun forecastValues(history: List<GlucoseReading>, treatments: List<Treatment>, therapy: ForecastTherapy,
-        plan: List<ForecastAnnouncement> = emptyList(), madeAt: Long = history.last().timeMillis): FloatArray =
-        if (streaming != null) streaming.run(maskedHistory(history, treatments, therapy), future(history.last().timeMillis, plan, madeAt), history.last().timeMillis)
+        plan: List<ForecastAnnouncement> = emptyList(), madeAt: Long = history.last().timeMillis, owner: String = ""): FloatArray =
+        if (streaming != null) streaming.run(maskedHistory(history, treatments, therapy), future(history.last().timeMillis, plan, madeAt), history.last().timeMillis, owner)
         else engine.run(inputs(history, treatments, therapy, plan, madeAt), contract.outputName)
 
     @Synchronized

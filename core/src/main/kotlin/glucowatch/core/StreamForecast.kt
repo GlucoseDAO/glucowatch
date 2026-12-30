@@ -112,29 +112,66 @@ data class StreamContract(val chunkSteps: Int, val tailSteps: Int, val memory: M
     }
 }
 
-/** Retains memory only while the prepared history is an unchanged prefix of the same stretch.
- * Corrections, source changes and long gaps replay from zero, including corrected pump inputs. */
+/**
+ * Runs the streamed model over a history, going on from where an earlier run was instead of reading the whole history again.
+ *
+ * The model reads the history in blocks of [StreamContract.chunkSteps] and carries a memory from block to block. The memory after some of
+ * the blocks is kept with the values it was made from; a new run starts after the last kept block whose values are still the same. A
+ * corrected or late value is therefore read again from its block on, and one new reading costs one block.
+ *
+ * Until 0.1.51 any memory was used only when the history began at the same millisecond as before. A sensor's times move by about a second and the phone
+ * keeps two weeks, so the beginning moved with nearly every reading and two weeks were read again: 37 s instead of 1 s on Livia's phone
+ * (2026-12-30). What the beginning's move changes, and what not:
+ * - a time moved by seconds leaves each value in its five-minute slot. Only the average of a slot in which the basal rate changed moves, by at
+ *   most that part of the change; on the same times, or by more, a rate that differs is another rate;
+ * - a reading that left the window because time went on stays in the memory, which knows a little more than a new one would, never something else.
+ *
+ * Everything is read again when the beginning moved for any other reason (a new stretch after a gap, readings taken away), when another
+ * [run] owner asks, and when what is unknown at the beginning does not turn into what was known there before (astra's review, 2026-12-30).
+ */
 internal class StreamForecast(private val contract: StreamContract, private val historyEngine: ForecastEngine,
     private val decodeEngine: ForecastEngine) : AutoCloseable {
-    private var previous = FloatArray(0)
-    private var firstAt: Long? = null
-    private var memory = emptyMap<String, ForecastTensor>()
-    fun run(history: ForecastTensor, future: ForecastTensor, origin: Long): FloatArray {
-        val steps = history.values.size / 4
+    /** The memory after [steps] slots of [seen]. */
+    private class Kept(val steps: Int, val memory: Map<String, ForecastTensor>)
+    /** The slots the kept memories were made from, in whole blocks, the first at [firstAt]. */
+    private var seen = FloatArray(0)
+    /** For each block of [seen], how far its times lay from [firstAt]'s five-minute grid when it was read, in milliseconds. */
+    private var offsets = LongArray(0)
+    private var firstAt = 0L
+    private var kept = emptyList<Kept>()
+    private var lastFirst = 0L
+    private var lastOrigin = 0L
+    private var lastOwner = ""
+
+    /** [owner]: whose history it is. Another's never goes on from this memory, however alike the values are. */
+    fun run(history: ForecastTensor, future: ForecastTensor, origin: Long, owner: String = ""): FloatArray {
+        val steps = history.values.size / CHANNELS
+        val chunk = contract.chunkSteps
         val first = origin - (steps - 1) * ForecastFeatures.STEP
-        val extends = firstAt == first && previous.size <= history.values.size &&
-            previous.indices.all { previous[it].toBits() == history.values[it].toBits() }
-        var consumed = if (extends) previous.size / 4 else 0
-        var next = if (extends) memory else contract.memory.mapValues { (_, shape) ->
+        // How many of the seen slots lie before this history: those have left the two weeks.
+        val left = ((first - firstAt).toDouble() / ForecastFeatures.STEP).roundToInt()
+        val offset = first - firstAt - left * ForecastFeatures.STEP
+        val same = if (kept.isEmpty() || owner != lastOwner || kotlin.math.abs(offset) > SAME_SLOT_MS || !slid(left, origin)) 0
+            else same(history.values, left, offset)
+        val from = kept.lastOrNull { it.steps in (left + 1)..same }
+        val skipped = if (from == null) 0 else left
+        val memories = if (from == null) mutableListOf() else kept.filterTo(mutableListOf()) { it.steps <= from.steps }
+        var next = from?.memory ?: contract.memory.mapValues { (_, shape) ->
             ForecastTensor((listOf(1L) + shape).toLongArray(), FloatArray(shape.fold(1L, Long::times).toInt()))
         }
-        while (consumed < steps) {
-            val count = minOf(contract.chunkSteps, steps - consumed)
-            val values = FloatArray(contract.chunkSteps * 4) { Float.NaN }
-            history.values.copyInto(values, 0, consumed * 4, (consumed + count) * 4)
+        // Counted from the first seen slot, so that the blocks keep their borders when the window moves.
+        var consumed = from?.steps ?: 0
+        val end = skipped + steps
+        val blocks = FloatArray(end / chunk * chunk * CHANNELS)
+        val times = LongArray(end / chunk) { if (from != null && it < from.steps / chunk) offsets[it] else if (from != null) offset else 0L }
+        if (from != null) seen.copyInto(blocks, 0, 0, from.steps * CHANNELS)
+        while (consumed < end) {
+            val count = minOf(chunk, end - consumed)
+            val values = FloatArray(chunk * CHANNELS) { Float.NaN }
+            history.values.copyInto(values, 0, (consumed - skipped) * CHANNELS, (consumed - skipped + count) * CHANNELS)
             val inputs = next + mapOf(
-                "history" to ForecastTensor(longArrayOf(1, contract.chunkSteps.toLong(), 4), values),
-                "valid" to ForecastTensor(longArrayOf(1, contract.chunkSteps.toLong()), FloatArray(contract.chunkSteps) { if (it < count) 1f else 0f }, boolean = true))
+                "history" to ForecastTensor(longArrayOf(1, chunk.toLong(), CHANNELS.toLong()), values),
+                "valid" to ForecastTensor(longArrayOf(1, chunk.toLong()), FloatArray(chunk) { if (it < count) 1f else 0f }, boolean = true))
             val outputs = historyEngine.runOutputs(inputs, contract.memory.keys.map { "${it}_next" })
             next = next.mapValues { (name, tensor) ->
                 val state = outputs.getValue("${name}_next")
@@ -142,14 +179,89 @@ internal class StreamForecast(private val contract: StreamContract, private val 
                 tensor.copy(values = state)
             }
             consumed += count
+            if (count == chunk) { values.copyInto(blocks, (consumed - chunk) * CHANNELS); memories += Kept(consumed, next) }
         }
         val tail = FloatArray(contract.tailSteps) { Float.NaN }
         val count = minOf(steps, tail.size)
-        for (i in 0 until count) tail[tail.size - count + i] = history.values[(steps - count + i) * 4]
+        for (i in 0 until count) tail[tail.size - count + i] = history.values[(steps - count + i) * CHANNELS]
         val result = decodeEngine.run(next + mapOf("glucose_tail" to ForecastTensor(longArrayOf(1, tail.size.toLong()), tail),
             "future" to future), "glucose_mgdl")
-        previous = history.values.copyOf(); firstAt = first; memory = next
+        seen = blocks; offsets = times; if (from == null) firstAt = first
+        lastFirst = first; lastOrigin = origin; lastOwner = owner
+        kept = thinned(memories)
+        // A phone that runs for months does not keep the slots of all of them: once a week has left, the count begins later.
+        val drop = skipped / KEEP_SLOTS * KEEP_SLOTS
+        if (drop * ForecastFeatures.STEP >= DROP_MS && drop % chunk == 0) {
+            seen = seen.copyOfRange(drop * CHANNELS, seen.size); offsets = offsets.copyOfRange(drop / chunk, offsets.size); firstAt += drop * ForecastFeatures.STEP
+            kept = kept.filter { it.steps > drop }.map { Kept(it.steps - drop, it.memory) }
+        }
         return result
     }
+
+    /**
+     * Whether the beginning is where it was, or later only by the time that went on since, and over slots that had no reading anyway. One slot more
+     * is the preparation's, which leaves out the first when that reading came a second late; at the same origin the slots are the same ones, and nothing
+     * but a reading taken away moves the beginning.
+     */
+    private fun slid(left: Int, origin: Long): Boolean {
+        fun slots(ms: Long) = (ms.toDouble() / ForecastFeatures.STEP).roundToInt()
+        val before = slots(lastFirst - firstAt)
+        val explained = before + slots(origin - lastOrigin).coerceAtLeast(0) + if (origin != lastOrigin) 1 else 0
+        return left <= explained || (explained until minOf(left, seen.size / CHANNELS)).all { seen[it * CHANNELS].isNaN() }
+    }
+
+    /** Up to which seen slot [values] say the same, when their first is the seen slot [left]; 0 when nothing can be used. */
+    private fun same(values: FloatArray, left: Int, offset: Long): Int {
+        val all = seen.size / CHANNELS
+        if (left < 0 || left >= all) return 0
+        // At the window's beginning a rate or a first logged dose is unknown when what told it has left the window. It counts as the same only
+        // when the first value known again is the one that was there: a source that no longer tells its basal is another history.
+        val unknown = BooleanArray(CHANNELS) { it > 0 && left > 0 }
+        val open = BooleanArray(CHANNELS)
+        fun old(slot: Int, c: Int) = seen[slot * CHANNELS + c]
+        fun near(a: Float, b: Float) = a.isNaN() && b.isNaN() || kotlin.math.abs(a - b) <= ROUNDING
+        // What the times' move can do to a slot's average: that part of the change of rate in or beside it. Nothing on the same times.
+        fun byTime(slot: Int, was: Float, new: Float): Boolean {
+            val moved = kotlin.math.abs(offset - offsets[slot / contract.chunkSteps])
+            if (moved == 0L || slot == 0 || slot + 1 >= all) return false
+            val around = listOf(old(slot - 1, BASAL), was, old(slot + 1, BASAL)).filter(Float::isFinite)
+            return kotlin.math.abs(was - new) <= (around.max() - around.min()) * moved / ForecastFeatures.STEP + ROUNDING
+        }
+        val end = minOf(all, left + values.size / CHANNELS)
+        for (slot in left until end) for (c in 0 until CHANNELS) {
+            val was = old(slot, c); val new = values[(slot - left) * CHANNELS + c]
+            if (unknown[c] && new.isNaN() && !was.isNaN()) {
+                // Only a rate carried on from before, or no dose since before: a change or a dose in here was told in the window.
+                val carried = if (c == BASAL) !open[c] || near(old(slot - 1, c), was) else was == 0f
+                if (!carried) return 0
+                open[c] = true; continue
+            }
+            val equal = was.toBits() == new.toBits() || was.isNaN() && new.isNaN() ||
+                c == BASAL && !was.isNaN() && !new.isNaN() && byTime(slot, was, new)
+            if (!new.isNaN()) unknown[c] = false
+            if (!equal) return if (open.any { it }) 0 else slot
+            if (!new.isNaN()) open[c] = false
+        }
+        return if (open.any { it }) 0 else end
+    }
+
+    /** The last few blocks for late values, one every six hours of the last day, one every two days before: about 14 at half a megabyte. */
+    private fun thinned(all: List<Kept>): List<Kept> {
+        val end = all.lastOrNull()?.steps ?: return all
+        return all.filterIndexed { i, it -> i >= all.size - 3 || it.steps % KEEP_SLOTS == 0 || end - it.steps <= DAY_SLOTS && it.steps % (DAY_SLOTS / 4) == 0 }
+    }
+
     override fun close() = historyEngine.close()
+
+    private companion object {
+        const val CHANNELS = 4
+        const val BASAL = 1
+        /** U/h. What adding the same rate up in other pieces can differ by. */
+        const val ROUNDING = 0.00001f
+        /** Further off its slot than this, the readings may fall into other slots: a new beginning. */
+        const val SAME_SLOT_MS = 60_000L
+        const val DROP_MS = 7 * 86_400_000L
+        const val DAY_SLOTS = 288
+        const val KEEP_SLOTS = 2 * DAY_SLOTS
+    }
 }
