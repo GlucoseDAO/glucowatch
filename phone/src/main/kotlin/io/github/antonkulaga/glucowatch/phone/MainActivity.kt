@@ -543,7 +543,7 @@ open class MainActivity : Activity() {
         // For a test: another login is saved while a report window is open, as a paired watch can do.
         // At once is before the window is back on the screen; "switchLater" is while it stands there.
         if (BuildConfig.DEBUG) for ((extra, wait) in listOf("switchNow" to 0L, "switchLater" to 3_000L)) next.getStringExtra(extra)?.let { name ->
-            fun switch() { store.save(store.load().copy(carelinkUsername = name)); ExportDiagnostics.event(this, "login_switched") }
+            fun switch() { val now = store.load(); store.save(if (name.startsWith("site=")) now.copy(nightscoutUrl = name.removePrefix("site=")) else now.copy(carelinkUsername = name)); ExportDiagnostics.event(this, "login_switched") }
             if (wait == 0L) switch() else scope.launch { delay(wait); switch() }
         }
         if (next.action == CsvImportActivity.ACTION_IMPORT) {

@@ -22,8 +22,8 @@ internal class StoredFiles(private val context: Context) {
     data class Item(val uri: Uri, val name: String, val size: Long, val modified: Long, val kind: Kind, val own: Boolean)
     data class Space(val photos: Long, val history: Long, val rest: Long)
 
-    /** What a check found: [missing] rows are not in the history; null when it could not be told, and [why]. */
-    data class Verdict(val missing: Int?, val why: String = "")
+    /** What a check found: [missing] rows are not in the history; null when it could not be told, and [why]. [old]: the history changed since, so it says nothing now. */
+    data class Verdict(val missing: Int?, val why: String = "", val old: Boolean = false)
 
     private val resolver = context.contentResolver
     private val prefs = context.getSharedPreferences("storage-check", Context.MODE_PRIVATE)
@@ -70,56 +70,100 @@ internal class StoredFiles(private val context: Context) {
 
     /** Known only for the accounts and the file as they were: another login or another size asks for a new check. */
     private fun key(item: Item, owner: String) = "$owner|${item.uri}|${item.size}|${item.modified}"
-    private fun owner() = ExerciseHistoryStore(context).accountKey(PhoneSettingsStore(context).load())
-    fun verdicts(items: List<Item>): Map<Uri, Verdict> { val owner = owner()
-        return items.filter { it.kind.original }.mapNotNull { item -> prefs.getString(key(item, owner), null)?.let { item.uri to Verdict(it.substringBefore('|').toIntOrNull(), it.substringAfter('|')) } }.toMap()
+    private fun owner(settings: PhoneSettings) = ExerciseHistoryStore(context).accountKey(settings)
+    private fun owner() = owner(PhoneSettingsStore(context).load())
+
+    /** What an answer rests on, as it was when the check began: the stored days a table covers, or the app's copy of a workout. */
+    private inner class Ground(settings: PhoneSettings) {
+        private val days by lazy { ExerciseHistoryStore(context).state(settings) }
+        private val workouts by lazy { WorkoutStore(context).entries() }
+        fun of(basis: String): String {
+            val part = basis.split(' ')
+            return when (part[0]) {
+                "days" -> Workout.digest(days.filterKeys { it in part[1]..part[2] }.toSortedMap().toString().toByteArray())
+                "workout" -> match(workouts, part[1])?.let { "${it.id} ${it.digest}" } ?: "none"
+                else -> ""
+            }
+        }
+    }
+
+    /** The answers of the last check; one whose part of the history changed since is [Verdict.old]. */
+    fun verdicts(items: List<Item>): Map<Uri, Verdict> {
+        val settings = PhoneSettingsStore(context).load(); val owner = owner(settings); val now = Ground(settings)
+        return items.filter { it.kind.original }.mapNotNull { item ->
+            val (missing, basis, ground, why) = prefs.getString(key(item, owner), null)?.split('|', limit = 4)?.takeIf { it.size == 4 } ?: return@mapNotNull null
+            item.uri to if (now.of(basis) == ground) Verdict(missing.toIntOrNull(), why) else Verdict(null, old = true)
+        }.toMap()
     }
     fun checkedAt(): Long? = prefs.getLong("at-${owner()}", 0).takeIf { it > 0 }
 
     /** Reads every original again and looks for each of its rows in the history. [step] is called before each file and may stop the check. */
     fun check(items: List<Item>, step: (Int, Int) -> Unit) {
-        val settings = PhoneSettingsStore(context).load(); val owner = owner(); val originals = items.filter { it.kind.original }
-        val days = object : LinkedHashMap<LocalDate, Set<String>>(64, .75f, true) { override fun removeEldestEntry(eldest: Map.Entry<LocalDate, Set<String>>) = size > 100 }
-        val history = ExerciseHistoryStore(context); val order = HistoryExportStore(context).learnedOrder(settings)
-        fun stored(day: LocalDate) = days.getOrPut(day) {
-            val from = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-            history.load(settings, from, from + 86_400_000, listOf(ExportRow.SOURCE_CARELINK, ExportRow.SOURCE_DEXCOM_CLARITY)).mapTo(HashSet(), OriginalFile::key)
-        }
-        val workouts = WorkoutStore(context)
-        val found = originals.mapIndexed { i, item ->
-            step(i, originals.size)
-            item to try { if (item.name.endsWith(".csv", true)) table(item, order, ::stored) else workout(item, workouts) }
-            catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: OutOfMemoryError) { Verdict(null, "too large to check on this phone") }
-            catch (e: Exception) { Verdict(null, "could not be read: ${e.message ?: e.javaClass.simpleName}") }
-        }
+        // One look at the settings names the owner and reads the history: two could fall on either side of a changed login.
+        val settings = PhoneSettingsStore(context).load(); val owner = owner(settings); val originals = items.filter { it.kind.original }
+        val before = Ground(settings); before.of("days 0 0"); before.of("workout 0"); val compare = Comparison(settings)
+        val found = originals.mapIndexed { i, item -> step(i, originals.size); item to compare.of(item) }
         step(originals.size, originals.size)
         // Half a check is not kept, and none of another account: a login that changed meanwhile starts again.
         check(owner == owner()) { "The connected accounts changed. Check the files again." }
         prefs.edit().apply {
-            clear(); found.forEach { (item, verdict) -> putString(key(item, owner), "${verdict.missing ?: "?"}|${verdict.why}") }
+            clear(); found.forEach { (item, answer) -> putString(key(item, owner), "${answer.first.missing ?: "?"}|${answer.second}|${before.of(answer.second)}|${answer.first.why}") }
             putLong("at-$owner", System.currentTimeMillis())
         }.apply()
     }
 
-    private fun table(item: Item, learned: HistoricalCsv.DateOrder?, stored: (LocalDate) -> Set<String>): Verdict {
-        val text = resolver.openInputStream(item.uri)?.use { StravaArchive.bounded(it, HistoricalCsv.MAX_BYTES).toString(Charsets.UTF_8) } ?: return Verdict(null, "could not be opened")
-        val source = HistoricalCsv.source(text)
-        val order = HistoricalCsv.inferDateOrder(text) ?: learned ?: return Verdict(null, "its dates can be read as day / month or month / day")
-        val missing = OriginalFile.missing(HistoricalCsv.parse(text, source, ZoneId.systemDefault(), order, every = true), stored)
-        return Verdict(missing.size, missing.firstOrNull()?.let { "the first is of ${java.time.Instant.ofEpochMilli(it.timeMillis).atZone(ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", java.util.Locale.getDefault()))}" }.orEmpty())
+    /** What the question before a deletion says of [item], compared at that moment and not taken from an earlier check. */
+    data class Told(val item: Item, val owner: String, val verdict: Verdict?)
+    fun tell(item: Item): Told {
+        val settings = PhoneSettingsStore(context).load()
+        return Told(item, owner(settings), if (item.kind.original) Comparison(settings).of(item).first else null)
     }
 
-    private fun workout(item: Item, store: WorkoutStore): Verdict {
-        if (item.name.endsWith(".zip", true)) return Verdict(null, "a whole Strava archive is not checked")
-        val raw = resolver.openInputStream(item.uri)?.use(WorkoutStore::readBytes) ?: return Verdict(null, "could not be opened")
+    /** Compares originals with the history of [settings]; each answer comes with its basis, see [Ground]. */
+    private inner class Comparison(private val settings: PhoneSettings) {
+        private val days = object : LinkedHashMap<LocalDate, Set<String>>(64, .75f, true) { override fun removeEldestEntry(eldest: Map.Entry<LocalDate, Set<String>>) = size > 100 }
+        private val history = ExerciseHistoryStore(context); private val order = HistoryExportStore(context).learnedOrder(settings)
+        private val workouts = WorkoutStore(context)
+        private fun stored(day: LocalDate) = days.getOrPut(day) {
+            val from = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            history.load(settings, from, from + 86_400_000, listOf(ExportRow.SOURCE_CARELINK, ExportRow.SOURCE_DEXCOM_CLARITY)).mapTo(HashSet(), OriginalFile::key)
+        }
+        fun of(item: Item): Pair<Verdict, String> = try { if (item.name.endsWith(".csv", true)) table(item, order, ::stored) else workout(item, workouts) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: OutOfMemoryError) { Verdict(null, "too large to check on this phone") to "" }
+            catch (e: Exception) { Verdict(null, "could not be read: ${e.message ?: e.javaClass.simpleName}") to "" }
+    }
+
+    private fun table(item: Item, learned: HistoricalCsv.DateOrder?, stored: (LocalDate) -> Set<String>): Pair<Verdict, String> {
+        val text = resolver.openInputStream(item.uri)?.use { StravaArchive.bounded(it, HistoricalCsv.MAX_BYTES).toString(Charsets.UTF_8) } ?: return Verdict(null, "could not be opened") to ""
+        val source = HistoricalCsv.source(text)
+        val order = HistoricalCsv.inferDateOrder(text) ?: learned ?: return Verdict(null, "its dates can be read as day / month or month / day") to ""
+        val rows = HistoricalCsv.parse(text, source, ZoneId.systemDefault(), order, every = true); val missing = OriginalFile.missing(rows, stored)
+        val basis = if (rows.isEmpty()) "" else "days ${OriginalFile.day(rows.minBy { it.timeMillis })} ${OriginalFile.day(rows.maxBy { it.timeMillis })}"
+        return Verdict(missing.size, missing.firstOrNull()?.let { "the first is of ${java.time.Instant.ofEpochMilli(it.timeMillis).atZone(ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", java.util.Locale.getDefault()))}" }.orEmpty()) to basis
+    }
+
+    private fun workout(item: Item, store: WorkoutStore): Pair<Verdict, String> {
+        if (item.name.endsWith(".zip", true)) return Verdict(null, "a whole Strava archive is not checked") to ""
+        val raw = resolver.openInputStream(item.uri)?.use(WorkoutStore::readBytes) ?: return Verdict(null, "could not be opened") to ""
         val bytes = if (item.name.endsWith(".gz", true)) StravaArchive.bounded(java.util.zip.GZIPInputStream(raw.inputStream()), FitWorkoutReader.MAX_BYTES) else raw
-        val digest = Workout.digest(bytes); val entry = store.entries().firstOrNull { digest == it.digest || digest == it.id || digest in it.aliases } ?: return Verdict(1, "this workout is not in the app")
+        val digest = Workout.digest(bytes); val basis = "workout $digest"; val entry = match(store.entries(), digest) ?: return Verdict(1, "this workout is not in the app") to basis
         // Loading it also proves that the app's own copy still has the bytes it was saved with.
         store.load(entry.id)
-        return if (digest == entry.digest) Verdict(0) else Verdict(null, "the app keeps another file of the same workout")
+        return (if (digest == entry.digest) Verdict(0) else Verdict(null, "the app keeps another file of the same workout")) to basis
     }
+    private fun match(entries: List<WorkoutStore.Entry>, digest: String) = entries.firstOrNull { digest == it.digest || digest == it.id || digest in it.aliases }
 
-    /** Only from a tap on this one file, after a question. */
-    fun delete(item: Item): Boolean = item.own && resolver.delete(item.uri, null, null) == 1
+    /** Whether what [told] said still holds: the same accounts, the same file, and the same answer when it is compared once more. */
+    private fun holds(told: Told): Boolean = tell(told.item) == told && resolver.query(told.item.uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME, MediaStore.Downloads.SIZE,
+        MediaStore.Downloads.DATE_MODIFIED), null, null, null)?.use { it.moveToFirst() && it.getString(0) == told.item.name && it.getLong(1) == told.item.size && it.getLong(2) * 1000 == told.item.modified } == true
+
+    enum class Deletion { GONE, CHANGED, REFUSED }
+    /** Only from a tap on this one file, after a question that said [told]. Nothing goes when that is no longer true. */
+    fun delete(told: Told): Deletion = when {
+        !told.item.own -> Deletion.REFUSED
+        !holds(told) -> Deletion.CHANGED
+        resolver.delete(told.item.uri, null, null) == 1 -> Deletion.GONE
+        else -> Deletion.REFUSED
+    }
 }
