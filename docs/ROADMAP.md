@@ -371,7 +371,11 @@ EU files use `;`, decimal commas and mmol/L.
    days are missing stuff? I care to have completion".
 2. With 30 days chosen and 10 of them missing, the button reads "Download 10 days and make report", which reads as a
    10-day report. The button names the report ("Make 30-day report"), and the line under it says the 10 missing days
-   are downloaded first. What is fetched does not change.
+   are downloaded first. Livia (656735456): the note also says which earlier days are already covered by her previous
+   downloads, so it is clear what is fetched and what is not.
+3. Missing pump days go to CareLink as one download where the dates fit in one file, not one request per gap
+   (0.1.51 asked three times, newest gap first: 21 Dec, 12 Dec, 30 Nov to 7 Dec). The progress screen keeps the
+   report's dates beside the file's dates (astra, 656735504).
 
 ## RM36 — Reports and exports as Livia asked (2026-12-28, message 655900641)
 
