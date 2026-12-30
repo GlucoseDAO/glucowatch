@@ -382,7 +382,8 @@ EU files use `;`, decimal commas and mmol/L.
    so a note is never doubled; a tapped day shows its glucose and pump percentages and when its notes were last
    downloaded; the app's own meals are always in the report; always fetch Clarity notes for a new report.
 6. Watch link gap on 30 Dec 11:10 to 11:48, five failed requests while the phone ran (astra, 656737261); builder
-   finds the cause.
+   finds the cause. Builder (656740269): the watch had lost Bluetooth to the phone altogether; our part is that after
+   four failures the watch waits 15 minutes. Fix: one try when Bluetooth reconnects, no new polling or timer. ETA 18:00.
 
 ## RM40 — Storage on the phone: what takes space, and which raw files are safe to delete (2026-12-30, Livia, 656740094)
 
@@ -390,7 +391,17 @@ EU files use `;`, decimal commas and mmol/L.
 presentation so I know when to clean my dexcom and pump files and strava from raw since we would have archived
 everything". One screen lists the space each kind takes (stored tracks, downloaded CareLink and Clarity files, Strava
 originals, meal photos, reports) and marks each raw file whose rows are all in the store, so she can delete it. Nothing
-is deleted by the app (D19). Read on open only: no background work (her battery rule).
+is deleted by the app (D19). Read on open only: no background work (her battery rule). Astra (656740428): space of
+the originals and of the app's archive are shown apart, and an original counts as safe to delete only when the app
+has checked that the store holds all of its rows and notes.
+
+## RM41 — The phone's forecast runs far more than it should (2026-12-30, builder, 656740269)
+
+**State:** urgent; owner builder; ETA 21:00 CET today. On Livia's phone (0.1.51, 30 Dec) the forecast model used about
+27 minutes of processor time per hour: most readings got two or more runs, and three of four logged runs were long.
+Likely cause (not yet proven by a test): the model reuses its last run only when the history starts at exactly the
+same millisecond, and Dexcom's times move by about a second. Fix with a test that forecasts stay the same. Her battery
+rule (RM36) applies.
 
 ## RM36 — Reports and exports as Livia asked (2026-12-28, message 655900641)
 
