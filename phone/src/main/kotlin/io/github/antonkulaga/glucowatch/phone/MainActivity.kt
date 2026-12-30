@@ -535,6 +535,8 @@ open class MainActivity : Activity() {
             beginWorkoutReport(next)
             setIntent(Intent(next).setAction(Intent.ACTION_MAIN))
         }
+        // For a test: another login is saved while a report window is open, as a paired watch can do.
+        if (BuildConfig.DEBUG) next.getStringExtra("switchNow")?.let { name -> store.save(store.load().copy(carelinkUsername = name)); ExportDiagnostics.event(this, "login_switched") }
         if (next.action == CsvImportActivity.ACTION_IMPORT) {
             queuedHistoryUri = next.data; queuedFromSite = BuildConfig.DEBUG && next.getBooleanExtra(CsvImportActivity.FROM_SITE, false)
             setIntent(Intent(next).setAction(Intent.ACTION_MAIN).setData(null))
