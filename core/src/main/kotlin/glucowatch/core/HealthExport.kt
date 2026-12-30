@@ -329,17 +329,27 @@ object ExportCsv {
 
     /** The file as Excel opens it, row by row: 90 days held whole, several times over, closed the phone app for want of memory. */
     fun writeFile(rows: List<ExportRow>, zone: ZoneId, file: java.io.File, heart: List<HeartSample> = emptyList()) = file.outputStream().use { out ->
-        out.write(BOM); out.bufferedWriter(Charsets.UTF_8).also { write(rows, zone, it, heart) }.flush()
+        Sheet(out, zone, heart).run { add(rows); finish() }
     }
 
+    private fun write(rows: List<ExportRow>, zone: ZoneId, out: Appendable, heart: List<HeartSample> = emptyList()) = Lines(out, zone, heart).run { add(rows); finish() }
+
     /** [heart] is a row a minute, 130,000 in 90 days: each is made as it is written, never held as a list of rows. */
-    private fun write(rows: List<ExportRow>, zone: ZoneId, out: Appendable, heart: List<HeartSample> = emptyList()) {
-        val local = LOCAL.withZone(zone)
-        out.append(COLUMNS.joinToString(",")).append('\n')
-        val minutes = heart.sortedBy { it.timeMillis }; var next = 0
-        fun heartUntil(time: Long) { while (next < minutes.size && minutes[next].timeMillis < time) line(ExportRow(minutes[next].timeMillis, "body", KIND_HEART), local, out, minutes[next++].bpm) }
-        rows.sortedWith(ROW_ORDER).forEach { row -> heartUntil(row.timeMillis); line(row, local, out) }
-        heartUntil(Long.MAX_VALUE)
+    private class Lines(private val out: Appendable, zone: ZoneId, heart: List<HeartSample>) {
+        private val local = LOCAL.withZone(zone)
+        private val minutes = heart.sortedBy { it.timeMillis }; private var next = 0
+        init { out.append(COLUMNS.joinToString(",")).append('\n') }
+        private fun heartUntil(time: Long) { while (next < minutes.size && minutes[next].timeMillis < time) line(ExportRow(minutes[next].timeMillis, "body", KIND_HEART), local, out, minutes[next++].bpm) }
+        fun add(rows: List<ExportRow>) = rows.sortedWith(ROW_ORDER).forEach { row -> heartUntil(row.timeMillis); line(row, local, out) }
+        fun finish() = heartUntil(Long.MAX_VALUE)
+    }
+
+    /** A file written part by part, the earlier rows first, so that no more than one part is in memory. */
+    class Sheet(out: java.io.OutputStream, zone: ZoneId, heart: List<HeartSample> = emptyList()) {
+        private val writer = out.apply { write(BOM) }.bufferedWriter(Charsets.UTF_8)
+        private val lines = Lines(writer, zone, heart)
+        fun add(rows: List<ExportRow>) = lines.add(rows)
+        fun finish() { lines.finish(); writer.flush() }
     }
 
     const val KIND_HEART = "heart_rate"

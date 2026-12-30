@@ -1,0 +1,94 @@
+package glucowatch.core
+
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import kotlin.random.Random
+import kotlin.test.*
+
+/** A report made without the pump's status rows, day by day, is the report made of every row at once (Livia's 270,000 rows, 2026-12-31). */
+class ReportRowsTest {
+    private val zone = ZoneId.of("Europe/Bucharest")
+    // The clocks go back on 25 October: a day of 25 hours is among them.
+    private val start = LocalDate.of(2026, 10, 23); private val end = LocalDate.of(2026, 10, 27)
+    private val from = start.atStartOfDay(zone).toInstant().toEpochMilli(); private val until = end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    private fun at(day: LocalDate, clock: String) = day.atTime(LocalTime.parse(clock)).atZone(zone).toInstant().toEpochMilli()
+    private fun care(time: Long, kind: String) = ExportRow(time, ExportRow.SOURCE_CARELINK, kind)
+
+    private val rows: List<ExportRow> = buildList {
+        val random = Random(7)
+        val days = generateSequence(start) { it.plusDays(1) }.takeWhile { it <= end }.toList()
+        for (t in from until until step 300_000) {
+            add(ExportRow(t + 1_000, ExportRow.SOURCE_DEXCOM_CLARITY, ExportRow.KIND_GLUCOSE, glucoseMgdl = 90 + random.nextInt(120)))
+            // What a live CareLink read leaves at every refresh.
+            repeat(4) { add(care(t + 7_000 + it, ExportRow.KIND_LIMIT).copy(value = it.toDouble(), detail = """{"index":$it,"lowLimit":70}""")) }
+            add(care(t + 7_000, ExportRow.KIND_ALGORITHM).copy(markerType = "THERAPY_ALGORITHM", detail = """{"autoModeReadinessState":"NO_ACTION_REQUIRED"}"""))
+            add(care(t + 7_000, ExportRow.KIND_IOB).copy(iobU = random.nextInt(40) / 10.0, markerType = "ACTIVE_INSULIN"))
+            add(care(t + 7_000, ExportRow.KIND_NOTIFICATION).copy(value = t % 97.0, detail = """{"messageId":"BC_${t % 13}"}"""))
+            add(ExportRow(t + 9_000, "nightscout", ExportRow.KIND_IOB, iobU = 1.0))
+        }
+        days.forEach { d ->
+            listOf("00:00", "06:00", "12:00").forEach { add(care(at(d, it), ExportRow.KIND_REPORTED_BASAL).copy(basalRateUPerH = .8, detail = """{"Date":"x","Time":"$it"}""")) }
+            add(care(at(d, "08:05"), ExportRow.KIND_BOLUS).copy(insulinU = 5.0, deliveredFastU = 5.0, bolusType = "NORMAL"))
+            add(care(at(d, "08:05"), ExportRow.KIND_MEAL).copy(carbsG = 50.0))
+            add(care(at(d, "13:00"), ExportRow.KIND_BOLUS).copy(insulinU = 2.0, deliveredFastU = 2.0, bolusType = "NORMAL"))
+            add(care(at(d, "15:00"), ExportRow.KIND_TEMP_BASAL).copy(basalPercent = 50.0, durationMin = 60.0, percentOfProfile = true))
+            add(care(at(d, "17:00"), ExportRow.KIND_SUSPEND).copy(detail = """{"Suspend":"USER_SUSPEND"}"""))
+            add(care(at(d, "17:30"), ExportRow.KIND_SUSPEND).copy(detail = """{"Suspend":"NORMAL_PUMPING"}"""))
+            add(care(at(d, "18:00"), ExportRow.KIND_SUSPEND).copy(detail = """{"deliverySuspended":false}"""))
+            add(care(at(d, "18:01"), ExportRow.KIND_SUSPEND).copy(detail = """{"deliverySuspended":false}"""))
+            add(care(at(d, "18:02"), ExportRow.KIND_SUSPEND).copy(detail = """{"deliverySuspended":false}"""))
+            add(ExportRow(at(d, "19:00"), ReportBody.PHONE_LOG, ExportRow.KIND_MEAL, carbsG = 30.0))
+        }
+    }.distinctBy { it.source + it.identity() }.sortedBy { it.timeMillis }
+
+    private fun day(d: LocalDate) = rows.filter { it.timeMillis >= d.atStartOfDay(zone).toInstant().toEpochMilli() && it.timeMillis < d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() }
+    private val kept = ReportRows(zone).apply { generateSequence(start) { it.plusDays(1) }.takeWhile { it <= end }.forEach { add(day(it)) } }
+    private val glucose = rows.mapNotNull(ExportRow::toReading)
+    private val window = ExportWindow(LatestDevice.MINIMED_PUMP, start, start, end, start)
+    private fun report(events: List<ExportRow>, left: Map<String, Int> = emptyMap()) = GlucoseReport.build(glucose, emptyList(), "x", zone, now = until,
+        window = window, events = events).copy(leftOut = left)
+
+    @Test fun fewRowsStayAndNoneIsUncounted() {
+        assertEquals(rows.size, kept.seen); assertEquals(rows.size, kept.rows.size + kept.leftOut.values.sum())
+        assertTrue(kept.rows.size < rows.size / 4, "${kept.rows.size} of ${rows.size}")
+        // No dose, reading, setting, alarm or line of a file is ever among those left out.
+        val held = kept.rows.toSet(); assertTrue(rows.filter { !ReportRows.isStatus(it) }.all { it in held })
+        assertTrue(rows.filter { it.forAnalysis }.all { it in held })
+    }
+
+    @Test fun theReportSaysTheSame() {
+        val all = report(rows); val few = report(kept.rows, kept.leftOut)
+        assertEquals(all.eventCounts, few.eventCounts); assertEquals(all.summary, few.summary); assertEquals(all.days, few.days)
+        val a = ReportPresentation.build(all); val b = ReportPresentation.build(few)
+        assertTrue(a.schedule.isNotEmpty() && a.basalTimeline.isNotEmpty())
+        fun told(p: ReportPresentation) = listOf(p.coverage, p.boluses, p.basalPulses, p.schedule, p.basalTimeline, p.pumpStart, p.pumpEnd, p.glucoseProfile, p.bolusProfile, p.basalProfile)
+        assertEquals(told(a), told(b))
+        assertEquals(ReportBasalEstimate.build(rows, zone, from, until), ReportBasalEstimate.build(kept.rows, zone, from, until))
+        assertEquals(DayCoverage.pumpRecord(rows), DayCoverage.pumpRecord(kept.rows))
+        all.days.forEach { assertEquals(ReportDayTimeline.build(all, it.date, until), ReportDayTimeline.build(few, it.date, until)) }
+        assertEquals(InsulinResponse.analyse(rows, glucose), InsulinResponse.analyse(kept.rows, glucose))
+        assertEquals(InsulinAnalytics.at(rows, zone, until), InsulinAnalytics.at(kept.rows, zone, until))
+    }
+
+    @Test fun theFileWrittenDayByDayIsTheSameBytes() {
+        val swim = Workout("w", "swim", "Swim", at(end, "10:00"), at(end, "10:40"), null, null, null, null, null, samples = emptyList(), pumpDisconnected = true)
+        val known = swim.copy(id = "k", startMillis = at(start, "23:40"), endMillis = at(start.plusDays(1), "00:30"), sport = "run", pumpDisconnected = false)
+        val body = ReportBody(heart = (from until until step 600_000).map { HeartSample(it, 60 + (it / 600_000 % 40).toInt()) },
+            meals = listOf(ReportMealDetail(at(start, "19:00"), 30.0, MealOrigin.TYPED, "soup"), ReportMealDetail(at(end, "20:00"), 0.0, MealOrigin.TYPED, "tea")),
+            // A night's first value may lie on the evening before the first day.
+            body = listOf(ExportRow(from - 3_600_000, "watch", BodyRows.HRV, value = 40.0), ExportRow(at(end, "09:00"), "watch", BodyRows.STEPS, value = 300.0)))
+        val record = DayCoverage.pumpRecord(rows)
+        val whole = java.io.File.createTempFile("whole", ".csv"); val parts = java.io.File.createTempFile("parts", ".csv")
+        try {
+            ExportCsv.writeFile(body.mealRows(MergedHealthExport.rows(WorkoutAnnotations.context(rows, listOf(known, swim), listOf(swim)), glucose, listOf(swim), from, until, record)), zone, whole, body.heart)
+            val told = mutableListOf<Int>()
+            ReportCsv(zone, start, end, body, WorkoutAnnotations.context(emptyList(), listOf(known, swim), listOf(swim)), swim.exportRows(from, until),
+                MergedHealthExport.estimates(WorkoutAnnotations.context(kept.rows, listOf(known, swim), listOf(swim)), glucose, listOf(swim), from, until, record))
+                .write(parts, { i, n -> assertEquals(5, n); told += i }) { day(it) }
+            assertEquals((1..5).toList(), told)
+            assertTrue(whole.readText().contains("response_model"), "the estimates are in the file")
+            assertContentEquals(whole.readBytes(), parts.readBytes())
+        } finally { whole.delete(); parts.delete() }
+    }
+}

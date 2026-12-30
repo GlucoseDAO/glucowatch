@@ -76,6 +76,23 @@ class ExerciseHistoryStore(private val context: Context) {
                 ?.let(ExportLog::decode).orEmpty().filter { it.timeMillis in from until until && keep(it) } }
             .distinctBy { it.source + it.identity() }.sortedBy { it.timeMillis }
     }
+    /**
+     * The same rows for a caller that goes through the days one after another: the file two neighbouring local days share is decoded once.
+     * It holds that one file's rows and nothing older.
+     */
+    inner class Days(private val settings: PhoneSettings) {
+        private var held: Pair<java.time.LocalDate, List<ExportRow>>? = null
+        fun load(from: Long, until: Long): List<ExportRow> {
+            fun day(time: Long) = java.time.Instant.ofEpochMilli(time).atZone(ZoneId.of("UTC")).toLocalDate()
+            return generateSequence(day(from)) { it.plusDays(1) }.takeWhile { it <= day(until - 1) }.toList().flatMap { day ->
+                val rows = held?.takeIf { it.first == day }?.second ?: synchronized(lock) {
+                    PrivateHistoryFile.read(folder.resolve("${accountKey(settings)}-$day.json"))?.let(ExportLog::decode).orEmpty()
+                }
+                held = day to rows
+                rows.filter { it.timeMillis in from until until }
+            }.distinctBy { it.source + it.identity() }.sortedBy { it.timeMillis }
+        }
+    }
     /** The bytes on disk for [base] in any of the forms PrivateHistoryFile keeps it. */
     private fun stored(base: java.io.File) = listOf("", ".bak", ".gz", ".gz.bak").sumOf { java.io.File(base.path + it).length() }
     companion object { private val lock = Any(); private const val MERGED = "history-merged" }

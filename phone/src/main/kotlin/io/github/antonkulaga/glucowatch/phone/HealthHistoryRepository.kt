@@ -13,15 +13,36 @@ internal class HealthHistoryRepository(private val context:Context) {
         val key=PhoneTracks(context).owner(settings)
         withContext(Dispatchers.IO){PhoneTracks(context).syncManual()}
         val rows=PhoneRepository(context).historyRows(from,until,keep)
-        val manual=withContext(Dispatchers.IO) {FoodLog(context).all().filter {it.timeMillis in from until until}.flatMap {entry->buildList {
-            if(entry.carbs>0)add(ExportRow(entry.timeMillis,"phone_log",ExportRow.KIND_MEAL,carbsG=entry.carbs,detail="Entered on this phone"))
-            if(entry.insulin>0)add(ExportRow(entry.timeMillis,"phone_log",if(entry.insulinKind==InsulinKind.BASAL)ExportRow.KIND_BASAL_DELIVERY else ExportRow.KIND_BOLUS,
-                insulinU=entry.insulin,insulinKind=entry.insulinKind.name,detail="Entered on this phone"))
-        }}}
+        val manual=manualRows(from,until)
         check(account()==key){"Source changed while reading history."}
         val result=PhoneTracks(context).healthRows(settings,rows+manual,from,until)
         check(account()==key){"Source changed while reading history."}
         result
+    }
+    private suspend fun manualRows(from:Long,until:Long):List<ExportRow> = withContext(Dispatchers.IO) {FoodLog(context).all().filter {it.timeMillis in from until until}.flatMap {entry->buildList {
+            if(entry.carbs>0)add(ExportRow(entry.timeMillis,"phone_log",ExportRow.KIND_MEAL,carbsG=entry.carbs,detail="Entered on this phone"))
+            if(entry.insulin>0)add(ExportRow(entry.timeMillis,"phone_log",if(entry.insulinKind==InsulinKind.BASAL)ExportRow.KIND_BASAL_DELIVERY else ExportRow.KIND_BOLUS,
+                insulinU=entry.insulin,insulinKind=entry.insulinKind.name,detail="Entered on this phone"))
+        }}}
+
+    /** The rows of [rows], for a caller that reads them day by day: a month of them does not fit into the app's memory (Livia, 2026-12-31). */
+    inner class Days internal constructor(private val settings:PhoneSettings,private val key:String,private val live:List<ExportRow>,private val manual:List<ExportRow>) {
+        private val stored=ExerciseHistoryStore(context).Days(settings)
+        private val tracks=PhoneTracks(context)
+        /** [extra] are rows a person has just downloaded: they win over nothing and are added where they are missing. */
+        suspend fun read(from:Long,until:Long,extra:List<ExportRow> = emptyList()):List<ExportRow> = withContext(Dispatchers.IO) {
+            fun List<ExportRow>.now()=filter {it.timeMillis in from until until}
+            val rows=tracks.healthRows(settings,ExportLog.prefer(stored.load(from,until),live.now())+manual.now(),from,until)
+            val more=extra.now()
+            val all=if(more.isEmpty())rows else tracks.healthRows(settings,rows+more,from,until)
+            check(account()==key){"Source changed while reading history."}
+            all.now()
+        }
+    }
+    suspend fun days(from:Long,until:Long):Days = withContext(Dispatchers.IO) {
+        val settings=PhoneSettingsStore(context).load();val key=ExerciseHistoryStore(context).accountKey(settings)
+        PhoneTracks(context).syncManual()
+        Days(settings,key,PhoneRepository(context).liveRows(settings,from,until),manualRows(from,until))
     }
     /**
      * The ISF and ICR the Bolus Wizard recorded in this time, and nothing else of those days. Until 0.1.48 Analysis read every

@@ -463,7 +463,7 @@ object ReportPdf {
                 listOf("Unknown data", "Missing schedules, doses or hours remain unavailable. Inferred programmed basal units never become measured doses or normalized CSV events."),
                 listOf("Statistics", "Sample SD; GMI = 3.31 + 0.02392 x mean mg/dL; CV = 100 x SD / mean. Range bins: <54, 54-69, 70-180, 181-250, >250."),
                 listOf("Food / exercise", "Food circles label grams from pump (P), sensor (S), this app (app), or an identical log in both (P+S). Grey marks imported exercise on all aligned graphs; exercise days add HR/GAP context and enlarged activity pages. Raw events stay in CSV."),
-                listOf("Event categories", report.events.groupingBy { it.kind }.eachCount().entries.sortedBy { it.key }.joinToString("; ") { "${it.key.replace('_', ' ')}: ${it.value}" }.ifEmpty { "No event rows supplied." })
+                listOf("Event categories", report.eventCounts.entries.sortedBy { it.key }.joinToString("; ") { "${it.key.replace('_', ' ')}: ${it.value}" }.ifEmpty { "No event rows supplied." })
             ), listOf(110f, 458f), 8.2f, rowHeight = 28f)
         }
     }

@@ -418,7 +418,20 @@ internal class ReportProgress(activity: Activity) : ReportPage(activity, "Making
     data class Step(val title: String, val about: String, val state: State)
     private val steps = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     val status = text("", 16f, Brand.TEXT).apply { setPadding(0, dp(16), 0, 0); setLineSpacing(dp(3).toFloat(), 1f); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-    init { body.addView(steps); body.addView(status) }
+    private val bar = android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+        max = 1000; visibility = View.GONE; progressTintList = android.content.res.ColorStateList.valueOf(Brand.GREEN)
+        // The words above it say the same, day by day.
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    init { body.addView(steps); body.addView(status); body.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(24))) }
+
+    /** How far the files are: [share] of the whole, from 0 to 1. A screen reader is told each kind of work once, not every day of it. */
+    fun progress(words: String, share: Float) {
+        val work = words.substringBefore(',')
+        status.accessibilityLiveRegion = if (status.text.startsWith(work)) View.ACCESSIBILITY_LIVE_REGION_NONE else View.ACCESSIBILITY_LIVE_REGION_POLITE
+        status.text = words; bar.visibility = View.VISIBLE; bar.progress = (share.coerceIn(0f, 1f) * 1000).toInt()
+    }
+    fun noProgress() { bar.visibility = View.GONE; status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
 
     fun show(all: List<Step>, buttons: List<Triple<String, Boolean, () -> Unit>>) {
         steps.removeAllViews()
