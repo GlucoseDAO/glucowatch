@@ -442,3 +442,5 @@ Livia (657034889): old Dexcom CSVs she moved into GlucoPhone/Raw with a file man
 which query only files GlucoPhone owns (StoredFiles line 33); others show only under "Your download folder" once the
 folder is granted. Storage should count every file in GlucoPhone/Raw by kind, whoever put it there, and say plainly
 when the folder is not granted yet, with the one tap that grants it.
+Livia (657036733): one folder for everything. The folder scan reads GlucoPhone/Raw and its subfolders, but skips Strava
+.fit.gz and ZIP (StoredFiles line 54, astra 657028978); read those too, as Workouts → Import does.
