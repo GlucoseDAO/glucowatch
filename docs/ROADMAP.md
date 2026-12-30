@@ -428,6 +428,14 @@ to a reading.
 5. The computed ISF and ICR never fall back to the pump's set values (astra, 656747031: the meal calculation can use
    the pump's ISF today), so the comparison with the pump is independent.
 
+## RM43 — ONNX Runtime security fixes of 1.28.3 (2026-12-30, correspondence, 656748722)
+
+**State:** blocked: the owner's pick in `#glucowatch>human decisions` (656749540); default stay on 1.28.0 with the risk
+written in `docs/prediction.md` and the import screen saying to import only trusted models. 1.28.3 fixes out-of-bounds
+reads and a heap overflow a crafted model can trigger; the phone runs imported and downloaded ONNX models. No Android
+package between 1.28.0 and 1.29.0, and 1.29.0 on carries telemetry (AGENTS.md). Options: build 1.28.3 from source (F-Droid
+builds it too), strip telemetry from a newer package at build time, or stay.
+
 ## RM36 — Reports and exports as Livia asked (2026-12-28, message 655900641)
 
 **State:** urgent (all points; Livia accepted the report screen drawing on 2026-12-29, D56; "build things according
