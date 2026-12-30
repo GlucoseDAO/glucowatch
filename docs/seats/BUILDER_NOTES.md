@@ -2059,3 +2059,13 @@ Nothing of mine is in review.
   own node. Debug-only intent extras: `fromSite` (a shared file stands for the site's own), `restoreSwitch NAME`, `switchNow NAME` (or `site=URL`),
   `switchLater NAME`, `failWriting NAME`. A changed CareLink name alone keeps the same history; another sensor source has another one.
 - The replay test of a real record is kept outside git, in `$DATA_ROOT/jobs/export-fail/real-old/RealStreamTest.kt`.
+
+## State on 2026-12-30, 19:50 CET: 0.1.52 published
+
+- **0.1.52 (57) is out** since 19:47 CET ([release](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.52); public, Latest, 7 files, downloaded back with
+  the checksums as built), on Livia's word (656920720: "then do the release"). `full-v0.1.52` on a2bf83d (`release/0.1.52`; the lead is asked to take it into
+  main), `v0.1.52` on the F-Droid commit 827e793. Next version commit 57 to 58, "0.1.53".
+- Recipe as for 0.1.51: `local-modules.sbatch` free and full, `sign-release-0.1.52.sh`, `check_builds.py`, `upgrade52.py` (phone) and `watch52.py` (watch, AVD
+  `glucowatch_gw6c`) in `$DATA_ROOT/jobs/export-fail/`. In a release build the export log is read as root from `files/logs/export-log.txt`.
+- **Not checked:** a real phone or watch, battery, forecast accuracy, a real CareLink or Clarity account.
+- Draft release `test-0.1.50-1` is superseded and can go.
