@@ -363,6 +363,16 @@ app Sukrara on an EU account on 13 Dec 2026 (its docs/52-carelink-history.md). G
 bolus wizard use and basal rate changes; the full schedules seem to be only in the Device Settings report (PDF).
 EU files use `;`, decimal commas and mmol/L.
 
+## RM39 — Report screen: completeness as shading, a button that names the report (2026-12-30, Livia, message 656734430)
+
+**State:** urgent; owner builder; a mockup goes to Livia in `#glucowatch` before it is built (D28). Found on 0.1.51.
+1. The "Days on this phone" calendar shows each day's completeness as a shade of one colour (fuller is brighter), pump
+   and sensor together, instead of the letters P and S; the legend becomes the shade scale. Livia: "why do I care which
+   days are missing stuff? I care to have completion".
+2. With 30 days chosen and 10 of them missing, the button reads "Download 10 days and make report", which reads as a
+   10-day report. The button names the report ("Make 30-day report"), and the line under it says the 10 missing days
+   are downloaded first. What is fetched does not change.
+
 ## RM36 — Reports and exports as Livia asked (2026-12-28, message 655900641)
 
 **State:** urgent (all points; Livia accepted the report screen drawing on 2026-12-29, D56; "build things according
