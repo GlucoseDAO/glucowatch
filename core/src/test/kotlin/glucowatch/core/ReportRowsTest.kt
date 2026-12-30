@@ -78,7 +78,7 @@ class ReportRowsTest {
             meals = listOf(ReportMealDetail(at(start, "19:00"), 30.0, MealOrigin.TYPED, "soup"), ReportMealDetail(at(end, "20:00"), 0.0, MealOrigin.TYPED, "tea")),
             // A night's first value may lie on the evening before the first day.
             body = listOf(ExportRow(from - 3_600_000, "watch", BodyRows.HRV, value = 40.0), ExportRow(at(end, "09:00"), "watch", BodyRows.STEPS, value = 300.0)))
-        val record = DayCoverage.pumpRecord(rows)
+        val record = listOf(from..until)
         val whole = java.io.File.createTempFile("whole", ".csv"); val parts = java.io.File.createTempFile("parts", ".csv")
         try {
             ExportCsv.writeFile(body.mealRows(MergedHealthExport.rows(WorkoutAnnotations.context(rows, listOf(known, swim), listOf(swim)), glucose, listOf(swim), from, until, record)), zone, whole, body.heart)

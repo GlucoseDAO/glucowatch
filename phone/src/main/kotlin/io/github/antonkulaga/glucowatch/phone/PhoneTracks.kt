@@ -201,14 +201,17 @@ internal class PhoneTracks(private val context: Context) {
         val generation=store.refresh()
         val primary=StoreTracks(store,generation,owners(settings))
         val history=ExerciseHistoryStore(context)
-        val raw=history.load(settings,from,until)
+        // Only for a signal the pump or the sensor gives, and only its rows: a report's heart rate, steps and night values each loaded
+        // every pump row of the month here, 270,000 on Livia's phone, and that is where it ran out of memory (2026-12-31).
+        val raw by lazy {history.load(settings,from,until) {HealthTracks.signal(it)!=null}}
         val workouts=WorkoutStore(context)
         val activities=workouts.catalog().filter {it.overlaps(from,until)}.map {workouts.load(it.id)}
         val legacy=LegacyTracks({a,b->raw.filter {it.timeMillis in a until b}}, {a,b->activities.filter {it.startMillis<b&&it.endMillis>=a}})
-        val sources=(generation.segments.filter {it.spec.owner in owners(settings)}.map {it.spec.source}+raw.map {it.source}+WORKOUT).distinct()
+        val stored=(generation.segments.filter {it.spec.owner in owners(settings)}.map {it.spec.source}+WORKOUT).distinct()
+        val all by lazy {(stored+raw.map {it.source}).distinct()}
         return object:TrackSource {
             override fun read(signal:String,from:Long,until:Long,asOf:Long,source:String?):TrackRead {
-                val parts=(source?.let(::listOf)?:sources).map {src->
+                val parts=(source?.let(::listOf)?:if(signal in LegacyTracks.ROW_SIGNALS)all else stored).map {src->
                     val fresh=primary.read(signal,from,until,asOf,src)
                     val old=legacy.read(signal,from,until,asOf,src)
                     val existing=fresh.rows.map {it.time}.toSet()
