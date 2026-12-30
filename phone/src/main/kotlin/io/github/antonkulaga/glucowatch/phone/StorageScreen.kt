@@ -92,7 +92,7 @@ internal class StorageScreen(activity: Activity, private val scope: CoroutineSco
         page.addView(text("Reports and exports. The app can make them again as long as the history is there.", 15f))
         if (made.isEmpty()) page.addView(text("None yet.", 16f, Brand.TEXT).apply { setPadding(0, dp(10), 0, dp(10)) })
         made.groupBy { it.kind }.toSortedMap().forEach { (kind, group) -> page.addView(entry("${kind.label} · ${count(group.size)}", size(group.sumOf { it.size }))); page.addView(line()) }
-        if (items.isNotEmpty()) page.addView(button("Show the files, to delete them yourself", false) { FileList(activity, scope, files, items, verdicts) { look("Deleted. The numbers are counted again.") }.dialog.show() })
+        if (items.isNotEmpty()) page.addView(button("Show the files, to delete them yourself", false) { FileList(activity, scope, files, items, verdicts) { look() }.dialog.show() })
         page.addView(text("The app never deletes a file by itself. A file you saved in a folder of your own is not counted here.", 14f).apply { setPadding(0, dp(8), 0, 0) })
     }
 
@@ -164,7 +164,7 @@ internal class StorageScreen(activity: Activity, private val scope: CoroutineSco
                 .setPositiveButton("Delete") { _, _ ->
                     scope.launch {
                         val gone = withContext(Dispatchers.IO) { runCatching { files.delete(item) }.getOrDefault(false) }
-                        if (gone) { deleted = true; items = items - item; draw() }
+                        if (gone) { deleted = true; items = items - item; draw(); android.widget.Toast.makeText(activity, "Deleted: ${item.name}", android.widget.Toast.LENGTH_LONG).show() }
                         else AlertDialog.Builder(activity).setMessage("Android did not delete the file. Try it in the Files app, under Download/GlucoPhone.").setPositiveButton("Close", null).show()
                     }
                 }.setNegativeButton("Keep it", null).show()
