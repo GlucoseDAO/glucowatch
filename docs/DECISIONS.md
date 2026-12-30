@@ -789,3 +789,7 @@ basal before the midpoint going to the earlier meal and after it to the later on
 - **The stored rows are not held in memory while a download page is open**, and a restarted export does not read its files again. On
   Livia's phone 229 of 256 MB were in use at the last line before the app had to start again; the log does not say why it ended.
 - **The calendar's letters stand in red on black**: on the green of the day red is hard to read.
+
+**D59 as built** (lead, 2026-12-30, on the builder's question 656831619): the telemetry provider is removed from both
+the full and the F-Droid build, so one tested tree serves both. Anton's "for full release we do not care" allows either;
+one tree means one set of checks and no telemetry difference between builds. Built on `feat/onnx-132` (7fd470e).
