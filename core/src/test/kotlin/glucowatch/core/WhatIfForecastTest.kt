@@ -108,9 +108,61 @@ class WhatIfForecastTest {
         assertEquals(125.0, assertNotNull(model.predict(full, 600)).points.last().mgdl)
         assertEquals(3, calls, "Only the appended reading is consumed, with false padding")
         model.predict(full, listOf(Treatment(full.first().timeMillis, carbs = 10.0)), 600)
-        assertEquals(6, calls, "A therapy correction replays the full history")
-        val other = full.map { it.copy(timeMillis = it.timeMillis + 1) }
-        model.predict(other, 600)
-        assertEquals(9, calls, "Another account/stretch cannot inherit memory")
+        assertEquals(6, calls, "A therapy correction at the beginning replays the full history")
+        model.predict(full.map { it.copy(mgdl = it.mgdl + 1) }, 600)
+        assertEquals(9, calls, "Another account's readings cannot inherit memory")
+    }
+
+    /** Sums what it reads, so that a run which goes on from a kept memory and one from the beginning can be told apart. */
+    private inner class Counting : ForecastEngine {
+        var blocks = 0
+        override fun run(inputs: Map<String, ForecastTensor>, output: String): FloatArray = error("Use one multi-output call")
+        override fun runOutputs(inputs: Map<String, ForecastTensor>, outputs: List<String>): Map<String, FloatArray> {
+            blocks++
+            val read = inputs.getValue("history").values.withIndex().sumOf { (i, v) -> if (v.isFinite()) v.toDouble() * (1 + i % 4) else 0.0 }.toFloat()
+            return outputs.associateWith { name -> inputs.getValue(name.removeSuffix("_next")).values.map { it + read }.toFloatArray() }
+        }
+        override fun close() {}
+    }
+    private fun decode() = Engine { inputs, _ -> FloatArray(120) { inputs.getValue("recurrent_state_0").values[0] } }
+
+    /** Livia's phone, 2026-12-30: Dexcom's times move by a second and the phone keeps two weeks, so each reading replayed all of them. */
+    @Test fun `a new reading costs one block though the times move by a second and the window moves on`() {
+        val c = contract("kronlstm"); val engine = Counting(); val stream = StreamForecast(c.stream!!, engine, decode())
+        val start = now - 5000 * step; val jitter = longArrayOf(0, 700, -900, 1_000, -300, 400)
+        val readings = (0 until 4200).map { GlucoseReading(start + it * step + jitter[it % jitter.size], 100 + it * 7 % 90, Trend.None) }
+        val doses = (0 until 4200 step 50).map { Treatment(start + it * step + 90_000, insulin = 1.0 + it % 3, carbs = 20.0) }
+        val profile = ForecastTherapy(profiles = listOf(BasalProfile(0, "UTC", listOf(BasalEntry(0, .6f), BasalEntry(21_600, 1.1f)))))
+        fun ask(to: Int, on: StreamForecast = stream): Float {
+            val held = readings.subList(maxOf(0, to - 4032), to)
+            val history = MaskedForecastHistory.prepare(held, doses, profile, null, 288, 24)
+            return on.run(history, ForecastAnnouncement.tensor(held.last().timeMillis, 120, emptySet(), emptyList()), held.last().timeMillis)[0]
+        }
+        ask(4032); assertEquals(336, engine.blocks)
+        for (to in 4033..4200) { val before = engine.blocks; ask(to); assertTrue(engine.blocks - before <= 2, "reading $to took ${engine.blocks - before} blocks") }
+    }
+
+    @Test fun `a late or corrected value is read again from its block and gives what a full replay gives`() {
+        val c = contract("kronlstm"); val engine = Counting(); val stream = StreamForecast(c.stream!!, engine, decode())
+        val future = ForecastAnnouncement.tensor(now, 120, emptySet(), emptyList())
+        fun table(change: (FloatArray) -> Unit = {}) = ForecastTensor(longArrayOf(1, 1200, 4), FloatArray(4800) { if (it % 4 == 0) 100f + it % 37 else 0f }.also(change))
+        fun fresh(t: ForecastTensor) = StreamForecast(c.stream!!, Counting(), decode()).run(t, future, now)[0]
+        stream.run(table(), future, now); assertEquals(100, engine.blocks)
+        fun again(slot: Int, channel: Int): Int {
+            val t = table { it[slot * 4 + channel] = 55f }; val before = engine.blocks
+            assertEquals(fresh(t), stream.run(t, future, now)[0], "slot $slot"); val took = engine.blocks - before
+            stream.run(table(), future, now); return took
+        }
+        assertEquals(1, again(1199, 2), "a bolus of the last minutes"); assertTrue(again(1170, 3) <= 4, "a meal two and a half hours ago")
+        assertTrue(again(1000, 0) <= 100 - 48, "a reading of the evening before"); assertEquals(100, again(3, 1), "a rate at the very beginning")
+    }
+
+    @Test fun `a dose taken back at the edge of the window is not kept`() {
+        val c = contract("kronlstm"); val engine = Counting(); val stream = StreamForecast(c.stream!!, engine, decode())
+        val future = ForecastAnnouncement.tensor(now, 120, emptySet(), emptyList())
+        fun table(from: Int, dose: Boolean) = ForecastTensor(longArrayOf(1, 600L - from, 4), FloatArray((600 - from) * 4) { i ->
+            val slot = i / 4 + from; when (i % 4) { 0 -> 100f + slot % 9; 2 -> if (!dose && slot < 40) Float.NaN else if (slot == 20 || slot == 40) 3f else 0f; else -> Float.NaN } })
+        stream.run(table(0, true), future, now); assertEquals(50, engine.blocks)
+        stream.run(table(10, false), future, now); assertEquals(100, engine.blocks, "the bolus in slot 20 is gone: all of it is read again")
     }
 }
