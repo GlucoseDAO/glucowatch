@@ -49,6 +49,12 @@ class ExerciseHistoryStore(private val context: Context) {
             .distinctBy { it.path }.sortedByDescending { it.name }
             .any { file -> PrivateHistoryFile.read(file)?.takeIf { source in it }?.let(ExportLog::decode).orEmpty().any { it.source == source } }
     }
+    /** Each stored day (UTC) with the size and time of its file: another value means that the day was written again. */
+    fun state(settings: PhoneSettings): Map<String, String> = synchronized(lock) {
+        val prefix = accountKey(settings) + "-"
+        folder.listFiles().orEmpty().filter { it.name.startsWith(prefix) }.sortedBy { it.name }
+            .groupBy({ it.name.removePrefix(prefix).take(10) }) { "${it.name.length} ${it.length()} ${it.lastModified()}" }.mapValues { it.value.toString() }
+    }
     fun bytes(settings:PhoneSettings):Long = folder.listFiles().orEmpty().filter {it.name.startsWith(accountKey(settings)+"-")}.sumOf {it.length()}
     /**
      * The rows from [from] to [until] that [keep] takes. One day's file is read at a time and the rest of it let go, so a long

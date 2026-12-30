@@ -250,6 +250,22 @@ Generated report names now end in `cgm-pump-workouts` without numeric activity-c
 
 Known archived activity intervals may appear as `activity_context` start rows even when their detailed FIT stream was not selected. They prevent exercise-confounded response fits. Analysis uses all supplied surrounding history before clipping the exported sample; a sample does not invent a clean window at its first timestamp. Sample CSV events remain bounded to the stated file dates.
 
+## Storage: what takes space, and which files can go
+
+**Export → More options → Storage: what takes space**, or **About → Files & storage**, shows how much the downloaded files, meal photos, reports and exports, the history and the rest take. The page reads the phone when it is opened, and never in the background.
+
+**Check the files now** reads every downloaded original again and looks for each of its rows in the history the app reads for the connected accounts. It runs only on a tap.
+
+- **✓** every row the app reads from the file is in the history. For CareLink that includes the set ISF and ICR, basal rates and alarms.
+- **!** some rows are not, with their number. One cause: the history keeps one of two alarms that the pump wrote in the same second with the same type. Another: the file belongs to other accounts than the connected ones, or was read in another time zone.
+- **?** the file could not be compared: its dates fit both day / month and month / day, it is a whole Strava archive, or the app keeps another file of the same workout.
+
+A tick holds only while the days it was compared with stay as they were: after an import or a new reading in those days the file says that your history changed since the check. **Delete** does not rely on the tick. It compares the file with your history again before it asks, and once more at the last tap; if the file, the accounts or the answer changed meanwhile, nothing is deleted.
+
+The check covers what the app reads. A column the app does not read, or a patient's name, is only in the original.
+
+**Show the files, to delete them yourself** lists every file with its size. **Delete** asks first and removes that one file. The app deletes none by itself. Files that another app saved in the automatic download folder are listed too, but Android lets only you delete those, in its Files app. Files you saved elsewhere are not seen.
+
 ## Folder creation and observed response points
 
 Opening the app, Workouts or a sensor/pump export prepares all six leaf folders in **Downloads/GlucoPhone**: Raw/Dexcom, Raw/Medtronic, Raw/Strava, Raw/Strava/Unedited, Exports/PDF and Exports/CSV. A small README keeps otherwise empty folders visible. Missing notes/folders are recreated, initialization is serialized across the main and portal processes, and every MediaStore publication verifies its actual relative path. An unexpected fallback to flat Downloads is reported as an error. Original external-browser files remain untouched.

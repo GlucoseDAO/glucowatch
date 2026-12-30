@@ -59,7 +59,8 @@ object HistoricalCsv {
         return DateOrderInference(null)
     }
 
-    fun parse(text: String, source: String, zone: ZoneId, order: DateOrder = DateOrder.DAY_FIRST): List<ExportRow> {
+    /** [every]: also the rows that the history takes for one, such as two alarms of one second. */
+    fun parse(text: String, source: String, zone: ZoneId, order: DateOrder = DateOrder.DAY_FIRST, every: Boolean = false): List<ExportRow> {
         require(text.length <= MAX_BYTES) { "CSV exceeds 20 MB" }
         val records = records(text.removePrefix("\uFEFF"))
         var header = emptyList<String>()
@@ -167,7 +168,7 @@ object HistoricalCsv {
         require(header.isNotEmpty()) { "Unrecognized CSV. Use an English Dexcom Clarity or CareLink data export." }
         require(invalid == 0) { "$invalid CSV timestamps use an unsupported or invalid format; no rows were imported." }
         require(output.isNotEmpty()) { "CSV contains no dated events" }
-        return output.distinctBy { it.source + it.identity() }.sortedBy { it.timeMillis }
+        return (if (every) output else output.distinctBy { it.source + it.identity() }).sortedBy { it.timeMillis }
     }
 
     private fun parseTime(raw: String, zone: ZoneId, order: DateOrder): Long? {
