@@ -395,7 +395,8 @@ EU files use `;`, decimal commas and mmol/L.
 
 ## RM40 — Storage on the phone: what takes space, and which raw files are safe to delete (2026-12-30, Livia, 656740094)
 
-**State:** unattended; drawing approved by Livia (656799737), with reports and other output files listed too, each
+**State:** done in 7ab6498 (astra cleared 656842364; emulator only, not on real files or hardware), residuals: none.
+Drawing approved by Livia (656799737), with reports and other output files listed too, each
 with its space, to delete by hand.
 **Owner:** builder
  Livia: "do somewhere a file storage space
