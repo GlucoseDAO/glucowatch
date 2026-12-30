@@ -260,6 +260,8 @@ Known archived activity intervals may appear as `activity_context` start rows ev
 - **!** some rows are not, with their number. One cause: the history keeps one of two alarms that the pump wrote in the same second with the same type. Another: the file belongs to other accounts than the connected ones, or was read in another time zone.
 - **?** the file could not be compared: its dates fit both day / month and month / day, it is a whole Strava archive, or the app keeps another file of the same workout.
 
+A tick holds only while the days it was compared with stay as they were: after an import or a new reading in those days the file says that your history changed since the check. **Delete** does not rely on the tick. It compares the file with your history again before it asks, and once more at the last tap; if the file, the accounts or the answer changed meanwhile, nothing is deleted.
+
 The check covers what the app reads. A column the app does not read, or a patient's name, is only in the original.
 
 **Show the files, to delete them yourself** lists every file with its size. **Delete** asks first and removes that one file. The app deletes none by itself. Files that another app saved in the automatic download folder are listed too, but Android lets only you delete those, in its Files app. Files you saved elsewhere are not seen.
