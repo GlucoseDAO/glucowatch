@@ -421,7 +421,10 @@ to a reading.
    Livia (656748395): "Be careful of 1800 and 500". The constants are rules of thumb that vary by source, insulin and
    unit (1500 to 2200 for ISF in mg/dL, about 100 in mmol/L; 400 to 500 for ICR): the rule used is written beside each
    number, in the unit the app shows, and never feeds the observed ISF and ICR. Which constants: Livia's pick
-   (question 656748395's answer), default 1800 and 500.
+   (question 656748395's answer). Sources (astra, 656748883): Walsh et al. (PMC2956816), clinic rules first 1500 and 450
+   for regular insulin, later 1800 and 500; 1800 is tied to rapid-acting insulin; 500 is empirical. Default now (astra's
+   third option): show only the pump's recorded settings beside the independent estimates; the rule-of-thumb lines
+   only if Livia asks for them.
 5. The computed ISF and ICR never fall back to the pump's set values (astra, 656747031: the meal calculation can use
    the pump's ISF today), so the comparison with the pump is independent.
 
