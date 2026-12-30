@@ -257,7 +257,7 @@ Known archived activity intervals may appear as `activity_context` start rows ev
 **Check the files now** reads every downloaded original again and looks for each of its rows in the history the app reads for the connected accounts. It runs only on a tap.
 
 - **✓** every row the app reads from the file is in the history. For CareLink that includes the set ISF and ICR, basal rates and alarms.
-- **!** some rows are not, with their number. One cause: the history keeps one of two alarms that the pump wrote in the same second with the same type. Another: the file belongs to other accounts than the connected ones, or was read in another time zone.
+- **!** some rows are not, with their number. One cause: up to 0.1.51 the history kept only one of two different alarms that the pump wrote in the same second. Adding the file again brings the other. Another: the file belongs to other accounts than the connected ones, or was read in another time zone.
 - **?** the file could not be compared: its dates fit both day / month and month / day, it is a whole Strava archive, or the app keeps another file of the same workout.
 
 A tick holds only while the days it was compared with stay as they were: after an import or a new reading in those days the file says that your history changed since the check. **Delete** does not rely on the tick. It compares the file with your history again before it asks, and once more at the last tap; if the file, the accounts or the answer changed meanwhile, nothing is deleted.

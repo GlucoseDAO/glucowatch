@@ -44,8 +44,14 @@ class OriginalFileTest {
         val lines = arrayOf("1,01/03/2026,10:00:00,LOW BATTERY,,,,AlarmPump", "2,01/03/2026,10:00:00,NO DELIVERY,,,,AlarmPump")
         val every = file(*lines); assertEquals(2, every.size)
         val kept = HistoricalCsv.parse((listOf(head) + lines).joinToString("\n"), ExportRow.SOURCE_CARELINK, java.time.ZoneOffset.UTC)
-        assertEquals(1, kept.size, "the history takes them for one")
-        assertEquals(1, missing(every, history(*kept.toTypedArray())), "so the file still holds a row that the history does not")
+        assertEquals(2, kept.size, "the history keeps both")
+        assertEquals(0, missing(every, history(*kept.toTypedArray())))
+        assertEquals(1, missing(every, history(kept.first())), "a history from before 0.1.52 may hold one of them")
+    }
+
+    @Test fun oneAlarmInTwoDownloadsIsKeptOnce() {
+        val rows = file("1,01/03/2026,10:00:00,LOW BATTERY,,,,AlarmPump") + file("71,01/03/2026,10:00:00,LOW BATTERY,,,,AlarmPump") + file("2,01/03/2026,10:00:00,LOW BATTERY,,,,")
+        assertEquals(2, rows.distinctBy { it.source + it.identity() }.size, "the third has no event type, so it is another kind of row")
     }
 
     @Test fun whatTheHistoryWritesAndReadsBackIsTheSame() {

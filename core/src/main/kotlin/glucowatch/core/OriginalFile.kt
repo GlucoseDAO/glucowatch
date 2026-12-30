@@ -11,7 +11,7 @@ object OriginalFile {
     private val MEASURED = setOf(ExportRow.KIND_GLUCOSE, ExportRow.KIND_METER, ExportRow.KIND_CALIBRATION)
 
     /**
-     * What must be kept of a row. The history takes two rows of one time, kind and value for one, though their words may differ (two alarms of
+     * What must be kept of a row. The history takes two rows of one time, kind and value for one, though their words may differ (two events of
      * one second), so the words count here too. CareLink numbers its rows anew in each file: that number says nothing.
      */
     fun key(row: ExportRow): String = "${row.source}|${row.identity()}|" + if (row.kind in MEASURED) "" else words(row.detail)
