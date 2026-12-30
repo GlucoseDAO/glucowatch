@@ -803,3 +803,11 @@ browser's downloads there. Granted once, read when the export or storage screen 
 battery rule). Rejected: "all files" access (broad, refused by Play) and the generic Downloads or Documents folders.
 She also asked for "ways to track stuff happening in the background": each read of the folder and each import writes a
 line to the log that Share logs sends.
+
+## D64 — No check or import limits itself to recent history unless the person asks (2026-12-30)
+
+Anton (656886696), on the folder import comparing a new file with only the latest 5 shared days: "never do this again! It is
+important to collect historical data and dropping it at 5 days is harassment unless user explicitly wants it". Every
+comparison, import and archive covers the whole history the person has; a window shorter than that needs the person's
+explicit choice. Reading day by day keeps memory bounded instead. Rejected: a fixed recent window to save work. The
+branch's limit never dropped rows; it was removed before merging.
