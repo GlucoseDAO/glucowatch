@@ -198,6 +198,13 @@ class WhatIfForecastTest {
         assertEquals(0, blocks(0, was))
     }
 
+    /** Astra's third review (656770076): at the same origin only a reading taken away can move the beginning. */
+    @Test fun `the oldest reading taken away at the same origin is not kept`() {
+        fun prepared(slots: IntRange) = MaskedForecastHistory.prepare(slots.map { GlucoseReading(now + it * step, 100 + it % 37, Trend.None) }, emptyList(), ForecastTherapy(), null, 288, 24)
+        assertEquals(30, after(prepared(0..359), 359, prepared(1..359), 359))
+        assertEquals(1, after(prepared(0..359), 359, prepared(0..360), 360), "a new reading alone still costs one block")
+    }
+
     @Test fun `what only time takes away costs one block`() {
         fun blocks(one: ForecastTensor, first: Int, basal: (Int) -> Float, moved: Long = 0, glucose: (Int) -> Float = { 100f + it % 37 }): Int {
             val c = contract("kronlstm"); val engine = Counting(); val stream = StreamForecast(c.stream!!, engine, decode())

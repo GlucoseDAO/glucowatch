@@ -200,12 +200,13 @@ internal class StreamForecast(private val contract: StreamContract, private val 
 
     /**
      * Whether the beginning is where it was, or later only by the time that went on since, and over slots that had no reading anyway. One slot more
-     * is the preparation's: it leaves out the first when that reading came a second late.
+     * is the preparation's, which leaves out the first when that reading came a second late; at the same origin the slots are the same ones, and nothing
+     * but a reading taken away moves the beginning.
      */
     private fun slid(left: Int, origin: Long): Boolean {
         fun slots(ms: Long) = (ms.toDouble() / ForecastFeatures.STEP).roundToInt()
         val before = slots(lastFirst - firstAt)
-        val explained = before + slots(origin - lastOrigin).coerceAtLeast(0) + 1
+        val explained = before + slots(origin - lastOrigin).coerceAtLeast(0) + if (origin != lastOrigin) 1 else 0
         return left <= explained || (explained until minOf(left, seen.size / CHANNELS)).all { seen[it * CHANNELS].isNaN() }
     }
 
