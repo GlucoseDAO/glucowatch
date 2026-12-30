@@ -8,7 +8,7 @@
 | Where | `phone/build.gradle.kts:103` (`implementation`), `app/build.gradle.kts:95` (`debugImplementation`) |
 | Read mark | 1.32.0 for the telemetry check and the release notes' telemetry and Android entries; the other entries of 1.29 to 1.32 are not read (2026-12-07) |
 | Newest published | 1.32.0, 2026-11-13 (GitHub release and Maven Central, read 2026-12-07) |
-| Last checked | 2026-12-07 |
+| Last checked | 2026-12-30 |
 
 ## What the repository uses
 
@@ -81,6 +81,26 @@ maintainer's to post.
 (2026-10-29) and 1.32.0 (2026-11-13): only their telemetry and Android/Java entries are read.
 The rest (operators, fixes, security entries that would argue for a bump) is still to read against
 what `onnx-inference/` uses.
+
+### 1.28.x patch releases: security fixes, no Android package (read 2026-12-30)
+
+Upstream kept a 1.28 line after the read mark: 1.28.2 (2026-09-03) and 1.28.3 (2026-10-02), GitHub
+releases. Maven Central's `onnxruntime-android` metadata, read 2026-12-30, lists 1.28.0 and then
+1.29.0: there is no 1.28.1, 1.28.2 or 1.28.3 Android package. No release newer than 1.32.0 exists
+(GitHub, read 2026-12-30).
+
+- 1.28.2: one Compile API serialization fix (#32303). Not used here.
+- 1.28.3: memory-safety and model-validation fixes in shape inference and graph loading: an
+  out-of-bounds read in `EmbedLayerNormalization` (#32610), a heap buffer overflow on packed sub-byte
+  buffers (#32611), out-of-bounds reads for Loop/Scan bodies with initializer inputs (#32609) and in
+  `ConvTransposeWithDynamicPads` / `getInputData` (#32679, #32681), hardened contrib-op shape
+  inference (#32607), and invalid graph structures rejected (#32633, #32641).
+
+What it touches here: the phone runs ONNX files the user imports (`docs/prediction.md`), so a
+crafted model reaches exactly the code 1.28.3 hardens. 1.28.0 lacks these fixes. Taking them means
+either an Android build of 1.28.3 from source (no telemetry, but a build F-Droid would have to
+reproduce) or a package from 1.29.0 on (telemetry, above). Neither is this seat's call; said to the
+lead and the builder on 2026-12-30.
 
 ## How to repeat the check
 
