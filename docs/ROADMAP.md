@@ -392,20 +392,6 @@ EU files use `;`, decimal commas and mmol/L.
    Decided (D63, Livia 656846720): the existing `Downloads/GlucoPhone/Raw` folders, granted once and read on opening,
    each read and import logged. Files the app downloads itself are already added. Nothing in the background.
 
-## RM40 — Storage on the phone: what takes space, and which raw files are safe to delete (2026-12-30, Livia, 656740094)
-
-**State:** done in 7ab6498 (astra cleared 656842364; emulator only, not on real files or hardware), residuals: none.
-Drawing approved by Livia (656799737), with reports and other output files listed too, each
-with its space, to delete by hand.
-**Owner:** builder
- Livia: "do somewhere a file storage space
-presentation so I know when to clean my dexcom and pump files and strava from raw since we would have archived
-everything". One screen lists the space each kind takes (stored tracks, downloaded CareLink and Clarity files, Strava
-originals, meal photos, reports) and marks each raw file whose rows are all in the store, so she can delete it. Nothing
-is deleted by the app (D19). Read on open only: no background work (her battery rule). Astra (656740428): space of
-the originals and of the app's archive are shown apart, and an original counts as safe to delete only when the app
-has checked that the store holds all of its rows and notes.
-
 ## RM41 — The phone's forecast runs far more than it should (2026-12-30, builder, 656740269)
 
 **State:** urgent; ETA 21:00 CET today.
