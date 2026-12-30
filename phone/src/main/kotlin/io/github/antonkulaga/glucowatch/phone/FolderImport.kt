@@ -18,9 +18,10 @@ import java.time.ZoneOffset
  * the storage screen comes to the front and never on a timer; each look, file and failure is a line in Share logs, without names of files.
  */
 internal class FolderImport(private val context: Context) {
-    /** Why a file is not added yet: nothing to compare it with, values that contradict the stored ones, or dates that can be read two ways. */
-    enum class Why { PERSON, CONTRADICTS, DATES }
-    data class Waiting(val file: ExportDownloadFolder.Csv, val why: Why)
+    /** Why a file is not added yet: nothing to compare it with, too little, values that contradict the stored ones, or dates that can be read two ways. */
+    enum class Why { PERSON, UNCLEAR, CONTRADICTS, DATES }
+    /** A question about [file]. The answer holds for the accounts and the folder it was asked for, [asked], and for no others. */
+    data class Waiting(val file: ExportDownloadFolder.Csv, val why: Why, val asked: String)
     data class Look(val added: Int, val waiting: List<Waiting>, val failed: Int, val at: Long)
 
     private val folder = ExportDownloadFolder(context)
@@ -29,21 +30,25 @@ internal class FolderImport(private val context: Context) {
     /** The date formats given for files that still wait for another answer. */
     private val formats = mutableMapOf<String, HistoricalCsv.DateOrder>()
 
-    /** Only the app's own folder in Downloads: a permission for any other folder is not used without a tap. */
-    fun ready(): Boolean = folder.tree()?.let { runCatching { DocumentsContract.getTreeDocumentId(it) }.getOrNull() }
-        ?.let { it == ROOT || it.startsWith("$ROOT/") } == true
+    /** Only the app's own Raw folder, or the GlucoPhone folder around it, of which only Raw is read: a permission for any other is not used without a tap. */
+    fun ready(): Boolean = tree().let { it == ROOT || it == RAW || it.startsWith("$RAW/") }
+    private fun tree() = folder.tree()?.let { runCatching { DocumentsContract.getTreeDocumentId(it) }.getOrNull() }.orEmpty()
+    private fun inside(file: ExportDownloadFolder.Csv) = runCatching { DocumentsContract.getDocumentId(file.uri) }.getOrNull()?.startsWith("$RAW/") == true
 
     /** The files belong to these connections and this CareLink login; another of either asks again. */
     private fun owner(settings: PhoneSettings) = "${history.accountKey(settings)}|${settings.reportPerson}"
+    private fun asked(owner: String) = "$owner|${tree()}"
+    private fun now() = asked(owner(PhoneSettingsStore(context).load()))
     private fun mark(file: ExportDownloadFolder.Csv) = Workout.digest(file.fingerprint.toByteArray()).take(16)
     private fun done(owner: String) = prefs.getStringSet("done-$owner", emptySet()).orEmpty()
     private fun finish(owner: String, file: ExportDownloadFolder.Csv) = prefs.edit().putStringSet("done-$owner", done(owner) + mark(file)).apply()
 
     /** The person said that the files of the folder are of the person whose history is on the phone. */
-    fun confirm() = prefs.edit().putBoolean("mine-${owner(PhoneSettingsStore(context).load())}", true).apply()
+    fun confirm(files: List<Waiting>) { val now = now(); if (files.all { it.asked == now }) prefs.edit().putBoolean("mine-$now", true).apply() }
     /** They are not, or are not wanted: the files stay where they are and are not asked about again. */
     fun leave(files: List<Waiting>) {
-        val owner = owner(PhoneSettingsStore(context).load())
+        val owner = owner(PhoneSettingsStore(context).load()); val now = asked(owner)
+        if (files.any { it.asked != now }) return
         prefs.edit().putStringSet("done-$owner", done(owner) + files.map { mark(it.file) }).apply()
         ExportDiagnostics.event(context, "folder_files_left_out", stage = "${files.size}")
     }
@@ -55,9 +60,9 @@ internal class FolderImport(private val context: Context) {
     suspend fun look(allow: Set<Waiting> = emptySet(), orders: Map<Waiting, HistoricalCsv.DateOrder> = emptyMap()): Look? = lock.withLock { withContext(Dispatchers.IO) {
         val settings = PhoneSettingsStore(context).load()
         if (settings.demo || !ready()) return@withContext null
-        orders.forEach { (waiting, order) -> formats[mark(waiting.file)] = order }
-        val owner = owner(settings); val seen = done(owner)
-        val all = try { folder.csvFiles(0) } catch (e: Exception) {
+        val owner = owner(settings); val now = asked(owner); val seen = done(owner)
+        orders.forEach { (waiting, order) -> if (waiting.asked == now) formats[now + mark(waiting.file)] = order }
+        val all = try { folder.csvFiles(0).filter(::inside) } catch (e: Exception) {
             ExportDiagnostics.event(context, "folder_read_failed", error = e); return@withContext Look(0, emptyList(), 1, System.currentTimeMillis())
         }
         val fresh = all.filter { mark(it) !in seen && folder.state(it) == ExportDownloadFolder.State.READY }
@@ -66,10 +71,10 @@ internal class FolderImport(private val context: Context) {
         for (file in fresh) {
             ensureActive()
             try {
-                val yes = allow.any { it.file == file }
-                when (val end = add(file, settings, owner, yes, formats[mark(file)])) {
+                val yes = allow.any { it.file == file && it.asked == now }
+                when (val end = add(file, settings, owner, now, yes, formats[now + mark(file)])) {
                     null -> added++
-                    is Why -> { waiting += Waiting(file, end); ExportDiagnostics.event(context, "folder_file_waits", bytes = file.size, fileKey = file.fingerprint, stage = end.name.lowercase()) }
+                    is Why -> { waiting += Waiting(file, end, now); ExportDiagnostics.event(context, "folder_file_waits", bytes = file.size, fileKey = file.fingerprint, stage = end.name.lowercase()) }
                     else -> { finish(owner, file); ExportDiagnostics.event(context, "folder_file_skipped", bytes = file.size, fileKey = file.fingerprint, stage = end.toString()) }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -81,7 +86,7 @@ internal class FolderImport(private val context: Context) {
     } }
 
     /** Null when it was added, a [Why] when it waits for the person, or words for why it is of no use. */
-    private fun add(file: ExportDownloadFolder.Csv, settings: PhoneSettings, owner: String, yes: Boolean, given: HistoricalCsv.DateOrder?): Any? {
+    private fun add(file: ExportDownloadFolder.Csv, settings: PhoneSettings, owner: String, now: String, yes: Boolean, given: HistoricalCsv.DateOrder?): Any? {
         val text = folder.read(file)
         val source = runCatching { HistoricalCsv.source(text) }.getOrNull() ?: return "neither a Dexcom nor a CareLink file"
         val portal = ExportPortal.entries.first { it.source == source }
@@ -97,7 +102,8 @@ internal class FolderImport(private val context: Context) {
             when (FileOwner.match(rows.filter { OriginalFile.day(it) in both }, both.flatMap { stored(settings, it) })) {
                 FileOwner.Match.SAME -> {}
                 FileOwner.Match.OTHER -> return Why.CONTRADICTS
-                FileOwner.Match.UNKNOWN -> if (!prefs.getBoolean("mine-$owner", false)) return Why.PERSON
+                FileOwner.Match.UNCLEAR -> return Why.UNCLEAR
+                FileOwner.Match.NOTHING -> if (!prefs.getBoolean("mine-$now", false)) return Why.PERSON
             }
         }
         check(owner(PhoneSettingsStore(context).load()) == owner) { "The connected accounts changed." }
@@ -116,6 +122,7 @@ internal class FolderImport(private val context: Context) {
 
     companion object {
         private const val ROOT = "primary:Download/GlucoPhone"
+        private const val RAW = "$ROOT/Raw"
         /** Days compared at most: five of them hold over a thousand readings. */
         private const val COMPARED = 5
         private val lock = Mutex()

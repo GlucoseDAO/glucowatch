@@ -17,28 +17,46 @@ class FileOwnerTest {
         FileOwner.match(curve(100, 3.0, ExportRow.SOURCE_DEXCOM_CLARITY), curve(100, 0.0, ExportRow.SOURCE_DEXCOM_SHARE)))
 
     @Test fun littleOrNothingInCommonSaysNothing() {
-        assertEquals(FileOwner.Match.UNKNOWN, FileOwner.match(curve(10, 0.0, ExportRow.SOURCE_DEXCOM_CLARITY), curve(10, 0.0, ExportRow.SOURCE_DEXCOM_SHARE)))
-        assertEquals(FileOwner.Match.UNKNOWN, FileOwner.match(curve(100, 0.0, ExportRow.SOURCE_DEXCOM_CLARITY), curve(100, 0.0, ExportRow.SOURCE_DEXCOM_SHARE, 86_400_000)))
-        assertEquals(FileOwner.Match.UNKNOWN, FileOwner.match(curve(100, 0.0, ExportRow.SOURCE_DEXCOM_CLARITY), emptyList()))
+        assertEquals(FileOwner.Match.UNCLEAR, FileOwner.match(curve(10, 0.0, ExportRow.SOURCE_DEXCOM_CLARITY), curve(10, 0.0, ExportRow.SOURCE_DEXCOM_SHARE)))
+        assertEquals(FileOwner.Match.NOTHING, FileOwner.match(curve(100, 0.0, ExportRow.SOURCE_DEXCOM_CLARITY), curve(100, 0.0, ExportRow.SOURCE_DEXCOM_SHARE, 86_400_000)))
+        assertEquals(FileOwner.Match.NOTHING, FileOwner.match(curve(100, 0.0, ExportRow.SOURCE_DEXCOM_CLARITY), emptyList()))
     }
 
-    @Test fun aPumpsSensorIsNotComparedWithADexcom() = assertEquals(FileOwner.Match.UNKNOWN,
+    @Test fun aPumpsSensorIsNotComparedWithADexcom() = assertEquals(FileOwner.Match.NOTHING,
         FileOwner.match(curve(100, 3.0, ExportRow.SOURCE_CARELINK), curve(100, 0.0, ExportRow.SOURCE_DEXCOM_SHARE)))
 
     @Test fun bolusesTellToo() {
         val own = listOf(0L to 4.2, 300L to 3.1, 600L to 6.0, 900L to 2.5).map { (at, u) -> bolus(day + at * m, u) }
         assertEquals(FileOwner.Match.SAME, FileOwner.match(own.map { it.copy(timeMillis = it.timeMillis + 40_000) }, own))
         assertEquals(FileOwner.Match.OTHER, FileOwner.match(own.map { it.copy(timeMillis = it.timeMillis + 100 * m, insulinU = it.insulinU!! + 1) }, own))
-        assertEquals(FileOwner.Match.UNKNOWN, FileOwner.match(own.take(2), own))
+        assertEquals(FileOwner.Match.UNCLEAR, FileOwner.match(own.take(2), own))
     }
 
     @Test fun whatAPumpGivesByItselfIsNoBolusToCompare() {
         val own = List(4) { bolus(day + it * 300 * m, 4.0 + it) }
-        assertEquals(FileOwner.Match.UNKNOWN, FileOwner.match(List(4) { bolus(day + it * 300 * m + 60 * m, .3, true) }, own))
+        assertEquals(FileOwner.Match.NOTHING, FileOwner.match(List(4) { bolus(day + it * 300 * m + 60 * m, .3, true) }, own))
     }
 
     @Test fun oneContradictionIsEnough() {
         val own = List(4) { bolus(day + it * 100 * m, 4.0 + it) }
         assertEquals(FileOwner.Match.OTHER, FileOwner.match(own + curve(100, 3.0, ExportRow.SOURCE_DEXCOM_CLARITY), own + curve(100, 0.0, ExportRow.SOURCE_DEXCOM_SHARE)))
     }
+
+    // The next four are astra's, from the review of 2026-12-30.
+    @Test fun aShortOverlapThatDisagreesIsNotNothing() = assertEquals(FileOwner.Match.UNCLEAR,
+        FileOwner.match(List(23) { reading(day + it * 5 * m, 200) }, List(23) { reading(day + it * 5 * m, 90) }))
+
+    @Test fun oneStoredBolusAnswersForOneOfTheFile() {
+        fun of(vararg doses: Pair<Long, Double>) = doses.map { (at, u) -> bolus(day + at * m, u) }
+        assertEquals(FileOwner.Match.UNCLEAR, FileOwner.match(of(0L to 1.0, 10L to 2.0, 11L to 2.0), of(0L to 1.0, 5L to 9.0, 10L to 2.0)))
+    }
+
+    @Test fun flatLinesProveNothing() {
+        fun flat(mgdl: Int) = List(24) { reading(day + it * 5 * m, mgdl) }
+        assertEquals(FileOwner.Match.UNCLEAR, FileOwner.match(flat(109), flat(100)))
+        assertEquals(FileOwner.Match.UNCLEAR, FileOwner.match(flat(100), flat(100)))
+    }
+
+    @Test fun oneStoredReadingAnswersForOneOfTheFile() = assertEquals(FileOwner.Match.UNCLEAR,
+        FileOwner.match(List(30) { reading(day + it * 5_000L, 100 + it % 3) }, listOf(reading(day + 60_000, 101))))
 }

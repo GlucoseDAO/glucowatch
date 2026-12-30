@@ -23,12 +23,12 @@ Workouts come in through **More → Workouts**, which also makes a report of sin
 The phone reads new Dexcom Clarity and CareLink CSV files from **Downloads/GlucoPhone/Raw** and the folders in it, which the app made itself. It looks when **Export** or **Storage** opens or comes back to the front. There is no timer and nothing runs in the background for this.
 
 - **Once:** allow the folder. Android opens it; tap **Use this folder**. A permission for another folder is used only while an export waits for its files, as before.
-- **Whose file it is.** A file is added by itself when its sensor readings or boluses agree with the stored ones of the same time. When there is nothing to compare, the app asks once whether the files of this folder are from the same person as the data on the phone; another account or CareLink login asks again. When the values contradict the stored ones, the app always asks. Files you leave out stay in the folder and are not asked about again.
+- **Whose file it is.** A file is added by itself when its sensor readings or boluses agree with the stored ones of the same time. When there is nothing to compare, the app asks once whether the files of this folder are from the same person as the data on the phone; another account or CareLink login asks again. When the values contradict the stored ones, or too few of the same time agree to tell, the app asks about that file each time. An answer holds only for the accounts and the folder it was asked for. Files you leave out stay in the folder and are not asked about again.
 - **Dates** that can be read as day/month or month/day are asked about, unless the format of your CareLink files is known.
 - **What it did** stands on the Export screen. Every look, added file, waiting file, skipped file and failure is a line in **Share logs**, without names of files, addresses or readings.
 - Nothing is copied, moved or deleted: the file stays where the browser saved it.
 
-The check compares up to five days that both have. It can miss a file of another person whose days do not overlap with yours after you said that the folder is yours.
+The check compares up to five days that both have. After you said that the folder is yours, a file with nothing to compare is added: one of other days, or with another kind of data than the stored one. Such a file of another person is not noticed.
 
 ## Historical downloads
 

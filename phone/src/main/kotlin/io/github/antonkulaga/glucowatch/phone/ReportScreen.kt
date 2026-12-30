@@ -203,7 +203,7 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
             val result = try { imports.look(allow, orders) } finally { slow.cancel() }
             if (result == null) { found.removeAllViews(); return@launch }
             if (result.added + result.failed + result.waiting.size > 0) news = null
-            lastLook.text = "Downloads/GlucoPhone was last read at ${java.time.LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))}: " +
+            lastLook.text = "Downloads/GlucoPhone/Raw was last read at ${java.time.LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))}: " +
                 if (result.added == 0) "nothing added." else "${files(result.added)} added."
             if (result.added > 0) { news = "Added ${files(result.added)} from your GlucoPhone folder."; look() }
             if (result.failed > 0) news = listOfNotNull(news, "${files(result.failed)} could not be read. Share logs says why.").joinToString(" ")
@@ -219,12 +219,14 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
         val new = "${waiting.size} new ${if (waiting.size == 1) "file" else "files"} in your GlucoPhone folder"
         addView(text(when (why) {
             FolderImport.Why.PERSON -> "$new. Are the files in this folder from the same person as the data on this phone?"
+            FolderImport.Why.UNCLEAR -> "$new: too little of ${if (waiting.size == 1) "it" else "them"} matches the data on this phone to tell whose ${if (waiting.size == 1) "it is" else "they are"}. The same person?"
             FolderImport.Why.CONTRADICTS -> "$new: the values do not match the data on this phone. ${if (waiting.size == 1) "It" else "They"} may be another person's."
             FolderImport.Why.DATES -> "$new: is the first number of a date the day or the month?"
         }, 16f, Brand.TEXT))
         fun answer(label: String, main: Boolean, act: () -> Unit) = addView(button(label, main) { if (finding?.isActive != true) act() })
         when (why) {
-            FolderImport.Why.PERSON -> { answer("Yes, add them", true) { imports.confirm(); find() }; answer("No, leave them out", false) { imports.leave(waiting); find() } }
+            FolderImport.Why.PERSON -> { answer("Yes, add them", true) { imports.confirm(waiting); find() }; answer("No, leave them out", false) { imports.leave(waiting); find() } }
+            FolderImport.Why.UNCLEAR -> { answer("Same person, add", true) { find(waiting.toSet()) }; answer("Leave out", false) { imports.leave(waiting); find() } }
             FolderImport.Why.CONTRADICTS -> { answer("Leave out", true) { imports.leave(waiting); find() }; answer("Same person, add anyway", false) { find(waiting.toSet()) } }
             FolderImport.Why.DATES -> { answer("Day first: 31/12", true) { find(orders = waiting.associateWith { HistoricalCsv.DateOrder.DAY_FIRST }) }
                 answer("Month first: 12/31", false) { find(orders = waiting.associateWith { HistoricalCsv.DateOrder.MONTH_FIRST }) } }
