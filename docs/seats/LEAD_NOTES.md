@@ -590,3 +590,4 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
 - 2026-12-30 17:54 CET: alarm fix merged c3c2a86 (astra 656884267). Folder import 75747c7 still held (five-day limit).
 - 2026-12-30 18:00 CET: Anton (656886696): never limit history to recent days; D64 written; Livia told by DM (656886967); builder removes COMPARED=5.
 - 2026-12-30 18:33 CET: folder import merged b971f5b (astra 656890220). Roadmap: export screen (54ca484, f37a7e7, b971f5b), forecast runs (f370795), ISF/ICR (458fd8c) and ONNX (69790af) removed as done. 0.1.52 candidate complete; Livia's release word pending.
+- 2026-12-30 19:29 CET: Livia said release (656920720); builder asked to publish 0.1.52 from 9fa161a. Check gh (not draft, Latest, 7 files, both tags) then tell Livia.
