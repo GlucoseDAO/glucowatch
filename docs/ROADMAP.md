@@ -409,3 +409,15 @@ Livia's six points, in her words where they decide:
 Export log, 31 Dec 01:07 to 01:11: Clarity import accepted, then "checking rows: 270738 rows" at 231 MB and
 OutOfMemoryError at 254 of 256 MB; no report. Fix: the row check reads the stored history one day at a time (D64: the
 whole history, bounded memory), tested on a history of her size with a 256 MB heap; astra reviews; urgent 0.1.53.
+Livia (657024665): the report screen shows where it is, for example "checking day 12 of 30" and "writing the PDF, day
+12 of 30", in the existing steps (a screenshot to her before landing, D28). Anton (657024691) asked for streaming, as a
+lazy frame does: that is the fix, by Kotlin sequences over the day files, with no new library.
+
+## RM45 — The stored history in TsFile instead of one gzipped JSON file per day (2026-12-31, Anton, 657024691)
+
+**State:** after RM44.
+**Owner:** builder
+Anton asked whether the IoT format is more efficient. TsFile (org.apache.tsfile, already in core/ for dense signals)
+could make the per-day history smaller and faster to read. Measure first on a history of Livia's size: size on disk,
+time and peak memory to read 30 and 180 days, against the JSON files; migrate existing files only if it wins, losslessly.
+Logs stay CSV (small, read by people).
