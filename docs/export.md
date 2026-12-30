@@ -19,6 +19,14 @@ GlucoPhone exports from **More → Export data**. Everything is chosen on one sc
 
 Workouts come in through **More → Workouts**, which also makes a report of single workouts. See [Workout imports](workouts.md).
 
+**Days saved under earlier settings.** The history belongs to the connected sources, so changing one (reading Dexcom from the G6 app's notifications instead of your login, handing CareLink to the watch, another login) starts a new one. When **Export** or **Storage** opens, the app looks for days that this phone saved before such a change:
+
+- Days whose readings or boluses agree with the present ones of the same time are added by themselves.
+- When there is nothing or too little to compare, the Export screen asks once whether these days are yours, with their dates.
+- Days that contradict the present ones are never added without your word. They, and days you left out, stay under **More options → Days saved under earlier settings**.
+
+The days are copied: the earlier files stay on the phone as they were. Corrections and deletions made in the earlier history come with them, and what you deleted from the present one stays deleted. **Share logs** says how many days each earlier history has, from when to when, without accounts, addresses or readings.
+
 ## The GlucoPhone folder
 
 The phone reads new Dexcom Clarity and CareLink CSV files from **Downloads/GlucoPhone/Raw** and the folders in it, which the app made itself. It looks when **Export** or **Storage** opens or comes back to the front. There is no timer and nothing runs in the background for this.
@@ -271,7 +279,7 @@ Known archived activity intervals may appear as `activity_context` start rows ev
 **Check the files now** reads every downloaded original again and looks for each of its rows in the history the app reads for the connected accounts. It runs only on a tap.
 
 - **✓** every row the app reads from the file is in the history. For CareLink that includes the set ISF and ICR, basal rates and alarms.
-- **!** some rows are not, with their number. One cause: up to 0.1.51 the history kept only one of two different alarms that the pump wrote in the same second. Adding the file again brings the other. Another: the file belongs to other accounts than the connected ones, or was read in another time zone.
+- **!** some rows are not, with their number. One cause: up to 0.1.51 the history kept only one of two different alarms that the pump wrote in the same second. Adding the file again brings the other. Up to 0.1.52 the same held for two active insulin values or two pump stops of one second, and for active insulin the check missed it: it showed ✓. Another: the file belongs to other accounts than the connected ones, or was read in another time zone.
 - **?** the file could not be compared: its dates fit both day / month and month / day, it is a whole Strava archive, or the app keeps another file of the same workout.
 
 A tick holds only while the days it was compared with stay as they were: after an import or a new reading in those days the file says that your history changed since the check. **Delete** does not rely on the tick. It compares the file with your history again before it asks, and once more at the last tap; if the file, the accounts or the answer changed meanwhile, nothing is deleted.
