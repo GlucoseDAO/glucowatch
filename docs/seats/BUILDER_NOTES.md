@@ -2040,3 +2040,20 @@ Replaces the "waits on Livia" and report-screen points of 03:05 and 05:03.
 - **Draft release `test-0.1.50-1`** (the test version for Livia) is superseded and can go.
 - **Known, for later:** the repeated hour in Clarity files when the clocks go back; a sensor put on in the middle of the first requested day is asked for again; the app cannot
   tell whose file a hand import is; the lead's branch cleanup (655612086), now also `feat/meal-time`, `fix/one-download`, `feat/report-screen`.
+
+## State on 2026-12-30, 13:15 CET: four branches in review after Livia's comments on 0.1.51
+
+0.1.51 is out. Livia's 30 December comments became four branches, none merged; `main` only through the lead, after gluco-astra passes each.
+
+| Branch (worktree of the same end) | What | State |
+|---|---|---|
+| `fix/watch-reconnect` | the phone asks for the watch again after a gap | passed by astra (656760107), start checked on the emulator; two real devices and battery not checked; ready for the lead |
+| `fix/report-simple` | the export plan (D57, D62), Clarity notes, percent and letters | astra's hold 656763734 / 656768718: notes told apart by content, only the in-app page's file says what Clarity has, account change during a restore |
+| `fix/forecast-once` | the forecast reads one block, not two weeks (RM41) | astra's hold 656770076: a reading taken away at the same origin; not measured: accuracy, phone battery |
+| `feat/all-insulin` | ISF by the 1800 rule, ICR from food zones (RM42, D58, D60, D61) | astra's hold 656769679: no number without an unbroken pump record, nothing assumed after an open stop, two boluses are two meals; pictures with Livia (656770619) |
+
+- `try/forecast-real` (worktree `forecast-real`) replays a real record; local only, never pushed; remove when `fix/forecast-once` lands.
+- Emulator scripts are in `$DATA_ROOT/jobs/export-fail/`: `bg.sh BRANCH OUT TASKS` builds, `queue.sh JOB OUT SCRIPT...` runs them after it. A shared file stands for the site's own only with `--ez fromSite true` (debug builds); `--es restoreSwitch NAME` holds the read of a saved report for 8 s and saves that login meanwhile (`s_restore.py`).
+- To say to Livia with the next picture: "will usually come out lower" (656770619) was too strong; it is another number, not always a lower one.
+- After these: the storage screen (drawing 656758340, waits for Livia), then ONNX Runtime 1.32.0 (RM43, D59).
+- A release only on a maintainer's word; the next is code 57, 0.1.52.
