@@ -2,6 +2,7 @@ package io.github.antonkulaga.glucowatch.data
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -25,10 +26,17 @@ import kotlinx.coroutines.launch
 class RefreshReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
+        // Android tells it when Bluetooth connects: no timer of ours. It is of use only while the watch waits after failed tries.
+        val back = intent.action == BluetoothDevice.ACTION_ACL_CONNECTED
+        if (back) {
+            val device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
+            if (!GlucoseRepository(app).phoneIsBack(device.address)) return
+            Log.i(TAG, "Bluetooth is back to the phone: asking it now")
+        }
         val pending = goAsync()
         scope.launch {
             try {
-                refreshNow(app, intent.action?.substringAfterLast('.')?.lowercase() ?: "alarm")
+                refreshNow(app, if (back) "reconnected" else intent.action?.substringAfterLast('.')?.lowercase() ?: "alarm")
             } finally {
                 pending.finish()
             }

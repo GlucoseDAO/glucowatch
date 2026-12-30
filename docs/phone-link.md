@@ -127,6 +127,12 @@ the dashboard is hidden. Glucose older than ten minutes is grey and labelled **S
 successful request does not make an old reading current. The watch waits up to 45 s for an
 answer, which is enough for a Dexcom or Nightscout round trip.
 
+After failures in a row the watch waits longer between tries, up to 15 minutes. When Android reports that the paired phone's
+Bluetooth connection is back (`ACL_CONNECTED`), the watch asks at once instead of waiting that out: at most every five minutes, and not for a
+connection it opened itself. There is no timer or polling for it, and nothing in the link looks at whether Android has an active network: the
+`network` column of the refresh log is only a label, and an exchange over Bluetooth works with "none" in it. Why a phone in range sometimes
+does not answer is not known. This shortens the wait afterwards. Checked by unit tests of the rule, not yet between two real devices.
+
 The phone holds a partial wake lock from the moment it accepts a watch's connection until its answer is written,
 at most a minute (`WAKE_LOCK`). Without it a phone in doze accepted the request and then slept: in one person's
 refresh logs of 24 Dec 2026, in 140 of the watch's 158 "GlucoPhone did not answer" failures the phone did answer,
