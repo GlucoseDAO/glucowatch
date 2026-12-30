@@ -793,3 +793,13 @@ basal before the midpoint going to the earlier meal and after it to the later on
 **D59 as built** (lead, 2026-12-30, on the builder's question 656831619): the telemetry provider is removed from both
 the full and the F-Droid build, so one tested tree serves both. Anton's "for full release we do not care" allows either;
 one tree means one set of checks and no telemetry difference between builds. Built on `feat/onnx-132` (7fd470e).
+
+## D63 — Downloaded files are read from the existing GlucoPhone folders (2026-12-30)
+
+Livia (656846720), on the RM39 point 7 pick: "we DO have folders for glucophone - they were created a long time ago - use
+those not generic downloads or documents folders". The phone reads new CSVs from `Downloads/GlucoPhone/Raw` and its
+category subfolders, which the app already writes to and already asks for in Workouts → Import; the person points the
+browser's downloads there. Granted once, read when the export or storage screen opens; nothing in the background (her
+battery rule). Rejected: "all files" access (broad, refused by Play) and the generic Downloads or Documents folders.
+She also asked for "ways to track stuff happening in the background": each read of the folder and each import writes a
+line to the log that Share logs sends.

@@ -388,10 +388,9 @@ EU files use `;`, decimal commas and mmol/L.
    does not show Bluetooth was lost). Our part: after four failures the watch waits 15 minutes. Fix: one try when
    Bluetooth reconnects, no new polling or timer; test with no active network but a working watch socket. ETA 18:00.
 7. No "Add downloaded files" button (Livia, 656799404: "The adding should be automatically"). Astra (656799965):
-   from Android 11 the folder picker cannot grant the whole Downloads folder, where a browser saves by default. Waits
-   on Livia's pick (lead's question, this item's reply): a folder of the app's under Downloads, granted once and read
-   on opening (default); "all files" access (reads Downloads itself; a broad permission Play refuses); or the button
-   kept as one tap into Downloads. Files the app downloads itself are already added. Nothing in the background.
+   from Android 11 the folder picker cannot grant the whole Downloads folder, where a browser saves by default.
+   Decided (D63, Livia 656846720): the existing `Downloads/GlucoPhone/Raw` folders, granted once and read on opening,
+   each read and import logged. Files the app downloads itself are already added. Nothing in the background.
 
 ## RM40 — Storage on the phone: what takes space, and which raw files are safe to delete (2026-12-30, Livia, 656740094)
 
