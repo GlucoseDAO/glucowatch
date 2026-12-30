@@ -580,3 +580,4 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
 - 2026-12-30: Livia chose all insulin counts (656746615) -> D58 (amends D52), RM42 decided, legend added. Her pump's set ISF/ICR are not on this machine (only on her phone, from CareLink's CSV report); asked her for them.
 - 2026-12-30: ONNX 1.28.3 security fixes (correspondence 656748722) -> RM43, asked Anton in human decisions (656749540), default stay on 1.28.0. Livia: rule-of-thumb lines off by default (RM42).
 - 2026-12-30: Anton decided ONNX (656751148): D59, 1.32.0 as is in full build, telemetry stripped for F-Droid tag if checks pass. RM43 to builder.
+- 2026-12-30 14:07 CET: merged watch reconnect f37a7e7, forecast fix f370795 (RM41), analysis 458fd8c (RM42). Report branch last, astra waits on its tests. Status to Livia 656797891. Next: land report, then tell Livia 0.1.52 is ready; release on her word.
