@@ -5,5 +5,7 @@
         <!-- Screenshot/development adb extras are available only in debug builds. -->
         <activity android:name=".ui.SettingsActivity"
             android:exported="true" tools:replace="android:exported" />
+        <!-- ONNX Runtime's package starts a telemetry sender with the app, before any code of ours: never here (D59). -->
+        <provider android:name="ai.onnxruntime.TelemetryInitializer" android:authorities="${applicationId}.onnxruntime_telemetry_initializer" tools:node="remove" />
     </application>
 </manifest>
