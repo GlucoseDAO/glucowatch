@@ -141,7 +141,7 @@ internal class StorageScreen(activity: Activity, private val scope: CoroutineSco
                         addView(LinearLayout(activity).apply {
                             orientation = LinearLayout.VERTICAL
                             addView(text(item.name, 15f, Brand.TEXT))
-                            addView(text("${size(item.size)} · ${DayWords.day(Instant.ofEpochMilli(item.modified).atZone(ZoneId.systemDefault()).toLocalDate())}", 14f))
+                            addView(text("${size(item.size)} · ${Instant.ofEpochMilli(item.modified).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))}", 14f))
                             state?.let { (words, color) -> addView(text(words, 14f, color)) }
                             if (!item.own) addView(text("Another app saved it: delete it in Android's Files app.", 14f))
                         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

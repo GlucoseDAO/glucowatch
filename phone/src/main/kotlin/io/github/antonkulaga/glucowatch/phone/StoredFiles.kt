@@ -107,7 +107,7 @@ internal class StoredFiles(private val context: Context) {
         val source = HistoricalCsv.source(text)
         val order = HistoricalCsv.inferDateOrder(text) ?: learned ?: return Verdict(null, "its dates can be read as day / month or month / day")
         val missing = OriginalFile.missing(HistoricalCsv.parse(text, source, ZoneId.systemDefault(), order, every = true), stored)
-        return Verdict(missing.size, missing.firstOrNull()?.let { "the first is of ${DayWords.day(java.time.Instant.ofEpochMilli(it.timeMillis).atZone(ZoneId.systemDefault()).toLocalDate())}" }.orEmpty())
+        return Verdict(missing.size, missing.firstOrNull()?.let { "the first is of ${java.time.Instant.ofEpochMilli(it.timeMillis).atZone(ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", java.util.Locale.getDefault()))}" }.orEmpty())
     }
 
     private fun workout(item: Item, store: WorkoutStore): Verdict {
