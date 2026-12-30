@@ -751,3 +751,17 @@ only if the built APK has no telemetry component, the app still runs models on t
 and F-Droid's scanner passes. Otherwise the F-Droid build stays on 1.28.0 and the owner is told. Rejected: staying on
 1.28.0 everywhere (no fixes), and building 1.28.3 from source (a large native build F-Droid must repeat). Amends the
 "stays at 1.28.0" line of AGENTS.md once it lands. Built by the builder under RM43.
+
+## D60 — ICR from food zones: a meal's carbs over its bolus and the basal from 3 h before to 3 h after (2026-12-30)
+
+Livia (maintainer, message 656752322): "compute icr based on food areas. For a meal take the effect of insulin logged
+in bolus plus 3h before and 3h after for basal including changes. Compute these food areas whenever food appears.
+Per multiple days you average the result for a single number, per day you average the food zones" (typos corrected).
+
+Decided: every logged meal opens a food zone from 3 h before it to 3 h after it. Its ICR is the meal's carbs divided by
+the insulin of the zone: the meal's bolus plus all basal delivered in the zone, temporary basals and stops included
+(D58). A day's ICR is the mean of its zones; a span of several days gives one number, the mean of its days. The
+lead's choices where she did not say, told to her and reversible on her word: zones that overlap (meals less than 6 h
+apart) merge into one zone, their carbs and insulin summed, so no unit is counted twice; a zone whose delivered
+insulin is not known gives no number. Rejected: the response-based meal ICR (glucose change through the pump's ISF),
+which leaned on the pump's settings. Built by the builder under RM42.

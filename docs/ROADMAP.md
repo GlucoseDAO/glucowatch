@@ -429,6 +429,8 @@ to a reading.
    (Livia, 656750101), beside the meal ICR and the pump's setting, with its limits on screen (right only when every
    meal was logged; lower than a meal ICR because basal is in it). No ISF or ICR is filled in from an insulin brand
    (astra, 656749836: no official chart).
+7. The meal ICR is D60's food zones: carbs over the meal's bolus plus basal delivered from 3 h before to 3 h after,
+   overlapping zones merged; per day the mean of its zones, over several days the mean of the days (Livia, 656752322).
 5. The computed ISF and ICR never fall back to the pump's set values (astra, 656747031: the meal calculation can use
    the pump's ISF today), so the comparison with the pump is independent.
 
