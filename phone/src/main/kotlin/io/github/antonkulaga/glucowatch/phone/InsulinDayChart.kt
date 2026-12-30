@@ -14,7 +14,9 @@ import java.util.Locale
 internal class InsulinDayChart(context: android.content.Context,private val points: List<InsulinResponse.Estimate>,private val panels: List<Panel>,
     private val changes: List<BasalSpan>,private val from: Long,private val until: Long,private val zone: ZoneId): View(context) {
     /** [value] picks the single measurements to draw; null in the basal's panel. */
-    class Panel(val name: String,val unit: String,val set: List<Double?>,val measured: List<DayLines.Band?>,val value: ((InsulinResponse.Estimate)->Double?)?,val none: String) {
+    class Panel(val name: String,val unit: String,val set: List<Double?>,val measured: List<DayLines.Band?>,val value: ((InsulinResponse.Estimate)->Double?)?,val none: String,
+        /** The ISF of the 1800 rule ([InsulinDays]), a dotted line. */
+        val rule: Double?=null) {
         /** Whether any part of the day has both a measured value and what was set. */
         val comparable=measured.indices.any { i->measured[i]!=null&&((if(value==null)measured[i]?.beside else set[i])?:0.0)>0 }
         val callout=(if(value==null)DayLines.biggestDelivered(measured) else DayLines.biggest(measured,set))?.text(set.size)
@@ -37,7 +39,7 @@ internal class InsulinDayChart(context: android.content.Context,private val poin
             val set=panel.set;val part=24f/set.size
             // The lines decide the scale. A few far-off estimates must not press them against the axis: they stand at the top edge, and are counted.
             val sorted=these.map(::of).sorted()
-            val lines=(set.filterNotNull()+panel.measured.mapNotNull {it?.mid}+listOfNotNull(sorted.getOrNull(sorted.size*3/4))).maxOrNull()
+            val lines=(set.filterNotNull()+panel.measured.mapNotNull {it?.mid}+listOfNotNull(panel.rule,sorted.getOrNull(sorted.size*3/4))).maxOrNull()
             val all=(listOfNotNull(lines)+sorted+panel.measured.mapNotNull {it?.high}+spans.mapNotNull {it.delivered}).maxOrNull()
             val max=if(all==null||all<=0)1.0 else if(lines!=null&&lines>0&&all>lines*2)lines*1.6 else all*1.12
             fun y(v: Double)=bottom-(bottom-top)*(v/max).coerceAtMost(1.0).toFloat()
@@ -76,7 +78,6 @@ internal class InsulinDayChart(context: android.content.Context,private val poin
                     val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=Brand.MUTED;if(p.provisional) {style=Paint.Style.STROKE;strokeWidth=1.1f*d}}
                     if(p.basalAboveU<.05&&p.basalBelowU<.05) {
                         c.drawCircle(px,py,2.5f*d,paint)
-                        if(p.basalUnknown)c.drawText("?",px+4*d,py-3*d,words(Brand.MUTED,11f))
                     } else { val up=if(p.basalNetU>=0)-1 else 1
                         c.drawPath(Path().apply {moveTo(px,py+up*r);lineTo(px-r,py-up*r*.8f);lineTo(px+r,py-up*r*.8f);close()},paint) }
                 }
@@ -90,6 +91,7 @@ internal class InsulinDayChart(context: android.content.Context,private val poin
                     c.drawLine(x(hour(a)),y(rate),x(if(stop==midnight)24f else hour(stop)),y(rate),line(Brand.MUTED,2f));a=stop
                 }
             }
+            panel.rule?.let { c.drawPath(Path().apply {moveTo(left,y(it));lineTo(right,y(it))},rule(d)) }
             runs(measured).forEach { run->
                 val path=Path()
                 run.forEach { i->val py=y(measured[i]!!.mid)
@@ -122,4 +124,27 @@ internal class InsulinDayChart(context: android.content.Context,private val poin
             }
         }
     }
+}
+
+private fun rule(d: Float)=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=Brand.MUTED;style=Paint.Style.STROKE;strokeWidth=1.6f*d;strokeCap=Paint.Cap.ROUND;pathEffect=DashPathEffect(floatArrayOf(.1f*d,5*d),0f)}
+
+/** The key above the graphs: each mark as it is drawn, with what it stands for (Livia, 2026-12-30: "so I don't wonder what the circle is"). */
+internal fun insulinLegend(context: android.content.Context): android.widget.LinearLayout = android.widget.LinearLayout(context).apply {
+    orientation=android.widget.LinearLayout.VERTICAL;val d=resources.displayMetrics.density
+    fun key(said: String,draw: (Canvas,Float,Float,(Boolean)->Paint)->Unit) = addView(android.widget.LinearLayout(context).apply {
+        gravity=android.view.Gravity.CENTER_VERTICAL;setPadding(0,(2*d).toInt(),0,(2*d).toInt())
+        addView(object: View(context) {
+            override fun onDraw(c: Canvas) { draw(c,width/2f,height/2f) {hollow->Paint(Paint.ANTI_ALIAS_FLAG).apply {color=Brand.MUTED;if(hollow) {style=Paint.Style.STROKE;strokeWidth=1.1f*d}}} }
+        },android.widget.LinearLayout.LayoutParams((44*d).toInt(),(20*d).toInt()))
+        addView(android.widget.TextView(context).apply {text=said;textSize=14f;setTextColor(Brand.TEXT);setPadding((10*d).toInt(),0,0,0)},android.widget.LinearLayout.LayoutParams(0,-2,1f))
+    })
+    fun line(color: Int,width: Float,dash: PathEffect?=null)=Paint(Paint.ANTI_ALIAS_FLAG).apply {this.color=color;style=Paint.Style.STROKE;strokeWidth=width*d;pathEffect=dash}
+    fun Canvas.across(y: Float,p: Paint)=drawPath(Path().apply {moveTo(2*d,y);lineTo(42*d,y)},p)
+    key("Set in the pump") {c,_,y,_->c.across(y,line(Brand.MUTED,2.6f,DashPathEffect(floatArrayOf(7*d,5*d),0f)))}
+    key("From your data: the middle value of that hour, or the basal that ran on average") {c,_,y,_->c.across(y,line(Brand.TEXT,2.6f))}
+    key("The middle half of your days, boluses or meals") {c,_,y,_->c.drawRect(2*d,y-7*d,42*d,y+7*d,Paint().apply {color=Brand.TEXT;alpha=46})}
+    key("ISF by the 1800 rule") {c,_,y,_->c.across(y,rule(d))}
+    key("Circle: one estimate, after one bolus or meal. Hollow: still changing") {c,x,y,paint->c.drawCircle(x-8*d,y,3.2f*d,paint(false));c.drawCircle(x+8*d,y,3.2f*d,paint(true))}
+    key("The same, while the basal ran above ▲ or below ▼ the pump's pattern") {c,x,y,paint->
+        for(up in listOf(-1,1)) {val at=x+up*8*d;val r=4.5f*d;c.drawPath(Path().apply {moveTo(at,y+up*r);lineTo(at-r,y-up*r*.8f);lineTo(at+r,y-up*r*.8f);close()},paint(false))} }
 }

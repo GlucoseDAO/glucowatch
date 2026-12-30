@@ -58,9 +58,12 @@ internal object ReleaseCheckData {
             val mgdl=if(t<meal)250-100*InsulinResponse.effect(i*5.0) else 150.0
             GlucoseReading(t,mgdl.toInt(),Trend.None) }
         val window=ExportWindow(LatestDevice.MINIMED_PUMP,day.minusDays(1),day,day,day,allowIncomplete=true)
-        return GlucoseReport.build(readings,listOf(Treatment(start,insulin=2.0),Treatment(meal,insulin=6.0),Treatment(meal,carbs=60.0)),"Synthetic response fixture",zone,window=window,events=events)
+        return GlucoseReport.build(readings,listOf(Treatment(start,insulin=2.0),Treatment(meal,insulin=6.0),Treatment(meal,carbs=60.0)),"Synthetic response fixture",zone,window=window,events=events).copy(pumpRecord=WHOLE)
     }
 }
+
+/** Made-up data has no file to come from: its record is unbroken by definition. */
+internal val WHOLE=listOf(Long.MIN_VALUE..Long.MAX_VALUE)
 
 class LiveAnalysisPreviewActivity : InsulinAnalysisActivity() {
     override fun owner() = ""
@@ -70,10 +73,10 @@ class LiveAnalysisPreviewActivity : InsulinAnalysisActivity() {
         val file=getExternalFilesDir(null)?.resolve("analysis.json")
         if(file?.exists()==true) {
             val rows=ExportLog.decode(file.readText());val glucose=rows.mapNotNull(ExportRow::toReading)
-            return Sample(InsulinResponse.analyse(rows,glucose,now),glucose.maxOfOrNull {it.timeMillis},"Record from a file",null,rows,glucose)
+            val record=DayCoverage.pumpRecord(rows,listOfNotNull(DayCoverage.fileSpan(rows.filter {it.source==ExportRow.SOURCE_CARELINK})));val response=InsulinResponse.analyse(rows,glucose,now,record);return Sample(response,glucose.maxOfOrNull {it.timeMillis},"Record from a file",null,rows,glucose,daily=daily(rows,response,now,record))
         }
         val f=ReleaseCheckData.fixture()
-        return Sample(InsulinResponse.analyse(f.events,f.readings),f.readings.last().timeMillis,"Synthetic CGM and pump - not personal data",null,f.events,f.readings)
+        return Sample(InsulinResponse.analyse(f.events,f.readings,record=WHOLE),f.readings.last().timeMillis,"Synthetic CGM and pump - not personal data",null,f.events,f.readings)
     }
 }
 
@@ -118,7 +121,7 @@ class AnalysisOwnerCheckActivity : InsulinAnalysisActivity() {
         // The pump's ratios set for every hour, so the page shows one beside each point.
         val set = (0..23).map { ExportRow(now - it * 3_600_000L, ExportRow.SOURCE_CARELINK, "pump_therapy_settings", pumpIsfMgdlPerU = 55.0, pumpIcrGPerU = 12.0) }
         val rows = (fixture.events.map { it.copy(timeMillis = it.timeMillis + move) } + set).sortedBy { it.timeMillis }; val readings = fixture.readings.map { it.copy(timeMillis = it.timeMillis + move) }
-        return Sample(InsulinResponse.analyse(rows, readings, now), readings.last().timeMillis, "Made-up first account", null, rows, readings, of)
+        return Sample(InsulinResponse.analyse(rows, readings, now, WHOLE), readings.last().timeMillis, "Made-up first account", null, rows, readings, of)
     }
     override suspend fun olderSettings(now: Long) = answer(true) to emptyList<ExportRow>()
 

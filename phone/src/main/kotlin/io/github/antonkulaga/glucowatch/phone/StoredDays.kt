@@ -43,7 +43,8 @@ internal class StoredDays(private val context: Context) {
         )
     }
 
-    private fun files(settings: PhoneSettings, portal: ExportPortal): List<LongRange> =
+    /** The time each added file of [portal] covers. */
+    fun files(settings: PhoneSettings, portal: ExportPortal): List<LongRange> =
         prefs.getStringSet(key(settings, portal), emptySet()).orEmpty().mapNotNull { text ->
             val (from, until) = text.split("..").map { it.toLongOrNull() }.takeIf { it.size == 2 } ?: return@mapNotNull null
             if (from == null || until == null) null else from..until

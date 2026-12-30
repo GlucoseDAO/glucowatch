@@ -56,13 +56,20 @@ data class DayCoverage(val day: LocalDate, val sensor: SourceDay, val pump: Sour
         /** The days from [first] to [last]. Rows from just outside them are used too, so a run that crosses midnight covers both sides. */
         fun of(rows: List<ExportRow>, first: LocalDate, last: LocalDate, zone: ZoneId, pumpFiles: List<LongRange> = emptyList()): List<DayCoverage> {
             val sensor = runs(sensorTimes(rows), READING_MS) { a, b -> b - a <= RUN_MS }
-            val pump = runs(pumpTimes(rows), 0) { a, b -> b - a <= LIVE_SILENCE_MS || b - a <= PUMP_SILENCE_MS && pumpFiles.any { a in it && b in it } }
+            val pump = pumpRecord(rows, pumpFiles)
             return generateSequence(first) { it.plusDays(1) }.takeWhile { it <= last }.map { day ->
                 val from = day.atStartOfDay(zone).toInstant().toEpochMilli()
                 val until = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
                 DayCoverage(day, within(sensor, from, until), within(pump, from, until))
             }.toList()
         }
+
+        /**
+         * The stretches in which the pump's record is unbroken. Only there does silence mean that nothing else was given: one basal rate at
+         * midnight and no other event says nothing of the day after it (astra's review, 2026-12-30).
+         */
+        fun pumpRecord(rows: List<ExportRow>, pumpFiles: List<LongRange> = emptyList()): List<LongRange> =
+            runs(pumpTimes(rows), 0) { a, b -> b - a <= LIVE_SILENCE_MS || b - a <= PUMP_SILENCE_MS && pumpFiles.any { a in it && b in it } }
 
         /** The time one file covers: from its first event to its last, whatever dates were asked for. */
         fun fileSpan(rows: List<ExportRow>): LongRange? = if (rows.isEmpty()) null else rows.minOf { it.timeMillis }..rows.maxOf { it.timeMillis }
