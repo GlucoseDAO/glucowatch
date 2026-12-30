@@ -21,7 +21,10 @@ The adapter turns telemetry off on the environment before any session
 
 ### Breaks us: every Android package after 1.28.0 ships telemetry (checked 2026-12-07)
 
-**Do not bump past 1.28.0 as the package stands.** The check `docs/prediction.md` asks for, run on
+**Decided 2026-12-30 (`docs/DECISIONS.md` D59, [25bcc43](https://github.com/GlucoseDAO/glucowatch/commit/25bcc43)):
+both builds move to 1.32.0 for the 1.28.3 security fixes below; the F-Droid build removes the telemetry provider and
+its two permissions, and ships only once the built APK is checked free of them and the forecast still runs.** Until
+that lands, 1.28.0 stays. The check `docs/prediction.md` asks for, run on
 each Android package on Maven Central after the one in use:
 
 | Version | Manifest | Classes | SHA-1 of the `.aar` |
