@@ -152,6 +152,7 @@ class PhoneConnection(context: Context) {
         }
         activeSocket.set(socket)
         val steps = LinkTiming(SystemClock::elapsedRealtime).also { timing = it }
+        running.incrementAndGet()
         // RFCOMM sockets have no timeouts of their own: closing the socket ends a blocked connect or read.
         val watchdog = Timer("phone-link", true).apply { schedule(timeoutMs) { runCatching { socket.close() } } }
         try {
@@ -163,6 +164,7 @@ class PhoneConnection(context: Context) {
             throw IOException("Allow Nearby devices for GlucoWatch in Settings")
         } finally {
             steps.ended()
+            endedAt = System.currentTimeMillis(); running.decrementAndGet()
             watchdog.cancel()
             activeSocket.compareAndSet(socket, null)
             runCatching { socket.close() }
@@ -171,6 +173,11 @@ class PhoneConnection(context: Context) {
 
     companion object {
         private const val TAG = "GlucoPhone"
+        private val running = java.util.concurrent.atomic.AtomicInteger()
+        @Volatile private var endedAt = 0L
+
+        /** When this app's last connection to a phone ended; [Long.MAX_VALUE] while one runs. */
+        fun tryingUntil(): Long = if (running.get() > 0) Long.MAX_VALUE else endedAt
 
         /** Long enough for the phone to fetch from Dexcom or Nightscout before it answers. */
         const val TIMEOUT_MS = 45_000L
