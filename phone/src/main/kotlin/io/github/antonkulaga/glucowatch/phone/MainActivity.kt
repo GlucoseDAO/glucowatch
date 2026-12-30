@@ -1334,7 +1334,10 @@ open class MainActivity : Activity() {
                         ExportDiagnostics.event(this@MainActivity, "drawing_pdf")
                         val file = folder.resolve("report.pdf")
                         if (plan.eventWorkoutIds.isNotEmpty()) file.writeBytes(WorkoutReportPdf.render(activities, tables.glucose, contextRows, tables.zone, plan.window.start, plan.window.end, WorkoutZones.read(this@MainActivity), WorkoutZones.pace(this@MainActivity), record))
-                        else file.outputStream().buffered().use { ReportPdf.write(it, tables.report(plan.window).copy(events=contextRows,pumpRecord=record), workouts = activities, zoneBoundaries = WorkoutZones.read(this@MainActivity), paceBoundaries = WorkoutZones.pace(this@MainActivity), body = body) }
+                        else file.outputStream().buffered().use { ReportPdf.write(it, tables.report(plan.window).copy(events=contextRows,pumpRecord=record), workouts = activities, zoneBoundaries = WorkoutZones.read(this@MainActivity), paceBoundaries = WorkoutZones.pace(this@MainActivity), body = body) { i, n ->
+                            val first = readingShare + .05f; val last = if (plan.csv) .7f else 1f
+                            runOnUiThread { progress("Drawing the PDF, day $i of $n…", first + (last - first) * (i - 1) / n) }
+                        } }
                         add(ExportArtifact("$baseName.pdf", "application/pdf", file))
                     }
                     if (plan.csv) {
