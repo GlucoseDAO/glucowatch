@@ -181,7 +181,7 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
         } })
         folder?.let { more.addView(link("Choose the download folder again") { it() }); more.addView(lastLook) }
         more.addView(others)
-        more.addView(link("Storage: what takes space") { StorageScreen(activity, scope).show() })
+        more.addView(link("Storage: what takes space") { StorageScreen(activity, scope, folder).show() })
         body.addView(more)
         foot.addView(make); if (!large) foot.addView(plan)
         dialog.setOnDismissListener { looking?.cancel(); finding?.cancel() }
@@ -225,7 +225,7 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
             if (findEarlier(mine)) return@launch
             if (folder == null || !imports.ready()) {
                 found.removeAllViews(); news?.let { said(it) }
-                if (folder != null) found.addView(link("Let the app add your downloaded CSV files: allow the GlucoPhone folder once  ›") { folder.invoke() })
+                if (folder != null) found.addView(link("Let the app add your downloaded files: allow the GlucoPhone folder once  ›") { folder.invoke() })
                 return@launch
             }
             // The first look can meet many old files.
@@ -238,6 +238,11 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
             if (result.added > 0) { news = listOfNotNull(news?.takeIf { "earlier days" in it }, "Added ${files(result.added)} from your GlucoPhone folder.").joinToString(" "); look() }
             if (result.failed > 0) news = listOfNotNull(news, "${files(result.failed)} could not be read. Share logs says why.").joinToString(" ")
             found.removeAllViews(); news?.let { found.addView(text(it, 15f, Brand.TEXT).apply { setPadding(0, dp(12), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }) }
+            imports.part()?.let { part -> found.addView(link("Only GlucoPhone/$part is read. Allow the whole folder, with Dexcom, Medtronic and Strava  ›") { folder.invoke() }) }
+            result.archives.firstOrNull()?.let { file -> found.addView(link("A whole Strava archive is in your GlucoPhone folder: add its workouts  ›") {
+                imports.opened(file)
+                activity.startActivity(android.content.Intent(activity, ExerciseActivity::class.java).setAction(android.content.Intent.ACTION_VIEW).setData(file.uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            }) }
             result.waiting.groupBy { it.why }.toSortedMap().entries.firstOrNull()?.let { (why, waiting) -> found.addView(question(why, waiting)) }
         }
     }

@@ -29,10 +29,12 @@ The days are copied: the earlier files stay on the phone as they were. Correctio
 
 ## The GlucoPhone folder
 
-The phone reads new Dexcom Clarity and CareLink CSV files from **Downloads/GlucoPhone/Raw** and the folders in it, which the app made itself. It looks when **Export** or **Storage** opens or comes back to the front. There is no timer and nothing runs in the background for this.
+The phone reads new Dexcom Clarity and CareLink CSV files and new workouts (FIT, GPX or TCX, also packed as `.gz`) from **Downloads/GlucoPhone/Raw** and the folders in it, which the app made itself. It does not matter who put a file there: a browser, or you with a file manager. It looks when **Export** or **Storage** opens or comes back to the front. There is no timer and nothing runs in the background for this.
 
 - **Once:** allow the folder. Android opens it; tap **Use this folder**. A permission for another folder is used only while an export waits for its files, as before.
-- **Whose file it is.** A file is added by itself when its sensor readings or boluses agree with the stored ones of the same time. When there is nothing to compare, the app asks once whether the files of this folder are from the same person as the data on the phone; another account or CareLink login asks again. When the values contradict the stored ones, or too few of the same time agree to tell, the app asks about that file each time. An answer holds only for the accounts and the folder it was asked for. Files you leave out stay in the folder and are not asked about again.
+- **One folder for everything.** Allow **Raw** itself, not a folder in it: with only Raw/Strava allowed, the app cannot see Raw/Dexcom, and the Export screen says so. Choosing a folder inside the allowed one later does not narrow it.
+- **A whole Strava archive** (`.zip`) in the folder is offered as a link on the Export screen, since it can hold years of workouts.
+- **Whose file it is.** A workout says nothing of whose it is, so the first one is asked about; your yes holds for the later ones. A CSV file is added by itself when its sensor readings or boluses agree with the stored ones of the same time. When there is nothing to compare, the app asks once whether the files of this folder are from the same person as the data on the phone; another account or CareLink login asks again. When the values contradict the stored ones, or too few of the same time agree to tell, the app asks about that file each time. An answer holds only for the accounts and the folder it was asked for. Files you leave out stay in the folder and are not asked about again.
 - **Dates** that can be read as day/month or month/day are asked about, unless the format of your CareLink files is known.
 - **What it did** stands on the Export screen. Every look, added file, waiting file, skipped file and failure is a line in **Share logs**, without names of files, addresses or readings.
 - Nothing is copied, moved or deleted: the file stays where the browser saved it.
@@ -286,7 +288,7 @@ A tick holds only while the days it was compared with stay as they were: after a
 
 The check covers what the app reads. A column the app does not read, or a patient's name, is only in the original.
 
-**Show the files, to delete them yourself** lists every file with its size. **Delete** asks first and removes that one file. The app deletes none by itself. Files that another app saved in the automatic download folder are listed too, but Android lets only you delete those, in its Files app. Files you saved elsewhere are not seen.
+**Show the files, to delete them yourself** lists every file with its size. **Delete** asks first and removes that one file. The app deletes none by itself. Once you have allowed the GlucoPhone folder, the files that you or another app put there are counted with the rest, but Android lets only you delete those, in its Files app. Until then the screen says that they are not counted. Files outside that folder are not seen.
 
 ## Folder creation and observed response points
 

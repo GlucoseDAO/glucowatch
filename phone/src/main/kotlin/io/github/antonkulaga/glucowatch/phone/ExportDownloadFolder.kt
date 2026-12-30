@@ -21,15 +21,23 @@ class ExportDownloadFolder(private val context: Context) {
         require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && DocumentsContract.isTreeUri(uri) &&
             uri.authority == "com.android.externalstorage.documents") { "Choose a folder in device storage." }
         val previous = tree()
+        // One permission serves the exports and the workouts: a folder inside the one already allowed must not narrow it (Livia, 2026-12-31).
+        val had = previous?.let(DocumentsContract::getTreeDocumentId)
+        if ((had == ROOT || had == RAW) && inside(DocumentsContract.getTreeDocumentId(uri), had)) return
         context.contentResolver.takePersistableUriPermission(uri, flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
         preferences.edit().putString("uri", uri.toString()).apply()
         if (previous != null && previous != uri) runCatching {
             context.contentResolver.releasePersistableUriPermission(previous, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
-    fun csvFiles(since: Long): List<Csv> = files(since, ".csv", HistoricalCsv.MAX_BYTES)
-    fun fitFiles(since: Long): List<Csv> = files(since, ".fit", glucowatch.core.FitWorkoutReader.MAX_BYTES)
-    private fun files(since: Long, extension: String, maxBytes: Int): List<Csv> {
+    /** Whether the document [id] is the folder [parent] or lies in it. */
+    private fun inside(id: String, parent: String) = id == parent || id.startsWith(if (parent.endsWith(":")) parent else "$parent/")
+    fun csvFiles(since: Long): List<Csv> = files(since, listOf(".csv"), HistoricalCsv.MAX_BYTES.toLong())
+    /** Single workouts, packed or not, as Strava, a watch or another app writes them. */
+    fun fitFiles(since: Long): List<Csv> = files(since, listOf(".fit", ".fit.gz", ".gpx", ".gpx.gz", ".tcx", ".tcx.gz"), glucowatch.core.FitWorkoutReader.MAX_BYTES.toLong())
+    /** Whole archives, such as the one Strava sends of an account. */
+    fun archives(): List<Csv> = files(0, listOf(".zip"), glucowatch.core.StravaArchive.MAX_ARCHIVE_BYTES)
+    private fun files(since: Long, extensions: List<String>, maxBytes: Long): List<Csv> {
         val tree = tree() ?: return emptyList()
         val files = mutableListOf<Csv>()
         val pending = java.util.ArrayDeque<Pair<String, Int>>()
@@ -51,7 +59,7 @@ class ExportDownloadFolder(private val context: Context) {
                 }
                 val size = cursor.getLong(2)
                 val modified = cursor.getLong(3)
-                if (!name.endsWith(extension, true) || size !in 1..maxBytes.toLong() ||
+                if (extensions.none { name.endsWith(it, true) } || size !in 1..maxBytes ||
                     modified < since / 1000 * 1000 || cursor.getInt(4) and DocumentsContract.Document.FLAG_PARTIAL != 0) continue
                 files += Csv(DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0)), size, modified)
                 if (files.size >= 5000) break
@@ -96,4 +104,9 @@ class ExportDownloadFolder(private val context: Context) {
         require(bytes.size <= HistoricalCsv.MAX_BYTES && bytes.size.toLong() == file.size) { "CSV is still downloading." }
         bytes.toString(Charsets.UTF_8)
     } ?: error("Could not read the shared export folder.")
+    companion object {
+        /** The app's own folder in Downloads, and the part of it that holds what was downloaded. */
+        const val ROOT = "primary:Download/GlucoPhone"
+        const val RAW = "$ROOT/Raw"
+    }
 }

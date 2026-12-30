@@ -974,7 +974,7 @@ open class MainActivity : Activity() {
 
     private fun chooseExportDownloadFolder() {
         AlertDialog.Builder(this).setTitle("Your GlucoPhone folder")
-            .setMessage("Android opens Downloads/GlucoPhone/Raw. Tap \"Use this folder\" there, and set your browser to save its downloads in it. New Dexcom and CareLink CSV files are then added when you open Export or Storage. Nothing runs in the background.")
+            .setMessage("Android opens Downloads/GlucoPhone/Raw. Tap \"Use this folder\" there, and set your browser to save its downloads in it. New Dexcom, CareLink and workout files in it and its folders are then added when you open Export or Storage. Nothing runs in the background.")
             .setPositiveButton("Choose folder") { _, _ ->
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
