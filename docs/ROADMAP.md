@@ -434,10 +434,11 @@ to a reading.
 
 ## RM43 — ONNX Runtime security fixes of 1.28.3 (2026-12-30, correspondence, 656748722)
 
-**State:** unattended, owner builder (lead's default after the owner's question 656750225, answered 656750628). Try
-1.32.0 on a branch with the `TelemetryInitializer` provider removed from the merged manifest, `ORT_DISABLE_TELEMETRY`
-set at start, and the existing `setTelemetry(false)`; land only if the APK has no telemetry component, sends nothing,
-and F-Droid's scanner passes; otherwise stay on 1.28.0 and say so. First confirm 1.32.0 carries 1.28.3's fixes. 1.28.3 fixes out-of-bounds
+**State:** decided (D59), unattended, owner builder. Both builds move to 1.32.0 (it carries all of 1.28.3's fixes,
+correspondence 656750664). Full build: as packaged. F-Droid tag: the `TelemetryInitializer` provider and its permissions
+removed from the merged manifest; lands only if the APK has no telemetry component, models still run and nothing is
+sent on the emulator, and F-Droid's scanner passes; otherwise that build stays on 1.28.0 and Anton is told. AGENTS.md's
+ONNX line and `docs/upstreams/ONNX_RUNTIME.md` change with it. 1.28.3 fixes out-of-bounds
 reads and a heap overflow a crafted model can trigger; the phone runs imported and downloaded ONNX models. No Android
 package between 1.28.0 and 1.29.0, and 1.29.0 on carries telemetry (AGENTS.md). Options: build 1.28.3 from source (F-Droid
 builds it too), strip telemetry from a newer package at build time, or stay.

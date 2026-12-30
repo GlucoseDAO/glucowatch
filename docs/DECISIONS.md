@@ -737,3 +737,17 @@ settings inside the result. Rejected: the pump's basal pattern as a neutral base
 numbers stay comparable with the pump's own definition but depend on the pattern being right. Known consequence,
 told to her beforehand: the computed values include the body's own glucose output and come out lower than the set
 ones. Built by the builder under RM42.
+
+## D59 — ONNX Runtime 1.32.0: as packaged in the full build, telemetry removed in the F-Droid build (2026-12-30)
+
+Anton (owner, message 656751148), on the lead's question about ONNX Runtime 1.28.3's security fixes (656749540,
+656750628): "So for full release we do not care and take 1.32.0 as is and for f-droid we remove it, check if does
+not break and if no break it will put it? Sounds good". Correspondence (656750664): 1.31.0 and 1.32.0 carry all eight
+fixes of 1.28.3; 1.29 and 1.30 do not.
+
+Decided: both builds move to 1.32.0. The full build (D17) takes the package as it is. The commit tagged for F-Droid
+removes the `TelemetryInitializer` provider and the permissions it adds from the phone's merged manifest; it lands
+only if the built APK has no telemetry component, the app still runs models on the emulator and sends nothing there,
+and F-Droid's scanner passes. Otherwise the F-Droid build stays on 1.28.0 and the owner is told. Rejected: staying on
+1.28.0 everywhere (no fixes), and building 1.28.3 from source (a large native build F-Droid must repeat). Amends the
+"stays at 1.28.0" line of AGENTS.md once it lands. Built by the builder under RM43.
