@@ -100,7 +100,7 @@ kotlin {
 }
 
 dependencies {
-    debugImplementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
+    debugImplementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     implementation(project(":core"))
     // The full build's seams (D17); free code, with no implementation in the F-Droid build.
     implementation(project(":extras-api"))

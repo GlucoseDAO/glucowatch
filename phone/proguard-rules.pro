@@ -1,6 +1,7 @@
 # ONNX Runtime JNI resolves these classes and members by their Java names.
 # https://onnxruntime.ai/docs/build/android.html
--keep class ai.onnxruntime.** { *; }
+# All but its telemetry, which nothing here calls once the manifest has dropped its start-up component (D59).
+-keep class !ai.onnxruntime.TelemetryInitializer,!ai.onnxruntime.telemetry.**,ai.onnxruntime.** { *; }
 # TsFile resolves its default no-encryption implementation by this exact class name.
 -keep class org.apache.tsfile.encrypt.UNENCRYPTED { *; }
 # Guard the primitive buffer representation used by dense storage. Optimized Android

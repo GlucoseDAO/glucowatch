@@ -83,6 +83,8 @@ android {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // The package asks to keep its telemetry classes; proguard-rules.pro keeps all the others.
+            optimization { keepRules { ignoreFrom("com.microsoft.onnxruntime:onnxruntime-android") } }
             devKeys.forEach { key -> buildConfigField("String", "DEV_$key", "\"\"") }
         }
     }
@@ -106,8 +108,8 @@ kotlin {
 
 dependencies {
     // MIT-licensed CPU runtime from Maven Central. No runtime or model binaries in Git.
-    // 1.28 predates Android telemetry; verify packaging/privacy before upgrading.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
+    // Packages from 1.29 on send telemetry: the manifest and proguard-rules.pro take its code out (D59). Check both again before upgrading.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     implementation(project(":core"))
     // The full build's seams (D17); free code, with no implementation in the F-Droid build.
     implementation(project(":extras-api"))

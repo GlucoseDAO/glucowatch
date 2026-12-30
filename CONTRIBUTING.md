@@ -123,7 +123,7 @@ for the complete constraints. In particular:
 - Do not add Google Play Services, closed SDKs, tracking or advertising libraries.
 - Do not commit JAR/AAR/native libraries or binary model files. Implement bundled forecasts
   as source; user model imports are described in [prediction.md](docs/prediction.md).
-- Keep ONNX Runtime Android at **1.28.0** pending a reviewed packaging/privacy change;
+- ONNX Runtime Android is at **1.32.0**, with its telemetry taken out in our build; do not raise it without repeating the check;
   see [the upstream notes](docs/upstreams/ONNX_RUNTIME.md).
 - Keep approved dependency repositories and do not add toolchain-download plugins.
 - Keep Nightscout read-only and demo functional without proprietary services.
