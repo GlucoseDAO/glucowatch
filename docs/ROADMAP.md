@@ -379,6 +379,12 @@ EU files use `;`, decimal commas and mmol/L.
 4. On Livia's phone (0.1.51, 30 Dec 12:26) the export restarted itself after the first CareLink file, with one file
    saved and no report; memory was at 229 of 256 MB when that file was accepted (astra, 656736233). Reproduce with a
    large history, resume from the files saved, and keep memory down while CareLink's page is open.
+5. Blocked on Livia's word on the lead's plan (message 656737633): a new report downloads Clarity once for the whole
+   period for its notes, compared with stored data so a note is never doubled; a day shows glucose and pump percentages
+   and when its notes were last downloaded; the app's own meals are always in the report. Her choice: always fetch
+   Clarity notes (default), or reuse ones a few days old.
+6. Watch link gap on 30 Dec 11:10 to 11:48, five failed requests while the phone ran (astra, 656737261); builder
+   finds the cause.
 
 ## RM36 — Reports and exports as Livia asked (2026-12-28, message 655900641)
 
