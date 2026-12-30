@@ -394,7 +394,8 @@ EU files use `;`, decimal commas and mmol/L.
 
 ## RM40 — Storage on the phone: what takes space, and which raw files are safe to delete (2026-12-30, Livia, 656740094)
 
-**State:** unattended; a mockup goes to Livia first (D28).
+**State:** unattended; drawing approved by Livia (656799737), with reports and other output files listed too, each
+with its space, to delete by hand.
 **Owner:** builder
  Livia: "do somewhere a file storage space
 presentation so I know when to clean my dexcom and pump files and strava from raw since we would have archived
