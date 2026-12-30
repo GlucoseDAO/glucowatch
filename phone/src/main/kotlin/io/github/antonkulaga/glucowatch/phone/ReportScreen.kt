@@ -165,6 +165,7 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
         more.addView(tick("Download every day again, also the complete ones", refreshAll) { refreshAll = it; if (it) offline.isChecked = false })
         more.addView(link("Three months (90 days)") { start = end.minusDays(ExportWindow.MAX_DAYS - 1L); dated() })
         folder?.let { more.addView(link("Automatic download folder") { it() }) }
+        more.addView(link("Storage: what takes space") { StorageScreen(activity, scope).show() })
         body.addView(more)
         foot.addView(make); if (!large) foot.addView(plan)
         dialog.setOnDismissListener { looking?.cancel() }
