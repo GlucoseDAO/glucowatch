@@ -422,3 +422,13 @@ TsFile (docs/multimodal-storage.md). Still text: the glucose and pump history (o
 logs (CSV). Move the history into the track store, measured first on a history of Livia's size (size on disk, time and
 peak memory for 30 and 180 days) and migrated losslessly; write the logs in Avro, with Share logs converting to CSV only
 when sent, so the person can open them. CSV stays only for the person: the report's CSV and the provider downloads read.
+
+## RM46 — History before 23 Nov looks empty on Livia's phone: stored under an earlier account key (2026-12-31, Livia, 657029076)
+
+**State:** urgent, after RM44.
+**Owner:** builder
+Her calendar shows 0% for every day before 23 Nov and her old downloads as "not in the history" (657028391), while
+Analysis read 183 days on 28 Dec. Likely (lead's reading, unproven): `ExerciseHistoryStore.accountKey` names the day
+files by configurationKey, CareLink key and country; a change of those leaves earlier days under an old key. First a
+Share logs diagnostic of day counts per stored key (no key values), then reattach earlier keys of the same person,
+losslessly (D64), astra reviews. Also: Storage lists Strava originals only when the app saved them (657028391).
