@@ -576,3 +576,4 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
 - 2026-12-30 ~14:00 CET: Livia agreed the export plan with a change (656740094): % and red S/P on incomplete days. D57 written; RM39 amended; RM40 storage view added (builder, mockup first).
 - 2026-12-30: Livia (656742845): astra checks the seats' posts to her for bias. Asked astra (656742954) to read today's and future status posts before clearing work. Habit: a status post to Livia goes past astra.
 - 2026-12-30: astra's bias review (656743247): my battery table could not show each release improved the watch (short morning vs long days); builder's 'Bluetooth lost' not supported. Roadmap RM39-6 and RM41 reworded.
+- 2026-12-30: Livia asked why ISF/ICR omit basal (656744931). Answered 656745339: net basal vs pattern; unknown-size window should show no number; D52 wording vs code. RM42 filed; part 2 waits on her pick.

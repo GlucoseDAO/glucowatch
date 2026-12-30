@@ -406,6 +406,14 @@ same millisecond, and Dexcom's times move by about a second. Fix with a test tha
 rule (RM36) applies. How much battery this costs is unknown (astra, 656743247); the logs cannot attribute each run
 to a reading.
 
+## RM42 — Analysis: no ISF or ICR from a window whose insulin is not known; how basal counts (2026-12-30, Livia, 656744931)
+
+**State:** part 1 decided, owner builder, after RM41; part 2 waits on Livia (lead's question 656745339).
+1. A window with a basal change of unknown size (`basalUnknown`, e.g. a pump stop with no end) shows no ISF or ICR
+   number, only the reason. On 0.1.51 it shows one (ISF 21.1 mg/dL/U on 30 Dec, beside a stop on 29 Dec 21:13).
+2. D52 says "delivered basal counts as insulin"; the code counts only basal above or below the pump's pattern. Livia
+   chooses: keep the difference from the pattern (default), or count all basal that ran.
+
 ## RM36 — Reports and exports as Livia asked (2026-12-28, message 655900641)
 
 **State:** urgent (all points; Livia accepted the report screen drawing on 2026-12-29, D56; "build things according
