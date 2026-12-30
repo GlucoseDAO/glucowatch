@@ -72,6 +72,11 @@ class FoodZonesTest {
         val oneBolus = zones(*(rows - rows[5]).toTypedArray()); assertEquals(InsulinResponse.Reason.TWICE, oneBolus.first().reason); assertNull(oneBolus.first().icr)
         val day = InsulinDays.of(rows, emptyList(), ZoneOffset.UTC, day, day + 24 * hour, whole).single()
         assertEquals(34.0, day.units); assertNull(day.carbs); assertNull(day.carbsPerUnit)
+        // The same pair at 23:54 and 00:06, on two days (astra, 656779357), also when only the second day is asked for.
+        val pair = listOf(rate(0.0, 1.0), rate(24.0, 1.0), rate(48.0, 1.0), meal(12.0, 50.0), bolus(12.0, 4.0), meal(23.9, 30.0), bolus(23.9, 3.0), clarity.copy(timeMillis = this.day + 24 * hour + 360_000), bolus(24.1, 3.0))
+        fun span(first: Int) = InsulinDays.of(pair, emptyList(), ZoneOffset.UTC, this.day + first * 24 * hour, this.day + 48 * hour, whole)
+        assertEquals(listOf(31.0, 27.0), span(0).map { it.units }); assertEquals(listOf(null, null), span(0).map { it.carbsPerUnit }); assertNull(InsulinDays.mean(span(0)) { it.carbsPerUnit })
+        assertNull(span(1).single().carbs); assertEquals(listOf(null, InsulinResponse.Reason.TWICE, InsulinResponse.Reason.TWICE), zones(*pair.toTypedArray(), until = 48.0).map { it.reason })
         // The same source twice, other grams, or half an hour between them: no doubt.
         assertTrue(FoodZones.twice(ReportMeal.read(listOf(meal(12.0, 30.0), meal(12.2, 30.0), clarity.copy(carbsG = 31.0), meal(13.0, 31.0)))).isEmpty())
     }

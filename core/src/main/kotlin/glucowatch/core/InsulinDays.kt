@@ -25,7 +25,9 @@ object InsulinDays {
         val ran = BasalDelivery.delivered(rows, until)
         val boluses = BolusLedger.records(rows)
         val disconnects = rows.filter { it.kind == "pump_disconnected" }
-        val meals = ReportMeal.read(rows).filter { it.timeMillis in from until until }.groupBy { date(it.timeMillis) }
+        // Looked for before the days are parted: the two entries may lie on both sides of midnight.
+        val food = ReportMeal.read(rows); val unsure = FoodZones.twice(food)
+        val meals = food.filter { it.timeMillis in from until until }.groupBy { date(it.timeMillis) }
         val zones = estimates.filter { it.icr != null && it.time in from until until }.groupBy { date(it.time) }
         return generateSequence(date(from)) { it.plusDays(1) }.takeWhile { it <= date(until - 1) }.map { day ->
             val a = day.atStartOfDay(zone).toInstant().toEpochMilli()
@@ -37,7 +39,7 @@ object InsulinDays {
             val units = if (!known) null else BolusLedger.unitsBetween(boluses, a, b) +
                 basal.sumOf { it.delivered!! * (minOf(it.end, b) - maxOf(it.start, a)) / 3_600_000.0 }
             val icrs = zones[day].orEmpty().mapNotNull { it.icr }
-            Day(day, units, meals[day].orEmpty().let { food -> if (FoodZones.twice(food).isEmpty()) food.sumOf { it.grams } else null }, icrs.takeIf { it.isNotEmpty() }?.average(), icrs.size)
+            Day(day, units, meals[day].orEmpty().let { eaten -> if (eaten.none(unsure::contains)) eaten.sumOf { it.grams } else null }, icrs.takeIf { it.isNotEmpty() }?.average(), icrs.size)
         }.toList()
     }
 }
