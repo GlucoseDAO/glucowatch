@@ -318,7 +318,7 @@ class PhoneRepository(context: Context) {
             val minutes = if (state.settings.predictorId == OnnxPredictor.ID) minOf(horizonMinutes, it.defaultHorizonMinutes) else horizonMinutes
             if (it is GlucoseDaoPredictor) synchronized(it) {
                 cpu = android.os.Process.getElapsedCpuTime(); it.onRun = ran
-                it.predict(state.readings, log!!.treatments, minutes, state.therapy, log.plan, madeAt = now)
+                it.predict(state.readings, log!!.treatments, minutes, state.therapy, log.plan, madeAt = now, owner = state.settings.accountKey)
             }
                 else it.predict(state.readings, minutes)
         }

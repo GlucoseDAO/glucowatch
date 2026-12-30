@@ -157,6 +157,61 @@ class WhatIfForecastTest {
         assertTrue(again(1000, 0) <= 100 - 48, "a reading of the evening before"); assertEquals(100, again(3, 1), "a rate at the very beginning")
     }
 
+    private fun day(first: Int, until: Int, basal: (Int) -> Float = { Float.NaN }, glucose: (Int) -> Float = { 100f + it % 37 }) =
+        ForecastTensor(longArrayOf(1, (until - first).toLong(), 4), FloatArray((until - first) * 4) { i ->
+            val slot = first + i / 4; when (i % 4) { 0 -> glucose(slot); 1 -> basal(slot); else -> Float.NaN } })
+    /** What a second history gives after a first, against what it gives alone. Returns the blocks it read. */
+    private fun after(one: ForecastTensor, oneEnd: Int, two: ForecastTensor, twoEnd: Int, owner: String = ""): Int {
+        val c = contract("kronlstm"); val engine = Counting(); val stream = StreamForecast(c.stream!!, engine, decode())
+        val future = ForecastAnnouncement.tensor(now, 120, emptySet(), emptyList()); val at = { end: Int -> now + end * step }
+        stream.run(one, future, at(oneEnd)); val before = engine.blocks
+        assertEquals(StreamForecast(c.stream!!, Counting(), decode()).run(two, future, at(twoEnd))[0], stream.run(two, future, at(twoEnd), owner)[0])
+        return engine.blocks - before
+    }
+
+    /** Astra's review, 2026-12-30 (656760107): each of these went on from a memory that was no longer true. */
+    @Test fun `a new stretch another account and a changed basal are read from their beginning`() {
+        // Through the real preparation: slots 0 to 359, then 0 to 11 and 324 to 360 with a bridge of 288.
+        fun prepared(slots: List<Int>) = MaskedForecastHistory.prepare(slots.map { GlucoseReading(now + it * step, 100 + it % 37, Trend.None) }, emptyList(), ForecastTherapy(), null, 288, 24)
+        val cut = prepared((0..11) + (324..360)); assertEquals(37 * 4, cut.values.size)
+        assertEquals(4, after(prepared((0..359).toList()), 359, cut, 360))
+        assertEquals(30, after(day(0, 360), 359, day(0, 360), 359, owner = "another"), "the same values, another account")
+        assertEquals(30, after(day(0, 360) { 1f }, 359, day(1, 361), 360), "no basal is told any more")
+        assertEquals(30, after(day(0, 360) { 1f }, 359, day(1, 361) { 1.01f }, 360), "a rate a hundredth higher")
+        assertEquals(30, after(day(0, 360) { 1f }, 359, day(1, 361) { if (it < 30) Float.NaN else 1.2f }, 360), "unknown at first, then another rate than there was")
+        assertEquals(30, after(day(0, 360) { if (it < 10) 1f else 2f }, 359, day(1, 361) { if (it < 40) Float.NaN else 2f }, 360), "the change in slot 10 is no longer told")
+    }
+
+    /** Astra's second review (656762068): the slot in which the rate changes, corrected. */
+    @Test fun `a corrected rate is read again unless the times moved enough to explain it`() {
+        val was = day(0, 360, { if (it == 100) 1.5f else 1f }); val new = day(0, 360, { if (it == 100) 1.51f else 1f })
+        val c = contract("kronlstm"); val future = ForecastAnnouncement.tensor(now, 120, emptySet(), emptyList())
+        fun blocks(moved: Long, second: ForecastTensor = new): Int {
+            val engine = Counting(); val stream = StreamForecast(c.stream!!, engine, decode())
+            stream.run(was, future, now); val before = engine.blocks
+            val got = stream.run(second, future, now + moved)[0]
+            if (engine.blocks > before) assertEquals(StreamForecast(c.stream!!, Counting(), decode()).run(second, future, now + moved)[0], got)
+            return engine.blocks - before
+        }
+        assertEquals(24, blocks(0), "the same times: from the memory after slot 72 on"); assertEquals(24, blocks(1_000), "a second explains 0.0017, not 0.01")
+        assertEquals(0, blocks(1_000, day(0, 360, { if (it == 100) 1.4984f else 1f })), "what a second does to it")
+        assertEquals(0, blocks(0, was))
+    }
+
+    @Test fun `what only time takes away costs one block`() {
+        fun blocks(one: ForecastTensor, first: Int, basal: (Int) -> Float, moved: Long = 0, glucose: (Int) -> Float = { 100f + it % 37 }): Int {
+            val c = contract("kronlstm"); val engine = Counting(); val stream = StreamForecast(c.stream!!, engine, decode())
+            val future = ForecastAnnouncement.tensor(now, 120, emptySet(), emptyList())
+            stream.run(one, future, now + 359 * step); val before = engine.blocks
+            stream.run(day(first, 361, basal, glucose), future, now + 360 * step + moved); return engine.blocks - before
+        }
+        val rate = { it: Int -> if (it < 100) 1f else 1.4f }
+        assertEquals(1, blocks(day(0, 360, rate), 1, { if (it < 20) Float.NaN else rate(it) }), "the rate is told again in slot 20")
+        assertEquals(1, blocks(day(0, 360, { if (it == 100) 1.2f else rate(it) }), 1, { if (it == 100) 1.201f else rate(it) }, 1_000), "a second moved the average of the slot the rate changed in")
+        val gap = { it: Int -> if (it in 1..30) Float.NaN else 100f + it % 37 }
+        assertEquals(1, blocks(day(0, 360, rate, gap), 31, rate, 0, gap), "the first reading left, and after it there was none for two and a half hours")
+    }
+
     @Test fun `a dose taken back at the edge of the window is not kept`() {
         val c = contract("kronlstm"); val engine = Counting(); val stream = StreamForecast(c.stream!!, engine, decode())
         val future = ForecastAnnouncement.tensor(now, 120, emptySet(), emptyList())
