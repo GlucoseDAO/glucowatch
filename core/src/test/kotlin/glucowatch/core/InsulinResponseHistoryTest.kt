@@ -4,6 +4,9 @@ import kotlin.test.*
 
 /** Days of pump history with a temporary basal whose source gave no length (issue #51). */
 class InsulinResponseHistoryTest {
+    /** The record of these cases is unbroken; [FoodZonesTest] has those where it is not. */
+    private val whole=listOf(Long.MIN_VALUE..Long.MAX_VALUE)
+    private fun analyse(rows: List<ExportRow>,glucose: List<GlucoseReading>,now: Long=Long.MAX_VALUE)=InsulinResponse.analyse(rows,glucose,now,whole)
     private val start=1_767_225_600_000L
     private val hour=3_600_000L
     private val day=24*hour
@@ -21,13 +24,13 @@ class InsulinResponseHistoryTest {
         return rates+doses.map(::correction) to glucose
     }
     private fun daysWithPoints(rows: List<ExportRow>,glucose: List<GlucoseReading>)=
-        InsulinResponse.analyse(rows,glucose).estimates.map {((it.time-start)/day).toInt()}.toSet()
+        analyse(rows,glucose).estimates.map {((it.time-start)/day).toInt()}.toSet()
 
     @Test fun temporaryBasalOfUnknownLengthDoesNotHideEveryLaterDay() {
         val (rows,glucose)=days(6)
         assertEquals((0..5).toSet(),daysWithPoints(rows,glucose))
         // Only the days it may have run in give no number (D58): how much insulin ran then is not known.
-        val result=InsulinResponse.analyse(rows+temp(start+2*day+10*hour,null),glucose)
+        val result=analyse(rows+temp(start+2*day+10*hour,null),glucose)
         assertEquals(setOf(0,1,4,5),result.estimates.map {((it.time-start)/day).toInt()}.toSet())
         assertEquals(setOf(2,3),result.windows.filter {it.reason==InsulinResponse.Reason.BASAL}.map {((it.time-start)/day).toInt()}.toSet())
     }
@@ -35,7 +38,7 @@ class InsulinResponseHistoryTest {
     @Test fun temporaryBasalOfUnknownLengthEndsAtACancel() {
         val (rows,glucose)=days(6)
         val running=rows+temp(start+2*day+10*hour,null)
-        fun unknown(rows: List<ExportRow>)=InsulinResponse.analyse(rows,glucose).windows.filter {it.reason==InsulinResponse.Reason.BASAL}.map {((it.time-start)/day).toInt()}.toSet()
+        fun unknown(rows: List<ExportRow>)=analyse(rows,glucose).windows.filter {it.reason==InsulinResponse.Reason.BASAL}.map {((it.time-start)/day).toInt()}.toSet()
         assertEquals(setOf(2),unknown(running+temp(start+2*day+13*hour,0.0)))
     }
 }

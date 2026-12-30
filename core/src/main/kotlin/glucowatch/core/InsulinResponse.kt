@@ -6,8 +6,8 @@ import kotlinx.serialization.json.put
 
 /** Conditional observed-response points, recomputed as CGM arrives. These are not therapy
  * settings. All insulin that ran counts, boluses and basal alike, and the values set in the pump are never used (decision D58): they
- * are what the result is compared with. What the body makes on its own is therefore inside the result, which comes out lower
- * than settings that rest on a basal covering it. The 10/75/360-minute triangular action is an approximation.
+ * are what the result is compared with. What the body makes on its own is therefore inside the result, which is why it
+ * is another number than a setting that rests on a basal covering it. The 10/75/360-minute triangular action is an approximation.
  * See https://loopkit.github.io/loopdocs/operation/algorithm/prediction/ for the balance model.
  */
 object InsulinResponse {
@@ -38,6 +38,7 @@ object InsulinResponse {
         DISCONNECTED("pump disconnected"),
         UNCONFIRMED("a bolus not confirmed as delivered"),
         BASAL("not known how much basal ran"),
+        RECORD("the pump's record has a break there"),
         NO_BOLUS("no bolus within 30 minutes of the meal"),
         NO_MATCH("glucose did not move the way the insulin alone would explain")
     }
@@ -76,7 +77,9 @@ object InsulinResponse {
         }
         return items.subList(bound(from,false),bound(until,true))
     }
-    fun analyse(rows: List<ExportRow>, readings: List<GlucoseReading>, nowMillis: Long = Long.MAX_VALUE): Result {
+    /** [record]: where the pump's record is unbroken. Without the files' own spans only what was read live from minute to minute is. */
+    fun analyse(rows: List<ExportRow>, readings: List<GlucoseReading>, nowMillis: Long = Long.MAX_VALUE,
+        record: List<LongRange> = DayCoverage.pumpRecord(rows)): Result {
         val glucose = readings.filter { it.timeMillis <= nowMillis }.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
         if (glucose.isEmpty()) return Result(emptyList(), emptyList(), 0, "Waiting for sensor readings.")
         val cutoff = minOf(nowMillis, glucose.last().timeMillis)
@@ -106,7 +109,7 @@ object InsulinResponse {
         // Where the known basal has a hole: before its first moment, after its last, and wherever a span does not say how much ran.
         val holes = ran.filter { it.delivered == null }
         fun basalKnown(a: Long, b: Long) = ran.isNotEmpty() && ran.first().start <= a && ran.last().end >= b && holes.none { it.start < b && it.end > a }
-        val meals = ReportMeal.read(events)
+        val meals = FoodZones.food(events)
         val confounds = events.filter { it.kind in setOf("workout_start", "pump_disconnected") }
         val settings = events.filter { (it.pumpIsfMgdlPerU ?: 0.0)>0 || (it.pumpIcrGPerU ?: 0.0)>0 }.sortedBy { it.timeMillis }
         val exercise = confounds.filter { it.kind == "workout_start" }.map { row ->
@@ -129,6 +132,7 @@ object InsulinResponse {
             if (exercise.any { (start, end) -> start <= b && end >= a-6*HOUR }) return Reason.EXERCISE
             if (between(records,a-6*HOUR,b) { it.timeMillis }.any { it.insulinU == null || confirmedAt(it) > b }) return Reason.UNCONFIRMED
             if (!basalKnown(a-6*HOUR, b)) return Reason.BASAL
+            if (record.none { a-6*HOUR >= it.first && b <= it.last }) return Reason.RECORD
             val samples = between(glucose,a,b) { it.timeMillis }
             return Reason.GAP.takeIf { samples.size < ((b-a)/300_000.0+1)*.8 || samples.zipWithNext().any { it.second.timeMillis-it.first.timeMillis > 900_000 } }
         }
@@ -155,7 +159,7 @@ object InsulinResponse {
             if (!withFood) close(a, false, estimates.size > had, first, 90*60_000L)
         }
         val confirmed = records.map { if (confirmedAt(it) > cutoff) it.copy(insulinU = null) else it }
-        FoodZones.of(meals, confirmed, ran, cutoff) { a, b -> WorkoutAnnotations.disconnected(confounds, a, b) }.forEach { z ->
+        FoodZones.of(meals, confirmed, ran, cutoff, record) { a, b -> WorkoutAnnotations.disconnected(confounds, a, b) }.forEach { z ->
             windows += Window(z.meal, true, z.reason); if (z.reason != null) excluded++
             val near = between(beside,z.start+1,z.end-1) { it.time }
             z.icr?.let { estimates += Estimate(z.meal, icr=it, windowStart=z.start, windowEnd=z.end, effectiveU=z.units, effectiveBasalU=z.basalU, carbsG=z.grams,

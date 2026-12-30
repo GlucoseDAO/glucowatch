@@ -127,12 +127,13 @@ object BasalDelivery {
     /**
      * All the basal that ran, without gaps from the first known moment to [until] (decision D58): the pattern where nothing changed it, what
      * ran instead where something did. [BasalSpan.delivered] is null where nobody knows how much it was: before the first reported
-     * rate, more than a day after the last one, and in a change of unknown size.
+     * rate, more than a day after the last one, in a change of unknown size, and after a stop until something shows that the pump gave again.
      */
     fun delivered(rows: List<ExportRow>, until: Long, changes: List<BasalSpan> = changes(rows, until)): List<BasalSpan> {
         val rates = rates(rows)
         val first = listOfNotNull(rates.firstOrNull()?.first, changes.firstOrNull()?.start).minOrNull() ?: return emptyList()
-        val cuts = (rates.flatMap { listOf(it.first, it.first + DAY + 1) } + changes.flatMap { listOf(it.start, it.end) } + first + until)
+        val silent = silentAfterStop(rows)
+        val cuts = (rates.flatMap { listOf(it.first, it.first + DAY + 1) } + changes.flatMap { listOf(it.start, it.end) } + silent.flatMap { listOf(it.first, it.last) } + first + until)
             .filter { it in first..until }.distinct().sorted()
         val out = mutableListOf<BasalSpan>()
         var rate = -1
@@ -141,11 +142,31 @@ object BasalDelivery {
             while (rate + 1 < rates.size && rates[rate + 1].first <= a) rate++
             while (change < changes.size && changes[change].end <= a) change++
             val usual = rates.getOrNull(rate)?.takeIf { a - it.first <= DAY }?.second
-            val span = changes.getOrNull(change)?.takeIf { it.start <= a }?.copy(start = a, end = b) ?: BasalSpan(a, b, usual, usual)
+            val span = (changes.getOrNull(change)?.takeIf { it.start <= a }?.copy(start = a, end = b) ?: BasalSpan(a, b, usual, usual))
+                .let { s -> if (silent.any { a >= it.first && a < it.last }) s.copy(delivered = null, stopped = true, openEnd = true) else s }
             val last = out.lastOrNull()
             if (last != null && last.copy(start = a, end = b) == span) out[out.lastIndex] = last.copy(end = b) else out += span
         }
         return out
+    }
+
+    /**
+     * After the two hours of a stop without a known end: until something shows that the pump gives again. That is its own word, a finished
+     * bolus, an automatic dose, or a rate of a file, which tells what ran. A live answer's rate is the pattern's, whether it runs or not.
+     */
+    private fun silentAfterStop(rows: List<ExportRow>): List<LongRange> {
+        val open = suspends(rows).filter { !it.third }
+        if (open.isEmpty()) return emptyList()
+        val gives = rows.filter { r -> r.isResume || r.source == ExportRow.SOURCE_CARELINK && when (r.kind) {
+            ExportRow.KIND_BOLUS -> (r.insulinU ?: 0.0) > 0 && (r.deliveredFastU ?: r.insulinU!!) >= (r.programmedFastU ?: 0.0)
+            ExportRow.KIND_BASAL_DELIVERY -> (r.insulinU ?: 0.0) > 0
+            ExportRow.KIND_REPORTED_BASAL -> (r.basalRateUPerH ?: 0.0) > 0 && r.markerType != "BASAL_RATE"
+            else -> false
+        } }.map { it.timeMillis }.sorted()
+        return open.mapNotNull { (start, end) ->
+            val again = gives.firstOrNull { it > start } ?: Long.MAX_VALUE
+            if (again > end) end..again else null
+        }
     }
 
     /**

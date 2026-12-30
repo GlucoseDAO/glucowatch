@@ -10,10 +10,10 @@ object WorkoutReportPdf {
     fun render(workouts: List<Workout>, glucose: List<GlucoseReading>, events: List<ExportRow>, zone: ZoneId,
                start: java.time.LocalDate, end: java.time.LocalDate,
                boundaries: List<Int> = WorkoutAnalysis.defaultHeartBoundaries,
-               paceBoundaries: List<Int> = WorkoutAnalysis.defaultPaceBoundaries): ByteArray {
+               paceBoundaries: List<Int> = WorkoutAnalysis.defaultPaceBoundaries, pumpRecord: List<LongRange>? = null): ByteArray {
         WorkoutReportRange.covering(workouts, zone).validate(start, end)
         val window = ExportWindow(LatestDevice.MINIMED_PUMP, start, start, end, start, ExportContent.SENSOR_AND_PUMP, allowIncomplete = true)
-        val report = GlucoseReport.build(glucose, emptyList(), "Imported sensor", zone, window = window, events = WorkoutAnnotations.add(events,workouts))
+        val report = GlucoseReport.build(glucose, emptyList(), "Imported sensor", zone, window = window, events = WorkoutAnnotations.add(events,workouts)).copy(pumpRecord = pumpRecord)
         return ReviewedReportPdf.render(report, workouts, boundaries, System.currentTimeMillis(), paceBoundaries)
     }
 

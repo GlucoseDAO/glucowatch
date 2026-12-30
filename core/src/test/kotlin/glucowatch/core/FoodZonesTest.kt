@@ -5,6 +5,9 @@ import kotlin.test.*
 
 /** Livia's food zones, 2026-12-30 (656752322, 656753482, 656753977). */
 class FoodZonesTest {
+    /** The record of these cases is unbroken; [FoodZonesTest] has those where it is not. */
+    private val whole=listOf(Long.MIN_VALUE..Long.MAX_VALUE)
+    private fun analyse(rows: List<ExportRow>,glucose: List<GlucoseReading>,now: Long=Long.MAX_VALUE)=InsulinResponse.analyse(rows,glucose,now,whole)
     private val day = 1_767_225_600_000L
     private val hour = 3_600_000L
     private fun row(h: Double, kind: String) = ExportRow(day + (h * hour).toLong(), ExportRow.SOURCE_CARELINK, kind)
@@ -13,7 +16,7 @@ class FoodZonesTest {
     private fun bolus(h: Double, u: Double?) = row(h, ExportRow.KIND_BOLUS).copy(insulinU = u, programmedFastU = u ?: 1.0)
     private fun zones(vararg rows: ExportRow, until: Double = 24.0) = rows.toList().let { all ->
         val end = day + (until * hour).toLong()
-        FoodZones.of(ReportMeal.read(all), BolusLedger.records(all), BasalDelivery.delivered(all, end), end) }
+        FoodZones.of(FoodZones.food(all), BolusLedger.records(all), BasalDelivery.delivered(all, end), end, whole) }
     private fun at(t: Long) = (t - day) / hour.toDouble()
 
     @Test fun aMealsBolusAndTheBasalOfThreeHoursEachSide() {
@@ -53,18 +56,45 @@ class FoodZonesTest {
         assertEquals(60.0, z.grams); assertEquals(10.0, z.icr!!, 1e-9)
     }
 
+    /** Astra's review, 2026-12-30 (656769679), this and the next two. */
+    @Test fun twoMealsWithABolusEachStayTwoHoweverClose() {
+        val (one, two) = zones(rate(0.0, 0.0), meal(12.0, 40.0), bolus(12.0, 4.0), meal(12.2, 20.0), bolus(12.2, 1.0))
+        assertEquals(listOf(10.0, 20.0), listOf(one.icr, two.icr)); assertEquals(one.end, two.start)
+        // The same food told by the pump and by the phone is one entry.
+        val twice = zones(rate(0.0, 0.0), meal(12.0, 40.0), meal(12.1, 40.0).copy(source = "phone_log"), bolus(12.0, 4.0)).single()
+        assertEquals(40.0, twice.grams)
+    }
+
+    @Test fun oneRateAndSilenceAreNoDay() {
+        val glucose = (0 until 600).map { GlucoseReading(day + it * 300_000L, 120, Trend.None) }; val until = day + 50 * hour
+        fun days(rows: List<ExportRow>, files: List<LongRange>) = InsulinDays.of(rows, emptyList(), ZoneOffset.UTC, day, until, DayCoverage.pumpRecord(rows, files)).map { it.units }
+        val whole = listOf(day..day + 48 * hour)
+        assertEquals(listOf(null, null, null), days(listOf(rate(0.0, 1.0)), whole)); assertEquals(listOf(null, null, null), days(listOf(rate(0.0, 1.0)), emptyList()))
+        val told = listOf(rate(0.0, 1.0), rate(8.0, 1.0), rate(16.0, 1.0), rate(24.0, 1.0))
+        assertEquals(listOf(24.0, null, null), days(told, whole), "one file from midnight to midnight"); assertEquals(listOf(null, null, null), days(told, emptyList()), "no file says that nothing is missing between them")
+        val eaten = told + meal(12.0, 60.0) + bolus(12.0, 4.0)
+        assertEquals(6.0, InsulinResponse.analyse(eaten, glucose, until, DayCoverage.pumpRecord(eaten, whole)).estimates.single().icr!!, 1e-9)
+        val alone = InsulinResponse.analyse(eaten, glucose, until); assertTrue(alone.estimates.isEmpty()); assertEquals(InsulinResponse.Reason.RECORD, alone.windows.single().reason)
+    }
+
+    @Test fun afterAStopWithoutAnEndAMealsBasalIsNotAssumed() {
+        val rows = arrayOf(rate(0.0, 1.0), row(1.0, ExportRow.KIND_SUSPEND), meal(12.0, 60.0), bolus(12.0, 4.0))
+        assertEquals(InsulinResponse.Reason.BASAL, zones(*rows).single().reason)
+        assertEquals(6.0, zones(*rows, rate(6.0, 1.0)).single().icr!!, 1e-9, "a rate of the file at six says it gives again")
+    }
+
     @Test fun aSpanIsTheMeanOfItsDaysAndADayTheMeanOfItsZones() {
         val rows = (0..3).map { rate(it * 24.0, 1.0) } + listOf(meal(8.0, 48.0), bolus(8.0, 6.0), meal(18.0, 24.0), bolus(18.0, 6.0), meal(36.0, 72.0), bolus(36.0, 6.0))
         val until = day + 50 * hour
         val glucose = (0 until 600).map { GlucoseReading(day + it * 300_000L, 120, Trend.None) }
-        val estimates = InsulinResponse.analyse(rows, glucose, until).estimates
-        val days = InsulinDays.of(rows, estimates, ZoneOffset.UTC, day, until)
+        val estimates = analyse(rows, glucose, until).estimates
+        val days = InsulinDays.of(rows, estimates, ZoneOffset.UTC, day, until, whole)
         assertEquals(listOf(3.0, 6.0, null), days.map { it.icr }); assertEquals(listOf(2, 1, 0), days.map { it.meals })
         assertEquals(4.5, InsulinDays.mean(days) { it.icr }!!.value, 1e-9, "each day once, not each meal")
         assertEquals(listOf(36.0, 30.0, null), days.map { it.units }); assertEquals(listOf(50.0, 60.0, null), days.map { it.isf })
         assertEquals(InsulinDays.Mean(55.0, 2), InsulinDays.mean(days) { it.isf }); assertEquals(listOf(2.0, 2.4, null), days.map { it.carbsPerUnit })
-        val stopped = InsulinDays.of(rows + row(30.0, ExportRow.KIND_SUSPEND), emptyList(), ZoneOffset.UTC, day, until)
+        val stopped = InsulinDays.of(rows + row(30.0, ExportRow.KIND_SUSPEND), emptyList(), ZoneOffset.UTC, day, until, whole)
         assertEquals(listOf(36.0, null, null), stopped.map { it.units })
-        assertNull(InsulinDays.mean(InsulinDays.of(emptyList(), emptyList(), ZoneOffset.UTC, day, until)) { it.isf })
+        assertNull(InsulinDays.mean(InsulinDays.of(emptyList(), emptyList(), ZoneOffset.UTC, day, until, whole)) { it.isf })
     }
 }

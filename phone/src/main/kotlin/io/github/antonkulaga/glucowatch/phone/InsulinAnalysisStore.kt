@@ -11,13 +11,13 @@ class InsulinAnalysisStore(context: Context) {
     private val prefs=context.getSharedPreferences("insulin-history-analysis",Context.MODE_PRIVATE)
     private fun account(s: PhoneSettings)=DebugDefaults.fingerprint("${s.configurationKey}|${s.keyOf(LinkSource.CARELINK)}|${s.carelinkCountry}")
     data class Snapshot(val point: InsulinAnalytics.Point,val responseCount: Int)
-    fun save(rows: List<ExportRow>,glucose: List<GlucoseReading>,zone: ZoneId,time: Long,settings: PhoneSettings) {
+    fun save(rows: List<ExportRow>,glucose: List<GlucoseReading>,zone: ZoneId,time: Long,settings: PhoneSettings,record: List<LongRange> = DayCoverage.pumpRecord(rows)) {
         val p=InsulinAnalytics.at(rows,zone,time)
         val data=JSONObject().put("account",account(settings)).put("time",time)
             .put("isf",p.recordedIsf?:JSONObject.NULL).put("icr",p.recordedIcr?:JSONObject.NULL)
             .put("total",p.total24h?:JSONObject.NULL).put("estimated",p.estimatedBasal)
             .put("carbs",p.carbs24h).put("bolus",p.bolus24h).put("iob",p.iob?:JSONObject.NULL)
-            .put("reason",p.unavailableReason.orEmpty()).put("responses",InsulinResponse.analyse(rows,glucose).estimates.size)
+            .put("reason",p.unavailableReason.orEmpty()).put("responses",InsulinResponse.analyse(rows,glucose,record=record).estimates.size)
         prefs.edit().putString("snapshot",data.toString()).apply()
     }
     fun load(settings: PhoneSettings): Snapshot?=runCatching {

@@ -108,6 +108,8 @@ data class GlucoseReport(
     val readings: List<GlucoseReading> = emptyList(),
     val events: List<ExportRow> = emptyList(),
     val window: ExportWindow? = null,
+    /** Where the pump's record is unbroken; null is not told, and then only what was read live counts. */
+    val pumpRecord: List<LongRange>? = null,
 ) {
     companion object {
         private val DAY = DateTimeFormatter.ofPattern("EEE d MMM yyyy")

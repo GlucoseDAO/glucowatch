@@ -40,7 +40,7 @@ object ReportPdf {
         } }.distinctBy { it.id }.sortedBy { it.startMillis }
         val from get() = start(report.days.first().date)
         val until get() = start(report.days.last().date.plusDays(1))
-        val response by lazy { InsulinResponse.analyse(report.events, report.readings) }
+        val response by lazy { InsulinResponse.analyse(report.events, report.readings, record = report.pumpRecord ?: DayCoverage.pumpRecord(report.events)) }
         val total by lazy { ReportInsulinTotal.build(report.events, model.zone, from, until) }
         val basalEstimate by lazy { ReportBasalEstimate.build(report.events, model.zone, from, until) }
         val basalProfile by lazy {
