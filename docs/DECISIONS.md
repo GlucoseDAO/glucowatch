@@ -775,3 +775,8 @@ it; several days give the mean of the days. The ISF measured from isolated corre
 measured, unless she says to drop it. Why: the constant depends on the insulin, and no source gives one per insulin
 (astra, 656749836), so the common default is used and named. Rejected: no rule-based ISF at all (the lead's default
 of 656749415).
+
+**D60 amended the same day** (Livia, 656753482 and 656753977): "For food zones that interfere split the area of influence
+in half in between the foods. Like food at 14 and snack at 16 then 14 to 15 goes to the 14 food batch the rest to 16."
+Overlapping zones are no longer merged: the time between two meals closer than 6 h apart is split at its midpoint, the
+basal before the midpoint going to the earlier meal and after it to the later one. Each meal keeps its own ICR.

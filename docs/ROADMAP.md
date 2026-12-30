@@ -430,7 +430,7 @@ to a reading.
    meal was logged; lower than a meal ICR because basal is in it). No ISF or ICR is filled in from an insulin brand
    (astra, 656749836: no official chart).
 7. The meal ICR is D60's food zones: carbs over the meal's bolus plus basal delivered from 3 h before to 3 h after,
-   overlapping zones merged; per day the mean of its zones, over several days the mean of the days (Livia, 656752322).
+   overlapping zones split at the midpoint between the meals (D60 amended); per day the mean of its zones, over several days the mean of the days (Livia, 656752322).
    Astra (656752905): each meal counted once in the daily mean; show how many meals and days went in; flag overlaps and
    zones with missing delivery records.
 8. ISF is 1800 divided by each day's total delivered insulin, rule named on screen, mean of the days (D61, Livia
