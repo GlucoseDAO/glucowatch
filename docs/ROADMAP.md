@@ -387,10 +387,11 @@ EU files use `;`, decimal commas and mmol/L.
    (astra, 656743247: the log's "network none" is Android's active network and also appears on 308 good exchanges, so it
    does not show Bluetooth was lost). Our part: after four failures the watch waits 15 minutes. Fix: one try when
    Bluetooth reconnects, no new polling or timer; test with no active network but a working watch socket. ETA 18:00.
-7. No "Add downloaded files" button (Livia, 656799404: "The adding should be automatically"). Once the person has
-   granted the download folder (asked once, `ExportDownloadFolder`), every CareLink, Clarity and Strava file in it is
-   added when the app or the export screen opens; nothing runs in the background (her battery rule). Picking a file
-   from elsewhere stays under More options.
+7. No "Add downloaded files" button (Livia, 656799404: "The adding should be automatically"). Astra (656799965):
+   from Android 11 the folder picker cannot grant the whole Downloads folder, where a browser saves by default. Waits
+   on Livia's pick (lead's question, this item's reply): a folder of the app's under Downloads, granted once and read
+   on opening (default); "all files" access (reads Downloads itself; a broad permission Play refuses); or the button
+   kept as one tap into Downloads. Files the app downloads itself are already added. Nothing in the background.
 
 ## RM40 — Storage on the phone: what takes space, and which raw files are safe to delete (2026-12-30, Livia, 656740094)
 
