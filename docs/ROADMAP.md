@@ -450,3 +450,5 @@ not, last read, files added), with the grant one tap away.
 Livia (657038251): the links under More options do not look like buttons ("Why would I randomly click on text?"): make
 every tappable option a button. After choosing the folder again, her moved Dexcom CSVs in a subfolder gave "nothing
 added"; the walk recurses three levels, so a skip reason (size limit, kept, key) is suspected; her next logs tell.
+Astra (657038461): the line under the folder action always prints "Downloads/GlucoPhone/Raw", whatever folder was
+granted; show the folder actually granted, and per subfolder the files found, added, waiting and skipped with the reason.
