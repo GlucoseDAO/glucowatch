@@ -780,3 +780,12 @@ of 656749415).
 in half in between the foods. Like food at 14 and snack at 16 then 14 to 15 goes to the 14 food batch the rest to 16."
 Overlapping zones are no longer merged: the time between two meals closer than 6 h apart is split at its midpoint, the
 basal before the midpoint going to the earlier meal and after it to the later one. Each meal keeps its own ICR.
+## D62 — How the export plan of D57 is built (2026-12-30)
+
+- **Missing days that fit into one download come together**, with the complete days between them: 30 days for CareLink, 90 for
+  Clarity. Rejected: fetching only the missing days, three sign-ins in Livia's month.
+- **A note counts as stored when the history would not keep it twice.** One that Clarity no longer has stays, and its `detail` in the
+  CSV says so. A file added by hand is not taken as what Clarity has now: it may be old.
+- **The stored rows are not held in memory while a download page is open**, and a restarted export does not read its files again. On
+  Livia's phone 229 of 256 MB were in use at the last line before the app had to start again; the log does not say why it ended.
+- **The calendar's letters stand in red on black**: on the green of the day red is hard to read.
