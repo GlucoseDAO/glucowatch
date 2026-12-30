@@ -365,10 +365,9 @@ EU files use `;`, decimal commas and mmol/L.
 
 ## RM39 — Report screen: completeness as shading, a button that names the report (2026-12-30, Livia, message 656734430)
 
-**State:** urgent; owner builder; a mockup goes to Livia in `#glucowatch` before it is built (D28). Found on 0.1.51.
-1. The "Days on this phone" calendar shows each day's completeness as a shade of one colour (fuller is brighter), pump
-   and sensor together, instead of the letters P and S; the legend becomes the shade scale. Livia: "why do I care which
-   days are missing stuff? I care to have completion".
+**State:** urgent; owner builder; plan agreed (D57); a mockup goes to Livia in `#glucowatch` before it is built (D28). Found on 0.1.51.
+1. The "Days on this phone" calendar shades each day by how complete it is; a day short of complete also shows its
+   percentage of the whole day and a red S (sensor) or P (pump) for what it lacks (Livia, 656740094; D57).
 2. With 30 days chosen and 10 of them missing, the button reads "Download 10 days and make report", which reads as a
    10-day report. The button names the report ("Make 30-day report"), and the line under it says the 10 missing days
    are downloaded first. Livia (656735456): the note also says which earlier days are already covered by her previous
@@ -379,12 +378,19 @@ EU files use `;`, decimal commas and mmol/L.
 4. On Livia's phone (0.1.51, 30 Dec 12:26) the export restarted itself after the first CareLink file, with one file
    saved and no report; memory was at 229 of 256 MB when that file was accepted (astra, 656736233). Reproduce with a
    large history, resume from the files saved, and keep memory down while CareLink's page is open.
-5. Blocked on Livia's word on the lead's plan (message 656737633): a new report downloads Clarity once for the whole
-   period for its notes, compared with stored data so a note is never doubled; a day shows glucose and pump percentages
-   and when its notes were last downloaded; the app's own meals are always in the report. Her choice: always fetch
-   Clarity notes (default), or reuse ones a few days old.
+5. Agreed (D57): a new report downloads Clarity once for the whole period for its notes, compared with stored data
+   so a note is never doubled; a tapped day shows its glucose and pump percentages and when its notes were last
+   downloaded; the app's own meals are always in the report; always fetch Clarity notes for a new report.
 6. Watch link gap on 30 Dec 11:10 to 11:48, five failed requests while the phone ran (astra, 656737261); builder
    finds the cause.
+
+## RM40 — Storage on the phone: what takes space, and which raw files are safe to delete (2026-12-30, Livia, 656740094)
+
+**State:** unattended; owner builder; a mockup goes to Livia first (D28). Livia: "do somewhere a file storage space
+presentation so I know when to clean my dexcom and pump files and strava from raw since we would have archived
+everything". One screen lists the space each kind takes (stored tracks, downloaded CareLink and Clarity files, Strava
+originals, meal photos, reports) and marks each raw file whose rows are all in the store, so she can delete it. Nothing
+is deleted by the app (D19). Read on open only: no background work (her battery rule).
 
 ## RM36 — Reports and exports as Livia asked (2026-12-28, message 655900641)
 

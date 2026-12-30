@@ -702,3 +702,22 @@ Livia (maintainer, message 656262856), answering the builder's open questions:
   date and time." Rejected: further shortcuts (the photo's own time offered as a choice).
 - **Stored files:** "don't forget to add other info such as data from watch and Strava": the merged store and its
   exports carry the watch's data and Strava's too.
+
+## D57 — The export plan for reports: completeness per day, Dexcom notes fetched fresh, one CareLink file (2026-12-30)
+
+Livia, on the lead's eight-point plan (message 656737633), in her reply 656740094: "So I agree with 1 but maybe you
+should put also a percentage of whole day so I know that it is not complete and a red letter of what it is missing S
+sensor or P pump", and "I agree with the rest till 8".
+
+- **Calendar:** each day is shaded by how complete it is, and a day short of complete also shows its percentage of
+  the whole day and a red S (sensor) or P (pump) for what it lacks. This amends the "no letters" of the first plan.
+- **Notes:** a new report downloads Dexcom Clarity once for the whole period, so food, illness and other notes added
+  later reach the report; what comes is compared with stored data and no note is doubled. The open choice (always
+  fetch, or reuse notes a few days old) falls to the default she did not reject: always fetch.
+- **Pump:** one CareLink file for the whole missing stretch, even if a few complete days come again.
+- The app's own meals are always in the report; a report without sign-in stays under More options and says when its
+  notes were last checked; the screen says what is already on the phone and what will be downloaded; the export
+  resumes after a file instead of restarting.
+
+Why: 0.1.51 split her 30-day report into three CareLink trips, and a full glucose day said nothing about late Dexcom
+notes. Rejected: the colour-only calendar of the first plan, and reusing stored notes without asking Clarity.
