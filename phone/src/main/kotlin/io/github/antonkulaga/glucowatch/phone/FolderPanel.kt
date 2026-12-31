@@ -22,7 +22,7 @@ import java.time.format.DateTimeFormatter
 internal class FolderPanel(activity: Activity, private val scope: CoroutineScope, private val full: Boolean,
     /** In Files & storage: asks for the folder, and for one file from elsewhere. */ private val allow: () -> Unit = {}, private val one: () -> Unit = {}, private val changed: () -> Unit) : PageViews(activity) {
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    /** Days of earlier settings that were left out, or look like another person's: only here, never asked about again. */
+    /** Days of earlier settings that the person left out: only here, never asked about again. */
     val others = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val imports = FolderImport(activity)
     private val earlier = EarlierDays(activity)
@@ -66,7 +66,7 @@ internal class FolderPanel(activity: Activity, private val scope: CoroutineScope
             // One question at a time; the days this phone already had come first.
             if (before != null) view.addView(question(before))
             else result?.waiting?.groupBy { it.why }?.toSortedMap()?.entries?.firstOrNull()?.let { (why, waiting) -> view.addView(question(why, waiting)) }
-            if (full) { result?.let(::list); view.addView(button("Add one file from another folder", false) { one() }) } else if (FolderImport.supported && (!imports.ready() || imports.part() != null) && !PhoneSettingsStore(activity).load().demo)
+            if (full) { result?.let(::list); view.addView(button("Add one file from another folder", false) { one() }); (others.parent as? ViewGroup)?.removeView(others); view.addView(others) } else if (FolderImport.supported && (!imports.ready() || imports.part() != null) && !PhoneSettingsStore(activity).load().demo)
                 view.addView(link((if (imports.ready()) "Only a part of your GlucoPhone folder is read" else "Your downloaded files are not read yet") + ": allow the folder once in Files & storage  ›") { open(activity) })
         }
     }

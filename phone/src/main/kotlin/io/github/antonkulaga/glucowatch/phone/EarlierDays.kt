@@ -57,7 +57,8 @@ internal class EarlierDays(private val context: Context) {
                 val match = if (yes) FileOwner.Match.SAME else known ?: compare(key, days, now, here).also { compared[at] = it }
                 val group = Group(key, days, match, now)
                 if (match != FileOwner.Match.SAME) {
-                    if (mark in left || match == FileOwner.Match.OTHER) out += group else waiting += group
+                    // Also when the values contradict: days are never kept from the person without a word (D64).
+                    if (mark in left) out += group else waiting += group
                     if (known == null) ExportDiagnostics.event(context, "earlier_days", stage = "${words(days)}, ${match.name.lowercase()}, here ${words(here.sorted())}")
                     continue
                 }
@@ -72,7 +73,7 @@ internal class EarlierDays(private val context: Context) {
             catch (e: Exception) { failed = true; ExportDiagnostics.event(context, "earlier_days_failed", error = e) }
             catch (e: OutOfMemoryError) { failed = true; ExportDiagnostics.event(context, "earlier_days_failed", error = e) }
         }
-        Look(added, waiting, out, failed)
+        Look(added, waiting.sortedBy { it.match == FileOwner.Match.OTHER }, out, failed)
     } }
 
     private fun words(days: List<LocalDate>) = if (days.isEmpty()) "no days" else "${days.size} days ${days.first()}..${days.last()}"
