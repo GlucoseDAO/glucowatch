@@ -52,6 +52,7 @@ open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
         val trackSection=WorkoutDisclosure(this,"Signals & sources","Counts from the committed track archive. Open to inspect each source.").also(body::addView)
         val trackCounts=text("Reading committed tracks…",parent=trackSection.body)
         scope.launch {
+            panel.settled()
             try {
                 val settings=PhoneSettingsStore(this@AboutDetailsActivity).load();val tracks=PhoneTracks(this@AboutDetailsActivity);val key=tracks.owner(settings)
                 val inventory=withContext(Dispatchers.IO){tracks.inventory(settings)}
@@ -77,6 +78,7 @@ open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
     private fun count(){
         val totals=totals?:return
         loading?.cancel();loading=scope.launch {
+            panel.settled()
             try {
                 val inventory=withContext(Dispatchers.IO){
                     PhoneRepository(this@AboutDetailsActivity).archiveAvailable()

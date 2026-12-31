@@ -96,16 +96,11 @@ class ExportDownloadFolder(private val context: Context) {
         }.getOrDefault(State.NOT_YET)
     }
     fun read(file: Csv): String = context.contentResolver.openInputStream(file.uri)?.use { stream ->
-        val output = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        while (true) {
-            val count = stream.read(buffer)
-            if (count < 0) break
-            require(output.size() + count <= HistoricalCsv.MAX_BYTES) { "CSV exceeds 20 MB." }
-            output.write(buffer, 0, count)
-        }
-        val bytes = output.toByteArray()
-        require(bytes.size <= HistoricalCsv.MAX_BYTES && bytes.size.toLong() == file.size) { "CSV is still downloading." }
+        require(file.size <= HistoricalCsv.MAX_BYTES) { "CSV exceeds 20 MB." }
+        // Its size is known: no growing copies of it are made on the way.
+        val bytes = ByteArray(file.size.toInt()); var at = 0
+        while (at < bytes.size) { val count = stream.read(bytes, at, bytes.size - at); if (count < 0) break; at += count }
+        require(at == bytes.size && stream.read() < 0) { "CSV is still downloading." }
         bytes.toString(Charsets.UTF_8)
     } ?: error("Could not read the shared export folder.")
     companion object {

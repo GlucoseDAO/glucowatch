@@ -36,8 +36,12 @@ internal class FolderImport(private val context: Context) {
     private val folder = ExportDownloadFolder(context)
     private val prefs = context.getSharedPreferences("folder-import", Context.MODE_PRIVATE)
     private val history = ExerciseHistoryStore(context)
-    /** The date formats given for files that still wait for another answer. */
-    private val formats = mutableMapOf<String, HistoricalCsv.DateOrder>()
+    // Answers and results are kept at once, file by file: a screen that closes in the middle goes on there and asks nothing twice (Livia, 2026-12-31).
+    private fun noted(what: String, now: String) = prefs.getStringSet("$what-$now", emptySet()).orEmpty()
+    private fun note(what: String, now: String, marks: Collection<String>) { if (marks.isNotEmpty()) prefs.edit().putStringSet("$what-$now", noted(what, now) + marks).apply() }
+    private fun valued(what: String, now: String) = noted(what, now).associate { it.substringBefore('=') to it.substringAfter('=') }
+    /** A file that waits, with the number of days the history had then: with more days the answer may be found without the person. */
+    private fun hold(now: String, mark: String, why: Why, days: Int) = prefs.edit().putStringSet("held-$now", (valued("held", now) + (mark to "$why|$days")).map { "${it.key}=${it.value}" }.toSet()).apply()
 
     /** Only the app's own Raw folder, or the GlucoPhone folder around it, of which only Raw is read: a permission for any other is not used without a tap. */
     fun ready(): Boolean = tree().let { it == ROOT || it == RAW || it.startsWith("$RAW/") }
@@ -65,23 +69,30 @@ internal class FolderImport(private val context: Context) {
 
     /** The person said that the files of the folder are of the person whose history is on the phone. */
     fun confirm(files: List<Waiting>) { val now = now(); if (files.all { it.asked == now }) prefs.edit().putBoolean("mine-$now", true).apply() }
-    /** They are not, or are not wanted: the files stay where they are and are not asked about again. */
+    /** They are not, or are not wanted: the files stay where they are and are not asked about again. One that agrees with the stored days is added all the same. */
     fun leave(files: List<Waiting>) {
         val owner = owner(PhoneSettingsStore(context).load()); val now = asked(owner)
         if (files.any { it.asked != now }) return
-        finish(owner, files.map { it.file }, End.LEFT)
+        val (unread, read) = files.partition { it.why == Why.PERSON }
+        note("no", now, unread.map { mark(it.file) }); if (read.isNotEmpty()) finish(owner, read.map { it.file }, End.LEFT)
         ExportDiagnostics.event(context, "folder_files_left_out", stage = "${files.size}")
     }
+    /** All files are read again at the next look: what was found in them, and what was left out, is forgotten. */
+    private fun forget(owner: String, now: String) = prefs.edit().remove("done-$owner").remove("ends-$owner").remove("held-$now").remove("no-$now").apply()
 
     /**
      * Reads the files that were not seen yet and adds those that are of this person. [allow] are files the person has just said yes to, [orders] the
-     * date formats they gave. [again] reads every file, also those read before: what is in the history already is not added twice. Null when there is no folder to read, or only demo data.
+     * date formats they gave. [again] reads every file, also those read before: what is in the history already is not added twice. The newest come first, since they
+     * have days in common with the history, and it stops at the first that only the person can place: the one answer is for all that follow. Null when there is
+     * no folder to read, or only demo data.
      */
     suspend fun look(allow: Set<Waiting> = emptySet(), orders: Map<Waiting, HistoricalCsv.DateOrder> = emptyMap(), again: Boolean = false, onFile: (Int, Int) -> Unit = { _, _ -> }): Look? = lock.withLock { withContext(Dispatchers.IO) {
         val settings = PhoneSettingsStore(context).load()
         if (settings.demo || !ready()) return@withContext null
-        val owner = owner(settings); val now = asked(owner); val seen = if (again) emptySet() else done(owner)
-        orders.forEach { (waiting, order) -> if (waiting.asked == now) formats[now + mark(waiting.file)] = order }
+        val owner = owner(settings); val now = asked(owner)
+        note("yes", now, allow.filter { it.asked == now }.map { mark(it.file) }); note("form", now, orders.filterKeys { it.asked == now }.map { (waiting, order) -> "${mark(waiting.file)}=$order" })
+        if (again) forget(owner, now)
+        val seen = done(owner)
         val every = try { folder.walk().filter { inside(it) && !NOTE.matches(it.name) } } catch (e: Exception) {
             ExportDiagnostics.event(context, "folder_read_failed", error = e); return@withContext Look(0, emptyList(), 1, System.currentTimeMillis())
         }
@@ -98,16 +109,26 @@ internal class FolderImport(private val context: Context) {
         open.filter { it !in result && it !in workouts && !ends(it, ".csv") }.forEach { result[it] = if (ends(it, ".zip")) End.ARCHIVE else End.OTHER }
         val (small, large) = (tables + workouts).partition { it.size <= if (it in workouts) FitWorkoutReader.MAX_BYTES else HistoricalCsv.MAX_BYTES }
         large.forEach { result[it] = End.LARGE }
-        val fresh = small.filter { file -> (file.size > 0).also { if (!it) result[file] = End.EMPTY } }
+        val fresh = small.filter { file -> (file.size > 0).also { if (!it) result[file] = End.EMPTY } }.sortedByDescending { it.modified }
         ExportDiagnostics.event(context, "folder_read", stage = "${every.size} files, ${fresh.size} ${if (again) "read again" else "new"}" + part()?.let { ", only a part of the folder is allowed" }.orEmpty())
         var added = 0; var failed = 0; val waiting = mutableListOf<Waiting>()
+        val yes = noted("yes", now); val no = noted("no", now); val forms = valued("form", now).mapValues { HistoricalCsv.DateOrder.valueOf(it.value) }; val held = valued("held", now)
+        val mine = prefs.getBoolean("mine-$now", false); var days = history.days(settings).size
+        fun waits(file: ExportDownloadFolder.Csv, why: Why) { result[file] = End.WAITS; waiting += Waiting(file, why, now) }
         for ((i, file) in fresh.withIndex()) {
-            ensureActive(); onFile(i + 1, fresh.size)
+            ensureActive()
+            val mark = mark(file)
+            // One answer is for all: the rest is read when it is there.
+            if (waiting.any { it.why == Why.PERSON }) { waits(file, Why.PERSON); continue }
+            val before = held[mark]?.split('|')?.takeIf { it[1] == "$days" && mark !in yes }?.let { Why.valueOf(it[0]) }
+            if (before != null && !(before == Why.PERSON && (mine || mark in no)) && !(before == Why.DATES && mark in forms)) { waits(file, before); continue }
+            onFile(i + 1, fresh.size)
             try {
-                val yes = allow.any { it.file == file && it.asked == now }
-                when (val end = if (file in workouts) addWorkout(file, owner, now, yes) else add(file, settings, owner, now, yes, formats[now + mark(file)])) {
-                    null -> { added++; result[file] = End.ADDED }
-                    is Why -> { result[file] = End.WAITS; waiting += Waiting(file, end, now); ExportDiagnostics.event(context, "folder_file_waits", bytes = file.size, fileKey = file.fingerprint, stage = end.name.lowercase()) }
+                when (val end = if (file in workouts) addWorkout(file, owner, now, mark in yes) else add(file, settings, owner, now, mark in yes, forms[mark])) {
+                    null -> { added++; result[file] = End.ADDED; days = history.days(settings).size }
+                    is Why -> if (end == Why.PERSON && mark in no) { result[file] = End.LEFT; finish(owner, listOf(file), End.LEFT) } else {
+                        waits(file, end); hold(now, mark, end, days); ExportDiagnostics.event(context, "folder_file_waits", bytes = file.size, fileKey = file.fingerprint, stage = end.name.lowercase())
+                    }
                     else -> { end as End; result[file] = end; finish(owner, listOf(file), end); ExportDiagnostics.event(context, "folder_file_skipped", bytes = file.size, fileKey = file.fingerprint, stage = end.words) }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -146,11 +167,15 @@ internal class FolderImport(private val context: Context) {
             else given ?: HistoricalCsv.inferDateOrder(text) ?: HistoryExportStore(context).learnedOrder(settings) ?: return Why.DATES
         val rows = HistoricalCsv.parse(text, source, ZoneId.systemDefault(), order)
         if (rows.isEmpty()) return End.EMPTY
-        // A download that an export has taken already, or a copy of one.
-        val kept = OriginalFile.missing(rows) { day -> stored(settings, day).mapTo(HashSet(), OriginalFile::key) }.isEmpty()
+        // Each stored day is read once, for both questions: is all of it there already (an export took it, or a copy of it), and is it the same person's.
+        val here = history.days(settings).toSet(); val telling = HashMap<LocalDate, List<ExportRow>>()
+        val kept = OriginalFile.missing(rows) { day ->
+            if (day !in here) emptySet() else stored(settings, day) { it.source == source || FileOwner.telling(it) }.also { telling[day] = it.filter(FileOwner::telling) }
+                .filter { it.source == source }.mapTo(HashSet(), OriginalFile::key)
+        }.isEmpty()
         if (kept) return End.STORED
         if (!yes) {
-            when (FileOwner.match(rows, history.days(settings).toSet()) { stored(settings, it) }) {
+            when (FileOwner.match(rows, here) { telling[it].orEmpty() }) {
                 FileOwner.Match.SAME -> {}
                 FileOwner.Match.OTHER -> return Why.CONTRADICTS
                 FileOwner.Match.UNCLEAR -> return Why.UNCLEAR
@@ -166,9 +191,9 @@ internal class FolderImport(private val context: Context) {
         return null
     }
 
-    private fun stored(settings: PhoneSettings, day: LocalDate): List<ExportRow> {
+    private fun stored(settings: PhoneSettings, day: LocalDate, keep: (ExportRow) -> Boolean): List<ExportRow> {
         val from = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        return history.load(settings, from, from + 86_400_000)
+        return history.load(settings, from, from + 86_400_000, keep = keep)
     }
 
     companion object {

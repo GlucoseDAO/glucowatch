@@ -86,7 +86,7 @@ object StravaArchive {
         return Recording(s.workout.copy(id = Workout.digest(bytes)), bytes, "${s.workout.id}.strava", note)
     }
     private fun summary(text: String): List<Summary> {
-        val records = HistoricalCsv.records(text.removePrefix("\uFEFF")); val header = records.firstOrNull() ?: return emptyList()
+        val records = HistoricalCsv.records(text.removePrefix("\uFEFF")).toList(); val header = records.firstOrNull() ?: return emptyList()
         require(listOf("Activity ID", "Activity Date", "Activity Name", "Activity Type").all { it in header }) { "Unrecognized Strava activities.csv." }
         return records.drop(1).filter { row -> row.any { it.isNotBlank() } }.mapIndexed { index, row ->
             fun field(key: String) = row.getOrNull(header.indexOfLast { it == key }).orEmpty().trim()

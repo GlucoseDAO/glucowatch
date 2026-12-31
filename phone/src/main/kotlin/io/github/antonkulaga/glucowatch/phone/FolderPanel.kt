@@ -30,6 +30,8 @@ internal class FolderPanel(activity: Activity, private val scope: CoroutineScope
     private var news: String? = null
 
     fun stop() { finding?.cancel() }
+    /** Returns when no file is being read: other long work waits for it, so that both do not need memory at once. */
+    suspend fun settled() { finding?.join() }
     private fun files(n: Int) = if (n == 1) "1 file" else "$n files"
     private fun told(words: String) = text(words, 15f, Brand.TEXT).apply { setPadding(0, dp(12), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
     private fun said(words: String) { view.removeAllViews(); view.addView(told(words)) }
@@ -55,11 +57,12 @@ internal class FolderPanel(activity: Activity, private val scope: CoroutineScope
             val before = findEarlier(mine)
             // The first look can meet many old files.
             var slow: Job? = if (imports.ready()) launch { delay(800); said("Reading your GlucoPhone folder…") } else null
-            val result = try { imports.look(allow, orders, every) { i, n -> scope.launch { if (finding?.isActive == true && (every || n > 3)) { slow?.cancel(); slow = null; said("Reading your GlucoPhone folder, file $i of $n…") } } } } finally { slow?.cancel() }
+            val result = try { imports.look(allow, orders, every) { i, n -> scope.launch { if (finding?.isActive == true && n > 1) { slow?.cancel(); slow = null; said("Reading your GlucoPhone folder, file $i of $n…") } } } } finally { slow?.cancel() }
             if (result != null && result.added + result.failed + result.waiting.size > 0 && news?.contains("earlier days") != true) news = null
             if (result != null && result.added > 0) { news = listOfNotNull(news?.takeIf { "earlier days" in it }, "Added ${files(result.added)} from your GlucoPhone folder.").joinToString(" "); changed() }
             if (result != null && result.failed > 0) news = listOfNotNull(news, "${files(result.failed)} could not be read" + if (full) ", see below." else ": see About → Files & storage.").joinToString(" ")
-            if (every && result != null && result.added + result.failed + result.waiting.size == 0) news = "All files were read again. Everything the app can use from them is in your data already."
+            if (every && result != null && result.added + result.failed + result.waiting.size == 0) news = "All files were read again. " +
+                if (result.places.all { it.ends.keys.all { end -> end == FolderImport.End.ADDED || end == FolderImport.End.STORED } }) "All of them are in your data already." else "Nothing was added. What became of each file is below."
             view.removeAllViews()
             if (full) status()
             news?.let { view.addView(told(it)) }
@@ -88,11 +91,12 @@ internal class FolderPanel(activity: Activity, private val scope: CoroutineScope
     /** One line for each folder in GlucoPhone/Raw, with what became of its files. */
     private fun list(look: FolderImport.Look) {
         val clock = Instant.ofEpochMilli(look.at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
-        view.addView(text("Read at $clock. " + (if (look.places.isEmpty()) "There are no files in it." else if (look.added == 0) "No new files to add." else "${files(look.added)} added now."), 15f).apply { setPadding(0, dp(10), 0, 0) })
+        view.addView(text("Read at $clock. " + (if (look.places.isEmpty()) "There are no files in it." else listOfNotNull("${files(look.added)} added now".takeIf { look.added > 0 }, "${files(look.waiting.size)} waiting for your answer".takeIf { look.waiting.isNotEmpty() })
+            .joinToString(", ").ifEmpty { "Nothing new since the last time" } + "."), 15f).apply { setPadding(0, dp(10), 0, 0) })
         look.places.forEach { place ->
             view.addView(text("${place.name.ifEmpty { "Raw itself" }} · ${files(place.files)}", 18f, Brand.TEXT, bold = true).apply { setPadding(0, dp(14), 0, dp(4)) })
             place.ends.forEach { (end, n) ->
-                view.addView(text("$n ${end.words}" + if (end == FolderImport.End.ADDED && place.now > 0) ", ${place.now} of them now" else "", 15f, when (end) {
+                view.addView(text("$n ${end.words}" + if (end != FolderImport.End.ADDED || place.now == 0) "" else if (place.now == n) " now" else ", ${place.now} of them now", 15f, when (end) {
                     FolderImport.End.ADDED, FolderImport.End.STORED -> Brand.GREEN
                     FolderImport.End.SEEN, FolderImport.End.LEFT, FolderImport.End.OTHER, FolderImport.End.EMPTY -> Brand.MUTED
                     else -> Brand.YELLOW
