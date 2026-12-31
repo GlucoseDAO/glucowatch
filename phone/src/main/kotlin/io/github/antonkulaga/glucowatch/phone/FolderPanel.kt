@@ -57,7 +57,9 @@ internal class FolderPanel(activity: Activity, private val scope: CoroutineScope
             val before = findEarlier(mine)
             // The first look can meet many old files.
             var slow: Job? = if (imports.ready()) launch { delay(800); said("Reading your GlucoPhone folder…") } else null
-            val result = try { imports.look(allow, orders, every) { i, n -> scope.launch { if (finding?.isActive == true && n > 1) { slow?.cancel(); slow = null; said("Reading your GlucoPhone folder, file $i of $n…") } } } } finally { slow?.cancel() }
+            val result = try { imports.look(allow, orders, every) { i, n -> scope.launch { if (finding?.isActive == true && n > 1) { slow?.cancel(); slow = null; said("Reading your GlucoPhone folder, file $i of $n… ${(i - 1) * 100 / n}% done")
+                // The phone sleeping in the middle stopped a long reading (Livia, 2026-12-31): the screen stays on while the files are read, and only while this page shows.
+                view.keepScreenOn = true } } } } finally { slow?.cancel(); view.keepScreenOn = false }
             if (result != null && result.added + result.failed + result.waiting.size > 0 && news?.contains("earlier days") != true) news = null
             if (result != null && result.added > 0) { news = listOfNotNull(news?.takeIf { "earlier days" in it }, "Added ${files(result.added)} from your GlucoPhone folder.").joinToString(" "); changed() }
             if (result != null && result.failed > 0) news = listOfNotNull(news, "${files(result.failed)} could not be read" + if (full) ", see below." else ": see About → Files & storage.").joinToString(" ")
