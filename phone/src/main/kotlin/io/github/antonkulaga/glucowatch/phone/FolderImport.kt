@@ -54,7 +54,10 @@ internal class FolderImport(private val context: Context) {
 
     /** The files belong to these connections and this CareLink login; another of either asks again. */
     private fun owner(settings: PhoneSettings) = "${history.accountKey(settings)}|${settings.reportPerson}"
-    private fun asked(owner: String) = "$owner|${tree()}"
+    // A permission for GlucoPhone itself is read as one for Raw: narrowing it asks nothing again.
+    private fun asked(owner: String) = "$owner|${tree().let { if (it == ROOT) RAW else it }}"
+    /** The person said that the files are theirs, to this version or, with GlucoPhone allowed, to an earlier one. */
+    private fun mine(owner: String, now: String) = prefs.getBoolean("mine-$now", false) || now == "$owner|$RAW" && prefs.getBoolean("mine-$owner|$ROOT", false)
     /** The folder of [file] right under GlucoPhone/Raw. */
     private fun place(file: ExportDownloadFolder.Csv) = DocumentsContract.getDocumentId(file.uri).removePrefix("$RAW/").let { if ('/' in it) it.substringBefore('/') else "" }
     private fun now() = asked(owner(PhoneSettingsStore(context).load()))
@@ -69,16 +72,15 @@ internal class FolderImport(private val context: Context) {
 
     /** The person said that the files of the folder are of the person whose history is on the phone. */
     fun confirm(files: List<Waiting>) { val now = now(); if (files.all { it.asked == now }) prefs.edit().putBoolean("mine-$now", true).apply() }
-    /** They are not, or are not wanted: the files stay where they are and are not asked about again. One that agrees with the stored days is added all the same. */
+    /** They are not, or are not wanted: the files stay where they are and are not asked about again, also when other days come to agree with them, until the person has all files read again. */
     fun leave(files: List<Waiting>) {
         val owner = owner(PhoneSettingsStore(context).load()); val now = asked(owner)
         if (files.any { it.asked != now }) return
-        val (unread, read) = files.partition { it.why == Why.PERSON }
-        note("no", now, unread.map { mark(it.file) }); if (read.isNotEmpty()) finish(owner, read.map { it.file }, End.LEFT)
+        finish(owner, files.map { it.file }, End.LEFT)
         ExportDiagnostics.event(context, "folder_files_left_out", stage = "${files.size}")
     }
     /** All files are read again at the next look: what was found in them, and what was left out, is forgotten. */
-    private fun forget(owner: String, now: String) = prefs.edit().remove("done-$owner").remove("ends-$owner").remove("held-$now").remove("no-$now").apply()
+    private fun forget(owner: String, now: String) = prefs.edit().remove("done-$owner").remove("ends-$owner").remove("held-$now").apply()
 
     /**
      * Reads the files that were not seen yet and adds those that are of this person. [allow] are files the person has just said yes to, [orders] the
@@ -112,8 +114,8 @@ internal class FolderImport(private val context: Context) {
         val fresh = small.filter { file -> (file.size > 0).also { if (!it) result[file] = End.EMPTY } }.sortedByDescending { it.modified }
         ExportDiagnostics.event(context, "folder_read", stage = "${every.size} files, ${fresh.size} ${if (again) "read again" else "new"}" + part()?.let { ", only a part of the folder is allowed" }.orEmpty())
         var added = 0; var failed = 0; val waiting = mutableListOf<Waiting>()
-        val yes = noted("yes", now); val no = noted("no", now); val forms = valued("form", now).mapValues { HistoricalCsv.DateOrder.valueOf(it.value) }; val held = valued("held", now)
-        val mine = prefs.getBoolean("mine-$now", false); var days = history.days(settings).size
+        val yes = noted("yes", now); val forms = valued("form", now).mapValues { HistoricalCsv.DateOrder.valueOf(it.value) }; val held = valued("held", now)
+        val mine = mine(owner, now); var days = history.days(settings).size
         fun waits(file: ExportDownloadFolder.Csv, why: Why) { result[file] = End.WAITS; waiting += Waiting(file, why, now) }
         for ((i, file) in fresh.withIndex()) {
             ensureActive()
@@ -121,12 +123,12 @@ internal class FolderImport(private val context: Context) {
             // One answer is for all: the rest is read when it is there.
             if (waiting.any { it.why == Why.PERSON }) { waits(file, Why.PERSON); continue }
             val before = held[mark]?.split('|')?.takeIf { it[1] == "$days" && mark !in yes }?.let { Why.valueOf(it[0]) }
-            if (before != null && !(before == Why.PERSON && (mine || mark in no)) && !(before == Why.DATES && mark in forms)) { waits(file, before); continue }
+            if (before != null && !(before == Why.PERSON && mine) && !(before == Why.DATES && mark in forms)) { waits(file, before); continue }
             onFile(i + 1, fresh.size)
             try {
                 when (val end = if (file in workouts) addWorkout(file, owner, now, mark in yes) else add(file, settings, owner, now, mark in yes, forms[mark])) {
                     null -> { added++; result[file] = End.ADDED; days = history.days(settings).size }
-                    is Why -> if (end == Why.PERSON && mark in no) { result[file] = End.LEFT; finish(owner, listOf(file), End.LEFT) } else {
+                    is Why -> {
                         waits(file, end); hold(now, mark, end, days); ExportDiagnostics.event(context, "folder_file_waits", bytes = file.size, fileKey = file.fingerprint, stage = end.name.lowercase())
                     }
                     else -> { end as End; result[file] = end; finish(owner, listOf(file), end); ExportDiagnostics.event(context, "folder_file_skipped", bytes = file.size, fileKey = file.fingerprint, stage = end.words) }
@@ -149,7 +151,7 @@ internal class FolderImport(private val context: Context) {
         val store = WorkoutStore(context); val id = Workout.digest(bytes)
         if (store.entries().any { it.id == id || it.digest == id || id in it.aliases }) return End.STORED
         val workout = WorkoutRecording.read(bytes, plain)
-        if (!yes && !prefs.getBoolean("mine-$now", false)) return Why.PERSON
+        if (!yes && !mine(owner, now)) return Why.PERSON
         // No copy is made: the file lies in the app's own folder already.
         val fresh = store.import(StravaArchive.Recording(workout, bytes, plain)).second
         finish(owner, listOf(file), if (fresh) End.ADDED else End.STORED)
@@ -179,7 +181,7 @@ internal class FolderImport(private val context: Context) {
                 FileOwner.Match.SAME -> {}
                 FileOwner.Match.OTHER -> return Why.CONTRADICTS
                 FileOwner.Match.UNCLEAR -> return Why.UNCLEAR
-                FileOwner.Match.NOTHING -> if (!prefs.getBoolean("mine-$now", false)) return Why.PERSON
+                FileOwner.Match.NOTHING -> if (!mine(owner, now)) return Why.PERSON
             }
         }
         check(owner(PhoneSettingsStore(context).load()) == owner) { "The connected accounts changed." }

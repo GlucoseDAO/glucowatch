@@ -19,6 +19,10 @@ class ExportDownloadFolder(private val context: Context) {
     }
     /** The app's own folder is allowed, with all that lies in it: no screen needs to ask again. */
     fun whole() = tree()?.let(DocumentsContract::getTreeDocumentId).let { it == ROOT || it == RAW }
+    /** An earlier version took a permission for a folder above Raw. Only Raw is read through it, and the person can narrow it. */
+    fun above() = tree()?.let(DocumentsContract::getTreeDocumentId)?.let { RAW.startsWith("$it/") } == true
+    /** Where reading starts: Raw, or the part of it that is allowed. Null for a permission of any other place, which is not used. */
+    private fun start(tree: Uri): String? = DocumentsContract.getTreeDocumentId(tree).let { if (RAW.startsWith("$it/")) RAW else it.takeIf { it == RAW || it.startsWith("$RAW/") } }
     /** Null when [uri] is used from now on, else words for why the folder allowed before stays. */
     fun remember(uri: Uri, flags: Int): String? {
         require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && DocumentsContract.isTreeUri(uri) &&
@@ -46,7 +50,7 @@ class ExportDownloadFolder(private val context: Context) {
         val tree = tree() ?: return emptyList()
         val files = mutableListOf<Csv>()
         val pending = java.util.ArrayDeque<Pair<String, Int>>()
-        pending.add(DocumentsContract.getTreeDocumentId(tree) to 0)
+        pending.add((start(tree) ?: return emptyList()) to 0)
         var visited = 0
         while (pending.isNotEmpty() && visited++ < 64) {
             val (id, depth) = pending.removeFirst()

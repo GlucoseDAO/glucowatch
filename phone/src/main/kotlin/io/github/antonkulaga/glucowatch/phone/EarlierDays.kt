@@ -35,6 +35,10 @@ internal class EarlierDays(private val context: Context) {
     /** The person said no: the days stay where they are, and More options on Export still leads to them. */
     fun leave(group: Group) { if (group.asked == history.accountKey(PhoneSettingsStore(context).load())) { note("left", group.asked, mark(group.key)); ExportDiagnostics.event(context, "earlier_days_left_out", stage = "${group.days.size} days") } }
 
+    /** A refusal holds for the days of that setting, whatever agrees with them later, until the person adds them under More options. */
+    private fun refused(key: String, now: String) = noted("left", now).any { it.startsWith("$key|") }
+    private fun recall(key: String, now: String) = prefs.edit().putStringSet("left-$now", noted("left", now).filterNot { it.startsWith("$key|") }.toSet()).apply()
+
     /** Finds earlier days and adds those that are this person's, [allow] among them. [onDay] is told which day of how many is copied. */
     suspend fun look(allow: Set<Group> = emptySet(), onDay: (Int, Int) -> Unit = { _, _ -> }): Look? = lock.withLock { withContext(Dispatchers.IO) {
         val settings = PhoneSettingsStore(context).load(); if (settings.demo) return@withContext null
@@ -42,7 +46,6 @@ internal class EarlierDays(private val context: Context) {
         val groups = history.keys().filter { it != now }
         if (groups.isEmpty() && compared.put(now, FileOwner.Match.NOTHING) == null) ExportDiagnostics.event(context, "earlier_days", stage = "none, here ${words(here.sorted())}")
         if (groups.isEmpty()) return@withContext Look(0, emptyList(), emptyList(), false)
-        val left = noted("left", now)
         val waiting = mutableListOf<Group>(); val out = mutableListOf<Group>(); var added = 0; var failed = false
         // Days just added may tell whose the days of another setting are, so those are compared again rather than asked about.
         val todo = ArrayDeque(groups)
@@ -55,10 +58,11 @@ internal class EarlierDays(private val context: Context) {
                 // Once while the app runs: the screen looks each time it comes to the front, and this reads every day that both have.
                 val at = "$now|$mark|${noted("joined", now).size}|${here.size}"; val known = compared[at]
                 val match = if (yes) FileOwner.Match.SAME else known ?: compare(key, days, now, here).also { compared[at] = it }
-                val group = Group(key, days, match, now)
-                if (match != FileOwner.Match.SAME) {
+                val group = Group(key, days, match, now); val no = refused(key, now)
+                if (yes && no) recall(key, now)
+                if (match != FileOwner.Match.SAME || no && !yes) {
                     // Also when the values contradict: days are never kept from the person without a word (D64).
-                    if (mark in left) out += group else waiting += group
+                    if (no) out += group else waiting += group
                     if (known == null) ExportDiagnostics.event(context, "earlier_days", stage = "${words(days)}, ${match.name.lowercase()}, here ${words(here.sorted())}")
                     continue
                 }

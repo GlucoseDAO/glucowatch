@@ -87,7 +87,10 @@ internal class FolderPanel(activity: Activity, private val scope: CoroutineScope
             part != null -> line("The app may read only Downloads/GlucoPhone/$part, so it does not see your other files. Allow Raw itself.", Brand.YELLOW)
             else -> line("✓ The app reads Downloads/GlucoPhone/Raw and every folder in it.", Brand.GREEN)
         }
-        if (FolderImport.supported && !ExportDownloadFolder(activity).whole()) view.addView(button("Allow the GlucoPhone folder", true) { allow() })
+        if (FolderImport.supported && ExportDownloadFolder(activity).above()) {
+            if (imports.ready()) view.addView(text("Your earlier permission covers more than Raw. The app reads only Raw. You can narrow the permission to it.", 15f).apply { setPadding(0, dp(4), 0, dp(4)) })
+            view.addView(button("Allow only the Raw folder", !imports.ready()) { allow() })
+        } else if (FolderImport.supported && !ExportDownloadFolder(activity).whole()) view.addView(button("Allow the GlucoPhone folder", true) { allow() })
     }
 
     /** One line for each folder in GlucoPhone/Raw, with what became of its files. */

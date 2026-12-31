@@ -24,7 +24,7 @@ Workouts come in through **More → Workouts**, which also makes a report of sin
 - Days whose readings or boluses agree with the present ones of the same time are added by themselves.
 - When there is nothing or too little to compare, the Export screen asks once whether these days are yours, with their dates.
 - When their values contradict the present ones, the question says so and that they may be another person's. They are never added without your word.
-- Days you left out are not asked about again. They stay under **More options → Days saved under earlier settings**, and in **About → Files & storage**.
+- Days you left out are not asked about again, and are never added by themselves, also when newer days agree with them. They stay under **More options → Days saved under earlier settings**, and in **About → Files & storage**.
 
 The days are copied: the earlier files stay on the phone as they were. Corrections and deletions made in the earlier history come with them, and what you deleted from the present one stays deleted. **Share logs** says how many days each earlier history has, from when to when, without accounts, addresses or readings.
 
