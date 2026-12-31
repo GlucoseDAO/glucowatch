@@ -429,7 +429,7 @@ internal class ReportProgress(activity: Activity) : ReportPage(activity, "Making
     fun progress(words: String, share: Float) {
         val work = words.substringBefore(',')
         status.accessibilityLiveRegion = if (status.text.startsWith(work)) View.ACCESSIBILITY_LIVE_REGION_NONE else View.ACCESSIBILITY_LIVE_REGION_POLITE
-        status.text = words; bar.visibility = View.VISIBLE; bar.progress = (share.coerceIn(0f, 1f) * 1000).toInt()
+        status.text = "$words ${(share.coerceIn(0f, 1f) * 100).toInt()}% of the whole report"; bar.visibility = View.VISIBLE; bar.progress = (share.coerceIn(0f, 1f) * 1000).toInt()
     }
     fun noProgress() { bar.visibility = View.GONE; status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
 
