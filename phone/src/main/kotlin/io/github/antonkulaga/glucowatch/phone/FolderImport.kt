@@ -61,7 +61,14 @@ internal class FolderImport(private val context: Context) {
     /** The folder of [file] right under GlucoPhone/Raw. */
     private fun place(file: ExportDownloadFolder.Csv) = DocumentsContract.getDocumentId(file.uri).removePrefix("$RAW/").let { if ('/' in it) it.substringBefore('/') else "" }
     private fun now() = asked(owner(PhoneSettingsStore(context).load()))
-    private fun mark(file: ExportDownloadFolder.Csv) = Workout.digest(file.fingerprint.toByteArray()).take(16)
+    /** A file by its place, size and time, whichever permission it is read through: narrowing that from GlucoPhone to Raw makes no file new. */
+    private fun mark(file: ExportDownloadFolder.Csv) = digest("${DocumentsContract.getDocumentId(file.uri)}|${file.size}|${file.modified}")
+    private fun digest(words: String) = Workout.digest(words.toByteArray()).take(16)
+    /** What 0.1.52 noted for the same file, read through either permission. */
+    private fun earlier(file: ExportDownloadFolder.Csv) = listOf(ROOT, RAW).map { tree ->
+        val uri = DocumentsContract.buildDocumentUriUsingTree(DocumentsContract.buildTreeDocumentUri(file.uri.authority, tree), DocumentsContract.getDocumentId(file.uri))
+        digest("$uri|${file.size}|${file.modified}")
+    }
     private fun done(owner: String) = prefs.getStringSet("done-$owner", emptySet()).orEmpty()
     private fun ends(owner: String): Map<String, End> = prefs.getStringSet("ends-$owner", emptySet()).orEmpty()
         .mapNotNull { text -> End.entries.firstOrNull { it.name == text.substringAfter('=') }?.let { text.substringBefore('=') to it } }.toMap()
@@ -100,7 +107,7 @@ internal class FolderImport(private val context: Context) {
         }
         fun ends(file: ExportDownloadFolder.Csv, vararg with: String) = with.any { file.name.endsWith(it, true) }
         val result = HashMap<ExportDownloadFolder.Csv, End>()
-        val old = ends(owner); every.forEach { if (mark(it) in seen) result[it] = old[mark(it)] ?: End.SEEN }
+        val old = ends(owner); every.forEach { if (mark(it) in seen || seen.isNotEmpty() && earlier(it).any(seen::contains)) result[it] = old[mark(it)] ?: End.SEEN }
         // A file that this app saved is read like any other: its rows may lie in the history of earlier settings only. What is there already is not added twice.
         val open = every.filter { it !in result }.filter { file ->
             val saving = System.currentTimeMillis() - file.modified < SETTLED_MS && folder.state(file) == ExportDownloadFolder.State.NOT_YET
