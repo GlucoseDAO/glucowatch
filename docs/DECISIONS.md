@@ -817,8 +817,11 @@ branch's limit never dropped rows; it was removed before merging.
 Livia (657041898): "Just have one place to introduce the folder structure from. Do not ask for separate folders but
 rather the root and add the sequential folders according to what files are being searched. Remove the selection from
 other places. They will be under files and storage category in about. Not in export, not in workout." The person grants
-the GlucoPhone root folder (Downloads/GlucoPhone) once, under About → Files & storage. The app finds the subfolders
+the GlucoPhone root folder once, under About → Files & storage. The app finds the subfolders
 itself by what it looks for (Raw/Dexcom and Raw/Medtronic for CSVs, Raw/Strava for workouts). Export and Workouts no
 longer offer a folder choice; where they need the folder and it is not granted, they say so and open Files & storage.
 Rejected: a folder choice per screen (D63 as built), which asked for subfolders one at a time and let a later choice
 replace an earlier one.
+
+**D65 clarified** (Livia, 657042249, 657042280, minutes after): "When I meant root I meant glucophone/raw. Not other
+shit." The folder granted is Downloads/GlucoPhone/Raw, nothing above it.
