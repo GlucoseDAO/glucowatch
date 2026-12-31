@@ -23,7 +23,15 @@ internal class FolderImport(private val context: Context) {
     /** A question about [file]. The answer holds for the accounts and the folder it was asked for, [asked], and for no others. */
     data class Waiting(val file: ExportDownloadFolder.Csv, val why: Why, val asked: String)
     /** [archives]: whole Strava archives that were not opened yet. They can hold years, so the person starts them. */
-    data class Look(val added: Int, val waiting: List<Waiting>, val failed: Int, val at: Long, val archives: List<ExportDownloadFolder.Csv> = emptyList())
+    /** What became of a file of the folder. A file is read once, and what was found then is kept. */
+    enum class End(val words: String) {
+        ADDED("added"), STORED("already in your data"), WAITS("waiting for your answer above"), ARCHIVE("a whole Strava archive, to be added with the button above"),
+        SAVING("still being saved"), LEFT("left out by you"), OTHER("not a file from Dexcom, CareLink or a workout"), EMPTY("without any readings or events"), LARGE("too large for this phone"),
+        FAILED("could not be read"), SEEN("read by an earlier version of the app")
+    }
+    /** One folder in GlucoPhone/Raw, and how many of its files came to which end; [now]: added by this look. */
+    data class Place(val name: String, val ends: Map<End, Int>, val now: Int) { val files get() = ends.values.sum() }
+    data class Look(val added: Int, val waiting: List<Waiting>, val failed: Int, val at: Long, val archives: List<ExportDownloadFolder.Csv> = emptyList(), val places: List<Place> = emptyList())
 
     private val folder = ExportDownloadFolder(context)
     private val prefs = context.getSharedPreferences("folder-import", Context.MODE_PRIVATE)
@@ -36,17 +44,24 @@ internal class FolderImport(private val context: Context) {
     /** Only a part of the app's own folder is allowed, such as Raw/Strava: the rest cannot be seen. Its name, or null. */
     fun part(): String? = tree().takeIf { it.startsWith("$RAW/") }?.removePrefix("$ROOT/")
     /** The person opened this archive on its own page. */
-    fun opened(file: ExportDownloadFolder.Csv) = finish(owner(PhoneSettingsStore(context).load()), file)
+    fun opened(file: ExportDownloadFolder.Csv) = finish(owner(PhoneSettingsStore(context).load()), listOf(file), End.ARCHIVE)
     private fun tree() = folder.tree()?.let { runCatching { DocumentsContract.getTreeDocumentId(it) }.getOrNull() }.orEmpty()
     private fun inside(file: ExportDownloadFolder.Csv) = runCatching { DocumentsContract.getDocumentId(file.uri) }.getOrNull()?.startsWith("$RAW/") == true
 
     /** The files belong to these connections and this CareLink login; another of either asks again. */
     private fun owner(settings: PhoneSettings) = "${history.accountKey(settings)}|${settings.reportPerson}"
     private fun asked(owner: String) = "$owner|${tree()}"
+    /** The folder of [file] right under GlucoPhone/Raw. */
+    private fun place(file: ExportDownloadFolder.Csv) = DocumentsContract.getDocumentId(file.uri).removePrefix("$RAW/").let { if ('/' in it) it.substringBefore('/') else "" }
     private fun now() = asked(owner(PhoneSettingsStore(context).load()))
     private fun mark(file: ExportDownloadFolder.Csv) = Workout.digest(file.fingerprint.toByteArray()).take(16)
     private fun done(owner: String) = prefs.getStringSet("done-$owner", emptySet()).orEmpty()
-    private fun finish(owner: String, file: ExportDownloadFolder.Csv) = prefs.edit().putStringSet("done-$owner", done(owner) + mark(file)).apply()
+    private fun ends(owner: String): Map<String, End> = prefs.getStringSet("ends-$owner", emptySet()).orEmpty()
+        .mapNotNull { text -> End.entries.firstOrNull { it.name == text.substringAfter('=') }?.let { text.substringBefore('=') to it } }.toMap()
+    private fun finish(owner: String, files: List<ExportDownloadFolder.Csv>, end: End) {
+        val ends = ends(owner) + files.associate { mark(it) to end }
+        prefs.edit().putStringSet("done-$owner", done(owner) + files.map(::mark)).putStringSet("ends-$owner", ends.map { (mark, e) -> "$mark=${e.name}" }.toSet()).apply()
+    }
 
     /** The person said that the files of the folder are of the person whose history is on the phone. */
     fun confirm(files: List<Waiting>) { val now = now(); if (files.all { it.asked == now }) prefs.edit().putBoolean("mine-$now", true).apply() }
@@ -54,7 +69,7 @@ internal class FolderImport(private val context: Context) {
     fun leave(files: List<Waiting>) {
         val owner = owner(PhoneSettingsStore(context).load()); val now = asked(owner)
         if (files.any { it.asked != now }) return
-        prefs.edit().putStringSet("done-$owner", done(owner) + files.map { mark(it.file) }).apply()
+        finish(owner, files.map { it.file }, End.LEFT)
         ExportDiagnostics.event(context, "folder_files_left_out", stage = "${files.size}")
     }
 
@@ -67,63 +82,73 @@ internal class FolderImport(private val context: Context) {
         if (settings.demo || !ready()) return@withContext null
         val owner = owner(settings); val now = asked(owner); val seen = done(owner)
         orders.forEach { (waiting, order) -> if (waiting.asked == now) formats[now + mark(waiting.file)] = order }
-        val workouts: Set<ExportDownloadFolder.Csv>; val archives: List<ExportDownloadFolder.Csv>
-        val all = try {
-            workouts = folder.fitFiles(0).filter(::inside).toSet(); archives = folder.archives().filter { inside(it) && mark(it) !in seen && folder.state(it) == ExportDownloadFolder.State.READY }
-            folder.csvFiles(0).filter(::inside) + workouts
-        } catch (e: Exception) {
+        val every = try { folder.walk().filter { inside(it) && it.name != "README.txt" } } catch (e: Exception) {
             ExportDiagnostics.event(context, "folder_read_failed", error = e); return@withContext Look(0, emptyList(), 1, System.currentTimeMillis())
         }
-        val fresh = all.filter { mark(it) !in seen && folder.state(it) == ExportDownloadFolder.State.READY }
-        ExportDiagnostics.event(context, "folder_read", stage = "${all.size} files, ${fresh.size} new")
+        fun ends(file: ExportDownloadFolder.Csv, vararg with: String) = with.any { file.name.endsWith(it, true) }
+        val result = HashMap<ExportDownloadFolder.Csv, End>()
+        val old = ends(owner); every.forEach { if (mark(it) in seen) result[it] = old[mark(it)] ?: End.SEEN }
+        // A file that this app saved is read like any other: its rows may lie in the history of earlier settings only. What is there already is not added twice.
+        val open = every.filter { it !in result }.filter { file ->
+            val saving = System.currentTimeMillis() - file.modified < SETTLED_MS && folder.state(file) == ExportDownloadFolder.State.NOT_YET
+            if (saving) result[file] = End.SAVING; !saving
+        }
+        val tables = open.filter { ends(it, ".csv") }; val workouts = open.filter { ends(it, *ExportDownloadFolder.WORKOUTS) }.toSet()
+        val archives = open.filter { ends(it, ".zip") && folder.state(it) != ExportDownloadFolder.State.OWN }; archives.forEach { result[it] = End.ARCHIVE }
+        open.filter { it !in result && it !in workouts && !ends(it, ".csv") }.forEach { result[it] = if (ends(it, ".zip")) End.ARCHIVE else End.OTHER }
+        val (small, large) = (tables + workouts).partition { it.size <= if (it in workouts) FitWorkoutReader.MAX_BYTES else HistoricalCsv.MAX_BYTES }
+        large.forEach { result[it] = End.LARGE }
+        val fresh = small.filter { file -> (file.size > 0).also { if (!it) result[file] = End.EMPTY } }
+        ExportDiagnostics.event(context, "folder_read", stage = "${every.size} files, ${fresh.size} new" + part()?.let { ", only a part of the folder is allowed" }.orEmpty())
         var added = 0; var failed = 0; val waiting = mutableListOf<Waiting>()
         for (file in fresh) {
             ensureActive()
             try {
                 val yes = allow.any { it.file == file && it.asked == now }
                 when (val end = if (file in workouts) addWorkout(file, owner, now, yes) else add(file, settings, owner, now, yes, formats[now + mark(file)])) {
-                    null -> added++
-                    is Why -> { waiting += Waiting(file, end, now); ExportDiagnostics.event(context, "folder_file_waits", bytes = file.size, fileKey = file.fingerprint, stage = end.name.lowercase()) }
-                    else -> { finish(owner, file); ExportDiagnostics.event(context, "folder_file_skipped", bytes = file.size, fileKey = file.fingerprint, stage = end.toString()) }
+                    null -> { added++; result[file] = End.ADDED }
+                    is Why -> { result[file] = End.WAITS; waiting += Waiting(file, end, now); ExportDiagnostics.event(context, "folder_file_waits", bytes = file.size, fileKey = file.fingerprint, stage = end.name.lowercase()) }
+                    else -> { end as End; result[file] = end; finish(owner, listOf(file), end); ExportDiagnostics.event(context, "folder_file_skipped", bytes = file.size, fileKey = file.fingerprint, stage = end.words) }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             // One that could not be opened is tried at the next look; one that cannot be understood would fail each time, and is said once.
-            catch (e: Exception) { failed++; if (e !is java.io.IOException && e !is SecurityException && e !is IllegalStateException) finish(owner, file); ExportDiagnostics.event(context, "folder_file_failed", bytes = file.size, fileKey = file.fingerprint, error = e) }
-            catch (e: OutOfMemoryError) { failed++; finish(owner, file); ExportDiagnostics.event(context, "folder_file_failed", bytes = file.size, fileKey = file.fingerprint, error = e) }
+            catch (e: Exception) { failed++; result[file] = End.FAILED; if (e !is java.io.IOException && e !is SecurityException && e !is IllegalStateException) finish(owner, listOf(file), End.FAILED); ExportDiagnostics.event(context, "folder_file_failed", bytes = file.size, fileKey = file.fingerprint, error = e) }
+            catch (e: OutOfMemoryError) { failed++; result[file] = End.LARGE; finish(owner, listOf(file), End.LARGE); ExportDiagnostics.event(context, "folder_file_failed", bytes = file.size, fileKey = file.fingerprint, error = e) }
         }
-        Look(added, waiting, failed, System.currentTimeMillis(), archives)
+        Look(added, waiting, failed, System.currentTimeMillis(), archives, every.groupBy(::place).toSortedMap().map { (name, files) ->
+            Place(name, files.groupingBy { result[it] ?: End.SEEN }.eachCount().toSortedMap(), files.count { it in fresh && result[it] == End.ADDED }) })
     } }
 
     /** As [add], for one workout. Nothing in it says whose it is, so the first is asked about, together with any other file of the folder that is. */
     private fun addWorkout(file: ExportDownloadFolder.Csv, owner: String, now: String, yes: Boolean): Any? {
-        val name = context.contentResolver.query(file.uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: throw java.io.IOException("Could not open activity.")
+        val name = file.name
         val packed = context.contentResolver.openInputStream(file.uri)?.use(WorkoutStore::readBytes) ?: throw java.io.IOException("Could not open activity.")
         val bytes = if (name.endsWith(".gz", true)) StravaArchive.bounded(java.util.zip.GZIPInputStream(packed.inputStream()), FitWorkoutReader.MAX_BYTES) else packed
         val plain = if (name.endsWith(".gz", true)) name.dropLast(3) else name
         val store = WorkoutStore(context); val id = Workout.digest(bytes)
-        if (store.entries().any { it.id == id || it.digest == id || id in it.aliases }) return "already in the workouts"
+        if (store.entries().any { it.id == id || it.digest == id || id in it.aliases }) return End.STORED
         val workout = WorkoutRecording.read(bytes, plain)
         if (!yes && !prefs.getBoolean("mine-$now", false)) return Why.PERSON
         // No copy is made: the file lies in the app's own folder already.
         val fresh = store.import(StravaArchive.Recording(workout, bytes, plain)).second
-        finish(owner, file)
-        if (!fresh) return "already in the workouts"
+        finish(owner, listOf(file), if (fresh) End.ADDED else End.STORED)
+        if (!fresh) return End.STORED
         ExportDiagnostics.event(context, "folder_workout_added", bytes = file.size, fileKey = file.fingerprint)
         return null
     }
 
-    /** Null when it was added, a [Why] when it waits for the person, or words for why it is of no use. */
+    /** Null when it was added, a [Why] when it waits for the person, or the [End] of one that is of no use. */
     private fun add(file: ExportDownloadFolder.Csv, settings: PhoneSettings, owner: String, now: String, yes: Boolean, given: HistoricalCsv.DateOrder?): Any? {
         val text = folder.read(file)
-        val source = runCatching { HistoricalCsv.source(text) }.getOrNull() ?: return "neither a Dexcom nor a CareLink file"
+        val source = runCatching { HistoricalCsv.source(text) }.getOrNull() ?: return End.OTHER
         val portal = ExportPortal.entries.first { it.source == source }
         val order = if (portal == ExportPortal.CLARITY) HistoricalCsv.DateOrder.DAY_FIRST
             else given ?: HistoricalCsv.inferDateOrder(text) ?: HistoryExportStore(context).learnedOrder(settings) ?: return Why.DATES
         val rows = HistoricalCsv.parse(text, source, ZoneId.systemDefault(), order)
-        if (rows.isEmpty()) return "no events"
+        if (rows.isEmpty()) return End.EMPTY
         // A download that an export has taken already, or a copy of one.
         val kept = OriginalFile.missing(rows) { day -> stored(settings, day).mapTo(HashSet(), OriginalFile::key) }.isEmpty()
-        if (kept) return "already in the history"
+        if (kept) return End.STORED
         if (!yes) {
             when (FileOwner.match(rows, history.days(settings).toSet()) { stored(settings, it) }) {
                 FileOwner.Match.SAME -> {}
@@ -136,7 +161,7 @@ internal class FolderImport(private val context: Context) {
         // No copy is made: the file lies in the app's own folder already.
         history.save(rows, settings); StoredDays(context).added(settings, portal, rows); HistoryImports.added()
         if (portal == ExportPortal.CARELINK && given != null) HistoryExportStore(context).learn(settings, given)
-        finish(owner, file)
+        finish(owner, listOf(file), End.ADDED)
         ExportDiagnostics.event(context, "folder_file_added", portal, file.size, file.fingerprint, "${rows.size} rows")
         return null
     }
@@ -149,6 +174,8 @@ internal class FolderImport(private val context: Context) {
     companion object {
         private const val ROOT = ExportDownloadFolder.ROOT
         private const val RAW = ExportDownloadFolder.RAW
+        /** A file changed longer ago than this is not being written any more, also when Android has not listed it: one moved with a file manager. */
+        private const val SETTLED_MS = 120_000L
         private val lock = Mutex()
         val supported get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     }

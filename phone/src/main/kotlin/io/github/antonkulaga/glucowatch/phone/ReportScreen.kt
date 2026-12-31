@@ -64,6 +64,9 @@ internal open class ReportPage(protected val activity: Activity, title: String) 
     }
     protected fun link(label: String, onTap: () -> Unit) = text(label, 16f, Brand.TEXT).apply {
         minHeight = dp(48); gravity = Gravity.CENTER_VERTICAL; isClickable = true; isFocusable = true; accessibilityDelegate = asButton; setOnClickListener { onTap() }
+        // An edge says that it can be tapped (Livia, 2026-12-31: "doesn't look like a button. Why would I randomly click on text???").
+        background = frame(null, Brand.MUTED, 12); setPadding(dp(14), dp(10), dp(14), dp(10))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
     }
     protected fun chip(label: String, onTap: () -> Unit) = text(label, 15f, Brand.TEXT, bold = true).apply {
         gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(14), dp(8), dp(14), dp(8)); isClickable = true; isFocusable = true
@@ -129,7 +132,6 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
     private var finding: Job? = null
     private var news: String? = null
     private val found = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val lastLook = text("", 14f)
 
     init {
         fun box(label: TextView, value: View, onTap: (() -> Unit)?) = LinearLayout(activity).apply {
@@ -163,6 +165,7 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
         })
         body.addView(section("Files")); body.addView(row().apply { listOf(pdfChip, csvChip).forEach { addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) }) } })
         body.addView(link("Show days on this phone  ›") { showCalendar() })
+        body.addView(link("Your downloaded files  ›") { FilesPage().dialog.show() })
         val more = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         body.addView(link("More options  ▸") {}.apply {
             setOnClickListener { val open = more.visibility != View.VISIBLE; more.visibility = if (open) View.VISIBLE else View.GONE; text = "More options  ${if (open) "▾" else "▸"}" }
@@ -174,14 +177,7 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
         more.addView(tick("Include workouts from Strava and other imports", activities) { activities = it })
         more.addView(tick("Download every day again, also the complete ones", refreshAll) { refreshAll = it; if (it) offline.isChecked = false })
         more.addView(link("Three months (90 days)") { start = end.minusDays(ExportWindow.MAX_DAYS - 1L); dated() })
-        more.addView(link("Add a file from another folder") { scope.launch {
-            try { val n = addFiles(); if (n > 0) { said("Added."); look() } }
-            catch (e: CancellationException) { if (!dialog.isShowing) throw e }
-            catch (e: Exception) { said(e.message ?: "The file could not be added.") }
-        } })
-        folder?.let { more.addView(link("Choose the download folder again") { it() }); more.addView(lastLook) }
         more.addView(others)
-        more.addView(link("Storage: what takes space") { StorageScreen(activity, scope, folder).show() })
         body.addView(more)
         foot.addView(make); if (!large) foot.addView(plan)
         dialog.setOnDismissListener { looking?.cancel(); finding?.cancel() }
@@ -194,16 +190,15 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
 
     private fun said(words: String) { found.removeAllViews(); found.addView(text(words, 15f, Brand.TEXT).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE; setPadding(0, dp(12), 0, 0) }) }
 
-    /** Days saved under earlier settings: they come first, since the files of the folder may be of the same time. True when the person is asked. */
-    private suspend fun findEarlier(allow: Set<EarlierDays.Group>): Boolean {
+    /** Days saved under earlier settings: they come first, since the files of the folder may be of the same time. The one to ask about, or null. */
+    private suspend fun findEarlier(allow: Set<EarlierDays.Group>): EarlierDays.Group? {
         var slow: Job? = scope.launch { delay(800); said("Looking for days saved under earlier settings…") }
-        val result = (try { earlier.look(allow) { i, n -> slow?.cancel(); slow = null; if (i % 5 == 1 || i == n) said("Adding your earlier days, $i of $n…") } } finally { slow?.cancel() }) ?: return false
+        val result = (try { earlier.look(allow) { i, n -> slow?.cancel(); slow = null; if (i % 5 == 1 || i == n) said("Adding your earlier days, $i of $n…") } } finally { slow?.cancel() }) ?: return null
         if (result.added > 0) { news = "Added ${result.added} earlier days that this phone had saved under other settings."; look() }
         if (result.failed) news = listOfNotNull(news, "Some earlier days could not be added yet. Share logs says why.").joinToString(" ")
         others.removeAllViews()
         result.left.forEach { g -> others.addView(link("Days saved under earlier settings: ${DayWords.range(ExportDates(g.first, g.last))}") { found.removeAllViews(); found.addView(question(g)) }) }
-        val group = result.waiting.firstOrNull() ?: return false
-        found.removeAllViews(); news?.let { found.addView(text(it, 15f, Brand.TEXT)) }; found.addView(question(group)); return true
+        return result.waiting.firstOrNull()
     }
 
     private fun question(group: EarlierDays.Group) = LinearLayout(activity).apply {
@@ -222,9 +217,9 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
     private fun find(allow: Set<FolderImport.Waiting> = emptySet(), orders: Map<FolderImport.Waiting, HistoricalCsv.DateOrder> = emptyMap(), mine: Set<EarlierDays.Group> = emptySet()) {
         if (finding?.isActive == true) return
         finding = scope.launch {
-            if (findEarlier(mine)) return@launch
+            val before = findEarlier(mine)
             if (folder == null || !imports.ready()) {
-                found.removeAllViews(); news?.let { said(it) }
+                found.removeAllViews(); news?.let { found.addView(told(it)) }; before?.let { found.addView(question(it)) }
                 if (folder != null) found.addView(link("Let the app add your downloaded files: allow the GlucoPhone folder once  ›") { folder.invoke() })
                 return@launch
             }
@@ -232,20 +227,53 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
             val slow = launch { delay(800); said("Reading your GlucoPhone folder…") }
             val result = try { imports.look(allow, orders) } finally { slow.cancel() }
             if (result == null) { found.removeAllViews(); return@launch }
+            lastFound = result
             if (result.added + result.failed + result.waiting.size > 0 && news?.contains("earlier days") != true) news = null
-            lastLook.text = "Downloads/GlucoPhone/Raw was last read at ${java.time.LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))}: " +
-                if (result.added == 0) "nothing added." else "${files(result.added)} added."
             if (result.added > 0) { news = listOfNotNull(news?.takeIf { "earlier days" in it }, "Added ${files(result.added)} from your GlucoPhone folder.").joinToString(" "); look() }
-            if (result.failed > 0) news = listOfNotNull(news, "${files(result.failed)} could not be read. Share logs says why.").joinToString(" ")
-            found.removeAllViews(); news?.let { found.addView(text(it, 15f, Brand.TEXT).apply { setPadding(0, dp(12), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }) }
+            if (result.failed > 0) news = listOfNotNull(news, "${files(result.failed)} could not be read: see Your downloaded files.").joinToString(" ")
+            found.removeAllViews(); news?.let { found.addView(told(it)) }
             imports.part()?.let { part -> found.addView(link("Only GlucoPhone/$part is read. Allow the whole folder, with Dexcom, Medtronic and Strava  ›") { folder.invoke() }) }
             result.archives.firstOrNull()?.let { file -> found.addView(link("A whole Strava archive is in your GlucoPhone folder: add its workouts  ›") {
                 imports.opened(file)
                 activity.startActivity(android.content.Intent(activity, ExerciseActivity::class.java).setAction(android.content.Intent.ACTION_VIEW).setData(file.uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
             }) }
-            result.waiting.groupBy { it.why }.toSortedMap().entries.firstOrNull()?.let { (why, waiting) -> found.addView(question(why, waiting)) }
+            // One question at a time; the days this phone already had come first.
+            if (before != null) found.addView(question(before))
+            else result.waiting.groupBy { it.why }.toSortedMap().entries.firstOrNull()?.let { (why, waiting) -> found.addView(question(why, waiting)) }
         }
     }
+    private fun told(words: String) = text(words, 15f, Brand.TEXT).apply { setPadding(0, dp(12), 0, 0); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+    private var lastFound: FolderImport.Look? = null
+
+    /** What the app found in the GlucoPhone folder, one line for each folder in it, and what can be done about it (Livia, 2026-12-31). */
+    private inner class FilesPage : ReportPage(activity, "Your downloaded files") {
+        init {
+            val look = lastFound; val clock = DateTimeFormatter.ofPattern("HH:mm")
+            fun line(words: String, color: Int = Brand.MUTED) = body.addView(text(words, 15f, color).apply { setPadding(0, 0, 0, dp(6)) })
+            if (folder == null || !imports.ready()) line("The app has no permission to read Downloads/GlucoPhone/Raw yet. Allow it once, and the files there are added when you open Export.", Brand.TEXT)
+            else {
+                val part = imports.part()
+                line("Folder: Downloads/GlucoPhone/${part ?: "Raw"}, with the folders in it.", Brand.TEXT)
+                if (part != null) line("Only this part is allowed: the app cannot see the rest of GlucoPhone/Raw. Tap Choose the folder, then pick Raw itself.", Brand.YELLOW)
+                if (look != null) line("Read at ${java.time.Instant.ofEpochMilli(look.at).atZone(java.time.ZoneId.systemDefault()).format(clock)}. " + if (look.added == 0) "Nothing new was added." else "${files(look.added)} added.")
+                if (look != null && look.places.isEmpty()) line("There are no files in it.", Brand.TEXT)
+                look?.places?.forEach { place ->
+                    body.addView(text("${place.name.ifEmpty { "Raw itself" }} · ${files(place.files)}", 18f, Brand.TEXT, bold = true).apply { setPadding(0, dp(14), 0, dp(4)) })
+                    place.ends.forEach { (end, n) -> line("$n ${end.words}" + if (end == FolderImport.End.ADDED && place.now > 0) ", ${place.now} of them now" else "",
+                        when (end) { FolderImport.End.ADDED, FolderImport.End.STORED -> Brand.GREEN; FolderImport.End.SEEN, FolderImport.End.LEFT, FolderImport.End.OTHER, FolderImport.End.EMPTY -> Brand.MUTED; else -> Brand.YELLOW }) }
+                }
+            }
+            if (folder != null) body.addView(button("Choose the folder", false) { dialog.dismiss(); folder.invoke() }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(22) })
+            body.addView(button("Add one file from another folder", false) { dialog.dismiss(); addOne() })
+            body.addView(button("Storage: what takes space", false) { dialog.dismiss(); StorageScreen(activity, scope, folder).show() })
+            foot.addView(button("Back", false) { dialog.dismiss() })
+        }
+    }
+    private fun addOne() { scope.launch {
+        try { val n = addFiles(); if (n > 0) { said("Added."); look() } }
+        catch (e: CancellationException) { if (!dialog.isShowing) throw e }
+        catch (e: Exception) { said(e.message ?: "The file could not be added.") }
+    } }
     private fun files(n: Int) = if (n == 1) "1 file" else "$n files"
 
     private fun question(why: FolderImport.Why, waiting: List<FolderImport.Waiting>) = LinearLayout(activity).apply {
