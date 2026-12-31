@@ -21,26 +21,42 @@ class TrackImports(private val store: TrackStore) {
      * already there from the same [input]. Rows the person deleted are left out.
      */
     fun member(owner: String, source: String, member: String, input: String, batch: String, tracks: List<ImportedTrack>,
-               guard: () -> Boolean = { true }): Boolean {
-        require(member.isNotEmpty()) { "A member needs an id that is stable within its archive" }
+               guard: () -> Boolean = { true }): Boolean = members(owner, listOf(Member(source, member, input, batch, tracks)), guard)
+
+    /** One member of [members]: what [member] takes, for one of several. */
+    class Member(val source: String, val id: String, val input: String, val batch: String, val tracks: List<ImportedTrack>)
+
+    /**
+     * Several members in one commit, each as [member] brings it in: all of them are visible afterwards, or none. A commit reads the chain again
+     * and waits for the disk several times, so the ninety days of one downloaded file took minutes one by one.
+     */
+    fun members(owner: String, members: List<Member>, guard: () -> Boolean = { true }): Boolean {
+        require(members.all { it.id.isNotEmpty() }) { "A member needs an id that is stable within its archive" }
+        require(members.distinctBy { it.source to it.id }.size == members.size) { "A member is brought in once in a commit" }
         while (true) {
             if (!guard()) throw StoreConflict("The import's source profile changed")
             val generation = store.refresh()
-            val older = generation.segments.filter { it.spec.owner == owner && it.spec.source == source && it.spec.member == member }
-            if (older.isNotEmpty() && older.all { it.spec.input == input }) return false
-            val adds = ArrayList<Segment>()
-            for (track in tracks) {
-                val signal = Signals[track.signal]
-                val spec = SegmentSpec(owner, signal.id, source, signal.unit, signal.shape, batch, Kind.ROWS, member, input)
-                val rows = track.rows.filter { row -> generation.tombstones.none { it.hides(owner, signal.id, row.time) } }
-                if (rows.isNotEmpty()) adds += store.writeSegment(spec, rows)
-                val covered = track.covered.map { TrackRow(it.from, System.currentTimeMillis(), end = it.until) }
-                if (covered.isNotEmpty()) adds += store.writeSegment(spec.copy(kind = Kind.COVERAGE), covered)
+            val ids = members.mapTo(HashSet()) { it.source to it.id }
+            val stored = generation.segments.filter { it.spec.owner == owner && (it.spec.source to it.spec.member) in ids }.groupBy { it.spec.source to it.spec.member }
+            val adds = ArrayList<Segment>(); val retires = ArrayList<String>()
+            for (member in members) {
+                val older = stored[member.source to member.id].orEmpty()
+                if (older.isNotEmpty() && older.all { it.spec.input == member.input }) continue
+                retires += older.map { it.file }
+                for (track in member.tracks) {
+                    val signal = Signals[track.signal]
+                    val spec = SegmentSpec(owner, signal.id, member.source, signal.unit, signal.shape, member.batch, Kind.ROWS, member.id, member.input)
+                    val rows = track.rows.filter { row -> generation.tombstones.none { it.hides(owner, signal.id, row.time) } }
+                    if (rows.isNotEmpty()) adds += store.writeSegment(spec, rows)
+                    val covered = track.covered.map { TrackRow(it.from, System.currentTimeMillis(), end = it.until) }
+                    if (covered.isNotEmpty()) adds += store.writeSegment(spec.copy(kind = Kind.COVERAGE), covered)
+                }
             }
             // A member with nothing left still needs a commit when it replaces an older import.
-            if (adds.isEmpty() && older.isEmpty()) return false
+            if (adds.isEmpty() && retires.isEmpty()) return false
             try {
-                store.publish(adds, older.map { it.file }, note = "import $source $member", expected = generation.sequence, guard = guard)
+                val note = members.first().let { "import ${it.source} ${it.id}" } + if (members.size > 1) " and ${members.size - 1} more" else ""
+                store.publish(adds, retires, note = note, expected = generation.sequence, guard = guard)
                 return true
             } catch (_: StoreConflict) {
                 if (!guard()) throw StoreConflict("The import's source profile changed")

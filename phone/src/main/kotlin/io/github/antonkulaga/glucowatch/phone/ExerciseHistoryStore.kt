@@ -16,8 +16,10 @@ class ExerciseHistoryStore(private val context: Context) {
         var changed = false
         val groups = rows.groupBy { java.time.Instant.ofEpochMilli(it.timeMillis).atZone(ZoneId.of("UTC")).toLocalDate() }
         val merged = context.getSharedPreferences(MERGED, Context.MODE_PRIVATE)
-        groups.forEach { (day, values) ->
-            val file = folder.resolve("${accountKey(settings)}-$day.json")
+        val now = accountKey(settings)
+        // Some days at a time: they are indexed in one commit, and only their rows are held.
+        groups.entries.chunked(DAYS_AT_ONCE).forEach { part -> val marks = merged.edit(); val written = ArrayList<Triple<java.io.File, List<ExportRow>, String>>(); part.forEach { (day, values) ->
+            val file = folder.resolve("$now-$day.json")
             // The phone hands over its whole two-week cache on every fetch, and all but today's rows were merged
             // already: a day whose rows and file are as they were last time is skipped without reading the file.
             // The file's size is in the key, so a file deleted or written by anything else is merged again.
@@ -26,11 +28,12 @@ class ExerciseHistoryStore(private val context: Context) {
             val previous = PrivateHistoryFile.read(file)?.let(ExportLog::decode).orEmpty()
             val combined = (values + previous).distinctBy { it.source + it.identity() }.sortedBy { it.timeMillis }
             // An unchanged day was indexed when it was written; PhoneTracks.prepare indexes older files on reading.
-            if(combined!=previous) {
-                PhoneTracks(context).indexHealthDay(combined,settings)
-                PrivateHistoryFile.write(file, ExportLog.encode(combined)); changed = true
-            }
-            merged.edit().putString(file.name, digest + "|" + stored(file)).apply()
+            if (combined != previous) written += Triple(file, combined, digest) else marks.putString(file.name, digest + "|" + stored(file))
+        }
+            // The index first: a day whose file is there counts as indexed.
+            if (written.isNotEmpty()) PhoneTracks(context).indexHealthDays(written.flatMap { it.second }, settings)
+            written.forEach { (file, combined, digest) -> PrivateHistoryFile.write(file, ExportLog.encode(combined)); changed = true; marks.putString(file.name, digest + "|" + stored(file)) }
+            marks.apply()
         }
         if(changed)WorkoutUpdates.changed()
     }
@@ -101,5 +104,5 @@ class ExerciseHistoryStore(private val context: Context) {
     }
     /** The bytes on disk for [base] in any of the forms PrivateHistoryFile keeps it. */
     private fun stored(base: java.io.File) = listOf("", ".bak", ".gz", ".gz.bak").sumOf { java.io.File(base.path + it).length() }
-    companion object { private val lock = Any(); private val NAME = Regex("^(.+)-\\d{4}-\\d\\d-\\d\\d\\.json"); private const val MERGED = "history-merged" }
+    companion object { private val lock = Any(); private val NAME = Regex("^(.+)-\\d{4}-\\d\\d-\\d\\d\\.json"); private const val MERGED = "history-merged"; private const val DAYS_AT_ONCE = 16 }
 }

@@ -29,26 +29,28 @@ internal class PhoneTracks(private val context: Context) {
         store.refresh().segments.filter {it.spec.owner in owners(settings)&&it.spec.signal==signal&&it.spec.kind==Kind.ROWS&&it.rows>0}
             .map {it.spec.source}.distinct().sorted()
 
-    /** One source/day is replaceable; unchanged observations retain their original arrival times. */
-    fun indexHealthDay(rows: List<ExportRow>, settings: PhoneSettings, arrived: Long = System.currentTimeMillis()) {
+    /** One source/day is replaceable; unchanged observations retain their original arrival times. The days of [rows] become visible together. */
+    fun indexHealthDays(rows: List<ExportRow>, settings: PhoneSettings, arrived: Long = System.currentTimeMillis()) {
         check(guard(settings)) { "Source changed while storing tracks." }
-        val imports=TrackImports(store)
-        rows.groupBy { Instant.ofEpochMilli(it.timeMillis).atZone(ZoneOffset.UTC).toLocalDate() }.forEach { (day, values) ->
-            HealthTracks.provider(values,arrived).forEach { (source, tracks) ->
-                val generation=store.refresh()
-                val previous=StoreTracks(store,generation,setOf(owner(settings)))
+        val days=rows.groupBy { Instant.ofEpochMilli(it.timeMillis).atZone(ZoneOffset.UTC).toLocalDate() }
+        if(days.isEmpty())return
+        fun LocalDate.start()=atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        // One look at the store and one commit for all the days given. Only this owner's files of those days are gone through for each signal.
+        val generation=store.refresh();val first=days.keys.min().start();val last=days.keys.max().plusDays(1).start()
+        val previous=StoreTracks(store,generation.copy(segments=generation.segments.filter {it.spec.owner==owner(settings)&&it.until>=first&&it.from<last}),setOf(owner(settings)))
+        TrackImports(store).members(owner(settings),days.flatMap { (day, values) ->
+            HealthTracks.provider(values,arrived).map { (source, tracks) ->
                 val restored=tracks.map { track ->
-                    val known=previous.read(track.signal,day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-                        day.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),source=source).rows.associateBy {it.recordId}
+                    val known=previous.read(track.signal,day.start(),day.plusDays(1).start(),source=source).rows.associateBy {it.recordId}
                     ImportedTrack(track.signal,track.rows.map { original ->
                         val row=if(arrived==Long.MIN_VALUE)original.copy(arrived=original.time)else original
                         known[row.recordId]?.takeIf { old -> old.copy(arrived=row.arrived)==row }?:row
                     })
                 }
                 val input=Workout.digest(tracks.sortedBy {it.signal}.joinToString("\n") {t->t.signal+":"+t.rows.sortedWith(compareBy({it.time},{it.recordId})).joinToString {it.copy(arrived=0).toString()}}.toByteArray(Charsets.UTF_8))
-                imports.member(owner(settings),source,"health-$day",input,"health-$day",restored) {guard(settings)}
+                TrackImports.Member(source,"health-$day",input,"health-$day",restored)
             }
-        }
+        }) {guard(settings)}
     }
 
     fun indexWorkout(entry: WorkoutStore.Entry, workout: Workout) {
@@ -186,7 +188,7 @@ internal class PhoneTracks(private val context: Context) {
             progress("Reading saved health history: $day")
             val start=day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
             val rows=history.load(settings,start,start+DAY)
-            indexHealthDay(rows,settings,Long.MIN_VALUE)
+            indexHealthDays(rows,settings,Long.MIN_VALUE)
         }
         val indexed=store.refresh().segments.filter {it.spec.owner==BODY&&it.spec.source==WORKOUT}.groupBy {it.spec.member}
         val workouts=WorkoutStore(context)
