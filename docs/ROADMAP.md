@@ -460,3 +460,5 @@ added" alone. Promised to her for 0.1.53.
 Then decided (D65, Livia 657041898): one place, About → Files & storage, grants Downloads/GlucoPhone/Raw once (657042249); the app finds the
 subfolders by file type; the folder choice is removed from Export and Workouts.
 Files & storage also gets "Import all unused files" (Livia, 657043529); not on Export or Workouts.
+Livia (657050265): with many files in Raw the loader got stuck "looking at files". Folder import and Storage check stream:
+each file read in pieces, one at a time, with "file N of M"; tested with ~40 of her files on a 256 MB heap.
