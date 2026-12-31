@@ -26,7 +26,7 @@ internal class FolderImport(private val context: Context) {
     /** What became of a file of the folder. A file is read once, and what was found then is kept. */
     enum class End(val words: String) {
         ADDED("added"), STORED("already in your data"), WAITS("waiting for your answer above"), ARCHIVE("a whole Strava archive, to be added with the button above"),
-        SAVING("still being saved"), LEFT("left out by you"), OTHER("not a file from Dexcom, CareLink or a workout"), EMPTY("without any readings or events"), LARGE("too large for this phone"),
+        SAVING("still being saved"), LEFT("left out by you"), OTHER("not from Dexcom, CareLink or a workout"), EMPTY("without any readings or events"), LARGE("too large for this phone"),
         FAILED("could not be read"), SEEN("read by an earlier version of the app")
     }
     /** One folder in GlucoPhone/Raw, and how many of its files came to which end; [now]: added by this look. */
@@ -82,7 +82,7 @@ internal class FolderImport(private val context: Context) {
         if (settings.demo || !ready()) return@withContext null
         val owner = owner(settings); val now = asked(owner); val seen = if (again) emptySet() else done(owner)
         orders.forEach { (waiting, order) -> if (waiting.asked == now) formats[now + mark(waiting.file)] = order }
-        val every = try { folder.walk().filter { inside(it) && it.name != "README.txt" } } catch (e: Exception) {
+        val every = try { folder.walk().filter { inside(it) && !NOTE.matches(it.name) } } catch (e: Exception) {
             ExportDiagnostics.event(context, "folder_read_failed", error = e); return@withContext Look(0, emptyList(), 1, System.currentTimeMillis())
         }
         fun ends(file: ExportDownloadFolder.Csv, vararg with: String) = with.any { file.name.endsWith(it, true) }
@@ -176,6 +176,8 @@ internal class FolderImport(private val context: Context) {
         private const val RAW = ExportDownloadFolder.RAW
         /** A file changed longer ago than this is not being written any more, also when Android has not listed it: one moved with a file manager. */
         private const val SETTLED_MS = 120_000L
+        /** The note the app puts into each of its folders; Android numbers it when another installation left one. */
+        private val NOTE = Regex("""README( \(\d+\))?\.txt""")
         private val lock = Mutex()
         val supported get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     }

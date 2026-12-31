@@ -32,15 +32,11 @@ open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
         if(storage)storage()else troubleshooting()
     }
     private var totals:TextView?=null
-    private val panel by lazy {FolderPanel(this,scope,full=true) {count()}}
+    private val panel by lazy {FolderPanel(this,scope,full=true,allow=::allowFolder,one=::pickOne) {count()}}
     private fun storage(){
         // The one place where the folder is allowed and files are imported by hand (Livia, D65).
         title("Your downloaded files",21f)
         body.addView(panel.view)
-        if(FolderImport.supported&&!ExportDownloadFolder(this).whole())button("Allow the GlucoPhone folder"){allowFolder()}
-        button("Add one file from another folder"){
-            @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),ONE_FILE)
-        }
         panel.find()
         title("Your data on this phone",21f)
         text("Health history is stored on this phone. There is no GlucoWatch server or shared cloud database. Views use the same local health archive, kept separate for each source/account profile.")
@@ -93,24 +89,26 @@ open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
             catch(e:Exception){totals.text="Inventory unavailable: ${e.message}"}
         }
     }
+    @Suppress("DEPRECATION") private fun pickOne()=startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),ONE_FILE)
     private fun allowFolder(){
         AlertDialog.Builder(this).setTitle("Your GlucoPhone folder")
             .setMessage("Android opens Downloads/GlucoPhone/Raw. Tap \"Use this folder\" there, then \"Allow\". You do this once: the app finds Dexcom, Medtronic, Strava and the other folders in it by itself.")
-            .setPositiveButton("Choose folder") {_,_->scope.launch {
-                // The folders are made first, so that Android can open them.
-                runCatching {withContext(Dispatchers.IO){ReportFiles.ensureLayout(this@AboutDetailsActivity)}}
-                @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                    .putExtra(DocumentsContract.EXTRA_INITIAL_URI,Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2FGlucoPhone%2FRaw")),FOLDER)
-            }}.setNegativeButton("Cancel",null).show()
+            .setPositiveButton("Choose folder") {_,_->pickFolder()}.setNegativeButton("Cancel",null).show()
     }
+    private fun pickFolder(){scope.launch {
+        // The folders are made first, so that Android can open them.
+        runCatching {withContext(Dispatchers.IO){ReportFiles.ensureLayout(this@AboutDetailsActivity)}}
+        @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            .putExtra(DocumentsContract.EXTRA_INITIAL_URI,Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2FGlucoPhone%2FRaw")),FOLDER)
+    }}
     @Deprecated("The platform result API is enough here")
     override fun onActivityResult(request:Int,result:Int,data:Intent?){
         super.onActivityResult(request,result,data)
         val uri=data?.data?.takeIf {result==RESULT_OK}?:return
         // The page is drawn again when it comes back to the front, right after this.
         if(request==FOLDER)try{ExportDownloadFolder(this).remember(uri,data.flags)?.let {why->
-            AlertDialog.Builder(this).setMessage(why).setPositiveButton("Choose again"){_,_->allowFolder()}.setNegativeButton("Close",null).show()
+            AlertDialog.Builder(this).setMessage(why).setPositiveButton("Choose again"){_,_->pickFolder()}.setNegativeButton("Close",null).show()
         }}catch(e:Exception){message("Android did not keep the permission: ${e.message}")}
         if(request==ONE_FILE)scope.launch {
             try{val n=SavedHealthArchive.pick(this@AboutDetailsActivity,uri,ZoneId.systemDefault());if(n>0){message("The file was added.");render()}}

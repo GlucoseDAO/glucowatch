@@ -19,7 +19,8 @@ import java.time.format.DateTimeFormatter
  * the one permission, what became of the files of each folder, and the button that reads every file again (Livia, D65). Export shows only what was
  * added and what needs an answer. [changed] is called when days were added.
  */
-internal class FolderPanel(activity: Activity, private val scope: CoroutineScope, private val full: Boolean, private val changed: () -> Unit) : PageViews(activity) {
+internal class FolderPanel(activity: Activity, private val scope: CoroutineScope, private val full: Boolean,
+    /** In Files & storage: asks for the folder, and for one file from elsewhere. */ private val allow: () -> Unit = {}, private val one: () -> Unit = {}, private val changed: () -> Unit) : PageViews(activity) {
     val view = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     /** Days of earlier settings that were left out, or look like another person's: only here, never asked about again. */
     val others = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -65,7 +66,7 @@ internal class FolderPanel(activity: Activity, private val scope: CoroutineScope
             // One question at a time; the days this phone already had come first.
             if (before != null) view.addView(question(before))
             else result?.waiting?.groupBy { it.why }?.toSortedMap()?.entries?.firstOrNull()?.let { (why, waiting) -> view.addView(question(why, waiting)) }
-            if (full) result?.let(::list) else if (FolderImport.supported && (!imports.ready() || imports.part() != null) && !PhoneSettingsStore(activity).load().demo)
+            if (full) { result?.let(::list); view.addView(button("Add one file from another folder", false) { one() }) } else if (FolderImport.supported && (!imports.ready() || imports.part() != null) && !PhoneSettingsStore(activity).load().demo)
                 view.addView(link((if (imports.ready()) "Only a part of your GlucoPhone folder is read" else "Your downloaded files are not read yet") + ": allow the folder once in Files & storage  ›") { open(activity) })
         }
     }
@@ -81,6 +82,7 @@ internal class FolderPanel(activity: Activity, private val scope: CoroutineScope
             part != null -> line("The app may read only Downloads/GlucoPhone/$part, so it does not see your other files. Allow Raw itself.", Brand.YELLOW)
             else -> line("✓ The app reads Downloads/GlucoPhone/Raw and every folder in it.", Brand.GREEN)
         }
+        if (FolderImport.supported && !ExportDownloadFolder(activity).whole()) view.addView(button("Allow the GlucoPhone folder", true) { allow() })
     }
 
     /** One line for each folder in GlucoPhone/Raw, with what became of its files. */
