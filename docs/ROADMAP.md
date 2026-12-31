@@ -452,3 +452,8 @@ every tappable option a button. After choosing the folder again, her moved Dexco
 added"; the walk recurses three levels, so a skip reason (size limit, kept, key) is suspected; her next logs tell.
 Astra (657038461): the line under the folder action always prints "Downloads/GlucoPhone/Raw", whatever folder was
 granted; show the folder actually granted, and per subfolder the files found, added, waiting and skipped with the reason.
+Livia (657040422): "Needed only one general path for downloads ... You asked for each individual in part", "you rewrote
+permissions of everything based on the latest", "you do not tell me where and what you read", and "nothing added" read
+as "no new files". So: one grant of GlucoPhone/Raw, used by Export, Storage and Workouts import, asked once; a later
+choice never narrows it (a subfolder pick keeps Raw and says so); results in plain words per subfolder, never "nothing
+added" alone. Promised to her for 0.1.53.
