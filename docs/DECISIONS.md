@@ -825,3 +825,5 @@ replace an earlier one.
 
 **D65 clarified** (Livia, 657042249, 657042280, minutes after): "When I meant root I meant glucophone/raw. Not other
 shit." The folder granted is Downloads/GlucoPhone/Raw, nothing above it.
+Livia (657043529): Files & storage also gets "import all unused files": one button that adds every file in the folder
+whose data is not yet in the history. Workouts and Export do not have it.

@@ -459,3 +459,4 @@ choice never narrows it (a subfolder pick keeps Raw and says so); results in pla
 added" alone. Promised to her for 0.1.53.
 Then decided (D65, Livia 657041898): one place, About → Files & storage, grants Downloads/GlucoPhone/Raw once (657042249); the app finds the
 subfolders by file type; the folder choice is removed from Export and Workouts.
+Files & storage also gets "Import all unused files" (Livia, 657043529); not on Export or Workouts.
