@@ -769,9 +769,7 @@ open class MainActivity : Activity() {
     private fun exportData() {
         if (historyExport != null || restoringHistory) { exportError("Finish or cancel the current export first."); return }
         val today = ExportNames.lastCompletedDay(LocalDate.now())
-        ReportScreen(this, scope, today, pickDate = { from, picked -> pickDate(from, maximum = today, onPicked = picked) },
-            addFiles = { SavedHealthArchive.pick(this, pickCsv(), java.time.ZoneId.systemDefault()) },
-            folder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ({ chooseExportDownloadFolder() }) else null) { choice ->
+        ReportScreen(this, scope, today, pickDate = { from, picked -> pickDate(from, maximum = today, onPicked = picked) }) { choice ->
             // The start of a device no longer cuts the dates: the calendar has shown what each day holds, and the report says what is missing.
             beginHistoryExport(ExportWindow(LatestDevice.MINIMED_PUMP, choice.dates.start, choice.dates.start, choice.dates.end, choice.dates.start, choice.content, allowIncomplete = true),
                 choice.pdf, includeActivities = choice.activities, csv = choice.csv, download = choice.download, refreshAll = choice.refreshAll)
@@ -963,25 +961,6 @@ open class MainActivity : Activity() {
             historyStore.ranges(ranges);plan.downloadsChosen=true
         }
         watchExportDownloadFolder(plan);continueHistoryDownload()
-    }
-
-    private var pickedCsv: CompletableDeferred<android.net.Uri?>? = null
-    private suspend fun pickCsv(): android.net.Uri {
-        val picked = CompletableDeferred<android.net.Uri?>(); pickedCsv?.cancel(); pickedCsv = picked
-        @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQUEST_PICK_CSV)
-        return picked.await() ?: throw CancellationException("No file was chosen.")
-    }
-
-    private fun chooseExportDownloadFolder() {
-        AlertDialog.Builder(this).setTitle("Your GlucoPhone folder")
-            .setMessage("Android opens Downloads/GlucoPhone/Raw. Tap \"Use this folder\" there, and set your browser to save its downloads in it. New Dexcom, CareLink and workout files in it and its folders are then added when you open Export or Storage. Nothing runs in the background.")
-            .setPositiveButton("Choose folder") { _, _ ->
-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                    putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,
-                        android.net.Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2FGlucoPhone%2FRaw"))
-                }, REQUEST_EXPORT_FOLDER)
-            }.setNegativeButton("Cancel", null).show()
     }
 
     private fun watchExportDownloadFolder(plan: HistoryExport) {
@@ -3800,15 +3779,6 @@ open class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         when (requestCode) {
             REQUEST_WORKOUT -> if (resultCode == RESULT_OK) data?.let(::beginWorkoutReport)
-            REQUEST_PICK_CSV -> { pickedCsv?.complete(data?.data?.takeIf { resultCode == RESULT_OK }); pickedCsv = null }
-            REQUEST_EXPORT_FOLDER -> {
-                val uri = data?.data?.takeIf { resultCode == RESULT_OK } ?: return
-                runCatching {
-                    exportDownloadFolder.remember(uri, data.flags)?.let { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() }
-                    historyExport?.let(::watchExportDownloadFolder)
-                    historyStatus?.text = "Automatic import enabled. Save browser CSVs to this same folder."
-                }.onFailure { exportError("Could not retain access to that folder. Choose Downloads/GlucoPhone again.") }
-            }
             REQUEST_HISTORY_PORTAL, REQUEST_HISTORY_PORTAL + 100 -> {
                 val expectedPortal = ExportPortal.entries[(requestCode - REQUEST_HISTORY_PORTAL) / 100]
                 if (historyPortalSource != expectedPortal.source && resultCode != RESULT_OK) return
@@ -4780,9 +4750,7 @@ open class MainActivity : Activity() {
         const val REQUEST_FOOD_PHOTO = 4
         const val REQUEST_CONFIG = 5
         const val REQUEST_EXPORT = 6
-        const val REQUEST_EXPORT_FOLDER = 7
         const val REQUEST_HISTORY_PORTAL = 8
-        const val REQUEST_PICK_CSV = 10
         const val REQUEST_WORKOUT = 9
         const val REQUEST_MEAL_IMAGE = 41
         const val REQUEST_CAMERA_PHOTO = 42

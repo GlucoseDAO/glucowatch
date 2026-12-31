@@ -31,24 +31,23 @@ open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
         title(if(storage)"Files & storage"else"Troubleshooting")
         if(storage)storage()else troubleshooting()
     }
+    private var totals:TextView?=null
+    private val panel by lazy {FolderPanel(this,scope,full=true) {count()}}
     private fun storage(){
+        // The one place where the folder is allowed and files are imported by hand (Livia, D65).
+        title("Your downloaded files",21f)
+        body.addView(panel.view)
+        if(FolderImport.supported&&!ExportDownloadFolder(this).whole())button("Allow the GlucoPhone folder"){allowFolder()}
+        button("Add one file from another folder"){
+            @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),ONE_FILE)
+        }
+        panel.find()
+        title("Your data on this phone",21f)
         text("Health history is stored on this phone. There is no GlucoWatch server or shared cloud database. Views use the same local health archive, kept separate for each source/account profile.")
         button("What takes space, and which files can go"){StorageScreen(this,scope).show()}
         title("Provider archive for this profile",21f)
         text(PhoneSettingsStore(this).load().sourceLabel,14f)
-        val totals=text("Counting saved records…")
-        loading=scope.launch {
-            try {
-                val inventory=withContext(Dispatchers.IO){
-                    PhoneRepository(this@AboutDetailsActivity).archiveAvailable()
-                    historyInventory(this@AboutDetailsActivity){message->runOnUiThread {totals.text=message}}
-                }
-                val stamp=DateTimeFormatter.ofPattern("d MMM yyyy HH:mm").withZone(ZoneId.systemDefault())
-                totals.text="${inventory.glucose} glucose samples\n${inventory.boluses} bolus records\n${inventory.basalRates} basal rate / temporary-setting records\n${inventory.basalDoses} recorded basal doses\n${inventory.carbs} carb records\n${inventory.days} stored UTC days · ${size(inventory.bytes)} compressed health history\n"+
-                    (inventory.first?.let {"Dates: ${stamp.format(Instant.ofEpochMilli(it))} → ${stamp.format(Instant.ofEpochMilli(inventory.last!!))}"}?:"No durable health history for this profile yet.")+"\n${inventory.workouts} saved activities (device archive)\n${inventory.forecastChecks} forecast checks for this profile"
-            }catch(e:CancellationException){throw e}
-            catch(e:Exception){totals.text="Inventory unavailable: ${e.message}"}
-        }
+        totals=text("Counting saved records…");count()
         text("A date range does not imply complete coverage. A calendar marker records an activity; it does not establish that glucose or pump history was collected on that day.",14f)
         button("Browse stored history"){startActivity(Intent(this,TrackHistoryActivity::class.java))}
         button("Meals as counted"){startActivity(Intent(this,MealHistoryActivity::class.java))}
@@ -79,6 +78,46 @@ open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
         }
         button("Refresh stored counts"){render()}
     }
+    private fun count(){
+        val totals=totals?:return
+        loading?.cancel();loading=scope.launch {
+            try {
+                val inventory=withContext(Dispatchers.IO){
+                    PhoneRepository(this@AboutDetailsActivity).archiveAvailable()
+                    historyInventory(this@AboutDetailsActivity){message->runOnUiThread {totals.text=message}}
+                }
+                val stamp=DateTimeFormatter.ofPattern("d MMM yyyy HH:mm").withZone(ZoneId.systemDefault())
+                totals.text="${inventory.glucose} glucose samples\n${inventory.boluses} bolus records\n${inventory.basalRates} basal rate / temporary-setting records\n${inventory.basalDoses} recorded basal doses\n${inventory.carbs} carb records\n${inventory.days} stored UTC days · ${size(inventory.bytes)} compressed health history\n"+
+                    (inventory.first?.let {"Dates: ${stamp.format(Instant.ofEpochMilli(it))} → ${stamp.format(Instant.ofEpochMilli(inventory.last!!))}"}?:"No durable health history for this profile yet.")+"\n${inventory.workouts} saved activities (device archive)\n${inventory.forecastChecks} forecast checks for this profile"
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){totals.text="Inventory unavailable: ${e.message}"}
+        }
+    }
+    private fun allowFolder(){
+        AlertDialog.Builder(this).setTitle("Your GlucoPhone folder")
+            .setMessage("Android opens Downloads/GlucoPhone/Raw. Tap \"Use this folder\" there, then \"Allow\". You do this once: the app finds Dexcom, Medtronic, Strava and the other folders in it by itself.")
+            .setPositiveButton("Choose folder") {_,_->scope.launch {
+                // The folders are made first, so that Android can open them.
+                runCatching {withContext(Dispatchers.IO){ReportFiles.ensureLayout(this@AboutDetailsActivity)}}
+                @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    .putExtra(DocumentsContract.EXTRA_INITIAL_URI,Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2FGlucoPhone%2FRaw")),FOLDER)
+            }}.setNegativeButton("Cancel",null).show()
+    }
+    @Deprecated("The platform result API is enough here")
+    override fun onActivityResult(request:Int,result:Int,data:Intent?){
+        super.onActivityResult(request,result,data)
+        val uri=data?.data?.takeIf {result==RESULT_OK}?:return
+        // The page is drawn again when it comes back to the front, right after this.
+        if(request==FOLDER)try{ExportDownloadFolder(this).remember(uri,data.flags)?.let {why->
+            AlertDialog.Builder(this).setMessage(why).setPositiveButton("Choose again"){_,_->allowFolder()}.setNegativeButton("Close",null).show()
+        }}catch(e:Exception){message("Android did not keep the permission: ${e.message}")}
+        if(request==ONE_FILE)scope.launch {
+            try{val n=SavedHealthArchive.pick(this@AboutDetailsActivity,uri,ZoneId.systemDefault());if(n>0){message("The file was added.");render()}}
+            catch(e:CancellationException){throw e}catch(e:Exception){message(e.message?:"The file could not be added.")}
+        }
+    }
+    private companion object {const val FOLDER=1;const val ONE_FILE=2}
     private fun troubleshooting(){
         logs()
         val explanation=WorkoutDisclosure(this,"How your data is managed","History stays on this phone. Storage and exports reuse the same tracks; gaps are unknown, not zero.").also(body::addView)

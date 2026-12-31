@@ -14,8 +14,8 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 /**
- * Adds the Dexcom, CareLink and workout files that a browser or the person put into the phone's GlucoPhone folder, without a button (Livia, D63). It looks when the export or
- * the storage screen comes to the front and never on a timer; each look, file and failure is a line in Share logs, without names of files.
+ * Adds the Dexcom, CareLink and workout files that a browser or the person put into the phone's GlucoPhone folder, without a button (Livia, D63). It looks when the Export or
+ * the Files & storage screen comes to the front and never on a timer; each look, file and failure is a line in Share logs, without names of files.
  */
 internal class FolderImport(private val context: Context) {
     /** Why a file is not added yet: nothing to compare it with, too little, values that contradict the stored ones, or dates that can be read two ways. */
@@ -75,12 +75,12 @@ internal class FolderImport(private val context: Context) {
 
     /**
      * Reads the files that were not seen yet and adds those that are of this person. [allow] are files the person has just said yes to, [orders] the
-     * date formats they gave. Null when there is no folder to read, or only demo data.
+     * date formats they gave. [again] reads every file, also those read before: what is in the history already is not added twice. Null when there is no folder to read, or only demo data.
      */
-    suspend fun look(allow: Set<Waiting> = emptySet(), orders: Map<Waiting, HistoricalCsv.DateOrder> = emptyMap()): Look? = lock.withLock { withContext(Dispatchers.IO) {
+    suspend fun look(allow: Set<Waiting> = emptySet(), orders: Map<Waiting, HistoricalCsv.DateOrder> = emptyMap(), again: Boolean = false, onFile: (Int, Int) -> Unit = { _, _ -> }): Look? = lock.withLock { withContext(Dispatchers.IO) {
         val settings = PhoneSettingsStore(context).load()
         if (settings.demo || !ready()) return@withContext null
-        val owner = owner(settings); val now = asked(owner); val seen = done(owner)
+        val owner = owner(settings); val now = asked(owner); val seen = if (again) emptySet() else done(owner)
         orders.forEach { (waiting, order) -> if (waiting.asked == now) formats[now + mark(waiting.file)] = order }
         val every = try { folder.walk().filter { inside(it) && it.name != "README.txt" } } catch (e: Exception) {
             ExportDiagnostics.event(context, "folder_read_failed", error = e); return@withContext Look(0, emptyList(), 1, System.currentTimeMillis())
@@ -99,10 +99,10 @@ internal class FolderImport(private val context: Context) {
         val (small, large) = (tables + workouts).partition { it.size <= if (it in workouts) FitWorkoutReader.MAX_BYTES else HistoricalCsv.MAX_BYTES }
         large.forEach { result[it] = End.LARGE }
         val fresh = small.filter { file -> (file.size > 0).also { if (!it) result[file] = End.EMPTY } }
-        ExportDiagnostics.event(context, "folder_read", stage = "${every.size} files, ${fresh.size} new" + part()?.let { ", only a part of the folder is allowed" }.orEmpty())
+        ExportDiagnostics.event(context, "folder_read", stage = "${every.size} files, ${fresh.size} ${if (again) "read again" else "new"}" + part()?.let { ", only a part of the folder is allowed" }.orEmpty())
         var added = 0; var failed = 0; val waiting = mutableListOf<Waiting>()
-        for (file in fresh) {
-            ensureActive()
+        for ((i, file) in fresh.withIndex()) {
+            ensureActive(); onFile(i + 1, fresh.size)
             try {
                 val yes = allow.any { it.file == file && it.asked == now }
                 when (val end = if (file in workouts) addWorkout(file, owner, now, yes) else add(file, settings, owner, now, yes, formats[now + mark(file)])) {

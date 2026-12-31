@@ -14,8 +14,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** What takes space on this phone and which downloaded files the history no longer needs (Livia's approved drawing, 30 December 2026). It looks once when it opens. */
-internal class StorageScreen(activity: Activity, private val scope: CoroutineScope,
-    /** Asks for the GlucoPhone folder; null where that cannot be done from here. */ private val allow: (() -> Unit)? = null) : ReportPage(activity, "Storage") {
+internal class StorageScreen(activity: Activity, private val scope: CoroutineScope) : ReportPage(activity, "Storage") {
     private val files = StoredFiles(activity)
     private val page = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private var work: Job? = null
@@ -41,8 +40,8 @@ internal class StorageScreen(activity: Activity, private val scope: CoroutineSco
                 val (items, space, verdicts) = withContext(Dispatchers.IO) { val all = files.items(); Triple(all, files.space(), files.verdicts(all)) }
                 if (quiet && drawn == items to verdicts) return@launch
                 draw(items, space, verdicts, listOfNotNull(note, old?.added?.takeIf { it > 0 }?.let { "Added $it earlier days that this phone had saved under other settings." },
-                    old?.waiting?.sumOf { it.days.size }?.takeIf { it > 0 }?.let { "$it days saved under earlier settings wait for your answer on the Export screen." }, added?.added?.takeIf { it > 0 }?.let { "Added ${count(it)} from your GlucoPhone folder." },
-                    added?.waiting?.size?.takeIf { it > 0 }?.let { "${count(it)} in your GlucoPhone folder ${if (it == 1) "waits" else "wait"} for your answer on the Export screen." }).joinToString("\n").ifEmpty { null }); drawn = items to verdicts
+                    old?.waiting?.sumOf { it.days.size }?.takeIf { it > 0 }?.let { "$it days saved under earlier settings wait for your answer in Files & storage." }, added?.added?.takeIf { it > 0 }?.let { "Added ${count(it)} from your GlucoPhone folder." },
+                    added?.waiting?.size?.takeIf { it > 0 }?.let { "${count(it)} in your GlucoPhone folder ${if (it == 1) "waits" else "wait"} for your answer in Files & storage." }).joinToString("\n").ifEmpty { null }); drawn = items to verdicts
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { page.removeAllViews(); page.addView(text("The files could not be read: ${e.message ?: e.javaClass.simpleName}", 16f, Brand.TEXT)) }
         }
@@ -79,8 +78,7 @@ internal class StorageScreen(activity: Activity, private val scope: CoroutineSco
         val imports = FolderImport(activity); val part = imports.part()
         if (FolderImport.supported && (!imports.ready() || part != null)) {
             page.addView(text((if (part == null) "Files that you or a browser put into Downloads/GlucoPhone/Raw are not counted" else "Only GlucoPhone/$part is read. Files in the rest of GlucoPhone/Raw are not counted") +
-                " until you allow that folder" + if (allow == null) " under Export → Glucose & pump data." else ".", 15f, Brand.YELLOW).apply { setPadding(0, dp(8), 0, 0) })
-            allow?.let { page.addView(link("Allow the whole GlucoPhone folder  ›") { it() }) }
+                " until you allow that folder in Files & storage.", 15f, Brand.YELLOW).apply { setPadding(0, dp(8), 0, 0) })
         }
         originals.groupBy { it.kind }.toSortedMap().forEach { (kind, group) ->
             page.addView(entry("${kind.label} · ${count(group.size)}", size(group.sumOf { it.size })))

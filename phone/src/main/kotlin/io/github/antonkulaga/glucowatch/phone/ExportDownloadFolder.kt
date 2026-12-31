@@ -24,9 +24,9 @@ class ExportDownloadFolder(private val context: Context) {
         require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && DocumentsContract.isTreeUri(uri) &&
             uri.authority == "com.android.externalstorage.documents") { "Choose a folder in device storage." }
         val previous = tree()
-        // One permission serves the exports and the workouts: a later choice must not narrow it, nor send the app elsewhere (Livia, 2026-12-31).
+        // One permission serves everything, for this one folder and nothing above or below it (Livia, D65). What was allowed before stays.
         val new = DocumentsContract.getTreeDocumentId(uri)
-        if (whole() && new != ROOT && new != RAW) return "The app keeps reading all of GlucoPhone/Raw" + if (inside(new, RAW)) ", which this folder is a part of." else ". Put files there for it to find them."
+        if (new != RAW) return "You chose ${new.substringAfter(':').ifEmpty { "the whole storage" }.replaceFirst("Download/", "Downloads/")}. The app needs Downloads/GlucoPhone/Raw: open GlucoPhone, then Raw, and tap Use this folder there."
         context.contentResolver.takePersistableUriPermission(uri, flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
         preferences.edit().putString("uri", uri.toString()).apply()
         if (previous != null && previous != uri) runCatching {
@@ -34,8 +34,6 @@ class ExportDownloadFolder(private val context: Context) {
         }
         return null
     }
-    /** Whether the document [id] is the folder [parent] or lies in it. */
-    private fun inside(id: String, parent: String) = id == parent || id.startsWith(if (parent.endsWith(":")) parent else "$parent/")
     fun csvFiles(since: Long): List<Csv> = files(since, listOf(".csv"), HistoricalCsv.MAX_BYTES.toLong())
     /** Single workouts, packed or not, as Strava, a watch or another app writes them. */
     fun fitFiles(since: Long): List<Csv> = files(since, WORKOUTS.toList(), glucowatch.core.FitWorkoutReader.MAX_BYTES.toLong())

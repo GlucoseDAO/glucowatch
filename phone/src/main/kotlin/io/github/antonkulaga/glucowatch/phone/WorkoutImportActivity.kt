@@ -97,19 +97,21 @@ class WorkoutImportActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
         out.putString("section", section); out.putStringArrayList("selectedExports", ArrayList(selectedExports))
         super.onSaveInstanceState(out)
     }
+    private var allowed: TextView? = null
+    /** Files & storage is the one place where the folder is allowed (Livia, D65); this says how it stands and leads there. */
+    private fun showAllowed(view: TextView) {
+        val whole = folder.whole()
+        view.text = if (whole) "Workouts in your GlucoPhone folder are added by themselves when you open Export or Files & storage." else "Your GlucoPhone folder is not read yet: allow it once in Files & storage  ›"
+        view.minHeight = dp(48); view.gravity = android.view.Gravity.CENTER_VERTICAL
+        view.background = if (whole) null else android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setStroke(dp(1), Brand.MUTED) }
+        view.setPadding(if (whole) 4 else dp(14), dp(10), if (whole) 4 else dp(14), dp(10))
+        view.setOnClickListener { if (!folder.whole()) FolderPanel.open(this) }; view.isClickable = !whole
+    }
     private fun downloads() {
         text("Sign in using Chrome, choose an activity and Export Original. Login stays in your browser.")
         button("Import workout from Strava") { openStrava(pending.getBoolean("generateReport", false)) }
         button("Choose downloaded FIT files") { pending.edit().putBoolean("report", false).apply(); chooseFit() }
-        if (Build.VERSION.SDK_INT >= 31 && folder.whole()) text("Your GlucoPhone folder is allowed. Workouts you put into Downloads/GlucoPhone/Raw, or a folder in it, are added when you open Export → Glucose & pump data.")
-        else if (Build.VERSION.SDK_INT >= 31) button("Allow the GlucoPhone folder") {
-            AlertDialog.Builder(this).setTitle("Your GlucoPhone folder")
-                .setMessage("Android opens Downloads/GlucoPhone/Raw. Tap \"Use this folder\" there. This one permission also serves Export and Storage, so you are not asked again. Files keep their names.")
-                .setPositiveButton("Choose folder") { _, _ -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                    .putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2FGlucoPhone%2FRaw")), FOLDER) }
-                .setNegativeButton("Cancel", null).show()
-        }
+        if (FolderImport.supported) allowed = text("").also(::showAllowed)
         button("Stop waiting for workout") {
             pending.edit().remove("since").remove("report").apply(); watch?.cancel(); ExportDownloadService.stop(this)
             status.text = "Import cancelled. Downloaded files are kept."
@@ -183,6 +185,7 @@ class WorkoutImportActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
     }
     override fun onResume() {
         super.onResume()
+        allowed?.let(::showAllowed)
         if (!restored) {
             restored = true
             if (intent.action in listOf(Intent.ACTION_VIEW, Intent.ACTION_SEND)) {
@@ -368,15 +371,11 @@ class WorkoutImportActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
                 ?: listOfNotNull(data?.data)
             importSelection(uris.distinct()); return
         }
-        val uri = data?.data ?: return
-        if (request == FOLDER) runCatching { folder.remember(uri, data.flags)?.let { status.text = it }; watchFolder() }
-            .onFailure { status.text = "Could not retain folder access. Choose a FIT file instead." }
     }
     override fun onDestroy() { watch?.cancel(); scope.cancel(); ExportDownloadService.stop(this); super.onDestroy() }
     companion object {
         const val ACTION_REPORT = "io.github.antonkulaga.glucowatch.phone.WORKOUT_REPORT"
         private const val FIT = 1
-        private const val FOLDER = 2
         private const val BROWSER = 3
         private const val READY = "io.github.antonkulaga.glucowatch.phone.WORKOUT_IMPORTED"
     }

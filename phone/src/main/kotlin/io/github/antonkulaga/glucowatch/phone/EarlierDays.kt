@@ -32,7 +32,7 @@ internal class EarlierDays(private val context: Context) {
     private fun note(what: String, now: String, mark: String) = prefs.edit().putStringSet("$what-$now", noted(what, now) + mark).apply()
     private fun mark(key: String) = "$key|" + Workout.digest(history.stateOf(key).toString().toByteArray()).take(16)
 
-    /** The person said no: the days stay where they are, and More options still leads to them. */
+    /** The person said no: the days stay where they are, and More options on Export still leads to them. */
     fun leave(group: Group) { if (group.asked == history.accountKey(PhoneSettingsStore(context).load())) { note("left", group.asked, mark(group.key)); ExportDiagnostics.event(context, "earlier_days_left_out", stage = "${group.days.size} days") } }
 
     /** Finds earlier days and adds those that are this person's, [allow] among them. [onDay] is told which day of how many is copied. */
