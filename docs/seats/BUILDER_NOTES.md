@@ -2069,3 +2069,20 @@ Nothing of mine is in review.
   `glucowatch_gw6c`) in `$DATA_ROOT/jobs/export-fail/`. In a release build the export log is read as root from `files/logs/export-log.txt`.
 - **Not checked:** a real phone or watch, battery, forecast accuracy, a real CareLink or Clarity account.
 - Draft release `test-0.1.50-1` is superseded and can go.
+
+## State on 2026-12-31, 03:55 CET: the 0.1.53 set is written, in review
+
+- **Waits on:** Livia's OK on the pictures 657076817 (Files & storage), 657076854 (older days) and the one after them (wider permission);
+  astra's second review of `fix/whole-folder`; then the lead merges; then a maintainer's word "release".
+- `fix/stream-report` 316f0e6: report read day by day, progress with a percentage. astra passed it, Livia OKed the picture.
+- `fix/whole-folder` 3767822, on top of it, with the commits of `fix/earlier-days`: one folder permission in About, Files & storage (D65);
+  days saved under earlier settings; one question after the first file; results kept file by file; the reader seven to nine times faster;
+  sixteen days in one index commit (`TrackImports.members`); screen on while reading; a refusal holds until taken back.
+- Measured on the emulator: 29 files, about 8 to 10 s each, at most 46 of 192 MB. Never tried on a real phone.
+- Emulator scripts in `$DATA_ROOT/jobs/export-fail`: `s_many.py` (big folder, sleep, ended app), `s_parent.py` (update from 0.1.52 with a
+  wider permission), `s_earlier.py`, `s_storage.py`, `s_whole.py`, `s_folder.py`, `s_pick.py`. All pass on 3767822 or the build before it,
+  save one navigation line in `s_earlier.py` (it opens Export while Export is open). `common.nodes()` now removes the old page dump first.
+- Next for the release: version code 58, 0.1.53, changelogs, as for 0.1.52.
+- Small and open: several left-out groups carry the same words under More options; the percentage starts from 0 after a break; the
+  other buttons of the About page are still flat grey; `s_analysis` one failure at night to be run again by day.
+- When landed: remove the worktrees `stream-report`, `earlier-days`, `whole-folder` and the local branch `tmp/csv-compare`.
