@@ -56,7 +56,7 @@ data class DayCoverage(val day: LocalDate, val sensor: SourceDay, val pump: Sour
         /** Whether [row] says anything of a day at all. */
         fun counts(row: ExportRow) = isSensor(row) || isPump(row)
         private fun isSensor(it: ExportRow) = it.kind == ExportRow.KIND_GLUCOSE && it.glucoseMgdl != null && it.source in SENSOR
-        private fun isPump(it: ExportRow) = it.source == ExportRow.SOURCE_CARELINK && it.kind in DELIVERY
+        internal fun isPump(it: ExportRow) = it.source == ExportRow.SOURCE_CARELINK && it.kind in DELIVERY
         fun sensorTimes(rows: List<ExportRow>) = times(rows, ::isSensor)
         fun pumpTimes(rows: List<ExportRow>) = times(rows, ::isPump)
         private fun times(rows: List<ExportRow>, keep: (ExportRow) -> Boolean): LongArray =
@@ -77,8 +77,8 @@ data class DayCoverage(val day: LocalDate, val sensor: SourceDay, val pump: Sour
          * The stretches in which the pump's record is unbroken. Only there does silence mean that nothing else was given: one basal rate at
          * midnight and no other event says nothing of the day after it (astra's review, 2026-12-30).
          */
-        fun pumpRecord(rows: List<ExportRow>, pumpFiles: List<LongRange> = emptyList()): List<LongRange> =
-            runs(pumpTimes(rows), 0) { a, b -> b - a <= LIVE_SILENCE_MS || b - a <= PUMP_SILENCE_MS && pumpFiles.any { a in it && b in it } }
+        fun pumpRecord(rows: List<ExportRow>, pumpFiles: List<LongRange> = emptyList(), /** Of rows not held any more, see [ReportRows.pumpTimes]. */ more: LongArray = LongArray(0)): List<LongRange> =
+            runs(if (more.isEmpty()) pumpTimes(rows) else (pumpTimes(rows) + more).also { it.sort() }, 0) { a, b -> b - a <= LIVE_SILENCE_MS || b - a <= PUMP_SILENCE_MS && pumpFiles.any { a in it && b in it } }
 
         /** The time one file covers: from its first event to its last, whatever dates were asked for. */
         fun fileSpan(rows: List<ExportRow>): LongRange? = if (rows.isEmpty()) null else rows.minOf { it.timeMillis }..rows.maxOf { it.timeMillis }

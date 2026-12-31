@@ -17,6 +17,13 @@ class ReportRows(private val zone: ZoneId) {
     val rows: List<ExportRow> get() = held
     val leftOut: Map<String, Int> get() = left
 
+    private val times = ArrayList<LongArray>()
+    /**
+     * When the rows left out were written, of those that show contact with the pump: older versions kept "not suspended" of a
+     * live read every few minutes, and without their times a watched stretch looks like a silence (astra's review, 2026-12-31). For [DayCoverage.pumpRecord].
+     */
+    val pumpTimes: LongArray get() = LongArray(times.sumOf { it.size }).also { all -> var at = 0; times.forEach { part -> part.copyInto(all, at); at += part.size } }
+
     /** One day's rows, each of them once. */
     fun add(day: List<ExportRow>) {
         seen += day.size
@@ -25,10 +32,12 @@ class ReportRows(private val zone: ZoneId) {
         day.forEach { row -> if (isStatus(row)) { val k = key(row)
             if (first[k].let { it == null || row.timeMillis < it.timeMillis }) first[k] = row
             if (last[k].let { it == null || row.timeMillis > it.timeMillis }) last[k] = row } }
+        val contact = LongArray(day.size); var n = 0
         day.forEach { row ->
             if (!isStatus(row) || key(row).let { first[it] === row || last[it] === row }) held += row
-            else left[row.kind] = (left[row.kind] ?: 0) + 1
+            else { left[row.kind] = (left[row.kind] ?: 0) + 1; if (DayCoverage.isPump(row)) contact[n++] = row.timeMillis }
         }
+        if (n > 0) times += contact.copyOf(n)
     }
 
     companion object {

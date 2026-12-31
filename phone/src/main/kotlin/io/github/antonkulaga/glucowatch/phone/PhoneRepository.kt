@@ -796,6 +796,8 @@ data class PhoneExport(
     val hasDexcom: Boolean,
     /** The status rows of each kind that the lists above are without ([glucowatch.core.ReportRows]). */
     val leftOut: Map<String, Int> = emptyMap(),
+    /** When those of them that show contact with the pump were written ([glucowatch.core.ReportRows.pumpTimes]). */
+    val pumpTimes: LongArray = LongArray(0),
 ) {
     fun carelinkCsv(): String = ExportCsv.write(carelinkRows, zone)
 

@@ -928,7 +928,7 @@ open class MainActivity : Activity() {
         repeat(all) {i->onDay(i+1,all);val day=days.rows(window.start.plusDays(i.toLong()));withContext(Dispatchers.Default){kept.add(day)}}
         return withContext(Dispatchers.Default) {
             val (pump,rest)=kept.rows.partition {it.source==ExportRow.SOURCE_CARELINK}
-            PhoneExport.empty(zone).withHistory(rest,pump).within(window).select(window.content).copy(leftOut=kept.leftOut)
+            PhoneExport.empty(zone).withHistory(rest,pump).within(window).select(window.content).copy(leftOut=kept.leftOut,pumpTimes=if(window.content.pump)kept.pumpTimes else LongArray(0))
         } to days
     }
 
@@ -1319,7 +1319,7 @@ open class MainActivity : Activity() {
             }
             val others = if (plan.csv) glucowatch.core.BodyRows.words(body.heart, body.body) else ""
             ExportDiagnostics.event(this, "insulin_analysis")
-            val record = DayCoverage.pumpRecord(contextRows, storedDays.files(plan.settings, ExportPortal.CARELINK))
+            val record = DayCoverage.pumpRecord(contextRows, storedDays.files(plan.settings, ExportPortal.CARELINK), tables.pumpTimes)
             withContext(Dispatchers.Default) {
                 val analysisRows=WorkoutAnnotations.add(contextRows,activities)
                 val analysisTime=plan.window.end.plusDays(1).atStartOfDay(tables.zone).toInstant().toEpochMilli()

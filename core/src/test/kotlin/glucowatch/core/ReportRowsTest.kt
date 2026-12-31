@@ -71,6 +71,22 @@ class ReportRowsTest {
         assertEquals(InsulinAnalytics.at(rows, zone, until), InsulinAnalytics.at(kept.rows, zone, until))
     }
 
+    /** Astra's case: an older version kept "not suspended" of a live read every ten minutes, and nothing else tells of that time. */
+    @Test fun contactWithThePumpStaysKnown() {
+        val day = start; val live = (0..36).map { care(at(day, "09:00") + it * 600_000L, ExportRow.KIND_SUSPEND).copy(detail = """{"deliverySuspended":false}""") }
+        val dose = care(at(day, "10:03"), ExportRow.KIND_BOLUS).copy(insulinU = 2.0, deliveredFastU = 2.0, bolusType = "NORMAL")
+        val cgm = (0..200).map { ExportRow(at(day, "07:00") + it * 300_000L, ExportRow.SOURCE_DEXCOM_CLARITY, ExportRow.KIND_GLUCOSE, glucoseMgdl = 200 - minOf(it, 60)) }
+        val all = (live + dose + cgm).sortedBy { it.timeMillis }; val few = ReportRows(zone).apply { add(all) }
+        val file = listOf(at(day, "20:00")..at(day, "21:00"))
+        assertEquals(3, few.rows.count { it.source == ExportRow.SOURCE_CARELINK })
+        assertNotEquals(DayCoverage.pumpRecord(all, file), DayCoverage.pumpRecord(few.rows, file))
+        val record = DayCoverage.pumpRecord(few.rows, file, few.pumpTimes)
+        assertEquals(listOf(live.first().timeMillis..live.last().timeMillis), record); assertEquals(DayCoverage.pumpRecord(all, file), record)
+        val glucose = all.mapNotNull(ExportRow::toReading)
+        assertEquals(InsulinResponse.analyse(all, glucose, record = DayCoverage.pumpRecord(all, file)), InsulinResponse.analyse(few.rows, glucose, record = record))
+        assertEquals(DayCoverage.pumpRecord(rows), DayCoverage.pumpRecord(kept.rows, more = kept.pumpTimes))
+    }
+
     @Test fun theFileWrittenDayByDayIsTheSameBytes() {
         val swim = Workout("w", "swim", "Swim", at(end, "10:00"), at(end, "10:40"), null, null, null, null, null, samples = emptyList(), pumpDisconnected = true)
         val known = swim.copy(id = "k", startMillis = at(start, "23:40"), endMillis = at(start.plusDays(1), "00:30"), sport = "run", pumpDisconnected = false)
