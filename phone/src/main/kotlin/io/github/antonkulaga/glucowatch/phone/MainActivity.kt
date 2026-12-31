@@ -3804,7 +3804,7 @@ open class MainActivity : Activity() {
             REQUEST_EXPORT_FOLDER -> {
                 val uri = data?.data?.takeIf { resultCode == RESULT_OK } ?: return
                 runCatching {
-                    exportDownloadFolder.remember(uri, data.flags)
+                    exportDownloadFolder.remember(uri, data.flags)?.let { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() }
                     historyExport?.let(::watchExportDownloadFolder)
                     historyStatus?.text = "Automatic import enabled. Save browser CSVs to this same folder."
                 }.onFailure { exportError("Could not retain access to that folder. Choose Downloads/GlucoPhone again.") }

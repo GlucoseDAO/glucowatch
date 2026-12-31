@@ -17,18 +17,22 @@ class ExportDownloadFolder(private val context: Context) {
     fun tree(): Uri? = preferences.getString("uri", null)?.let(Uri::parse)?.takeIf { uri ->
         context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
     }
-    fun remember(uri: Uri, flags: Int) {
+    /** The app's own folder is allowed, with all that lies in it: no screen needs to ask again. */
+    fun whole() = tree()?.let(DocumentsContract::getTreeDocumentId).let { it == ROOT || it == RAW }
+    /** Null when [uri] is used from now on, else words for why the folder allowed before stays. */
+    fun remember(uri: Uri, flags: Int): String? {
         require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && DocumentsContract.isTreeUri(uri) &&
             uri.authority == "com.android.externalstorage.documents") { "Choose a folder in device storage." }
         val previous = tree()
-        // One permission serves the exports and the workouts: a folder inside the one already allowed must not narrow it (Livia, 2026-12-31).
-        val had = previous?.let(DocumentsContract::getTreeDocumentId)
-        if ((had == ROOT || had == RAW) && inside(DocumentsContract.getTreeDocumentId(uri), had)) return
+        // One permission serves the exports and the workouts: a later choice must not narrow it, nor send the app elsewhere (Livia, 2026-12-31).
+        val new = DocumentsContract.getTreeDocumentId(uri)
+        if (whole() && new != ROOT && new != RAW) return "The app keeps reading all of GlucoPhone/Raw" + if (inside(new, RAW)) ", which this folder is a part of." else ". Put files there for it to find them."
         context.contentResolver.takePersistableUriPermission(uri, flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
         preferences.edit().putString("uri", uri.toString()).apply()
         if (previous != null && previous != uri) runCatching {
             context.contentResolver.releasePersistableUriPermission(previous, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+        return null
     }
     /** Whether the document [id] is the folder [parent] or lies in it. */
     private fun inside(id: String, parent: String) = id == parent || id.startsWith(if (parent.endsWith(":")) parent else "$parent/")

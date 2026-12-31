@@ -101,9 +101,10 @@ class WorkoutImportActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
         text("Sign in using Chrome, choose an activity and Export Original. Login stays in your browser.")
         button("Import workout from Strava") { openStrava(pending.getBoolean("generateReport", false)) }
         button("Choose downloaded FIT files") { pending.edit().putBoolean("report", false).apply(); chooseFit() }
-        if (Build.VERSION.SDK_INT >= 31) button("Select download folder") {
-            AlertDialog.Builder(this).setTitle("Workout download folder")
-                .setMessage("Choose GlucoPhone/Raw to include its category subfolders, or your browser download folder. Existing files keep their original names.")
+        if (Build.VERSION.SDK_INT >= 31 && folder.whole()) text("Your GlucoPhone folder is allowed. Workouts you put into Downloads/GlucoPhone/Raw, or a folder in it, are added when you open Export → Glucose & pump data.")
+        else if (Build.VERSION.SDK_INT >= 31) button("Allow the GlucoPhone folder") {
+            AlertDialog.Builder(this).setTitle("Your GlucoPhone folder")
+                .setMessage("Android opens Downloads/GlucoPhone/Raw. Tap \"Use this folder\" there. This one permission also serves Export and Storage, so you are not asked again. Files keep their names.")
                 .setPositiveButton("Choose folder") { _, _ -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                     .putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2FGlucoPhone%2FRaw")), FOLDER) }
@@ -368,7 +369,7 @@ class WorkoutImportActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
             importSelection(uris.distinct()); return
         }
         val uri = data?.data ?: return
-        if (request == FOLDER) runCatching { folder.remember(uri, data.flags); watchFolder() }
+        if (request == FOLDER) runCatching { folder.remember(uri, data.flags)?.let { status.text = it }; watchFolder() }
             .onFailure { status.text = "Could not retain folder access. Choose a FIT file instead." }
     }
     override fun onDestroy() { watch?.cancel(); scope.cancel(); ExportDownloadService.stop(this); super.onDestroy() }
