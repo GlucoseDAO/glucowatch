@@ -441,3 +441,4 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
   656928833. MRs bumped (2f1c3c05 face, 80275abf phone), pipes52.log running. ZXING.md 54e79f4. Watcher for 0.1.53 (72 h).
   From now on the tag check also reads the phone APK's manifest and dex for ONNX telemetry (aapt2 and dexdump in
   the SDK build-tools 36.0.0).
+- 2026-12-31 (Livia, 657067923): give her times in Romania time (EET, UTC+2), not CET.
