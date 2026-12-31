@@ -599,3 +599,4 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
 - 2026-12-31 01:06 CET: 0.1.53 set (builder 657042492): report fix in astra recheck; hidden history + active insulin ~01:45; one folder (D65, Raw, About → Files & storage only) ~02:15. Release on a maintainer's word. Livia's clock is an hour ahead of CET in her screenshots.
 - 2026-12-31 01:17 CET: report fix 254ce29 (fix/stream-report) astra-cleared; merge after Livia answers the progress picture 657041074. Folder part (D65) built, pictures next.
 - 2026-12-31 01:32 CET: Livia's second 0.1.52 log (657050392, livia-logs/0.1.52b): folder read 0 files until 01:52 (wrong tree); then 94 'waits: person', 0 added, every look re-parses; yes box only after ~5 min. Explained to her (657051228), diagnosis to builder/astra.
+- 2026-12-31: Livia (657067923): give times to her in Romania time (EET, CET+1); her phone logs are in Romania time.
