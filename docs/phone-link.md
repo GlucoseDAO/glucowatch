@@ -392,6 +392,11 @@ data; do not publish them.
   between their physical phone and watch. This is an owner-reported hardware check; the
   0.1.18 forecast adapter's automated native tests run on the desktop CPU. Emulator results
   alone do not establish radio range or Samsung background/battery behavior.
+- From 2026-12-28 20:34 to 2027-01-02 00:25 (Romania time), Livia's watch log on 0.1.50 to 0.1.53, a Galaxy S22
+  Ultra (SM-S908B, Android 15) with her watch, power saving on throughout and Doze on in 769 of 1,241 refreshes: the
+  watch got an answer in 1,155 of 1,241 refreshes (about 93 %), in a median of 4 s (at most 25 s), and every answer
+  carried a forecast. Of the 86 misses, 50 were the phone not answering (spread over the days, at most 6 in an hour),
+  25 the G6 notification showing no number, and 11 CareLink network errors on the phone. One G6 app version only.
 
 ## Two emulators
 

@@ -14,7 +14,7 @@ maintainer may reorder, change or strike any item.
 
 ## RM3 — The phone link tried on a real watch and phone
 
-**State:** waits until 2027-01-02: Livia's logs from days on 0.1.50. Her 0.1.48 logs to 2026-12-28 14:33, read on 2026-12-29: the watch reached the phone 130 times in 131 tries, but the phone's answer waited about 25 s on its forecast and carried none in 104 of 131 answers; 0.1.50 stops the wait
+**State:** done in the 0.1.53 logs (2027-01-02): the watch got an answer in 1,155 of 1,241 refreshes, median 4 s, every answer with a forecast, with power saving and Doze on (docs/phone-link.md, "What is verified"); residuals: none. Only one G6 app version was seen.
 **Owner:** a maintainer (the hardware), the lead (checklist and logs)
 
 `docs/phone-link.md` lists what only hardware shows: collection across real G6 app versions, with the
