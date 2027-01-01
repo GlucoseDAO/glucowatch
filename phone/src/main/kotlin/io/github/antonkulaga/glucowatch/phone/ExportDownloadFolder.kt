@@ -10,30 +10,47 @@ import glucowatch.core.HistoricalCsv
 
 /** Reads only the folder explicitly granted through Android's document picker. */
 class ExportDownloadFolder(private val context: Context) {
-    data class Csv(val uri: Uri, val size: Long, val modified: Long) {
+    data class Csv(val uri: Uri, val size: Long, val modified: Long, val name: String = "") {
         val fingerprint get() = "$uri|$size|$modified"
     }
     private val preferences = context.getSharedPreferences("export-download-folder", Context.MODE_PRIVATE)
     fun tree(): Uri? = preferences.getString("uri", null)?.let(Uri::parse)?.takeIf { uri ->
         context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
     }
-    fun remember(uri: Uri, flags: Int) {
+    /** The app's own folder is allowed, with all that lies in it: no screen needs to ask again. */
+    fun whole() = tree()?.let(DocumentsContract::getTreeDocumentId).let { it == ROOT || it == RAW }
+    /** An earlier version took a permission for a folder above Raw. Only Raw is read through it, and the person can narrow it. */
+    fun above() = tree()?.let(DocumentsContract::getTreeDocumentId)?.let { RAW.startsWith("$it/") } == true
+    /** Where reading starts: Raw, or the part of it that is allowed. Null for a permission of any other place, which is not used. */
+    private fun start(tree: Uri): String? = DocumentsContract.getTreeDocumentId(tree).let { if (RAW.startsWith("$it/")) RAW else it.takeIf { it == RAW || it.startsWith("$RAW/") } }
+    /** Null when [uri] is used from now on, else words for why the folder allowed before stays. */
+    fun remember(uri: Uri, flags: Int): String? {
         require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && DocumentsContract.isTreeUri(uri) &&
             uri.authority == "com.android.externalstorage.documents") { "Choose a folder in device storage." }
         val previous = tree()
+        // One permission serves everything, for this one folder and nothing above or below it (Livia, D65). What was allowed before stays.
+        val new = DocumentsContract.getTreeDocumentId(uri)
+        if (new != RAW) return "You chose ${new.substringAfter(':').ifEmpty { "the whole storage" }.replaceFirst("Download/", "Downloads/")}. The app needs Downloads/GlucoPhone/Raw: open GlucoPhone, then Raw, and tap Use this folder there."
         context.contentResolver.takePersistableUriPermission(uri, flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
         preferences.edit().putString("uri", uri.toString()).apply()
         if (previous != null && previous != uri) runCatching {
             context.contentResolver.releasePersistableUriPermission(previous, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+        return null
     }
-    fun csvFiles(since: Long): List<Csv> = files(since, ".csv", HistoricalCsv.MAX_BYTES)
-    fun fitFiles(since: Long): List<Csv> = files(since, ".fit", glucowatch.core.FitWorkoutReader.MAX_BYTES)
-    private fun files(since: Long, extension: String, maxBytes: Int): List<Csv> {
+    fun csvFiles(since: Long): List<Csv> = files(since, listOf(".csv"), HistoricalCsv.MAX_BYTES.toLong())
+    /** Single workouts, packed or not, as Strava, a watch or another app writes them. */
+    fun fitFiles(since: Long): List<Csv> = files(since, WORKOUTS.toList(), glucowatch.core.FitWorkoutReader.MAX_BYTES.toLong())
+    /** Whole archives, such as the one Strava sends of an account. */
+    fun archives(): List<Csv> = files(0, listOf(".zip"), glucowatch.core.StravaArchive.MAX_ARCHIVE_BYTES)
+    private fun files(since: Long, extensions: List<String>, maxBytes: Long): List<Csv> =
+        walk().filter { file -> extensions.any { file.name.endsWith(it, true) } && file.size in 1..maxBytes && file.modified >= since / 1000 * 1000 }
+    /** Every finished file of the folder and the folders in it, whatever it is. */
+    fun walk(): List<Csv> {
         val tree = tree() ?: return emptyList()
         val files = mutableListOf<Csv>()
         val pending = java.util.ArrayDeque<Pair<String, Int>>()
-        pending.add(DocumentsContract.getTreeDocumentId(tree) to 0)
+        pending.add((start(tree) ?: return emptyList()) to 0)
         var visited = 0
         while (pending.isNotEmpty() && visited++ < 64) {
             val (id, depth) = pending.removeFirst()
@@ -51,9 +68,8 @@ class ExportDownloadFolder(private val context: Context) {
                 }
                 val size = cursor.getLong(2)
                 val modified = cursor.getLong(3)
-                if (!name.endsWith(extension, true) || size !in 1..maxBytes.toLong() ||
-                    modified < since / 1000 * 1000 || cursor.getInt(4) and DocumentsContract.Document.FLAG_PARTIAL != 0) continue
-                files += Csv(DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0)), size, modified)
+                if (cursor.getInt(4) and DocumentsContract.Document.FLAG_PARTIAL != 0) continue
+                files += Csv(DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0)), size, modified, name)
                 if (files.size >= 5000) break
             }
             }
@@ -84,16 +100,17 @@ class ExportDownloadFolder(private val context: Context) {
         }.getOrDefault(State.NOT_YET)
     }
     fun read(file: Csv): String = context.contentResolver.openInputStream(file.uri)?.use { stream ->
-        val output = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        while (true) {
-            val count = stream.read(buffer)
-            if (count < 0) break
-            require(output.size() + count <= HistoricalCsv.MAX_BYTES) { "CSV exceeds 20 MB." }
-            output.write(buffer, 0, count)
-        }
-        val bytes = output.toByteArray()
-        require(bytes.size <= HistoricalCsv.MAX_BYTES && bytes.size.toLong() == file.size) { "CSV is still downloading." }
+        require(file.size <= HistoricalCsv.MAX_BYTES) { "CSV exceeds 20 MB." }
+        // Its size is known: no growing copies of it are made on the way.
+        val bytes = ByteArray(file.size.toInt()); var at = 0
+        while (at < bytes.size) { val count = stream.read(bytes, at, bytes.size - at); if (count < 0) break; at += count }
+        require(at == bytes.size && stream.read() < 0) { "CSV is still downloading." }
         bytes.toString(Charsets.UTF_8)
     } ?: error("Could not read the shared export folder.")
+    companion object {
+        val WORKOUTS = arrayOf(".fit", ".fit.gz", ".gpx", ".gpx.gz", ".tcx", ".tcx.gz")
+        /** The app's own folder in Downloads, and the part of it that holds what was downloaded. */
+        const val ROOT = "primary:Download/GlucoPhone"
+        const val RAW = "$ROOT/Raw"
+    }
 }

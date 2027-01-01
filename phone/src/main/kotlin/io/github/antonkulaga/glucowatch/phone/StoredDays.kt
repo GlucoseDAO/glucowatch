@@ -60,6 +60,18 @@ internal class StoredDays(private val context: Context) {
         prefs.edit().putStringSet(key(settings, portal), DayCoverage.addFile(files(settings, portal), span).map { "${it.first}..${it.last}" }.toSet()).apply()
     }
 
+    /** What was noted of files and downloads for the history [earlier] holds for the one of [settings] too: its days were copied there. */
+    fun join(earlier: String, settings: PhoneSettings) = synchronized(HistoryImports) {
+        val edit = prefs.edit()
+        ExportPortal.entries.forEach { portal ->
+            val old = "$earlier-${portal.name}"; val new = key(settings, portal)
+            val spans = prefs.getStringSet(old, emptySet()).orEmpty().mapNotNull { t -> t.split("..").mapNotNull { it.toLongOrNull() }.takeIf { it.size == 2 }?.let { it[0]..it[1] } }
+            edit.putStringSet(new, spans.fold(files(settings, portal)) { all, span -> DayCoverage.addFile(all, span) }.map { "${it.first}..${it.last}" }.toSet())
+            listOf(CHECKED, GONE).forEach { edit.putStringSet(it + new, prefs.getStringSet(it + new, emptySet()).orEmpty() + prefs.getStringSet(it + old, emptySet()).orEmpty()) }
+        }
+        edit.apply()
+    }
+
     /** The person's Dexcom notes in [file] against the stored ones; called before the file is added (D62). */
     fun compareNotes(settings: PhoneSettings, file: List<ExportRow>): ClarityNotes.Change {
         val span = DayCoverage.fileSpan(file) ?: return ClarityNotes.Change(emptyList(), emptyList())

@@ -36,7 +36,8 @@ object FileOwner {
         return match(shared.values.flatten(), kept)
     }
 
-    private fun telling(row: ExportRow) = row.kind == ExportRow.KIND_GLUCOSE || row.kind == ExportRow.KIND_BOLUS
+    /** The rows a comparison reads. */
+    fun telling(row: ExportRow) = row.kind == ExportRow.KIND_GLUCOSE || row.kind == ExportRow.KIND_BOLUS
     private fun pump(row: ExportRow) = row.source == ExportRow.SOURCE_CARELINK
 
     /** Each row of [file] with the nearest one of [stored] that no other row has taken. Both in order of time. */

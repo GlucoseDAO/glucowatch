@@ -110,7 +110,12 @@ data class GlucoseReport(
     val window: ExportWindow? = null,
     /** Where the pump's record is unbroken; null is not told, and then only what was read live counts. */
     val pumpRecord: List<LongRange>? = null,
+    /** How many status rows of each kind [events] is without ([ReportRows]): the report counts them, and the CSV has them. */
+    val leftOut: Map<String, Int> = emptyMap(),
 ) {
+    /** The event rows of each kind, those of [leftOut] with them. */
+    val eventCounts: Map<String, Int> get() = events.groupingBy { it.kind }.eachCount().toMutableMap().also { all -> leftOut.forEach { (kind, n) -> all[kind] = (all[kind] ?: 0) + n } }
+
     companion object {
         private val DAY = DateTimeFormatter.ofPattern("EEE d MMM yyyy")
         private val WEEKDAY = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")

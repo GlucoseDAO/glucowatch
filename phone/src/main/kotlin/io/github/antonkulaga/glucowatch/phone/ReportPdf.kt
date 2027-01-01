@@ -23,8 +23,9 @@ object ReportPdf {
     fun write(out: java.io.OutputStream, report: GlucoseReport, generatedMillis: Long = System.currentTimeMillis(), workouts: List<Workout> = emptyList(),
                zoneBoundaries: List<Int> = WorkoutAnalysis.defaultHeartBoundaries,
                paceBoundaries: List<Int> = WorkoutAnalysis.defaultPaceBoundaries, body: ReportBody = ReportBody(),
-               /** Printed in bold red on every page of a sample, never of a person's report. */ mark: String = ""): Unit =
-        Renderer(report.copy(events=WorkoutAnnotations.add(report.events,workouts)), generatedMillis, workouts, zoneBoundaries, paceBoundaries, body, mark).write(out)
+               /** Printed in bold red on every page of a sample, never of a person's report. */ mark: String = "",
+               /** Told which day of how many is drawn next. */ onDay: (Int, Int) -> Unit = { _, _ -> }): Unit =
+        Renderer(report.copy(events=WorkoutAnnotations.add(report.events,workouts)), generatedMillis, workouts, zoneBoundaries, paceBoundaries, body, mark).write(out, onDay)
 
     fun render(report: GlucoseReport, generatedMillis: Long = System.currentTimeMillis(), workouts: List<Workout> = emptyList(),
                zoneBoundaries: List<Int> = WorkoutAnalysis.defaultHeartBoundaries,
@@ -73,7 +74,7 @@ object ReportPdf {
         fun fmt(value: Double?, decimals: Int = 1) = value?.let { String.format(Locale.US, "%.${decimals}f", it) } ?: "--"
         fun pct(count: Int, total: Int): String = if (total == 0) "--" else (100.0 * count / total).let { if (count > 0 && it < 1) "<1" else fmt(it, 0) }
 
-        fun write(out: java.io.OutputStream) {
+        fun write(out: java.io.OutputStream, onDay: (Int, Int) -> Unit) {
             val pages = mutableListOf<(Canvas) -> Unit>()
             pages += { overview(it) }
             if (sensor && report.readings.isNotEmpty()) {
@@ -83,8 +84,8 @@ object ReportPdf {
             if (sensor && report.readings.isNotEmpty()) {
                 report.days.chunked(7).asReversed().forEach { days -> pages += { overlay(it, days) } }
             }
-            report.days.asReversed().forEach { day ->
-                pages += { daily(it, day) }
+            report.days.asReversed().forEachIndexed { n, day ->
+                pages += { onDay(n + 1, report.days.size); daily(it, day) }
                 pages += bodyPages.of(day.date).map { draw -> { c: Canvas -> title(c, DateTimeFormatter.ofPattern("EEEE d MMMM yyyy").format(day.date), "Heart rate and meals"); draw(c) } }
                 // Cross-midnight activities appear clipped after each affected day.
                 ReportExercise.onDay(workouts, day.date, model.zone).forEach { workout ->
@@ -463,7 +464,7 @@ object ReportPdf {
                 listOf("Unknown data", "Missing schedules, doses or hours remain unavailable. Inferred programmed basal units never become measured doses or normalized CSV events."),
                 listOf("Statistics", "Sample SD; GMI = 3.31 + 0.02392 x mean mg/dL; CV = 100 x SD / mean. Range bins: <54, 54-69, 70-180, 181-250, >250."),
                 listOf("Food / exercise", "Food circles label grams from pump (P), sensor (S), this app (app), or an identical log in both (P+S). Grey marks imported exercise on all aligned graphs; exercise days add HR/GAP context and enlarged activity pages. Raw events stay in CSV."),
-                listOf("Event categories", report.events.groupingBy { it.kind }.eachCount().entries.sortedBy { it.key }.joinToString("; ") { "${it.key.replace('_', ' ')}: ${it.value}" }.ifEmpty { "No event rows supplied." })
+                listOf("Event categories", report.eventCounts.entries.sortedBy { it.key }.joinToString("; ") { "${it.key.replace('_', ' ')}: ${it.value}" }.ifEmpty { "No event rows supplied." })
             ), listOf(110f, 458f), 8.2f, rowHeight = 28f)
         }
     }

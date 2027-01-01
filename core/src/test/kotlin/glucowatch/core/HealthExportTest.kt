@@ -195,4 +195,14 @@ class CareLinkExportCacheTest {
             }
         } finally { file.delete() }
     }
+
+    @Test fun twoDifferentValuesOfOneSecondAreBothKept() {
+        fun iob(u: Double) = ExportRow(1_000L, ExportRow.SOURCE_CARELINK, ExportRow.KIND_IOB, iobU = u)
+        fun stop(why: String) = ExportRow(1_000L, ExportRow.SOURCE_CARELINK, ExportRow.KIND_SUSPEND, detail = "{\"Index\":\"7\",\"Suspend\":\"$why\"}")
+        val file = listOf(iob(1.1), iob(2.2), stop("USER_SUSPEND"), stop("NORMAL_PUMPING"))
+        assertEquals(4, file.distinctBy { it.identity() }.size)
+        assertEquals(iob(1.1).identity(), iob(1.1).copy(detail = "another refresh").identity())
+        // Storage says that a file is held whole only when both values are (astra's review, 2026-12-31).
+        assertEquals(listOf(iob(2.2)), OriginalFile.missing(file) { setOf(iob(1.1), stop("USER_SUSPEND"), stop("NORMAL_PUMPING")).map(OriginalFile::key).toSet() })
+    }
 }

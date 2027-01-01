@@ -543,7 +543,7 @@ open class MainActivity : Activity() {
         if (BuildConfig.DEBUG) next.getStringExtra("failWriting")?.let { failWriting = it }
         // For a test: another login is saved while a report window is open, as a paired watch can do.
         // At once is before the window is back on the screen; "switchLater" is while it stands there.
-        if (BuildConfig.DEBUG) for ((extra, wait) in listOf("switchNow" to 0L, "switchLater" to 3_000L)) next.getStringExtra(extra)?.let { name ->
+        if (BuildConfig.DEBUG) for ((extra, wait) in listOf("switchNow" to 0L, "switchLater" to next.getLongExtra("switchWait", 3_000L))) next.getStringExtra(extra)?.let { name ->
             fun switch() { val now = store.load(); store.save(if (name.startsWith("site=")) now.copy(nightscoutUrl = name.removePrefix("site=")) else now.copy(carelinkUsername = name)); ExportDiagnostics.event(this, "login_switched") }
             if (wait == 0L) switch() else scope.launch { delay(wait); switch() }
         }
@@ -769,9 +769,7 @@ open class MainActivity : Activity() {
     private fun exportData() {
         if (historyExport != null || restoringHistory) { exportError("Finish or cancel the current export first."); return }
         val today = ExportNames.lastCompletedDay(LocalDate.now())
-        ReportScreen(this, scope, today, pickDate = { from, picked -> pickDate(from, maximum = today, onPicked = picked) },
-            addFiles = { SavedHealthArchive.pick(this, pickCsv(), java.time.ZoneId.systemDefault()) },
-            folder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ({ chooseExportDownloadFolder() }) else null) { choice ->
+        ReportScreen(this, scope, today, pickDate = { from, picked -> pickDate(from, maximum = today, onPicked = picked) }) { choice ->
             // The start of a device no longer cuts the dates: the calendar has shown what each day holds, and the report says what is missing.
             beginHistoryExport(ExportWindow(LatestDevice.MINIMED_PUMP, choice.dates.start, choice.dates.start, choice.dates.end, choice.dates.start, choice.content, allowIncomplete = true),
                 choice.pdf, includeActivities = choice.activities, csv = choice.csv, download = choice.download, refreshAll = choice.refreshAll)
@@ -905,18 +903,31 @@ open class MainActivity : Activity() {
         if (kept.isNotEmpty()) exportError("Stopped. What came from ${kept.joinToString(" and ") { if (it == ExportPortal.CARELINK) "CareLink" else "Clarity" }} is kept in your stored data and is not downloaded again.")
     }
 
-    private suspend fun storedExportTables(window:ExportWindow,extra:List<ExportRow> = emptyList()):PhoneExport {
+    /** The stored rows of an export, one day at a time, each as the files show it. */
+    private inner class ExportDays(private val content:glucowatch.core.ExportContent,private val zone:java.time.ZoneId,private val days:HealthHistoryRepository.Days,
+        private val extra:List<ExportRow>,private val gone:Set<String>,private val checked:LocalDate) {
+        suspend fun rows(day:LocalDate):List<ExportRow> = withContext(Dispatchers.Default) {
+            val rows=days.read(day.atStartOfDay(zone).toInstant().toEpochMilli(),day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(),extra)
+            // A note Clarity no longer has stays in the report, and says so.
+            val told=if(gone.isEmpty())rows else rows.map {if(ClarityNotes.isNote(it)&&ClarityNotes.key(it) in gone)ClarityNotes.marked(it,checked)else it}
+            val (pump,rest)=told.partition {it.source==ExportRow.SOURCE_CARELINK}
+            (glucowatch.core.ExportLog.withoutCachedTwins(pump)+rest).filter(content::includes).sortedBy {it.timeMillis}
+        }
+    }
+
+    /** What the report is worked out from: every dose, reading and setting of the days, without the pump's status rows ([glucowatch.core.ReportRows]). */
+    private suspend fun storedExportTables(window:ExportWindow,extra:List<ExportRow>,onDay:(Int,Int)->Unit):Pair<PhoneExport,ExportDays> {
         val zone=java.time.ZoneId.systemDefault()
         val from=window.start.atStartOfDay(zone).toInstant().toEpochMilli()
         val until=window.end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val saved=HealthHistoryRepository(this).rows(from,until)
-        val rows=if(extra.isEmpty())saved else withContext(Dispatchers.IO){
-            PhoneTracks(this@MainActivity).healthRows(store.load(),saved+extra,from,until)
-        }
-        // A note Clarity no longer has stays in the report, and says so.
         val settings=store.load();val gone=storedDays.gone(settings);val checked=storedDays.checkedOn(ExportPortal.CLARITY,window.start,window.end,zone)?:LocalDate.now(zone)
-        val told=if(gone.isEmpty())rows else rows.map {if(ClarityNotes.isNote(it)&&ClarityNotes.key(it) in gone)ClarityNotes.marked(it,checked)else it}
-        return PhoneExport.empty(zone).withHistory(told.filter {it.source!=ExportRow.SOURCE_CARELINK},told.filter {it.source==ExportRow.SOURCE_CARELINK}).within(window).select(window.content)
+        val days=ExportDays(window.content,zone,HealthHistoryRepository(this).days(from,until),extra,gone,checked)
+        val kept=glucowatch.core.ReportRows(zone);val all=window.start.until(window.end,java.time.temporal.ChronoUnit.DAYS).toInt()+1
+        repeat(all) {i->onDay(i+1,all);val day=days.rows(window.start.plusDays(i.toLong()));withContext(Dispatchers.Default){kept.add(day)}}
+        return withContext(Dispatchers.Default) {
+            val (pump,rest)=kept.rows.partition {it.source==ExportRow.SOURCE_CARELINK}
+            PhoneExport.empty(zone).withHistory(rest,pump).within(window).select(window.content).copy(leftOut=kept.leftOut,pumpTimes=if(window.content.pump)kept.pumpTimes else LongArray(0))
+        } to days
     }
 
     private suspend fun checkStoredHistory(plan:HistoryExport){
@@ -950,25 +961,6 @@ open class MainActivity : Activity() {
             historyStore.ranges(ranges);plan.downloadsChosen=true
         }
         watchExportDownloadFolder(plan);continueHistoryDownload()
-    }
-
-    private var pickedCsv: CompletableDeferred<android.net.Uri?>? = null
-    private suspend fun pickCsv(): android.net.Uri {
-        val picked = CompletableDeferred<android.net.Uri?>(); pickedCsv?.cancel(); pickedCsv = picked
-        @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQUEST_PICK_CSV)
-        return picked.await() ?: throw CancellationException("No file was chosen.")
-    }
-
-    private fun chooseExportDownloadFolder() {
-        AlertDialog.Builder(this).setTitle("Your GlucoPhone folder")
-            .setMessage("Android opens Downloads/GlucoPhone/Raw. Tap \"Use this folder\" there, and set your browser to save its downloads in it. New Dexcom and CareLink CSV files are then added when you open Export or Storage. Nothing runs in the background.")
-            .setPositiveButton("Choose folder") { _, _ ->
-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                    putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,
-                        android.net.Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2FGlucoPhone%2FRaw"))
-                }, REQUEST_EXPORT_FOLDER)
-            }.setNegativeButton("Cancel", null).show()
     }
 
     private fun watchExportDownloadFolder(plan: HistoryExport) {
@@ -1241,6 +1233,9 @@ open class MainActivity : Activity() {
         }
     }
 
+    /** What is being done now and how far the whole report is, from 0 to 1. */
+    private fun progress(words: String, share: Float) { if (historyWriting) historyPage?.progress(words, share) }
+
     private suspend fun finishHistoryExport(useCache: Boolean) {
         if (historyWriting || historyInputPlan != null) return
         if (historyLookups.values.any { it.isActive }) {
@@ -1260,16 +1255,16 @@ open class MainActivity : Activity() {
             historyStatus?.text = "Preparing the ${plan.formatLabel}…"
             ExportDiagnostics.event(this, "reading_stored_data", stage = "${plan.window.start.until(plan.window.end, java.time.temporal.ChronoUnit.DAYS) + 1} days, " +
                 "${plan.window.content.label.lowercase()}, ${listOfNotNull("PDF".takeIf { plan.pdf }, "CSV".takeIf { plan.csv }).joinToString(" and ")}, ${if (useCache) "stored data" else "downloads"}")
-            val cached = storedExportTables(plan.window,plan.dexcom.orEmpty()+plan.carelink.orEmpty())
+            val readingShare = if (plan.csv) .5f else .7f
+            val (tables, days) = storedExportTables(plan.window,plan.dexcom.orEmpty()+plan.carelink.orEmpty()) { i, n ->
+                progress("Reading your data, day $i of $n…", readingShare * (i - 1) / n)
+            }
             val activities = withContext(Dispatchers.IO) {
                 if (plan.eventWorkoutIds.isNotEmpty()) plan.eventWorkoutIds.map(workoutStore::load)
-                else if (plan.includeActivities) workoutStore.inWindow(plan.window, cached.zone) else emptyList()
-            }
-            val tables = withContext(Dispatchers.Default) {
-                cached.within(plan.window).select(plan.window.content)
+                else if (plan.includeActivities) workoutStore.inWindow(plan.window, tables.zone) else emptyList()
             }
             if (!validPlan(plan)) { stopChanged(plan); return }
-            ExportDiagnostics.event(this, "checking_rows", stage = "${tables.rows.size} rows")
+            ExportDiagnostics.event(this, "checking_rows", stage = "${tables.rows.size + tables.leftOut.values.sum()} rows, ${tables.leftOut.values.sum()} of them pump status")
             require(tables.rows.isNotEmpty()) { "No selected events in this interval." }
             require(plan.window.content != ExportContent.SENSOR_AND_PUMP || plan.window.allowIncomplete ||
                 (tables.dexcomRows.any(ExportContent.SENSOR::includes) && tables.carelinkRows.any(ExportContent.PUMP::includes))) {
@@ -1291,7 +1286,7 @@ open class MainActivity : Activity() {
                 }
                 if (!approved) { historyStatus?.text = "Downloads kept. Tap Make report to try again."; return }
             }
-            historyStatus?.text = "Creating the ${plan.formatLabel}…"
+            progress("Working out the insulin numbers…", readingShare)
             val prefix = if (BuildConfig.DEBUG && intent.getBooleanExtra("exportPortalPreview", false)) "synthetic-" else ""
             val baseName = prefix + ExportNames.report(plan.window.start, plan.window.end, plan.window.content, activities.size)
             val body = withContext(Dispatchers.IO) { ReportBody.of(plan.window.content) { FoodLog(this@MainActivity).reportBody(plan.window.start.atStartOfDay(tables.zone).toInstant().toEpochMilli(),
@@ -1303,12 +1298,13 @@ open class MainActivity : Activity() {
             }
             val others = if (plan.csv) glucowatch.core.BodyRows.words(body.heart, body.body) else ""
             ExportDiagnostics.event(this, "insulin_analysis")
-            val record = DayCoverage.pumpRecord(contextRows, storedDays.files(plan.settings, ExportPortal.CARELINK))
+            val record = DayCoverage.pumpRecord(contextRows, storedDays.files(plan.settings, ExportPortal.CARELINK), tables.pumpTimes)
             withContext(Dispatchers.Default) {
                 val analysisRows=WorkoutAnnotations.add(contextRows,activities)
                 val analysisTime=plan.window.end.plusDays(1).atStartOfDay(tables.zone).toInstant().toEpochMilli()
                 InsulinAnalysisStore(this@MainActivity).save(analysisRows,tables.glucose,tables.zone,analysisTime,plan.settings,record)
             }
+            if (plan.pdf) progress("Drawing the PDF…", readingShare + .05f)
             val artifacts = withContext(Dispatchers.Default) {
                 // On disk, not in memory: a long export is tens of megabytes.
                 val folder = exportOut.apply { deleteRecursively(); mkdirs() }
@@ -1317,14 +1313,21 @@ open class MainActivity : Activity() {
                         ExportDiagnostics.event(this@MainActivity, "drawing_pdf")
                         val file = folder.resolve("report.pdf")
                         if (plan.eventWorkoutIds.isNotEmpty()) file.writeBytes(WorkoutReportPdf.render(activities, tables.glucose, contextRows, tables.zone, plan.window.start, plan.window.end, WorkoutZones.read(this@MainActivity), WorkoutZones.pace(this@MainActivity), record))
-                        else file.outputStream().buffered().use { ReportPdf.write(it, tables.report(plan.window).copy(events=contextRows,pumpRecord=record), workouts = activities, zoneBoundaries = WorkoutZones.read(this@MainActivity), paceBoundaries = WorkoutZones.pace(this@MainActivity), body = body) }
+                        else file.outputStream().buffered().use { ReportPdf.write(it, tables.report(plan.window).copy(events=contextRows,pumpRecord=record), workouts = activities, zoneBoundaries = WorkoutZones.read(this@MainActivity), paceBoundaries = WorkoutZones.pace(this@MainActivity), body = body) { i, n ->
+                            val first = readingShare + .05f; val last = if (plan.csv) .7f else 1f
+                            runOnUiThread { progress("Drawing the PDF, day $i of $n…", first + (last - first) * (i - 1) / n) }
+                        } }
                         add(ExportArtifact("$baseName.pdf", "application/pdf", file))
                     }
                     if (plan.csv) {
                         ExportDiagnostics.event(this@MainActivity, "writing_csv")
                         val from = plan.window.start.atStartOfDay(tables.zone).toInstant().toEpochMilli()
                         val until = plan.window.end.plusDays(1).atStartOfDay(tables.zone).toInstant().toEpochMilli()
-                        add(ExportArtifact("$baseName.csv", "text/csv", folder.resolve("report.csv").also { ExportCsv.writeFile(body.mealRows(MergedHealthExport.rows(contextRows,tables.glucose,activities,from,until,record)), tables.zone, it, body.heart) }))
+                        add(ExportArtifact("$baseName.csv", "text/csv", folder.resolve("report.csv").also { file ->
+                            val sheet = glucowatch.core.ReportCsv(tables.zone, plan.window.start, plan.window.end, body, WorkoutAnnotations.context(emptyList(), knownActivities, activities),
+                                activities.flatMap { it.exportRows(from, until) }, MergedHealthExport.estimates(contextRows, tables.glucose, activities, from, until, record))
+                            sheet.write(file, { i, n -> runOnUiThread { progress("Writing the CSV, day $i of $n…", .7f + .3f * (i - 1) / n) } }) { days.rows(it) }
+                        }))
                     }
                 }
             }
@@ -1353,7 +1356,7 @@ open class MainActivity : Activity() {
                 exportError("Could not create the ${plan.formatLabel}. $why\n\nYour downloaded data is kept. About → Troubleshooting → Share logs sends the export log.")
             }
         } finally {
-            historyWriting = false; historyStore.making = false
+            historyWriting = false; historyStore.making = false; historyPage?.noProgress()
             // The window could not be closed while the files were made, so every way out opens it again or ends it.
             if (made || validPlan(plan)) {
                 historyDialog?.setCancelable(true)
@@ -3776,15 +3779,6 @@ open class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         when (requestCode) {
             REQUEST_WORKOUT -> if (resultCode == RESULT_OK) data?.let(::beginWorkoutReport)
-            REQUEST_PICK_CSV -> { pickedCsv?.complete(data?.data?.takeIf { resultCode == RESULT_OK }); pickedCsv = null }
-            REQUEST_EXPORT_FOLDER -> {
-                val uri = data?.data?.takeIf { resultCode == RESULT_OK } ?: return
-                runCatching {
-                    exportDownloadFolder.remember(uri, data.flags)
-                    historyExport?.let(::watchExportDownloadFolder)
-                    historyStatus?.text = "Automatic import enabled. Save browser CSVs to this same folder."
-                }.onFailure { exportError("Could not retain access to that folder. Choose Downloads/GlucoPhone again.") }
-            }
             REQUEST_HISTORY_PORTAL, REQUEST_HISTORY_PORTAL + 100 -> {
                 val expectedPortal = ExportPortal.entries[(requestCode - REQUEST_HISTORY_PORTAL) / 100]
                 if (historyPortalSource != expectedPortal.source && resultCode != RESULT_OK) return
@@ -4756,9 +4750,7 @@ open class MainActivity : Activity() {
         const val REQUEST_FOOD_PHOTO = 4
         const val REQUEST_CONFIG = 5
         const val REQUEST_EXPORT = 6
-        const val REQUEST_EXPORT_FOLDER = 7
         const val REQUEST_HISTORY_PORTAL = 8
-        const val REQUEST_PICK_CSV = 10
         const val REQUEST_WORKOUT = 9
         const val REQUEST_MEAL_IMAGE = 41
         const val REQUEST_CAMERA_PHOTO = 42

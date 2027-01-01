@@ -711,6 +711,10 @@ class PhoneRepository(context: Context) {
         rows
     }
 
+    /** What the live cache holds for this time: read it before the stored days, as [historyRows] does. */
+    internal fun liveRows(settings: PhoneSettings, from: Long, until: Long): List<ExportRow> = if (settings.source == LinkSource.DEMO) emptyList()
+        else availableRows(state().copy(settings = settings)).filter { it.timeMillis in from until until }
+
     /** A move, under the same lock as refresh: only one device may refresh a CareLink session. */
     fun handOverCareLink(): String? = runBlocking { lock.withLock {
         val token = carelink.take() ?: return@withLock null
@@ -790,6 +794,10 @@ data class PhoneExport(
     val zone: ZoneId,
     val hasCareLink: Boolean,
     val hasDexcom: Boolean,
+    /** The status rows of each kind that the lists above are without ([glucowatch.core.ReportRows]). */
+    val leftOut: Map<String, Int> = emptyMap(),
+    /** When those of them that show contact with the pump were written ([glucowatch.core.ReportRows.pumpTimes]). */
+    val pumpTimes: LongArray = LongArray(0),
 ) {
     fun carelinkCsv(): String = ExportCsv.write(carelinkRows, zone)
 
@@ -798,7 +806,7 @@ data class PhoneExport(
     val rows get() = (carelinkRows + dexcomRows).sortedBy { it.timeMillis }
 
     fun report(window: ExportWindow): GlucoseReport = GlucoseReport.build(glucose, pump, glucoseSource, zone,
-        window = window, events = rows)
+        window = window, events = rows).copy(leftOut = leftOut)
 
     fun select(content: glucowatch.core.ExportContent): PhoneExport {
         return copy(
