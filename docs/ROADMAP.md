@@ -335,7 +335,7 @@ a time step of 1/30, and hand 900 ticks in a row to `rppg_gate.onnx` unresampled
 
 ## RM30 — CareLink treatments read right from a real MiniMed 780G
 
-**State:** waits until 2027-01-02: Livia checks on the analysis screen, on the next release, that her temporary basals and dual boluses show as she set them. The builder read her CareLink log to 2026-12-28 against the code on 2026-12-29: three temporary basals at 200 % and one dual bolus (about 32 min), all read right; nothing to fix
+**State:** after RM47: the analysis is saved only by a report that finishes, and on 0.1.53 her 30-day report runs out of memory, so Livia checks the analysis screen on the release that fixes it. Her CareLink log to 2027-01-02 00:43 RO, read on 2027-01-02: all 176 temporary-basal lines were read (200 % and absolute 2 U/h, with their remaining minutes); no dual or square bolus in those days
 **Owner:** builder (the reading), lead (reading the log with Livia)
 
 Livia, 2026-12-25: the temporary basal still did not reach the analysis after many releases, because every fix was
