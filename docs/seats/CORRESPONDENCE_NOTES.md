@@ -442,3 +442,7 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
   From now on the tag check also reads the phone APK's manifest and dex for ONNX telemetry (aapt2 and dexdump in
   the SDK build-tools 36.0.0).
 - 2026-12-31 (Livia, 657067923): give her times in Romania time (EET, UTC+2), not CET.
+- 2027-01-01: 0.1.52 pipelines passed (656933205). 0.1.53 (tag 1c2ce0b68f8c5ad3e587ade03f2415d194875c44, code 58,
+  14:02 UTC) clean incl. phone APK telemetry; stores 657851162; MRs bumped (90f42c40 face, 7301b7f9 phone), pipes53.log
+  running; ZXING.md 83d3315. Watcher for 0.1.54. Desk #283 given a 2027-01-01 Update (draft paragraph 2 now names the
+  GlucoPhone full-build route) after the secretary's stale flag 657727037.
