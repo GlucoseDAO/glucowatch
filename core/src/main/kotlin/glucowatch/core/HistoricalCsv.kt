@@ -174,7 +174,7 @@ object HistoricalCsv {
         require(header.isNotEmpty()) { "Unrecognized CSV. Use an English Dexcom Clarity or CareLink data export." }
         require(invalid == 0) { "$invalid CSV timestamps use an unsupported or invalid format; no rows were imported." }
         require(output.isNotEmpty()) { "CSV contains no dated events" }
-        return (if (every) output else output.distinctBy { it.source + it.identity() }).sortedBy { it.timeMillis }
+        return (if (every) output else output.distinctRows()).sortedBy { it.timeMillis }
     }
 
     private val SECRET = Regex("token|password|secret|patient|name", RegexOption.IGNORE_CASE)

@@ -10,7 +10,7 @@ data class StoredExportPlan(val rows: List<ExportRow>, val available: Map<Export
     val hasData get()=rows.isNotEmpty()
     companion object {
         fun build(rows: List<ExportRow>,window: ExportWindow,zone: ZoneId):StoredExportPlan {
-            val chosen=rows.filter {window.contains(it.timeMillis,zone)}.distinctBy {it.source+it.identity()}.sortedBy {it.timeMillis}
+            val chosen=rows.filter {window.contains(it.timeMillis,zone)}.distinctRows().sortedBy {it.timeMillis}
             val days=ExportPortal.entries.associateWith {portal->chosen.filter {row->
                 if(portal==ExportPortal.CARELINK)ExportContent.PUMP.includes(row)
                 else row.kind==ExportRow.KIND_GLUCOSE&&row.glucoseMgdl!=null&&row.source in setOf(

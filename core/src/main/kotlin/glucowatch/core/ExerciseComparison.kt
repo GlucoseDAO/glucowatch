@@ -39,7 +39,7 @@ object ExerciseComparison {
         val readings = glucose.filter { it.timeMillis in from until until }.distinctBy { it.timeMillis }.sortedBy { it.timeMillis }
         val mean = readings.takeIf { it.isNotEmpty() }?.map { it.mgdl }?.average()
         val sd = mean?.let { avg -> if (readings.size > 1) sqrt(readings.sumOf { (it.mgdl - avg) * (it.mgdl - avg) } / (readings.size - 1)) else null }
-        val selected = rows.filter { it.timeMillis in from until until }.distinctBy { it.identity() }
+        val selected = rows.filter { it.timeMillis in from until until }.distinctEvents()
         val pump = selected.count { it.source == ExportRow.SOURCE_CARELINK && it.kind !in setOf(ExportRow.KIND_GLUCOSE, ExportRow.KIND_CALIBRATION, ExportRow.KIND_METER) }
         val meals = ReportMeal.read(selected)
         val measured = selected.filter { it.kind == ExportRow.KIND_BASAL_DELIVERY && it.insulinU != null }

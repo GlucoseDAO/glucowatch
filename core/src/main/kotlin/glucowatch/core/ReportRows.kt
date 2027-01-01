@@ -5,8 +5,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * What a report keeps in memory of its days. A live CareLink read leaves its status rows at every refresh, thousands a day, and a month of
- * them (270,000 rows on Livia's phone, 2026-12-31) did not fit into the 256 MB Android gives the app. The PDF only asks of them how many
+ * What a report keeps in memory of its days. A live CareLink read leaves its status rows and empty sensor places at every refresh, thousands a
+ * day, and a month of them (287,000 rows on Livia's phone, 2027-01-02) did not fit into the 256 MB Android gives the app. The PDF only asks of them how many
  * there were and when the first and the last of a day came, so that is what stays. The CSV has every row: [ReportCsv] reads the days again.
  */
 class ReportRows(private val zone: ZoneId) {
@@ -16,6 +16,10 @@ class ReportRows(private val zone: ZoneId) {
     var seen = 0; private set
     val rows: List<ExportRow> get() = held
     val leftOut: Map<String, Int> get() = left
+
+    private val kinds = HashMap<String, Int>()
+    /** How many rows of each kind came, the most first: for the log, so that a full phone says what fills it. No value or time of a row is in it. */
+    fun told(most: Int = 6): String = kinds.entries.sortedByDescending { it.value }.take(most).joinToString(", ") { "${it.key} ${it.value}" }
 
     private val times = ArrayList<LongArray>()
     /**
@@ -27,6 +31,7 @@ class ReportRows(private val zone: ZoneId) {
     /** One day's rows, each of them once. */
     fun add(day: List<ExportRow>) {
         seen += day.size
+        day.forEach { kinds.merge("${it.source} ${it.kind}${if (it.isEmptySlot) " empty" else ""}", 1, Int::plus) }
         val first = HashMap<Triple<LocalDate, String, String>, ExportRow>(); val last = HashMap<Triple<LocalDate, String, String>, ExportRow>()
         fun key(row: ExportRow) = Triple(Instant.ofEpochMilli(row.timeMillis).atZone(zone).toLocalDate(), row.source, row.kind)
         day.forEach { row -> if (isStatus(row)) { val k = key(row)
@@ -73,7 +78,7 @@ class ReportCsv(private val zone: ZoneId, private val start: LocalDate, private 
     @PublishedApi internal fun allDays() = days
     @PublishedApi internal fun sheet(out: java.io.OutputStream) = ExportCsv.Sheet(out, zone, body.heart)
     @PublishedApi internal fun rows(day: LocalDate, native: List<ExportRow>): List<ExportRow> {
-        val union = (native + context[day].orEmpty() + workouts[day].orEmpty()).distinctBy { it.source + it.identity() } + estimates[day].orEmpty()
+        val union = (native + context[day].orEmpty() + workouts[day].orEmpty()).distinctRows() + estimates[day].orEmpty()
         return ReportBody(meals = meals[day].orEmpty(), body = measured[day].orEmpty()).mealRows(union.sortedWith(MergedHealthExport.ORDER))
     }
 }
