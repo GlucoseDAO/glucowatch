@@ -1,0 +1,1 @@
+All your downloaded files are read from one folder: About, Files & storage. Large files read much faster and use less memory, and reading goes on where it stopped. Long reports use less memory too. Both show how many percent are done. Days saved before you changed a setting are found again, and the app asks before it adds them.
