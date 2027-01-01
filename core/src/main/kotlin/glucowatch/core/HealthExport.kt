@@ -268,9 +268,42 @@ data class ExportRow(
             )
         }
 
-        internal fun encodeJson(rows: List<ExportRow>): String = JsonArray(rows.map { it.toJson() }).toString()
+        // Row by row, both ways: a stored day can hold some 50,000 rows, and a tree of all of them takes several times the memory of the rows.
+        internal fun encodeJson(rows: List<ExportRow>): String = StringBuilder("[").also { out ->
+            rows.forEachIndexed { i, row -> if (i > 0) out.append(','); out.append(row.toJson().toString()) }
+        }.append(']').toString()
 
-        internal fun decodeJson(text: String): List<ExportRow> {
+        internal fun decodeJson(text: String): List<ExportRow> = decodeEach(text) ?: decodeTree(text)
+
+        /** The rows of a plain list of objects, each parsed by itself; null when [text] is anything else, which [decodeTree] then judges whole. */
+        private fun decodeEach(text: String): List<ExportRow>? {
+            val rows = ArrayList<ExportRow>(); val end = text.length
+            fun skip(from: Int): Int { var i = from; while (i < end && (text[i] == ' ' || text[i] == '\n' || text[i] == '\r' || text[i] == '\t')) i++; return i }
+            var at = skip(0)
+            if (at >= end || text[at] != '[') return null
+            at = skip(at + 1)
+            if (at < end && text[at] == ']') return if (skip(at + 1) == end) rows else null
+            while (at < end && text[at] == '{') {
+                val start = at; var depth = 0; var quoted = false
+                while (at < end) {
+                    val c = text[at++]
+                    if (quoted) { if (c == '\\') at++ else if (c == '"') quoted = false }
+                    else if (c == '"') quoted = true
+                    else if (c == '{') depth++
+                    else if (c == '}' && --depth == 0) break
+                }
+                if (depth != 0 || quoted || at > end) return null
+                val row = runCatching { Json.parseToJsonElement(text.substring(start, at)) as? JsonObject }.getOrNull() ?: return null
+                fromJson(row)?.let { rows += it }
+                at = skip(at)
+                if (at < end && text[at] == ']') return if (skip(at + 1) == end) rows else null
+                if (at >= end || text[at] != ',') return null
+                at = skip(at + 1)
+            }
+            return null
+        }
+
+        internal fun decodeTree(text: String): List<ExportRow> {
             val array = runCatching { Json.parseToJsonElement(text) as? JsonArray }.getOrNull() ?: return emptyList()
             return array.mapNotNull { (it as? JsonObject)?.let(::fromJson) }
         }

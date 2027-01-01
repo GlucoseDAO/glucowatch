@@ -69,6 +69,18 @@ class ReportRowsTest {
         assertTrue(low in few.rows && read in few.rows); assertEquals(8, few.leftOut.getValue(ExportRow.KIND_GLUCOSE))
     }
 
+    /** Row by row reads what the whole tree read, and anything unusual is judged by the tree. */
+    @Test fun aDayReadsTheSameRowByRow() {
+        val odd = care(from, ExportRow.KIND_OTHER).copy(detail = """{"a":"} ] , \\\" [{","n":[1,{"b":"\\u00e9"}]}""", markerType = "é\n\t\"}")
+        val text = ExportLog.encode(rows + odd)
+        assertEquals(rows + odd, ExportLog.decode(text)); assertEquals(ExportRow.decodeTree(text), ExportLog.decode(text))
+        assertEquals(text, kotlinx.serialization.json.Json.parseToJsonElement(text).toString(), "the text is the plain list it was")
+        assertEquals("[]", ExportLog.encode(emptyList()))
+        val one = ExportLog.encode(listOf(odd)); val body = one.substring(1, one.length - 1)
+        listOf("", "[]", " [ ] ", "[", "null", "{}", "[$body", "[$body,", "[$body,]", "[$body]x", "[$body $body]", "[$body,null,$body]", "[1,$body]", " [\n$body ,\r\n$body\t] ", "[{}]", "[{\"kind\":1}]",
+            body, text.dropLast(9), "[{\"a\":\"\\", "[[$body]]").forEach { assertEquals(ExportRow.decodeTree(it), ExportLog.decode(it), it.take(40)) }
+    }
+
     @Test fun eachEventOnceIsWhatTheTextsSaid() {
         val random = Random(3)
         val many = List(3_000) { care(from + random.nextInt(400) * 1_000L, if (random.nextBoolean()) ExportRow.KIND_BOLUS else ExportRow.KIND_IOB)

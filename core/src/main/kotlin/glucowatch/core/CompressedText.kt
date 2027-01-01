@@ -20,7 +20,7 @@ object CompressedText {
                 require(out.size().toLong() + count <= maximum) { "Stored history exceeds its expansion limit." }
                 out.write(buffer, 0, count)
             }
-            out.toByteArray().toString(Charsets.UTF_8)
+            out.toString("UTF-8") // without one more copy of a long day
         }
     }
 }
