@@ -122,6 +122,9 @@ class ReportRowsTest {
     @Test fun theFileWrittenDayByDayIsTheSameBytes() {
         val swim = Workout("w", "swim", "Swim", at(end, "10:00"), at(end, "10:40"), null, null, null, null, null, samples = emptyList(), pumpDisconnected = true)
         val known = swim.copy(id = "k", startMillis = at(start, "23:40"), endMillis = at(start.plusDays(1), "00:30"), sport = "run", pumpDisconnected = false)
+        // Over midnight.
+        val run = known.copy(id = "r", startMillis = at(start.plusDays(1), "23:50"), endMillis = at(start.plusDays(2), "00:10"), distanceM = 3_000.0,
+            samples = (0..1200).map { WorkoutSample(at(start.plusDays(1), "23:50") + it * 1_000L, 120 + it % 9, 2.5, 10.0, it * 2.5) })
         val body = ReportBody(heart = (from until until step 600_000).map { HeartSample(it, 60 + (it / 600_000 % 40).toInt()) },
             meals = listOf(ReportMealDetail(at(start, "19:00"), 30.0, MealOrigin.TYPED, "soup"), ReportMealDetail(at(end, "20:00"), 0.0, MealOrigin.TYPED, "tea")),
             // A night's first value may lie on the evening before the first day.
@@ -129,13 +132,13 @@ class ReportRowsTest {
         val record = listOf(from..until)
         val whole = java.io.File.createTempFile("whole", ".csv"); val parts = java.io.File.createTempFile("parts", ".csv")
         try {
-            ExportCsv.writeFile(body.mealRows(MergedHealthExport.rows(WorkoutAnnotations.context(rows, listOf(known, swim), listOf(swim)), glucose, listOf(swim), from, until, record)), zone, whole, body.heart)
+            ExportCsv.writeFile(body.mealRows(MergedHealthExport.rows(WorkoutAnnotations.context(rows, listOf(known, swim, run), listOf(swim, run)), glucose, listOf(swim, run), from, until, record)), zone, whole, body.heart)
             val told = mutableListOf<Int>()
-            ReportCsv(zone, start, end, body, WorkoutAnnotations.context(emptyList(), listOf(known, swim), listOf(swim)), swim.exportRows(from, until),
-                MergedHealthExport.estimates(WorkoutAnnotations.context(kept.rows, listOf(known, swim), listOf(swim)), glucose, listOf(swim), from, until, record))
+            ReportCsv(zone, start, end, body, WorkoutAnnotations.context(emptyList(), listOf(known, swim, run), listOf(swim, run)), listOf(swim, run),
+                MergedHealthExport.estimates(WorkoutAnnotations.context(kept.rows, listOf(known, swim, run), listOf(swim, run)), glucose, listOf(swim, run), from, until, record))
                 .write(parts, { i, n -> assertEquals(5, n); told += i }) { day(it) }
             assertEquals((1..5).toList(), told)
-            assertTrue(whole.readText().contains("response_model"), "the estimates are in the file")
+            assertEquals(1201, whole.readText().lines().count { "workout_heart_rate" in it }); assertTrue(whole.readText().contains("response_model"), "the estimates are in the file")
             assertContentEquals(whole.readBytes(), parts.readBytes())
         } finally { whole.delete(); parts.delete() }
     }

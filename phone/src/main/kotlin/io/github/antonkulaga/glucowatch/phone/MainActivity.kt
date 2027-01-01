@@ -1313,13 +1313,14 @@ open class MainActivity : Activity() {
                 else if (plan.includeActivities) workoutStore.inWindow(plan.window, tables.zone) else emptyList()
             }
             if (!validPlan(plan)) return null
-            ExportDiagnostics.event(this, "checking_rows", stage = "${tables.rows.size + tables.leftOut.values.sum()} rows, ${tables.leftOut.values.sum()} left out of the calculations: ${tables.kinds}")
+            ExportDiagnostics.event(this, "checking_rows", stage = "${tables.rows.size + tables.leftOut.values.sum()} rows, ${tables.leftOut.values.sum()} left out of the calculations: ${tables.kinds}; ${activities.size} workouts with ${activities.sumOf { it.samples.size }} samples")
             require(tables.rows.isNotEmpty()) { "No selected events in this interval." }
             require(plan.window.content != ExportContent.SENSOR_AND_PUMP || plan.window.allowIncomplete ||
                 (tables.dexcomRows.any(ExportContent.SENSOR::includes) && tables.carelinkRows.any(ExportContent.PUMP::includes))) {
                 "Both sensor and pump data are required. Collect the missing source before exporting."
             }
-            val knownActivities = if(plan.includeActivities) withContext(Dispatchers.IO) { workoutStore.inWindow(plan.window,tables.zone) } else emptyList()
+            // The same workouts, unless some were chosen: every second of them is in memory, and once is enough.
+            val knownActivities = if(!plan.includeActivities) emptyList() else if(plan.eventWorkoutIds.isEmpty()) activities else withContext(Dispatchers.IO) { workoutStore.inWindow(plan.window,tables.zone) }
             val contextRows=WorkoutAnnotations.context(tables.rows,knownActivities,activities)
             val coverage = DayWords.made(storedDays.load(plan.window.start, plan.window.end), plan.window.content) + (if (plan.notes.isEmpty()) "" else "\n${plan.notes}") +
                 if (plan.includeActivities || activities.isNotEmpty()) "\nWorkouts from Strava and other imports: ${activities.size}." else ""
@@ -1374,7 +1375,7 @@ open class MainActivity : Activity() {
                         val until = plan.window.end.plusDays(1).atStartOfDay(tables.zone).toInstant().toEpochMilli()
                         add(ExportArtifact("$baseName.csv", "text/csv", folder.resolve("report.csv").also { file ->
                             val sheet = glucowatch.core.ReportCsv(tables.zone, plan.window.start, plan.window.end, body, WorkoutAnnotations.context(emptyList(), knownActivities, activities),
-                                activities.flatMap { it.exportRows(from, until) }, MergedHealthExport.estimates(contextRows, tables.glucose, activities, from, until, record))
+                                activities, MergedHealthExport.estimates(contextRows, tables.glucose, activities, from, until, record))
                             sheet.write(file, { i, n -> runOnUiThread { ReportMaker.tell("Writing the CSV, day $i of $n…", .7f + .3f * (i - 1) / n) } }) { days.rows(it) }
                         }))
                     }

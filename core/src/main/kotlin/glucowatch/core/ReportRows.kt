@@ -55,14 +55,19 @@ class ReportRows(private val zone: ZoneId) {
 /**
  * The CSV of a report, one day in memory at a time and byte for byte what [ExportCsv.writeFile] makes of all rows at once.
  * [context] and [estimates] are the few rows worked out for the whole report; [workouts] and [body] are what the phone holds beside the history.
+ * A workout becomes up to four rows for each of its seconds: they are made for the day that is written, never for all workouts at once.
  */
 class ReportCsv(private val zone: ZoneId, private val start: LocalDate, private val end: LocalDate, private val body: ReportBody,
-                context: List<ExportRow>, workouts: List<ExportRow>, estimates: List<ExportRow>) {
+                context: List<ExportRow>, private val workouts: List<Workout>, estimates: List<ExportRow>) {
     private val days = generateSequence(start) { it.plusDays(1) }.takeWhile { it <= end }.toList()
     // A night's values may begin on the evening before the first day: they are written with it, as before.
     private fun dayOf(time: Long) = Instant.ofEpochMilli(time).atZone(zone).toLocalDate().coerceIn(start, end)
     private val context = context.groupBy { dayOf(it.timeMillis) }
-    private val workouts = workouts.groupBy { dayOf(it.timeMillis) }
+    private val from = start.atStartOfDay(zone).toInstant().toEpochMilli()
+    private val until = end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    private val workoutDays = workouts.map { w -> w.samples.mapTo(mutableSetOf(dayOf(w.startMillis), dayOf(w.endMillis))) { dayOf(it.timeMillis) } }
+    private fun workoutRows(day: LocalDate) = workouts.filterIndexed { i, _ -> day in workoutDays[i] }
+        .flatMap { w -> w.exportRows(from, until).filter { dayOf(it.timeMillis) == day } }
     private val estimates = estimates.groupBy { dayOf(it.timeMillis) }
     private val measured = body.body.groupBy { dayOf(it.timeMillis) }
     private val meals = body.meals.groupBy { dayOf(it.timeMillis) }
@@ -78,7 +83,7 @@ class ReportCsv(private val zone: ZoneId, private val start: LocalDate, private 
     @PublishedApi internal fun allDays() = days
     @PublishedApi internal fun sheet(out: java.io.OutputStream) = ExportCsv.Sheet(out, zone, body.heart)
     @PublishedApi internal fun rows(day: LocalDate, native: List<ExportRow>): List<ExportRow> {
-        val union = (native + context[day].orEmpty() + workouts[day].orEmpty()).distinctRows() + estimates[day].orEmpty()
+        val union = (native + context[day].orEmpty() + workoutRows(day)).distinctRows() + estimates[day].orEmpty()
         return ReportBody(meals = meals[day].orEmpty(), body = measured[day].orEmpty()).mealRows(union.sortedWith(MergedHealthExport.ORDER))
     }
 }
