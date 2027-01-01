@@ -322,7 +322,8 @@ face-based pulse model needs the face itself. The manifest gains an input kind `
 proposed:
 - `crop_px` (36), `rate_hz` (about 30) and `seconds` (about 30) from the front camera. The face crop is resized by
   area averaging to RGB floats in 0..1, and the last face box is kept when a frame finds none.
-- `time_step_tensor`: seconds since the previous frame, because phone frame rates wobble.
+- `time_step_tensor`: always 1/30 s. The model runs once per due tick of an even 30 Hz clock (`input.clock` in
+  `anymodel.json`): a slow camera's frame is run twice, a fast camera's is dropped (amended 2027-01-01, below).
 - `state`: outputs 1..n fed back as inputs 1..n on the next frame, starting from a file the manifest names
   (`state.json`). That file counts against the model's size limit like any other file.
 - Then a second, small ONNX file the manifest names turns the pulse series into heart rate and a quality score.
@@ -338,6 +339,10 @@ ME-rPPG with UltraFace RFB-320 as the ONNX face finder and the quality gate), it
 (glucosuite-ml's builder, 649570161). Its reference recording is still missing (`"reference": null`): glucosuite-ml
 is asking its members for a consenting selfie with a measured heart rate. The build can start without it, but the
 item is not done until it arrives.
+**2027-01-01:** the model now wants its frames on an even 30 Hz clock: run it once for every tick that is due, with
+a time step of 1/30, and hand 900 ticks in a row to `rppg_gate.onnx` unresampled. The rule is `input.clock` in
+`anymodel.json`. File names, tensors and the 0.7 cut are unchanged; the average miss falls from 8.5 to 6.7 bpm
+(glucosuite-ml's builder, 657864074).
 
 ## RM30 — CareLink treatments read right from a real MiniMed 780G
 
