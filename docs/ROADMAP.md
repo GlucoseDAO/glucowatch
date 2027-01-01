@@ -419,7 +419,7 @@ when sent, so the person can open them. CSV stays only for the person: the repor
 
 ## RM47 — The 30-day report still runs out of memory in 0.1.53 (2027-01-02, Livia's logs, 658010900)
 
-**State:** urgent.
+**State:** urgent. Candidate for astra ~02:15 RO on 2 Jan, tested on a history of her size under 256 MB; release about 30 min after astra's review (the builder, 658013213). Both stacks end in `WorkoutAnnotations.add` (MainActivity 1303, 1328); the 0.1.53 mapping is kept beside the release build on the lead's machine.
 **Owner:** builder
 Livia's 0.1.53 export log (data/output/livia-logs/0.1.53, gitignored) shows two failed 30-day reports on 2 Jan:
 00:39 RO while writing the CSV, and 00:43 RO during insulin analysis, both `OutOfMemoryError` at 253–254 of 256 MB.
