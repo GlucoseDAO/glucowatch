@@ -428,3 +428,8 @@ memory is already 149–221 MB when the report starts, right after a Clarity imp
 on her data. Fix: keep peak memory bounded for 30 and 180 days of her size (rows streamed through the CSV, the PDF
 and the insulin analysis), tested on a history of her size under a 256 MB heap before it is called fixed; then an
 urgent release.
+Also: leaving the screen stops the report (`stopped_screen_closed` at 00:37 RO; Livia, 658011396), because it runs
+in the activity's coroutine in `MainActivity`. It must go on with the screen closed, as the trials do.
+Why it is large (Livia, 658011993, "we had row by row editing"): `storedExportTables` reads the days one by one but
+gathers every row of the window into one table (`tables.rows`, `contextRows`), which the insulin analysis, the PDF and
+the CSV then each walk whole. The CSV is the only step already written day by day.
