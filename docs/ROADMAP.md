@@ -12,17 +12,6 @@ Written on 2026-12-07 from the open issues and the documents, and shown to the o
 what landed on 2026-12-25 (the roadmap check). A
 maintainer may reorder, change or strike any item.
 
-## RM3 — The phone link tried on a real watch and phone
-
-**State:** done in the 0.1.53 logs (2027-01-02): the watch got an answer in 1,155 of 1,241 refreshes, median 4 s, every answer with a forecast, with power saving and Doze on (docs/phone-link.md, "What is verified"); residuals: none. Only one G6 app version was seen.
-**Owner:** a maintainer (the hardware), the lead (checklist and logs)
-
-`docs/phone-link.md` lists what only hardware shows: collection across real G6 app versions, with the
-screen off and under battery restrictions, and the Bluetooth relay between a physical watch and phone
-(one owner-reported check so far). The phone app's F-Droid request no longer waits for it: opened on the
-owner's word on 2026-12-10, [!61618](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/61618). The
-lead prepares the checklist and reads the logs; it cannot run the check.
-
 ## RM4 — Read glucose from the Dexcom G7 app's notification (issue #5)
 
 **State:** blocked: desk #151
