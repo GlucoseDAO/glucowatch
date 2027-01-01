@@ -46,6 +46,31 @@ class TrackImportsTest {
         assertEquals(0, imports.complete("body", "strava", setOf("w1", "w2", "w4")))
     }
 
+    @Test fun `many days of one file come in one commit, all of them or none`() {
+        val root = Files.createTempDirectory("imports")
+        fun day(n: Int, input: String, rate: Double = 150.0) = TrackImports.Member("clarity", "d$n", input, "d$n", workout(n * 100, 30, rate))
+        val one = TrackStore.open(root); val single = TrackStore.open(Files.createTempDirectory("imports"))
+        val days = (1..20).map { day(it, "hash-$it") }
+        one.checkpoint = { if (it == "segments-in-place") throw IOException("killed") }
+        assertFailsWith<IOException> { TrackImports(one).members("body", days) }
+        val store = TrackStore.open(root); val imports = TrackImports(store)
+        assertEquals(0, store.heart().size, "a file cut off in the middle left nothing half visible")
+
+        assertTrue(imports.members("body", days))
+        assertEquals(1, store.generation().sequence)
+        days.forEach { TrackImports(single).member("body", it.source, it.id, it.input, it.batch, it.tracks) }
+        assertEquals(20, single.generation().sequence)
+        assertEquals(single.heart(), store.heart(), "the same rows as one by one")
+
+        assertFalse(imports.members("body", days), "nothing new, no commit")
+        assertTrue(imports.members("body", listOf(day(1, "hash-1", 170.0), day(2, "hash-2b", 160.0), day(21, "hash-21"))))
+        assertEquals(2, store.generation().sequence)
+        assertTrue(store.heart(100, 130).all { it.value == 150.0 }, "an unchanged input is left alone")
+        assertEquals(List(30) { 160.0 }, store.heart(200, 230).map { it.value }, "a changed one is replaced whole")
+        assertEquals(21 * 30, store.heart().size)
+        assertFailsWith<IllegalArgumentException> { imports.members("body", listOf(day(3, "a"), day(3, "b"))) }
+    }
+
     @Test fun `an import that was killed goes on where it stopped`() {
         val root = Files.createTempDirectory("imports")
         val members = (1..5).map { "w$it" to workout(it * 100, 30) }

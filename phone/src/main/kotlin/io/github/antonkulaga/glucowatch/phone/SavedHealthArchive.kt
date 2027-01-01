@@ -77,7 +77,7 @@ internal object SavedHealthArchive {
     suspend fun recover(activity: Activity, zone: ZoneId): Int {
         val settings=PhoneSettingsStore(activity).load()
         val files=withContext(Dispatchers.IO){list(activity)}
-        require(files.isNotEmpty()) {"No saved provider CSVs are accessible. In Workouts → Import, select your GlucoPhone/Raw folder or choose the saved CSV directly."}
+        require(files.isNotEmpty()) {"No saved provider CSVs are accessible. Allow the GlucoPhone folder at the top of Files & storage, or add one file there."}
         val selected=BooleanArray(files.size)
         val choices=suspendCancellableCoroutine<List<Source>> { continuation ->
             val dialog=AlertDialog.Builder(activity).setTitle("Use saved glucose / pump files")

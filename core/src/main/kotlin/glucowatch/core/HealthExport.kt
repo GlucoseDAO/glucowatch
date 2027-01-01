@@ -88,12 +88,19 @@ data class ExportRow(
         num(pumpIsfMgdlPerU), num(pumpIcrGPerU), bolusId.orEmpty(),
     ).joinToString("|") + (if (ClarityNotes.isNote(this)) ClarityNotes.content(this) else "") + alarm()
 
-    /** The alarm a CareLink CSV names in this row: a pump can write two different ones in the same second, and both are kept. */
+    /**
+     * What tells two rows of one second apart that say nothing in the fields above: the alarm or the stop a CareLink CSV names, and the active
+     * insulin. A pump can write two different ones in the same second, and both are kept.
+     */
     private fun alarm(): String {
+        if (kind == KIND_IOB) return if (iobU == null) "" else "|iob=${num(iobU)}"
         val words = detail ?: return ""
+        if (source == SOURCE_CARELINK && kind == KIND_SUSPEND) return if ("\"Suspend\"" !in words) "" else named(words, "Suspend")?.let { "|suspend=$it" }.orEmpty()
         if (source != SOURCE_CARELINK || (kind != KIND_ALARM && kind != KIND_OTHER) || "\"Alarm\"" !in words) return ""
-        return runCatching { ((Json.parseToJsonElement(words) as JsonObject)["Alarm"] as? JsonPrimitive)?.contentOrNull }.getOrNull()?.let { "|alarm=${it.trim()}" }.orEmpty()
+        return named(words, "Alarm")?.let { "|alarm=$it" }.orEmpty()
     }
+
+    private fun named(words: String, key: String) = runCatching { ((Json.parseToJsonElement(words) as JsonObject)[key] as? JsonPrimitive)?.contentOrNull }.getOrNull()?.trim()
 
     private fun toJson(): JsonObject = buildJsonObject {
         put("timeMillis", timeMillis)
@@ -329,17 +336,27 @@ object ExportCsv {
 
     /** The file as Excel opens it, row by row: 90 days held whole, several times over, closed the phone app for want of memory. */
     fun writeFile(rows: List<ExportRow>, zone: ZoneId, file: java.io.File, heart: List<HeartSample> = emptyList()) = file.outputStream().use { out ->
-        out.write(BOM); out.bufferedWriter(Charsets.UTF_8).also { write(rows, zone, it, heart) }.flush()
+        Sheet(out, zone, heart).run { add(rows); finish() }
     }
 
+    private fun write(rows: List<ExportRow>, zone: ZoneId, out: Appendable, heart: List<HeartSample> = emptyList()) = Lines(out, zone, heart).run { add(rows); finish() }
+
     /** [heart] is a row a minute, 130,000 in 90 days: each is made as it is written, never held as a list of rows. */
-    private fun write(rows: List<ExportRow>, zone: ZoneId, out: Appendable, heart: List<HeartSample> = emptyList()) {
-        val local = LOCAL.withZone(zone)
-        out.append(COLUMNS.joinToString(",")).append('\n')
-        val minutes = heart.sortedBy { it.timeMillis }; var next = 0
-        fun heartUntil(time: Long) { while (next < minutes.size && minutes[next].timeMillis < time) line(ExportRow(minutes[next].timeMillis, "body", KIND_HEART), local, out, minutes[next++].bpm) }
-        rows.sortedWith(ROW_ORDER).forEach { row -> heartUntil(row.timeMillis); line(row, local, out) }
-        heartUntil(Long.MAX_VALUE)
+    private class Lines(private val out: Appendable, zone: ZoneId, heart: List<HeartSample>) {
+        private val local = LOCAL.withZone(zone)
+        private val minutes = heart.sortedBy { it.timeMillis }; private var next = 0
+        init { out.append(COLUMNS.joinToString(",")).append('\n') }
+        private fun heartUntil(time: Long) { while (next < minutes.size && minutes[next].timeMillis < time) line(ExportRow(minutes[next].timeMillis, "body", KIND_HEART), local, out, minutes[next++].bpm) }
+        fun add(rows: List<ExportRow>) = rows.sortedWith(ROW_ORDER).forEach { row -> heartUntil(row.timeMillis); line(row, local, out) }
+        fun finish() = heartUntil(Long.MAX_VALUE)
+    }
+
+    /** A file written part by part, the earlier rows first, so that no more than one part is in memory. */
+    class Sheet(out: java.io.OutputStream, zone: ZoneId, heart: List<HeartSample> = emptyList()) {
+        private val writer = out.apply { write(BOM) }.bufferedWriter(Charsets.UTF_8)
+        private val lines = Lines(writer, zone, heart)
+        fun add(rows: List<ExportRow>) = lines.add(rows)
+        fun finish() { lines.finish(); writer.flush() }
     }
 
     const val KIND_HEART = "heart_rate"

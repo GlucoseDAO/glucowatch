@@ -51,13 +51,26 @@ internal class StoredFiles(private val context: Context) {
         }
         // A folder the person gave the app may hold files that a browser or an earlier installation put there.
         val folder = ExportDownloadFolder(context)
-        runCatching { folder.csvFiles(0) + folder.fitFiles(0) }.getOrDefault(emptyList()).forEach { file ->
+        val own = found.values.mapNotNullTo(HashSet()) { it.uri.lastPathSegment }
+        runCatching { folder.csvFiles(0) + folder.fitFiles(0) + folder.archives() }.getOrDefault(emptyList()).forEach { file ->
             val media = runCatching { MediaStore.getMediaUri(context, file.uri)?.lastPathSegment }.getOrNull()
-            if (media != null && found.values.any { it.uri.lastPathSegment == media }) return@forEach
+            if (media != null && media in own) return@forEach
             val name = resolver.query(file.uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: return@forEach
-            found[file.uri.toString()] = Item(file.uri, name, file.size, file.modified, Kind.FOLDER, false)
+            found[file.uri.toString()] = Item(file.uri, name, file.size, file.modified, place(file.uri), false)
         }
         return found.values.sortedByDescending { it.modified }
+    }
+
+    /** A file counts where it lies, whoever put it there: moved with a file manager, saved by a browser or by the app. */
+    private fun place(uri: Uri): Kind {
+        val path = runCatching { android.provider.DocumentsContract.getDocumentId(uri) }.getOrNull().orEmpty()
+        fun lies(folder: String) = path.contains("/$folder/", true)
+        return when {
+            lies(ReportFiles.raw(ExportPortal.CLARITY)) -> Kind.DEXCOM
+            lies(ReportFiles.raw(ExportPortal.CARELINK)) -> Kind.CARELINK
+            lies(ReportFiles.STRAVA) -> Kind.STRAVA
+            else -> Kind.FOLDER
+        }
     }
 
     fun space(): Space {

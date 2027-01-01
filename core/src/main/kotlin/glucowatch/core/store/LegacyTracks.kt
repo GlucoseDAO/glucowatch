@@ -48,5 +48,9 @@ class LegacyTracks(
                 .mapNotNull { sample -> value(sample)?.let { Sourced(WORKOUT, TrackRow(sample.timeMillis, sample.timeMillis, value = it)) } }
         }
 
-    companion object { const val WORKOUT = "workout" }
+    companion object {
+        const val WORKOUT = "workout"
+        /** The signals read from history rows; for any other the history is not asked. */
+        val ROW_SIGNALS = setOf("glucose", "bolus", "carbs", "basal_delivered", "basal")
+    }
 }

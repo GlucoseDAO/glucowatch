@@ -34,12 +34,9 @@ internal class StorageScreen(activity: Activity, private val scope: CoroutineSco
         work?.cancel(); if (!quiet) { page.removeAllViews(); page.addView(text("Looking at the files…", 17f)) }
         work = scope.launch {
             try {
-                // The page shows what is in the history: what a browser saved meanwhile is added first (D63).
-                val added = if (quiet) null else FolderImport(activity).look()
                 val (items, space, verdicts) = withContext(Dispatchers.IO) { val all = files.items(); Triple(all, files.space(), files.verdicts(all)) }
                 if (quiet && drawn == items to verdicts) return@launch
-                draw(items, space, verdicts, listOfNotNull(note, added?.added?.takeIf { it > 0 }?.let { "Added ${count(it)} from your GlucoPhone folder." },
-                    added?.waiting?.size?.takeIf { it > 0 }?.let { "${count(it)} in your GlucoPhone folder ${if (it == 1) "waits" else "wait"} for your answer on the Export screen." }).joinToString("\n").ifEmpty { null }); drawn = items to verdicts
+                draw(items, space, verdicts, note); drawn = items to verdicts
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { page.removeAllViews(); page.addView(text("The files could not be read: ${e.message ?: e.javaClass.simpleName}", 16f, Brand.TEXT)) }
         }
@@ -73,6 +70,11 @@ internal class StorageScreen(activity: Activity, private val scope: CoroutineSco
         page.addView(title("Downloaded files"))
         page.addView(text("These are the originals from Dexcom, CareLink and Strava. The app shows your history without them. It cannot make them again.", 15f))
         if (originals.isEmpty()) page.addView(text("There are none on this phone that the app can see.", 16f, Brand.TEXT).apply { setPadding(0, dp(10), 0, dp(10)) })
+        val imports = FolderImport(activity); val part = imports.part()
+        if (FolderImport.supported && (!imports.ready() || part != null)) {
+            page.addView(text((if (part == null) "Files that you or a browser put into Downloads/GlucoPhone/Raw are not counted" else "Only GlucoPhone/$part is read. Files in the rest of GlucoPhone/Raw are not counted") +
+                " until you allow that folder in Files & storage.", 15f, Brand.YELLOW).apply { setPadding(0, dp(8), 0, 0) })
+        }
         originals.groupBy { it.kind }.toSortedMap().forEach { (kind, group) ->
             page.addView(entry("${kind.label} · ${count(group.size)}", size(group.sumOf { it.size })))
             val (old, known) = group.mapNotNull { verdicts[it.uri] }.partition { it.old }
@@ -101,7 +103,7 @@ internal class StorageScreen(activity: Activity, private val scope: CoroutineSco
         if (made.isEmpty()) page.addView(text("None yet.", 16f, Brand.TEXT).apply { setPadding(0, dp(10), 0, dp(10)) })
         made.groupBy { it.kind }.toSortedMap().forEach { (kind, group) -> page.addView(entry("${kind.label} · ${count(group.size)}", size(group.sumOf { it.size }))); page.addView(line()) }
         if (items.isNotEmpty()) page.addView(button("Show the files, to delete them yourself", false) { FileList(activity, scope, files, items, verdicts) { look() }.dialog.show() })
-        page.addView(text("The app never deletes a file by itself. A file you saved in a folder of your own is not counted here.", 14f).apply { setPadding(0, dp(8), 0, 0) })
+        page.addView(text("The app never deletes a file by itself. A file outside the GlucoPhone folder is not counted here.", 14f).apply { setPadding(0, dp(8), 0, 0) })
     }
 
     private var button: TextView? = null

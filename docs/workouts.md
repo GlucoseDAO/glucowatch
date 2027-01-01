@@ -99,8 +99,8 @@ Then use **Generate & export** to select saved recordings and their output forma
 asks you to confirm or extend the covering calendar dates before opening either portal.
 The range includes every selected activity and stays within 90 days. One PDF contains
 day context once per date, followed by each selected activity. Open/Share FIT with GlucoPhone also
-works. **Select download folder** grants access to a browser download folder or
-**Download/GlucoPhone/Raw**, including its category subfolders. On Android 12+, completed
+works. The permission for **Downloads/GlucoPhone/Raw**, with the folders in it, is given once in
+**About → Files & storage** and serves workouts too. On Android 12+, completed
 FITs are collected while the user-started Strava import is active. Original copies go to
 **Download/GlucoPhone/Raw/Strava**. Collection requires stable document metadata and a
 matching completed media-index entry, then checks the complete FIT length/checksum.

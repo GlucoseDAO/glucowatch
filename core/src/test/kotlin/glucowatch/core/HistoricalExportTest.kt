@@ -55,7 +55,7 @@ Index,Date,Time,Sensor Glucose (mg/dL),Bolus Volume Delivered (U),Basal Rate (U/
         assertFailsWith<IllegalArgumentException> {
             HistoricalCsv.parse("Date,Time,Sensor Glucose (mg/dL)\n31/02/2026,12:00:00,120", ExportRow.SOURCE_CARELINK, ZoneOffset.UTC)
         }
-        assertFailsWith<IllegalArgumentException> { HistoricalCsv.records("a,\"unfinished") }
+        assertFailsWith<IllegalArgumentException> { HistoricalCsv.records("a,\"unfinished").toList() }
     }
 
     @Test fun `CareLink year first slash dates and repeated device headings are imported`() {

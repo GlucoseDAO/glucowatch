@@ -34,13 +34,17 @@ object HistoricalCsv {
 
     fun inspectDateOrder(text: String, start: LocalDate? = null, end: LocalDate? = null): DateOrderInference {
         require(text.length <= MAX_BYTES) { "CSV exceeds 20 MB" }
-        val dates = mutableListOf<Pair<LocalDate?, LocalDate?>>()
+        val texts = LinkedHashSet<String>()
         var dateColumn = -1
         val numeric = Regex("^(\\d{1,2})[/-](\\d{1,2})[/-](\\d{4})$")
         records(text.removePrefix("\uFEFF")).forEach { cells ->
             if ("Date" in cells && "Time" in cells) { dateColumn = cells.indexOf("Date"); return@forEach }
-            val match = cells.getOrNull(dateColumn)?.trim()?.let(numeric::matchEntire) ?: return@forEach
-            val (a, b, year) = match.destructured
+            cells.getOrNull(dateColumn)?.let { texts += it.trim() }
+        }
+        // Each date once: a file of three months has some twenty thousand rows and ninety dates.
+        val dates = mutableListOf<Pair<LocalDate?, LocalDate?>>()
+        texts.forEach { date ->
+            val (a, b, year) = numeric.matchEntire(date)?.destructured ?: return@forEach
             fun day(d: String, m: String) = runCatching { LocalDate.of(year.toInt(), m.toInt(), d.toInt()) }.getOrNull()
             dates += day(a, b) to day(b, a)
         }
@@ -62,40 +66,42 @@ object HistoricalCsv {
     /** [every]: also the rows that the history takes for one, such as two events of one second that differ only in their words. */
     fun parse(text: String, source: String, zone: ZoneId, order: DateOrder = DateOrder.DAY_FIRST, every: Boolean = false): List<ExportRow> {
         require(text.length <= MAX_BYTES) { "CSV exceeds 20 MB" }
-        val records = records(text.removePrefix("\uFEFF"))
-        var header = emptyList<String>()
+        val records = records(text.removePrefix("\uFEFF")).iterator()
+        val times = Times(zone, order)
+        var header = emptyList<String>(); var open = BooleanArray(0); var stamp: String? = null; var indexed = -1
         val output = mutableListOf<ExportRow>()
         var invalid = 0
-        records.forEachIndexed { recordIndex, cells ->
+        var ahead: List<String>? = if (records.hasNext()) records.next() else null
+        // One record after another, none of them kept: a whole file as lists of texts took more memory than all its rows.
+        while (ahead != null) run {
+            val cells = ahead!!; val next = if (records.hasNext()) records.next() else null; ahead = next
             if (cells.any { it.startsWith("Timestamp (") } || ("Date" in cells && "Time" in cells)) {
                 val clarity = cells.any { it.startsWith("Timestamp (") }
                 require((source == ExportRow.SOURCE_DEXCOM_CLARITY) == clarity) {
                     "This CSV belongs to the other service. Select the ${if (source == ExportRow.SOURCE_CARELINK) "CareLink" else "Clarity"} download."
                 }
-                header = cells
-                return@forEachIndexed
+                header = cells; stamp = header.firstOrNull { it.startsWith("Timestamp (") }; indexed = header.indexOf("Index")
+                open = BooleanArray(header.size) { header[it].isNotBlank() && !SECRET.containsMatchIn(header[it]) }
+                return@run
             }
-            if (header.isEmpty() || cells.all(String::isBlank)) return@forEachIndexed
+            if (header.isEmpty() || cells.all(String::isBlank)) return@run
             // CareLink repeats the full header after a short device-description record.
             // An indexed event with a bad date must still fail the entire import.
-            val next = records.getOrNull(recordIndex + 1).orEmpty()
-            val index = header.indexOf("Index").takeIf { it >= 0 }?.let { cells.getOrNull(it) }
+            val index = if (indexed >= 0) cells.getOrNull(indexed) else null
             if (source == ExportRow.SOURCE_CARELINK && cells.size < header.size &&
-                "Date" in next && "Time" in next && index != null &&
-                index.replace(',', '.').toDoubleOrNull() == null) return@forEachIndexed
+                next != null && "Date" in next && "Time" in next && index != null &&
+                index.replace(',', '.').toDoubleOrNull() == null) return@run
             val fields = header.zip(cells).toMap()
             fun value(vararg names: String): String? = names.firstNotNullOfOrNull { name -> fields[name]?.trim()?.takeIf(String::isNotEmpty) }
             fun number(vararg names: String): Double? = value(*names)?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
-            val timestamp = header.firstOrNull { it.startsWith("Timestamp (") }?.let { fields[it] }
+            val timestamp = stamp?.let { fields[it] }
                 ?: listOfNotNull(value("Date"), value("Time")).joinToString(" ")
-            if (timestamp.isBlank()) return@forEachIndexed
-            val time = parseTime(timestamp, zone, order)
-            if (time == null) { invalid++; return@forEachIndexed }
-            val detail = buildJsonObject {
-                fields.filter { (k, v) -> k.isNotBlank() && v.isNotBlank() &&
-                    !Regex("token|password|secret|patient|name", RegexOption.IGNORE_CASE).containsMatchIn(k) }
-                    .forEach { (k, v) -> put(k, v.take(500)) }
-            }.toString()
+            if (timestamp.isBlank()) return@run
+            val time = times.of(timestamp)
+            if (time == null) { invalid++; return@run }
+            val detail by lazy(LazyThreadSafetyMode.NONE) { buildJsonObject {
+                header.forEachIndexed { i, k -> if (open[i]) fields[k]?.takeIf(String::isNotBlank)?.let { put(k, it.take(500)) } }
+            }.toString() }
             val glucose = number("Glucose Value (mg/dL)", "Sensor Glucose (mg/dL)")
                 ?: number("Glucose Value (mmol/L)", "Sensor Glucose (mmol/L)")?.times(18.0)
             val event = value("Event Type", "Raw-Type", "Event Marker").orEmpty()
@@ -109,9 +115,9 @@ object HistoricalCsv {
                 output += ExportRow(time, source, kind, glucoseMgdl = mgdl, insulinU = insulin,
                     insulinKind = insulinKind, carbsG = carbs, basalRateUPerH = rate,
                     value = reading, valueUnit = if (reading != null) "mg/dL" else null,
-                    markerType = event.takeIf(String::isNotBlank), detail = if (kind in setOf(ExportRow.KIND_GLUCOSE, ExportRow.KIND_METER, ExportRow.KIND_CALIBRATION))
+                    markerType = event.takeIf(String::isNotBlank), detail = if (kind == ExportRow.KIND_GLUCOSE || kind == ExportRow.KIND_METER || kind == ExportRow.KIND_CALIBRATION)
                         buildJsonObject {
-                            fields.filterKeys { it in setOf("Date", "Time", "Event Type", "Note", "Sensor Glucose (mg/dL)", "Sensor Glucose (mmol/L)", "Glucose Value (mg/dL)", "Glucose Value (mmol/L)", "BG Reading (mg/dL)", "Sensor Calibration BG (mg/dL)") || it.startsWith("Timestamp (") }
+                            fields.filterKeys { it in MEASURED || it.startsWith("Timestamp (") }
                                 .forEach { (k, v) -> if (v.isNotBlank()) put(k, v.take(500)) }
                         }.toString() else detail)
                 emitted = true
@@ -171,22 +177,31 @@ object HistoricalCsv {
         return (if (every) output else output.distinctBy { it.source + it.identity() }).sortedBy { it.timeMillis }
     }
 
-    private fun parseTime(raw: String, zone: ZoneId, order: DateOrder): Long? {
-        val s = raw.trim()
-        runCatching { java.time.OffsetDateTime.parse(s).toInstant().toEpochMilli() }.getOrNull()?.let { return it }
-        val patterns = listOf("uuuu/M/d H:mm:ss", "uuuu/M/d H:mm", "uuuu-MM-dd'T'HH:mm:ss", "uuuu-MM-dd HH:mm:ss", "uuuu-MM-dd HH:mm", "uuuu-MM-dd'T'HH:mm:ss.SSS") +
-            (if (order == DateOrder.DAY_FIRST) listOf("d/M/uuuu HH:mm:ss", "d/M/uuuu HH:mm", "d-M-uuuu HH:mm:ss")
-             else listOf("M/d/uuuu HH:mm:ss", "M/d/uuuu HH:mm", "M/d/uuuu h:mm:ss a", "M-d-uuuu HH:mm:ss"))
-        return patterns.firstNotNullOfOrNull { pattern -> runCatching {
-            LocalDateTime.parse(s, DateTimeFormatter.ofPattern(pattern, java.util.Locale.US).withResolverStyle(ResolverStyle.STRICT))
-                .atZone(zone).toInstant().toEpochMilli()
-        }.getOrNull() }
+    private val SECRET = Regex("token|password|secret|patient|name", RegexOption.IGNORE_CASE)
+    /** The columns kept with a measured value. */
+    private val MEASURED = setOf("Date", "Time", "Event Type", "Note", "Sensor Glucose (mg/dL)", "Sensor Glucose (mmol/L)", "Glucose Value (mg/dL)", "Glucose Value (mmol/L)", "BG Reading (mg/dL)", "Sensor Calibration BG (mg/dL)")
+
+    /** Reads the times of one file. Its rows are all written alike, so the form that fitted last is tried first; each form that does not fit costs an exception. */
+    private class Times(private val zone: ZoneId, order: DateOrder) {
+        private val forms: List<(String) -> Long> = listOf<(String) -> Long>({ java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }) +
+            (listOf("uuuu/M/d H:mm:ss", "uuuu/M/d H:mm", "uuuu-MM-dd'T'HH:mm:ss", "uuuu-MM-dd HH:mm:ss", "uuuu-MM-dd HH:mm", "uuuu-MM-dd'T'HH:mm:ss.SSS") +
+                (if (order == DateOrder.DAY_FIRST) listOf("d/M/uuuu HH:mm:ss", "d/M/uuuu HH:mm", "d-M-uuuu HH:mm:ss")
+                 else listOf("M/d/uuuu HH:mm:ss", "M/d/uuuu HH:mm", "M/d/uuuu h:mm:ss a", "M-d-uuuu HH:mm:ss"))).map { pattern ->
+                val form = DateTimeFormatter.ofPattern(pattern, java.util.Locale.US).withResolverStyle(ResolverStyle.STRICT);
+                { raw: String -> LocalDateTime.parse(raw, form).atZone(zone).toInstant().toEpochMilli() }
+            }
+        private var last = 0
+        fun of(raw: String): Long? {
+            val s = raw.trim()
+            runCatching { forms[last](s) }.getOrNull()?.let { return it }
+            forms.forEachIndexed { i, form -> if (i != last) runCatching { form(s) }.getOrNull()?.let { last = i; return it } }
+            return null
+        }
     }
 
     /** RFC4180 quoting including embedded newlines; tolerate CareLink's semicolon delimiter. */
-    internal fun records(text: String): List<List<String>> {
+    internal fun records(text: String): Sequence<List<String>> = sequence {
         val delimiter = if (text.lineSequence().any { it.trimStart().startsWith("Index;") || it.trimStart().startsWith("Date;") || it.trimStart().startsWith("\"Index\";") || it.trimStart().startsWith("\"Date\";") }) ';' else ','
-        val result = mutableListOf<List<String>>()
         var cells = mutableListOf<String>()
         val field = StringBuilder()
         var quoted = false
@@ -199,7 +214,7 @@ object HistoricalCsv {
                 ch == '"' -> quoted = !quoted
                 ch == delimiter && !quoted -> cell()
                 (ch == '\n' || ch == '\r') && !quoted -> {
-                    cell(); result += cells; cells = mutableListOf()
+                    cell(); yield(cells); cells = mutableListOf()
                     if (ch == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++
                 }
                 else -> field.append(ch)
@@ -207,7 +222,6 @@ object HistoricalCsv {
             i++
         }
         require(!quoted) { "CSV has an unfinished quoted field" }
-        if (field.isNotEmpty() || cells.isNotEmpty()) { cell(); result += cells }
-        return result
+        if (field.isNotEmpty() || cells.isNotEmpty()) { cell(); yield(cells) }
     }
 }

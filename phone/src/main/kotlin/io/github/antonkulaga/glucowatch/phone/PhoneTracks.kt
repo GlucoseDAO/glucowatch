@@ -29,26 +29,28 @@ internal class PhoneTracks(private val context: Context) {
         store.refresh().segments.filter {it.spec.owner in owners(settings)&&it.spec.signal==signal&&it.spec.kind==Kind.ROWS&&it.rows>0}
             .map {it.spec.source}.distinct().sorted()
 
-    /** One source/day is replaceable; unchanged observations retain their original arrival times. */
-    fun indexHealthDay(rows: List<ExportRow>, settings: PhoneSettings, arrived: Long = System.currentTimeMillis()) {
+    /** One source/day is replaceable; unchanged observations retain their original arrival times. The days of [rows] become visible together. */
+    fun indexHealthDays(rows: List<ExportRow>, settings: PhoneSettings, arrived: Long = System.currentTimeMillis()) {
         check(guard(settings)) { "Source changed while storing tracks." }
-        val imports=TrackImports(store)
-        rows.groupBy { Instant.ofEpochMilli(it.timeMillis).atZone(ZoneOffset.UTC).toLocalDate() }.forEach { (day, values) ->
-            HealthTracks.provider(values,arrived).forEach { (source, tracks) ->
-                val generation=store.refresh()
-                val previous=StoreTracks(store,generation,setOf(owner(settings)))
+        val days=rows.groupBy { Instant.ofEpochMilli(it.timeMillis).atZone(ZoneOffset.UTC).toLocalDate() }
+        if(days.isEmpty())return
+        fun LocalDate.start()=atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        // One look at the store and one commit for all the days given. Only this owner's files of those days are gone through for each signal.
+        val generation=store.refresh();val first=days.keys.min().start();val last=days.keys.max().plusDays(1).start()
+        val previous=StoreTracks(store,generation.copy(segments=generation.segments.filter {it.spec.owner==owner(settings)&&it.until>=first&&it.from<last}),setOf(owner(settings)))
+        TrackImports(store).members(owner(settings),days.flatMap { (day, values) ->
+            HealthTracks.provider(values,arrived).map { (source, tracks) ->
                 val restored=tracks.map { track ->
-                    val known=previous.read(track.signal,day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-                        day.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),source=source).rows.associateBy {it.recordId}
+                    val known=previous.read(track.signal,day.start(),day.plusDays(1).start(),source=source).rows.associateBy {it.recordId}
                     ImportedTrack(track.signal,track.rows.map { original ->
                         val row=if(arrived==Long.MIN_VALUE)original.copy(arrived=original.time)else original
                         known[row.recordId]?.takeIf { old -> old.copy(arrived=row.arrived)==row }?:row
                     })
                 }
                 val input=Workout.digest(tracks.sortedBy {it.signal}.joinToString("\n") {t->t.signal+":"+t.rows.sortedWith(compareBy({it.time},{it.recordId})).joinToString {it.copy(arrived=0).toString()}}.toByteArray(Charsets.UTF_8))
-                imports.member(owner(settings),source,"health-$day",input,"health-$day",restored) {guard(settings)}
+                TrackImports.Member(source,"health-$day",input,"health-$day",restored)
             }
-        }
+        }) {guard(settings)}
     }
 
     fun indexWorkout(entry: WorkoutStore.Entry, workout: Workout) {
@@ -186,7 +188,7 @@ internal class PhoneTracks(private val context: Context) {
             progress("Reading saved health history: $day")
             val start=day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
             val rows=history.load(settings,start,start+DAY)
-            indexHealthDay(rows,settings,Long.MIN_VALUE)
+            indexHealthDays(rows,settings,Long.MIN_VALUE)
         }
         val indexed=store.refresh().segments.filter {it.spec.owner==BODY&&it.spec.source==WORKOUT}.groupBy {it.spec.member}
         val workouts=WorkoutStore(context)
@@ -201,14 +203,17 @@ internal class PhoneTracks(private val context: Context) {
         val generation=store.refresh()
         val primary=StoreTracks(store,generation,owners(settings))
         val history=ExerciseHistoryStore(context)
-        val raw=history.load(settings,from,until)
+        // Only for a signal the pump or the sensor gives, and only its rows: a report's heart rate, steps and night values each loaded
+        // every pump row of the month here, 270,000 on Livia's phone, and that is where it ran out of memory (2026-12-31).
+        val raw by lazy {history.load(settings,from,until) {HealthTracks.signal(it)!=null}}
         val workouts=WorkoutStore(context)
         val activities=workouts.catalog().filter {it.overlaps(from,until)}.map {workouts.load(it.id)}
         val legacy=LegacyTracks({a,b->raw.filter {it.timeMillis in a until b}}, {a,b->activities.filter {it.startMillis<b&&it.endMillis>=a}})
-        val sources=(generation.segments.filter {it.spec.owner in owners(settings)}.map {it.spec.source}+raw.map {it.source}+WORKOUT).distinct()
+        val stored=(generation.segments.filter {it.spec.owner in owners(settings)}.map {it.spec.source}+WORKOUT).distinct()
+        val all by lazy {(stored+raw.map {it.source}).distinct()}
         return object:TrackSource {
             override fun read(signal:String,from:Long,until:Long,asOf:Long,source:String?):TrackRead {
-                val parts=(source?.let(::listOf)?:sources).map {src->
+                val parts=(source?.let(::listOf)?:if(signal in LegacyTracks.ROW_SIGNALS)all else stored).map {src->
                     val fresh=primary.read(signal,from,until,asOf,src)
                     val old=legacy.read(signal,from,until,asOf,src)
                     val existing=fresh.rows.map {it.time}.toSet()
@@ -224,7 +229,17 @@ internal class PhoneTracks(private val context: Context) {
 
     /** Rich original metadata survives; committed numeric corrections replace observations at the same source/time. */
     fun healthRows(settings:PhoneSettings,raw:List<ExportRow>,from:Long,until:Long):List<ExportRow> {
-        val owner=owner(settings);val owners=owners(settings)
+        val result=healthRowsOf(owner(settings),raw,from,until)
+        check(guard(settings)) {"Source changed while reading tracks."}
+        return result
+    }
+    /** [rows] without what the person deleted from the history [owner]. */
+    internal fun without(rows:List<ExportRow>,owner:String):List<ExportRow> {
+        val removed=store.refresh().tombstones
+        return rows.filter {row->removed.none {it.hides(owner,HealthTracks.signal(row).orEmpty(),row.timeMillis)}}
+    }
+    internal fun healthRowsOf(owner:String,raw:List<ExportRow>,from:Long,until:Long):List<ExportRow> {
+        val owners=setOf(owner,BODY)
         val generation=store.refresh();val tracks=StoreTracks(store,generation,owners)
         // Every row keeps its place, and is found by source, kind and time: until 0.1.38 each stored time went through
         // the whole list several times, which on two weeks of pump history kept Analysis on its first line for minutes.
@@ -262,7 +277,6 @@ internal class PhoneTracks(private val context: Context) {
             }
         }
         val result=order.filter {it.live}.map {it.row}
-        check(guard(settings)) {"Source changed while reading tracks."}
         return result.distinctBy {it.source+it.identity()}.sortedBy {it.timeMillis}
     }
 

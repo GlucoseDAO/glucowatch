@@ -401,3 +401,13 @@ Livia's six points, in her words where they decide:
 12. **Livia's answers of 2026-12-29 (D56):** the phone keeps the CareLink password and fills it in; the second report
     screen drawing is accepted, a day counting complete at 80 % of 24 h, its coverage shown; the merged store and its
     exports carry the watch's and Strava's data too.
+
+## RM45 — Internal data in Avro/TsFile, not text: the history and the logs (2026-12-31, Anton, 657024691, 657025371)
+
+**State:** after RM44.
+**Owner:** builder
+Anton: "can we rewrite stuff to iot or avro formats and dispose shitty txt/csv?" The track store is already Avro and
+TsFile (docs/multimodal-storage.md). Still text: the glucose and pump history (one gzipped JSON file per day) and the
+logs (CSV). Move the history into the track store, measured first on a history of Livia's size (size on disk, time and
+peak memory for 30 and 180 days) and migrated losslessly; write the logs in Avro, with Share logs converting to CSV only
+when sent, so the person can open them. CSV stays only for the person: the report's CSV and the provider downloads read.
