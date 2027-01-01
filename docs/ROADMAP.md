@@ -411,3 +411,15 @@ TsFile (docs/multimodal-storage.md). Still text: the glucose and pump history (o
 logs (CSV). Move the history into the track store, measured first on a history of Livia's size (size on disk, time and
 peak memory for 30 and 180 days) and migrated losslessly; write the logs in Avro, with Share logs converting to CSV only
 when sent, so the person can open them. CSV stays only for the person: the report's CSV and the provider downloads read.
+
+## RM47 — The 30-day report still runs out of memory in 0.1.53 (2027-01-02, Livia's logs, 658010900)
+
+**State:** urgent.
+**Owner:** builder
+Livia's 0.1.53 export log (data/output/livia-logs/0.1.53, gitignored) shows two failed 30-day reports on 2 Jan:
+00:39 RO while writing the CSV, and 00:43 RO during insulin analysis, both `OutOfMemoryError` at 253–254 of 256 MB.
+Each run still reports "checking rows: 287,553 rows, 22,891 of them pump status", so all rows are held at once, and
+memory is already 149–221 MB when the report starts, right after a Clarity import. The OOM fix in 0.1.53 did not hold
+on her data. Fix: keep peak memory bounded for 30 and 180 days of her size (rows streamed through the CSV, the PDF
+and the insulin analysis), tested on a history of her size under a 256 MB heap before it is called fixed; then an
+urgent release.
