@@ -402,17 +402,6 @@ Livia's six points, in her words where they decide:
     screen drawing is accepted, a day counting complete at 80 % of 24 h, its coverage shown; the merged store and its
     exports carry the watch's and Strava's data too.
 
-## RM44 — The 30-day report runs out of memory on 0.1.52 (2026-12-31, Livia's logs, 657024208)
-
-**State:** urgent.
-**Owner:** builder
-Export log, 31 Dec 01:07 to 01:11: Clarity import accepted, then "checking rows: 270738 rows" at 231 MB and
-OutOfMemoryError at 254 of 256 MB; no report. Fix: the row check reads the stored history one day at a time (D64: the
-whole history, bounded memory), tested on a history of her size with a 256 MB heap; astra reviews; urgent 0.1.53.
-Livia (657024665): the report screen shows where it is, for example "checking day 12 of 30" and "writing the PDF, day
-12 of 30", in the existing steps (a screenshot to her before landing, D28). Anton (657024691) asked for streaming, as a
-lazy frame does: that is the fix, by Kotlin sequences over the day files, with no new library.
-
 ## RM45 — Internal data in Avro/TsFile, not text: the history and the logs (2026-12-31, Anton, 657024691, 657025371)
 
 **State:** after RM44.
@@ -422,43 +411,3 @@ TsFile (docs/multimodal-storage.md). Still text: the glucose and pump history (o
 logs (CSV). Move the history into the track store, measured first on a history of Livia's size (size on disk, time and
 peak memory for 30 and 180 days) and migrated losslessly; write the logs in Avro, with Share logs converting to CSV only
 when sent, so the person can open them. CSV stays only for the person: the report's CSV and the provider downloads read.
-
-## RM46 — History before 23 Nov looks empty on Livia's phone: stored under an earlier account key (2026-12-31, Livia, 657029076)
-
-**State:** urgent, after RM44.
-**Owner:** builder
-Her calendar shows 0% for every day before 23 Nov and her old downloads as "not in the history" (657028391), while
-Analysis read 183 days on 28 Dec. Likely (lead's reading, unproven): `ExerciseHistoryStore.accountKey` names the day
-files by configurationKey, CareLink key and country; a change of those leaves earlier days under an old key. First a
-Share logs diagnostic of day counts per stored key (no key values), then reattach earlier keys of the same person,
-losslessly (D64), astra reviews. Also: Storage lists Strava originals only when the app saved them (657028391).
-Astra (657030243): moving the CareLink session to the watch clears the phone's CareLink account ID (PhoneRepository
-handOverCareLink), and changing primary or additional sources can also move the key; a password change cannot. Not yet
-shown on her phone. Reattaching must not join two people's histories on a blank ID or matching country alone; the key
-must not move when the session moves. Astra (657030136): Storage gives a false green for two different values in one
-second (Active Insulin 1.1 and 2.2 save only the first; iobU is not in the row identity or the comparison); fix before
-green is relied on for deleting.
-Livia (657034889): old Dexcom CSVs she moved into GlucoPhone/Raw with a file manager do not appear in Storage's counts,
-which query only files GlucoPhone owns (StoredFiles line 33); others show only under "Your download folder" once the
-folder is granted. Storage should count every file in GlucoPhone/Raw by kind, whoever put it there, and say plainly
-when the folder is not granted yet, with the one tap that grants it.
-Livia (657036733): one folder for everything. The folder scan reads GlucoPhone/Raw and its subfolders, but skips Strava
-.fit.gz and ZIP (StoredFiles line 54, astra 657028978); read those too, as Workouts → Import does.
-Livia (657037100): on the report screen she found neither the first-time folder link nor the folder choice; the choice
-sits under More options below "Add a file from another folder". Make the folder state visible at the top (allowed or
-not, last read, files added), with the grant one tap away.
-Livia (657038251): the links under More options do not look like buttons ("Why would I randomly click on text?"): make
-every tappable option a button. After choosing the folder again, her moved Dexcom CSVs in a subfolder gave "nothing
-added"; the walk recurses three levels, so a skip reason (size limit, kept, key) is suspected; her next logs tell.
-Astra (657038461): the line under the folder action always prints "Downloads/GlucoPhone/Raw", whatever folder was
-granted; show the folder actually granted, and per subfolder the files found, added, waiting and skipped with the reason.
-Livia (657040422): "Needed only one general path for downloads ... You asked for each individual in part", "you rewrote
-permissions of everything based on the latest", "you do not tell me where and what you read", and "nothing added" read
-as "no new files". So: one grant of GlucoPhone/Raw, used by Export, Storage and Workouts import, asked once; a later
-choice never narrows it (a subfolder pick keeps Raw and says so); results in plain words per subfolder, never "nothing
-added" alone. Promised to her for 0.1.53.
-Then decided (D65, Livia 657041898): one place, About → Files & storage, grants Downloads/GlucoPhone/Raw once (657042249); the app finds the
-subfolders by file type; the folder choice is removed from Export and Workouts.
-Files & storage also gets "Import all unused files" (Livia, 657043529); not on Export or Workouts.
-Livia (657050265): with many files in Raw the loader got stuck "looking at files". Folder import and Storage check stream:
-each file read in pieces, one at a time, with "file N of M"; tested with ~40 of her files on a 256 MB heap.

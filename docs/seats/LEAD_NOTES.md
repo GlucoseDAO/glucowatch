@@ -602,3 +602,4 @@ day of 25 Hz pulse signal on a device before step 7. The "next build" lines abov
 - 2026-12-31: Livia (657067923): give times to her in Romania time (EET, CET+1); her phone logs are in Romania time.
 - 2026-12-31 03:24 RO: Livia OK on report progress (657068645) + whole-operation percentage; builder adds, astra rechecks, then merge fix/stream-report.
 - 2026-12-31 03:31 RO: builder ETA (657070941): pictures 04:15 RO, 0.1.53 set ready ~06:30 RO if Livia OKs and checks pass; builder told Livia.
+- 2027-01-01 15:45 RO: while the seats were out of tokens (31 Dec ~04:00 to 1 Jan ~14:00), Livia approved both screens and asked for the release (657353651, 657805133); astra cleared both. Merged fix/whole-folder (contains fix/stream-report) as 58019fb; builder building 0.1.53 (58) now (657807462). RM44 and RM46 removed from the roadmap as done in 58019fb. Next: check 0.1.53 with gh, tell Livia (Romania time); main ff to release/0.1.53.
