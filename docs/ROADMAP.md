@@ -404,7 +404,7 @@ Livia's six points, in her words where they decide:
 
 ## RM45 — Internal data in Avro/TsFile, not text: the history and the logs (2026-12-31, Anton, 657024691, 657025371)
 
-**State:** after RM44.
+**State:** unattended (RM44 done in 58019fb, released in 0.1.53).
 **Owner:** builder
 Anton: "can we rewrite stuff to iot or avro formats and dispose shitty txt/csv?" The track store is already Avro and
 TsFile (docs/multimodal-storage.md). Still text: the glucose and pump history (one gzipped JSON file per day) and the
