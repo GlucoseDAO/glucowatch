@@ -75,4 +75,25 @@ class FileClockTest {
         // Without live doses the phone's zone says nothing about the pump's clock.
         assertEquals(pump(bucharest), FileClock.place(pump(bucharest), clock(Triple(zero - 86_400_000, zero + 2 * 86_400_000L, 60))).rows)
     }
+
+    @Test fun theReportSaysWhatWasMoved() {
+        fun d(n: Int, how: How, m: Int, source: String = ExportRow.SOURCE_DEXCOM_CLARITY) = FileClock.Placed(source, LocalDate.of(2026, 12, n), how, m)
+        assertEquals(listOf("3–5 Dec: imported Dexcom times moved 1 hour later, to the time zone the phone was on.", "7 Dec: imported Dexcom files, time difference unconfirmed. No adjustment made."),
+            FileClock.words(listOf(d(5, How.RECORDED, 60), d(3, How.RECORDED, 60), d(4, How.RECORDED, 60), d(7, How.UNCONFIRMED, 0)), java.util.Locale.ENGLISH))
+        assertEquals(listOf("3 Dec: imported CareLink times moved 5 h 30 min earlier, to match the doses read live."), FileClock.words(listOf(d(3, How.MATCHED, -330, ExportRow.SOURCE_CARELINK)), java.util.Locale.ENGLISH))
+    }
+
+    @Test fun aFileReadInAnotherCountryIsStoredAlready() {
+        val text = clarity(times()); val here = read(text, berlin).groupBy(OriginalFile::day).mapValues { (_, r) -> r.mapTo(HashSet(), OriginalFile::key) as Set<String> }
+        for (zone in listOf(berlin, bucharest, ZoneId.of("America/New_York"))) assertEquals(0, OriginalFile.missing(read(text, zone)) { here[it].orEmpty() }.size, zone.id)
+        assertEquals(1, OriginalFile.missing(read(text + "\n289,2026-12-06T00:02:07,EGV,99", bucharest)) { here[it].orEmpty() }.size)
+    }
+
+    @Test fun aMeasurementIsCountedOnce() {
+        val file = read(clarity(times()), berlin); val told = live(times()); assertEquals(times(), SensorReadings.once(told + file).map { it.timeMillis })
+        // Posted again with an alert, and a gap in the file that the phone fills.
+        val gap = file.filter { it.timeMillis !in times()[100]..times()[120] }; assertEquals(288, SensorReadings.once(told + told.map { it.copy(timeMillis = it.timeMillis + 60_000) } + gap).size)
+        // A source with a value each minute keeps its pace where it is alone.
+        val minute = (0 until 60).map { ExportRow(zero + it * 60_000L, "nightscout", ExportRow.KIND_GLUCOSE, glucoseMgdl = 100 + it) }; assertEquals(60, SensorReadings.once(minute).size)
+    }
 }

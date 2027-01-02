@@ -49,6 +49,21 @@ object FileClock {
     data class Placed(val source: String, val day: LocalDate, val how: How, val minutes: Int)
     class Result(val rows: List<ExportRow>, val days: List<Placed>)
 
+    /** The local time a file wrote, for telling the same line of two imports; null as in [readIn]. */
+    fun local(row: ExportRow): Long? = readIn(row)?.let { row.timeMillis + it * MINUTE }
+
+    /** What a report says of the days whose times were put right, one sentence for each stretch of days. */
+    fun words(days: List<Placed>, locale: java.util.Locale = java.util.Locale.getDefault()): List<String> {
+        val runs = ArrayList<MutableList<Placed>>()
+        days.sortedWith(compareBy({ it.source }, { it.day })).forEach { d -> val run = runs.lastOrNull()
+            if (run != null && run.last().let { it.source == d.source && it.how == d.how && it.minutes == d.minutes && it.day.plusDays(1) == d.day }) run += d else runs += mutableListOf(d) }
+        return runs.map { run -> val d = run.first(); val name = if (d.source == ExportRow.SOURCE_CARELINK) "CareLink" else "Dexcom"
+            "${DayWords.range(ExportDates(d.day, run.last().day), locale)}: " + if (d.how == How.UNCONFIRMED) "imported $name files, time difference unconfirmed. No adjustment made."
+            else "imported $name times moved ${span(abs(d.minutes))} ${if (d.minutes > 0) "later" else "earlier"}, " + when { d.how == How.RECORDED -> "to the time zone the phone was on."
+                d.source == ExportRow.SOURCE_CARELINK -> "to match the doses read live."; else -> "to match the readings collected live." } }
+    }
+    private fun span(minutes: Int) = when { minutes == 60 -> "1 hour"; minutes % 60 == 0 -> "${minutes / 60} hours"; minutes < 60 -> "$minutes minutes"; else -> "${minutes / 60} h ${minutes % 60} min" }
+
     private val CLARITY = Regex("\"Timestamp \\([^\"]*\\)\":\"([^\"]+)\"")
     private val DATE = Regex("\"Date\":\"([^\"]+)\"")
     private val TIME = Regex("\"Time\":\"([^\"]+)\"")

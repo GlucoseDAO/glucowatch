@@ -913,6 +913,7 @@ open class MainActivity : Activity() {
     /** The stored rows of an export, one day at a time, each as the files show it. */
     private inner class ExportDays(private val content:glucowatch.core.ExportContent,private val zone:java.time.ZoneId,private val days:HealthHistoryRepository.Days,
         private val extra:List<ExportRow>,private val gone:Set<String>,private val checked:LocalDate) {
+        val placed get()=days.placed
         suspend fun rows(day:LocalDate):List<ExportRow> = withContext(Dispatchers.Default) {
             val rows=days.read(day.atStartOfDay(zone).toInstant().toEpochMilli(),day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(),extra)
             // A note Clarity no longer has stays in the report, and says so.
@@ -933,7 +934,7 @@ open class MainActivity : Activity() {
         repeat(all) {i->onDay(i+1,all);val day=days.rows(window.start.plusDays(i.toLong()));withContext(Dispatchers.Default){kept.add(day)}}
         return withContext(Dispatchers.Default) {
             val (pump,rest)=kept.rows.partition {it.source==ExportRow.SOURCE_CARELINK}
-            PhoneExport.empty(zone).withHistory(rest,pump).within(window).select(window.content).copy(leftOut=kept.leftOut,kinds=kept.told(),pumpTimes=if(window.content.pump)kept.pumpTimes else LongArray(0))
+            PhoneExport.empty(zone).withHistory(rest,pump).within(window).select(window.content).copy(leftOut=kept.leftOut,kinds=kept.told(),placed=days.placed.filter {it.day in window.start..window.end},pumpTimes=if(window.content.pump)kept.pumpTimes else LongArray(0))
         } to days
     }
 
@@ -1328,7 +1329,8 @@ open class MainActivity : Activity() {
             val knownActivities = if(!plan.includeActivities) emptyList() else if(plan.eventWorkoutIds.isEmpty()) activities else withContext(Dispatchers.IO) { workoutStore.inWindow(plan.window,tables.zone) }
             val contextRows=WorkoutAnnotations.context(tables.rows,knownActivities,activities)
             val coverage = DayWords.made(storedDays.load(plan.window.start, plan.window.end), plan.window.content) + (if (plan.notes.isEmpty()) "" else "\n${plan.notes}") +
-                if (plan.includeActivities || activities.isNotEmpty()) "\nWorkouts from Strava and other imports: ${activities.size}." else ""
+                (if (plan.includeActivities || activities.isNotEmpty()) "\nWorkouts from Strava and other imports: ${activities.size}." else "") +
+                glucowatch.core.FileClock.words(tables.placed).joinToString("") { "\n" + it.replaceFirstChar(Char::uppercase) }
             if (!plan.window.allowIncomplete && !isDestroyed && tables.hasGaps(plan.window)) {
                 ExportDiagnostics.event(this, "coverage_incomplete")
                 val approved = suspendCancellableCoroutine<Boolean> { continuation ->
