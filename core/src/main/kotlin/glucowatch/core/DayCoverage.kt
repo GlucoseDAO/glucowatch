@@ -132,6 +132,12 @@ data class DayCoverage(val day: LocalDate, val sensor: SourceDay, val pump: Sour
             }
 
         /**
+         * Whether the sensor has every one of [days] complete. An empty download list does not say so: a day that came in a whole file with a gap
+         * is not asked for again, and is still not complete (gluco-astra, 2027-01-02).
+         */
+        fun sensorWhole(days: List<DayCoverage>): Boolean = days.isNotEmpty() && days.all { it.of(ExportPortal.CLARITY).complete }
+
+        /**
          * What to download for [content]: the days that are not complete, newest first, in as few downloads as the site allows. Each is a
          * sign-in, so days that fit into one download come together, with the complete days between them (D57). A day in [given] came
          * whole and the site had no more, so it is not fetched a second time by itself. With [notes] Clarity is read for all of [days]

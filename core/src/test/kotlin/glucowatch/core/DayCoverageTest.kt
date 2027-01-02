@@ -17,6 +17,16 @@ class DayCoverageTest {
     private fun pump(ms: Long, kind: String = ExportRow.KIND_BOLUS) = ExportRow(ms, ExportRow.SOURCE_CARELINK, kind, insulinU = 1.0)
     private fun one(rows: List<ExportRow>, d: LocalDate = day, files: List<LongRange> = emptyList()) = DayCoverage.of(rows, d, d, zone, files).single()
 
+    /** gluco-astra, 2027-01-02: one file over three days, the middle one without a reading. Nothing is left to download, and the sensor is not whole. */
+    @Test fun aGapInsideAWholeFileIsNotAWholeSensor() {
+        val week = (0L..2L).map { day.plusDays(it) }; val h = 3_600_000L
+        val rows = sensor(week[0], 0, 24 * h) + sensor(week[2], 0, 24 * h); val days = DayCoverage.of(rows, week.first(), week.last(), zone)
+        val given = mapOf(ExportPortal.CLARITY to DayCoverage.given(week, listOf(DayCoverage.fileSpan(rows)!!), zone))
+        assertTrue(DayCoverage.toDownload(days, ExportContent.SENSOR, given).getValue(ExportPortal.CLARITY).isEmpty())
+        kotlin.test.assertFalse(DayCoverage.sensorWhole(days)); kotlin.test.assertFalse(DayCoverage.sensorWhole(emptyList()))
+        assertTrue(DayCoverage.sensorWhole(DayCoverage.of(rows + sensor(week[1], 0, 24 * h), week.first(), week.last(), zone)))
+    }
+
     @Test fun nineteenHoursTwelveIsExactlyEnough() {
         val enough = one(sensor(day, 0, 19 * H + 10 * M) + sensor(day, 0, H)).sensor
         assertEquals(19 * H + 10 * M, enough.covered); assertEquals(79, enough.percent); assertFalse(enough.complete)

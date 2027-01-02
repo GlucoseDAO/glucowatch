@@ -952,7 +952,7 @@ open class MainActivity : Activity() {
             plan.hasStored=days.any {!it.empty(plan.window.content)};plan.storageChecked=true
             ExportDiagnostics.event(this,"stored_data_checked",stage="${days.count {it.missing(plan.window.content).isEmpty()}} of ${days.size} days complete")
             plan.missing=DayCoverage.toDownload(days,plan.window.content,storedDays.given(plan.settings,days),notes=plan.download==true)
-            plan.sensorStored=plan.hasStored&&DayCoverage.toDownload(days,plan.window.content,storedDays.given(plan.settings,days))[ExportPortal.CLARITY].isNullOrEmpty()
+            plan.sensorStored=DayCoverage.sensorWhole(days)
             historyStatus?.text=if(plan.downloadsChosen)"" else DayWords.made(days,plan.window.content)
             when {
                 plan.downloadsChosen->{watchExportDownloadFolder(plan);continueHistoryDownload()}
