@@ -18,11 +18,15 @@ import java.io.OutputStream
  * list of its own, and a field no row of the record has as an empty list. Measured on 180 invented days of Livia's size
  * (2027-01-02): half the time and two thirds of the memory of the compressed JSON it replaces, in the same space.
  *
+ * Avro itself does not notice a changed byte: every record carries a checksum of its columns, and the file the number of its rows.
+ *
  * A new field of [ExportRow] is added at the end of [FIELDS]: files written before it read as rows without it.
  */
 object HistoryDay {
     private const val CHUNK = 500
     private const val VERSION = "glucowatch.history"
+    private const val ROWS = "glucowatch.rows"
+    private const val CHECK = "check"
 
     private class Field(val name: String, val type: String, val of: (ExportRow) -> Any?)
     private val FIELDS = listOf(
@@ -44,12 +48,12 @@ object HistoryDay {
             FIELDS.joinToString(",") { field ->
                 val type = if (field.type == "string") """{"type":"string","avro.java.string":"String"}""" else "\"${field.type}\""
                 """{"name":"${field.name}","type":{"type":"array","items":["null",$type]},"default":[]}"""
-            } + "]}",
+            } + """,{"name":"$CHECK","type":"long"}]}""",
     )
 
     /** Writes [rows] in their order and closes nothing of the caller's. [ExportRow.meal] is never stored. */
     fun write(rows: List<ExportRow>, out: OutputStream) {
-        val writer = DataFileWriter(GenericDatumWriter<GenericRecord>(SCHEMA)).setCodec(CodecFactory.deflateCodec(6)).setMeta(VERSION, 1L)
+        val writer = DataFileWriter(GenericDatumWriter<GenericRecord>(SCHEMA)).setCodec(CodecFactory.deflateCodec(6)).setMeta(VERSION, 1L).setMeta(ROWS, rows.size.toLong())
         writer.create(SCHEMA, out)
         var last = 0L
         for (start in rows.indices step CHUNK) {
@@ -57,31 +61,59 @@ object HistoryDay {
             val record = GenericData.Record(SCHEMA)
             record.put(0, part.map { row -> (row.timeMillis - last).also { last = row.timeMillis } })
             FIELDS.forEachIndexed { i, field -> record.put(i + 1, part.map(field.of).takeIf { column -> column.any { it != null } }.orEmpty()) }
+            record.put(CHECK, sum(record))
             writer.append(record)
         }
         // Not close(): that closes the caller's stream, which an atomic file still has to finish.
         writer.flush()
     }
 
-    /**
-     * Gives [each] row in turn until it answers false; with [having], only the records in which some row has one of these fields. Only one record's rows are held here. A damaged file throws.
-     */
-    fun read(input: InputStream, having: Set<String> = emptySet(), each: (ExportRow) -> Boolean) {
-        // Of our own files nothing else can go wrong but their bytes.
-        try { rows(input, having, each) } catch (e: org.apache.avro.AvroRuntimeException) { throw IOException("The stored day cannot be read", e) }
+    /** Of the times and of each column that has a value, by name: a column this version adds later is empty in an older file and changes nothing. */
+    private fun sum(record: GenericRecord): Long {
+        val crc = java.util.zip.CRC32()
+        fun number(n: Long) { for (shift in 0..56 step 8) crc.update((n ushr shift).toInt() and 0xff) }
+        fun word(text: String) { val bytes = text.toByteArray(Charsets.UTF_8); number(bytes.size.toLong()); crc.update(bytes, 0, bytes.size) }
+        fun column(name: String, values: List<*>) {
+            word(name); number(values.size.toLong())
+            for (value in values) when (value) {
+                null -> crc.update(0)
+                is Boolean -> crc.update(if (value) 2 else 1)
+                is Int -> { crc.update(3); number(value.toLong()) }
+                is Long -> { crc.update(4); number(value) }
+                is Double -> { crc.update(5); number(value.toRawBits()) }
+                else -> { crc.update(6); word(value.toString()) }
+            }
+        }
+        column("timeStep", record.get(0) as List<*>)
+        FIELDS.forEachIndexed { i, field -> (record.get(i + 1) as List<*>).let { if (it.isNotEmpty()) column(field.name, it) } }
+        return crc.value
     }
 
+    /**
+     * Gives [each] row in turn until it answers false; with [having], only the records in which some row has one of these fields. Only one
+     * record's rows are held here. A damaged file throws an [IOException], after the rows of the records before the damage were given.
+     */
+    fun read(input: InputStream, having: Set<String> = emptySet(), each: (ExportRow) -> Boolean) {
+        rows(input, having, each)
+    }
+
+    /** Changed bytes make the decoder fail in many ways: each of them means that the file is damaged. */
+    private inline fun <T> decoding(what: () -> T): T = try { what() } catch (e: RuntimeException) { throw IOException("The stored day cannot be read", e) }
+
     private fun rows(input: InputStream, having: Set<String>, each: (ExportRow) -> Boolean) {
-        DataFileStream(input, GenericDatumReader<GenericRecord>(null, SCHEMA)).use { stream ->
+        decoding { DataFileStream(input, GenericDatumReader<GenericRecord>(null, SCHEMA)) }.use { stream ->
             if (stream.getMetaString(VERSION) == null) throw IOException("Not a stored day")
+            val all = decoding { stream.getMetaLong(ROWS) }; var seen = 0L
             // A day repeats the same few words: each is held once.
             val words = HashMap<String, String>()
             var time = 0L
-            while (stream.hasNext()) {
-                val record = stream.next()
+            while (decoding { stream.hasNext() }) {
+                val record = decoding { stream.next() }
+                if (sum(record) != record.get(CHECK)) throw IOException("The stored rows are not what was written")
                 val steps = record.get(0) as List<*>
                 val columns = FIELDS.indices.map { record.get(it + 1) as List<*> }
                 if (columns.any { it.isNotEmpty() && it.size != steps.size }) throw IOException("A column of the stored day is cut")
+                seen += steps.size
                 if (having.isNotEmpty() && having.all { columns[AT.getValue(it)].isEmpty() }) { for (step in steps) time += step as Long; continue }
                 for (n in steps.indices) {
                     time += steps[n] as Long
@@ -125,6 +157,7 @@ object HistoryDay {
                     if (!each(row)) return
                 }
             }
+            if (seen != all) throw IOException("The stored day has $seen of its $all rows")
         }
     }
 

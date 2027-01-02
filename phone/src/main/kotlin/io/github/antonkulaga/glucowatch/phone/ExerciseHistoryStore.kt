@@ -24,7 +24,7 @@ class ExerciseHistoryStore(private val context: Context) {
             // The file's size is in the key, so a file deleted or written by anything else is merged again.
             val digest = Workout.digest(ExportLog.encode(values).toByteArray(Charsets.UTF_8))
             if (merged.getString(file.mark, null) == digest + "|" + file.bytes) return@forEach
-            val previous = file.rows()
+            val previous = file.forWriting()
             val combined = (values + previous).distinctRows().sortedBy { it.timeMillis }
             // An unchanged day was indexed when it was written; PhoneTracks.prepare indexes older files on reading.
             if (combined != previous) written += Triple(file, combined, digest) else marks.putString(file.mark, digest + "|" + file.bytes)
@@ -89,7 +89,7 @@ class ExerciseHistoryStore(private val context: Context) {
             fun day(time: Long) = java.time.Instant.ofEpochMilli(time).atZone(ZoneId.of("UTC")).toLocalDate()
             return generateSequence(day(from)) { it.plusDays(1) }.takeWhile { it <= day(until - 1) }.toList().flatMap { day ->
                 val rows = held?.takeIf { it.first == day }?.second ?: synchronized(lock) {
-                    HistoryDayFile(context, "${accountKey(settings)}-$day", moving).rows()
+                    HistoryDayFile(context, "${accountKey(settings)}-$day", moving).all()
                 }
                 held = day to rows
                 rows.filter { it.timeMillis in from until until }

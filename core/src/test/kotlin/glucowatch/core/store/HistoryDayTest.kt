@@ -49,11 +49,29 @@ class HistoryDayTest {
         assertEquals(day.subList(1_000, 1_500), found)
     }
 
+    @Test fun noChangedByteIsReadAsAnotherDay() {
+        val day = List(1_100) { if (it % 50 == 0) full.copy(timeMillis = full.timeMillis + it, detail = "d$it") else bare.copy(timeMillis = bare.timeMillis + it, glucoseMgdl = 90 + it % 60) }
+        val good = bytes(day); val random = kotlin.random.Random(1)
+        // Every byte of the head and 3,000 others: the day is refused, or it is the day that was written. What is given before that is its beginning.
+        for (at in (0 until minOf(good.size, 3_000)) + List(3_000) { random.nextInt(good.size) }) {
+            val bad = good.copyOf().also { it[at] = (it[at].toInt() xor (1 shl random.nextInt(8))).toByte() }; val seen = ArrayList<ExportRow>()
+            val whole = try { HistoryDay.read(bad.inputStream()) { seen.add(it) }; true } catch (e: IOException) { false }
+            assertEquals(if (whole) day else day.take(seen.size), seen, "byte $at")
+        }
+        for (size in good.indices step 7) assertFailsWith<IOException>("cut at $size") { rows(good.copyOf(size)) }
+        // A cut between two records leaves a file that looks whole: the number of rows tells.
+        val sync = good.copyOfRange(good.size - 16, good.size)
+        val ends = (0..good.size - 16).filter { at -> sync.indices.all { good[at + it] == sync[it] } }.map { it + 16 }
+        assertEquals(4, ends.size); ends.dropLast(1).forEach { end -> assertFailsWith<IOException> { rows(good.copyOf(end)) } }
+    }
+
     @Test fun onlyAWholeTextIsTakenOver() {
         val text = ExportLog.encode(listOf(bare, full))
-        assertEquals(listOf(bare, full), ExportLog.decodeWhole(text)); assertEquals(emptyList(), ExportLog.decodeWhole("[]"))
-        assertEquals(listOf(bare.copy(carbsG = 3.0)), ExportLog.decodeWhole("""[{"timeMillis":1700000000000,"source":"dexcom_share","kind":"sensor_glucose","carbsG":3}]"""))
-        // Cut, not a list, a row without a kind, a field this version does not know.
-        for (bad in listOf(text.dropLast(5), "", "{}", """[{"timeMillis":1,"source":"x"}]""", """[{"timeMillis":1,"source":"x","kind":"y","later":1}]""")) assertNull(ExportLog.decodeWhole(bad), bad)
+        assertEquals(listOf(bare, full) to true, ExportLog.decodeStored(text)); assertEquals(emptyList<ExportRow>() to true, ExportLog.decodeStored("[]"))
+        assertEquals(listOf(bare.copy(carbsG = 3.0)) to true, ExportLog.decodeStored("""[{"timeMillis":1700000000000,"source":"dexcom_share","kind":"sensor_glucose","carbsG":3}]"""))
+        // Cut, not a list, a row without a kind, a field this version does not know: what can be read is given, and it is not whole.
+        val x = ExportRow(1, "x", "y")
+        for ((bad, rows) in listOf(text.dropLast(5) to listOf(bare), "" to emptyList(), "{}" to emptyList(), """[{"timeMillis":1,"source":"x"},{"timeMillis":1,"source":"x","kind":"y"}]""" to listOf(x),
+            """[{"timeMillis":1,"source":"x","kind":"y","later":1}]""" to listOf(x))) assertEquals(rows to false, ExportLog.decodeStored(bad), bad)
     }
 }

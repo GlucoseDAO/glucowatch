@@ -760,8 +760,10 @@ holds up to 500 rows, each field as a list of its own. A field that no row of th
 
 The day files of 0.1.54 and earlier are compressed JSON text. A day moves when it is read or written: the Avro file is
 written beside the text, read back and compared row by row, put in place, and only then the text is deleted. One
-reading moves days for about three seconds and reads the rest as text, so there is no job, timer or wake-up for it. A
-text that is damaged, or that holds a field the app does not know, is never deleted. An older version of the app does not
+reading moves days for about three seconds and reads the rest as text, so there is no job, timer or wake-up for it. Every
+record has a checksum and the file the number of its rows, so a changed byte or a cut is noticed. A file that is damaged,
+or that holds a field the app does not know, is never deleted or written over: what can be read of it is used, the export log
+names the day as incomplete, and the next save sets the original aside as `<file>.kept<n>`. An older version of the app does not
 see the days that have moved.
 
 Measured on an emulator with 284,000 invented rows in 30 days: the report took 55 s instead of 65 s, its CSV was the same

@@ -310,13 +310,13 @@ data class ExportRow(
         }
 
         /**
-         * The rows of a stored day, only when they say everything the text does: null for a text that is damaged, or that has a row or a field
-         * this version does not know. [decodeJson] gives an empty day for a damaged one, which must not pass for a day without rows.
+         * The rows of a stored day, and whether they say everything the text does: not when it is damaged, or has a row or a field this version
+         * does not know. What can be read of such a text is still given. [decodeJson] gives an empty day for a damaged one.
          */
-        internal fun decodeWhole(text: String): List<ExportRow>? {
-            val rows = ArrayList<ExportRow>()
-            val whole = eachObject(text) { stored -> fromJson(stored)?.takeIf { same(it.toJson(), stored) }?.let { rows += it } != null }
-            return rows.takeIf { whole }
+        internal fun decodeStored(text: String): Pair<List<ExportRow>, Boolean> {
+            val rows = ArrayList<ExportRow>(); var whole = true
+            val read = eachObject(text) { stored -> val row = fromJson(stored); if (row != null) rows += row; if (row == null || !same(row.toJson(), stored)) whole = false; true }
+            return rows to (whole && read)
         }
 
         /** The same names with the same values. A number may be written in two ways, as 3 and 3.0. */
@@ -362,7 +362,7 @@ object ExportLog {
     fun decode(text: String): List<ExportRow> = ExportRow.decodeJson(text)
 
     /** As [decode], but null unless the rows hold everything [text] does. */
-    fun decodeWhole(text: String): List<ExportRow>? = ExportRow.decodeWhole(text)
+    fun decodeStored(text: String): Pair<List<ExportRow>, Boolean> = ExportRow.decodeStored(text)
 
     fun roll(old: List<ExportRow>, fresh: List<ExportRow>, now: Long, retainMs: Long): List<ExportRow> {
         val covered = now - SourceSync.DAY_MS

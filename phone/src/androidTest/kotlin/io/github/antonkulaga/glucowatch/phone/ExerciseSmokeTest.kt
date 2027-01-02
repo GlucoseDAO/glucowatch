@@ -169,12 +169,38 @@ class ExerciseSmokeTest : Instrumentation() {
             check(historyFile.name.endsWith(".avro"))
             // A day an older version left as text is moved, and one that cannot be read whole stays beside what is read of it.
             val stored=history.load(settings,start,start+600_000);check(stored.size==2)
-            val base=File(historyFile.path.removeSuffix(".avro")+".json");val whole=HistoryDayFile(isolated,base.name.removeSuffix(".json")).rows()
+            val base=File(historyFile.path.removeSuffix(".avro")+".json");val dayName=base.name.removeSuffix(".json");val whole=HistoryDayFile(isolated,dayName).all()
             check(historyFile.delete());PrivateHistoryFile.write(base,ExportLog.encode(whole))
             check(history.load(settings,start,start+600_000)==stored && historyFile.isFile && !PrivateHistoryFile.exists(base))
             PrivateHistoryFile.write(base,ExportLog.encode(whole).dropLast(3))
             check(history.load(settings,start,start+600_000)==stored && PrivateHistoryFile.exists(base)){"A damaged text was dropped or took the place of the day"}
             check(File(base.path+".gz").delete())
+            // An older version wrote a smaller text beside an Avro day that is damaged: both are read, neither replaces the other, and a save sets both aside.
+            val goodDay=historyFile.readBytes();val badDay=goodDay.copyOf().also {it[it.size-20]=(it[it.size-20].toInt() xor 4).toByte()}
+            fun kept(from:File)=folder.resolve("exercise-history").listFiles()!!.filter {it.name.startsWith(from.name+".kept")}
+            fun extra(minute:Int)=whole.first().copy(timeMillis=start+minute*60_000L,glucoseMgdl=101)
+            historyFile.writeBytes(badDay);PrivateHistoryFile.write(base,ExportLog.encode(listOf(extra(7))))
+            repeat(2) {check(extra(7) in history.load(settings,start,start+600_000)){"The text beside a damaged day was not read"}}
+            check(historyFile.readBytes().contentEquals(badDay)&&PrivateHistoryFile.exists(base)){"A reading replaced a damaged day or dropped the text"}
+            history.save(listOf(extra(8)),settings)
+            check(kept(historyFile).single().readBytes().contentEquals(badDay)){"A save lost the damaged original"}
+            check(history.load(settings,start,start+600_000).containsAll(listOf(extra(7),extra(8)))&&!PrivateHistoryFile.exists(base)&&kept(File(base.path+".gz")).isEmpty())
+            kept(historyFile).forEach {check(it.delete())}
+            // A damaged day with nothing readable is an error, never an empty day, and a save still keeps what is new and the original.
+            historyFile.writeBytes(ByteArray(40));check(runCatching {history.load(settings,start,start+600_000)}.isFailure){"An unreadable day passed for an empty one"}
+            check(runCatching {history.Days(settings).load(start,start+600_000)}.isFailure){"An unreadable day passed for an empty one in a report"}
+            history.save(listOf(extra(8)),settings);check(extra(8) in history.load(settings,start,start+600_000)&&kept(historyFile).single().length()==40L)
+            kept(historyFile).forEach {check(it.delete())}
+            // A text with a field this version does not know, beside a good day: its row is read, and the original outlives a save.
+            historyFile.writeBytes(goodDay);val later=ExportLog.encode(listOf(extra(9))).replace("}]",",\"later\":1}]")
+            PrivateHistoryFile.write(base,later)
+            repeat(2) {check(history.load(settings,start,start+600_000).toSet()==(stored+extra(9)).toSet()){"The row of a text with an unknown field was not read"}}
+            check(historyFile.readBytes().contentEquals(goodDay)&&PrivateHistoryFile.read(base)==later)
+            history.save(listOf(extra(8)),settings)
+            check(glucowatch.core.CompressedText.decode(kept(File(base.path+".gz")).single().readBytes(),PrivateHistoryFile.MAX_BYTES)==later){"A save lost the text with an unknown field"}
+            check(history.load(settings,start,start+600_000).toSet()==(stored+extra(8)+extra(9)).toSet())
+            check(ExportDiagnostics.text(isolated).orEmpty().contains("history day incomplete")){"The log does not say that a day is incomplete"}
+            kept(File(base.path+".gz")).forEach {check(it.delete())};historyFile.writeBytes(goodDay)
             val data = WorkoutComparisonRepository(isolated).load(entry.id, date)
             check(data.comparison.during.mean == 120.0 && data.comparison.during.readings.size == 1)
             check(data.comparison.during.bolus == null && data.comparison.during.basal.units == null)
