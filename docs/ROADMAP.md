@@ -508,3 +508,5 @@ Making a report first requires downloading the selected sources ("Download the s
 even when the stored history already covers the window. Offer a way past it, folded away on the simple path (D28):
 when stored data covers the chosen days, a "Use the data I have" choice makes the report from storage, and the
 report's coverage line says the download was skipped. Picture to Livia first.
+Livia on where (658308083): the button sits on the download page itself; she taps export, the download page opens, and
+the button there jumps to the next step without downloading.
