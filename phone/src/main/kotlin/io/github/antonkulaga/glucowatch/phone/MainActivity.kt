@@ -274,6 +274,9 @@ open class MainActivity : Activity() {
 
     /** The file waiting for the system save dialog, and the sentence to show once it is written. */
     private var pendingExport: File? = null
+    /** The place a person chose, while the file is being copied there. */
+    private var copyingTo: android.net.Uri? = null
+    private var choosingPlace = false
     private var pendingExportNote: String = ""
     private data class HistoryExport(val window: ExportWindow, val pdf: Boolean, val settings: PhoneSettings,
         var dexcom: List<ExportRow>? = null, var carelink: List<ExportRow>? = null,
@@ -1411,21 +1414,51 @@ open class MainActivity : Activity() {
         out.putStringArrayList("exportWaiting", ArrayList(pendingArtifacts.flatMap { listOf(it.name, it.mime, it.file.name) }))
         out.putStringArrayList("exportSaved", ArrayList(savedArtifacts.flatMap { (uri, it) -> listOf(it.name, it.mime, it.file.name, uri.toString(), (uri in customSavedUris).toString()) }))
         out.putString("exportNote", pendingExportNote)
+        out.putString("exportCopying", copyingTo?.toString()); out.putBoolean("exportChoosing", choosingPlace)
     }
     private fun restorePendingSave(state: Bundle?) {
         val waiting = state?.getStringArrayList("exportWaiting").orEmpty().chunked(3).map { (name, mime, file) -> ExportArtifact(name, mime, exportOut.resolve(file)) }
-        if (waiting.isEmpty() || waiting.any { !it.file.isFile }) {
-            // A report that is being made without its screen writes there, or its files wait there for this one.
-            if (!ReportMaker.holdsAny) exportOut.deleteRecursively()
+        val copying = state?.getString("exportCopying")?.let(android.net.Uri::parse)
+        // The file under way is deleted only once it is copied, perhaps after this state was written; told already, nothing is left to do.
+        val told = copying != null && waiting.size == 1 && !waiting.first().file.isFile && ReportMaker.saved != null
+        if (waiting.isEmpty() || told || waiting.drop(if (copying == null) 0 else 1).any { !it.file.isFile }) {
+            // A report that is being made without its screen writes there, or its files wait there for this one, or one is being copied from there.
+            if (!ReportMaker.holdsAny && !PlacedCopy.busy) exportOut.deleteRecursively()
             return
         }
         pendingArtifacts.addAll(waiting); pendingExport = waiting.first().file; pendingExportNote = state?.getString("exportNote").orEmpty()
         state?.getStringArrayList("exportSaved").orEmpty().chunked(5).forEach { (name, mime, file, uri, chosen) ->
             val at = android.net.Uri.parse(uri); savedArtifacts += at to ExportArtifact(name, mime, exportOut.resolve(file)); if (chosen.toBoolean()) customSavedUris += at
         }
+        copyingTo = copying; choosingPlace = state?.getBoolean("exportChoosing") == true
+        // With the save dialog open, its answer comes to this screen. Otherwise nothing else would bring the file back.
+        if (copying != null) finishCopy(copying, waiting.first().file)
+        else if (!choosingPlace) window.decorView.post { if (!isDestroyed) offerSaveAgain("File not saved") }
+    }
+    /** Waits for the copy to [uri], begun by this screen or by an earlier one, and goes on with the next file. */
+    private fun finishCopy(uri: android.net.Uri, file: File) {
+        historyWriting = true
+        scope.launch {
+            try {
+                if (file.isFile) { PlacedCopy.result(uri).getOrThrow(); withContext(Dispatchers.IO) { file.delete() } }
+                val artifact = pendingArtifacts.removeFirst()
+                copyingTo = null; pendingExport = null
+                customSavedUris += uri
+                savedArtifacts += uri to artifact
+                saveNextArtifact()
+            } catch (error: CancellationException) { throw error }
+            catch (e: Exception) {
+                copyingTo = null
+                ExportDiagnostics.event(this@MainActivity, "save_failed", error = e)
+                // Nothing half written stays behind under the export's name.
+                withContext(Dispatchers.IO) { runCatching { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) } }
+                offerSaveAgain("Could not save the file")
+            }
+            finally { historyWriting = false }
+        }
     }
     private fun askWhereToSave(artifact: ExportArtifact) {
-        pendingExport = artifact.file
+        pendingExport = artifact.file; choosingPlace = true
         historyStatus?.text = "Choose where to save ${artifact.name}. Remaining formats are saved next."
         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = artifact.mime; putExtra(Intent.EXTRA_TITLE, artifact.name)
@@ -3883,35 +3916,19 @@ open class MainActivity : Activity() {
                 }
             }
             REQUEST_EXPORT -> {
-                val file = pendingExport; pendingExport = null
+                val file = pendingExport; choosingPlace = false
                 val uri = data?.data?.takeIf { resultCode == RESULT_OK }
                 if (file == null || uri == null) {
+                    pendingExport = null
                     ExportDiagnostics.event(this, "save_cancelled")
                     offerSaveAgain("File not saved")
                     return
                 }
-                scope.launch {
-                    historyWriting = true
-                    try {
-                        withContext(Dispatchers.IO) {
-                            contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } } ?: error("Could not write the file")
-                            // Development: time for a test to close the screen during the copy.
-                            if (BuildConfig.DEBUG && intent.getBooleanExtra("debugCopyPause", false)) delay(20_000)
-                            file.delete()
-                        }
-                        val artifact = pendingArtifacts.removeFirst()
-                        customSavedUris += uri
-                        savedArtifacts += uri to artifact
-                        saveNextArtifact()
-                    } catch (error: CancellationException) { throw error }
-                    catch (e: Exception) { 
-                        ExportDiagnostics.event(this@MainActivity, "save_failed", error = e)
-                        // Nothing half written stays behind under the export's name.
-                        withContext(Dispatchers.IO) { runCatching { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) } }
-                        offerSaveAgain("Could not save the file")
-                    }
-                    finally { historyWriting = false }
-                }
+                copyingTo = uri
+                // Development: time for a test to close the screen during the copy.
+                val pause = BuildConfig.DEBUG && intent.getBooleanExtra("debugCopyPause", false)
+                PlacedCopy.begin(applicationContext.contentResolver, file, uri, if (pause) 20_000 else 0)
+                finishCopy(uri, file)
             }
         }
     }
