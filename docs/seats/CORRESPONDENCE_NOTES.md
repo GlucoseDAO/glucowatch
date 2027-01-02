@@ -450,3 +450,6 @@ raw data; encryption lowers risk but leaves the key holder's GDPR duties in plac
   the desk, mine: #145 (issue 5; G7 still refused in code), #283 (issue 6). 0.1.53 pipelines passed for 49898 and
   61618, posted in stores. Phone-log docs check done (usage.md "The refresh logs on the watch and the phone").
   Livia's 658011993 (report data size) left to the lead and builder, whose RM47 it is.
+- 2027-01-02: 0.1.54 (tag 1c2efb4d67447e3c21bb08600f125356b940f639, code 59, 10:27 UTC) clean incl. phone APK telemetry;
+  stores 658263474; MRs bumped (3e10f80c face, 83e3ae91 phone), pipes54.log running; ZXING.md ea2a213. Avro schema rule
+  (added fields need defaults, spec 1.12.0) told Livia and builder (658263163).
