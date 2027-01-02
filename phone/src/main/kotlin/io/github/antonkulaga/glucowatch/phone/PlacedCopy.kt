@@ -21,12 +21,17 @@ internal object PlacedCopy {
     private var work: Work? = null
     val busy get() = work?.job?.isActive == true
 
-    /** Main thread. [pause] is for tests only. */
+    /** For tests only: how often a place was asked for. */
+    var asked = 0
+
+    /** Main thread. [pause] is for tests only: it holds the copy with half of the file written. */
     fun begin(resolver: ContentResolver, file: File, to: Uri, pause: Long = 0) {
         work = Work(to, scope.async {
             try {
-                resolver.openOutputStream(to)?.use { out -> file.inputStream().use { it.copyTo(out) } } ?: throw IOException("Could not write the file")
-                delay(pause)
+                resolver.openOutputStream(to)?.use { out -> file.inputStream().use {
+                    if (pause > 0) { out.write(ByteArray((file.length() / 2).toInt()).also { half -> java.io.DataInputStream(it).readFully(half) }); out.flush(); delay(pause) }
+                    it.copyTo(out)
+                } } ?: throw IOException("Could not write the file")
                 Result.success(Unit)
             } catch (e: Exception) { Result.failure(e) }
         })

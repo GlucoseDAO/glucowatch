@@ -1440,19 +1440,21 @@ open class MainActivity : Activity() {
         historyWriting = true
         scope.launch {
             try {
-                if (file.isFile) { PlacedCopy.result(uri).getOrThrow(); withContext(Dispatchers.IO) { file.delete() } }
+                val failed = if (file.isFile) PlacedCopy.result(uri).exceptionOrNull() else null
+                if (failed != null) {
+                    ExportDiagnostics.event(this@MainActivity, "save_failed", error = failed)
+                    // Nothing half written stays behind under the export's name. Only here: after a good copy, whatever fails next must not touch it.
+                    withContext(Dispatchers.IO) { runCatching { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) } }
+                    copyingTo = null
+                    offerSaveAgain("Could not save the file")
+                    return@launch
+                }
+                withContext(Dispatchers.IO) { file.delete() }
                 val artifact = pendingArtifacts.removeFirst()
                 copyingTo = null; pendingExport = null
                 customSavedUris += uri
                 savedArtifacts += uri to artifact
                 saveNextArtifact()
-            } catch (error: CancellationException) { throw error }
-            catch (e: Exception) {
-                copyingTo = null
-                ExportDiagnostics.event(this@MainActivity, "save_failed", error = e)
-                // Nothing half written stays behind under the export's name.
-                withContext(Dispatchers.IO) { runCatching { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) } }
-                offerSaveAgain("Could not save the file")
             }
             finally { historyWriting = false }
         }
@@ -1460,9 +1462,17 @@ open class MainActivity : Activity() {
     private fun askWhereToSave(artifact: ExportArtifact) {
         pendingExport = artifact.file; choosingPlace = true
         historyStatus?.text = "Choose where to save ${artifact.name}. Remaining formats are saved next."
-        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE); type = artifact.mime; putExtra(Intent.EXTRA_TITLE, artifact.name)
-        }, REQUEST_EXPORT)
+        try {
+            // Development: the save dialog does not open the given time.
+            if (BuildConfig.DEBUG && ++PlacedCopy.asked == intent.getIntExtra("debugPickerFails", 0)) error("test")
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = artifact.mime; putExtra(Intent.EXTRA_TITLE, artifact.name)
+            }, REQUEST_EXPORT)
+        } catch (e: RuntimeException) {
+            choosingPlace = false
+            ExportDiagnostics.event(this, "save_dialog_failed", error = e)
+            offerSaveAgain("The save dialog did not open")
+        }
     }
     /** One file has no place yet: only that one is offered again, never the whole export. */
     private fun offerSaveAgain(what: String) {
@@ -1484,7 +1494,7 @@ open class MainActivity : Activity() {
             ExportDiagnostics.event(this, "saving_${if (artifact.mime == "application/pdf") "pdf" else "csv"}", bytes = artifact.file.length())
             try { withContext(Dispatchers.IO) {
                 // Development: a test sends the CSV to the save dialog, as a phone whose Downloads refuses it would.
-                if (BuildConfig.DEBUG && artifact.mime == "text/csv" && intent.getBooleanExtra("debugSaveDialog", false)) error("test")
+                if (BuildConfig.DEBUG && (artifact.mime == "text/csv" && intent.getBooleanExtra("debugSaveDialog", false) || intent.getBooleanExtra("debugSaveDialogBoth", false))) error("test")
                 saved += ReportFiles.publishFile(this@MainActivity, artifact.name, artifact.mime, artifact.file, ReportFiles.exports(artifact.mime)) to artifact
                 artifact.file.delete()
                 // Development: time for a test to close the screen between a file's saving and the word of it.
