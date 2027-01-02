@@ -120,6 +120,14 @@ open class AboutDetailsActivity:PhoneScreenActivity(PhoneDestination.ABOUT) {
     private companion object {const val FOLDER=1;const val ONE_FILE=2}
     private fun troubleshooting(){
         logs()
+        val files=WorkoutDisclosure(this,"Which files can I delete?","Your data is in the app's own history. The downloaded files are where it came from.").also(body::addView)
+        listOf("Dexcom, Medtronic and Strava files" to "You can delete a file once the app says ✓ In the history beside it. Your charts and reports stay the same. Tap the button below to see which files are ready.",
+            "Files not marked ✓" to "Keep them. Something in them is not in the history yet, or the app could not check.",
+            "Reports (PDF) and CSV exports" to "You can delete them at any time. The app can make them again.",
+            "The app itself" to "Never uninstall it or tap Clear storage in Android's settings: that deletes the whole history. Clear cache is safe.",
+            "A copy elsewhere" to "The history is only on this phone, and Android does not back it up. Before you delete files, keep a copy of them somewhere else.").forEach {(what,answer)->
+            text(what,17f,parent=files.body).apply {setTextColor(Brand.TEXT);typeface=android.graphics.Typeface.DEFAULT_BOLD};text(answer,15f,parent=files.body)}
+        files.body.addView(Button(this).apply {text="Show which files can go";Brand.style(this,false);setOnClickListener {StorageScreen(this@AboutDetailsActivity,scope).show()}})
         val explanation=WorkoutDisclosure(this,"How your data is managed","History stays on this phone. Storage and exports reuse the same tracks; gaps are unknown, not zero.").also(body::addView)
         text("History is kept on this phone as separate tracks: one signal from one source. Glucose and pump tracks belong to the selected account profile. Heart rate and workouts belong to this phone, so changing glucose source does not hide them. Dates are stored in UTC and displayed in your selected time zone.",parent=explanation.body)
         text("New sparse tracks use compressed Avro segments. High-rate sensor recordings use TsFile when a collector supplies them. A completed commit makes a set of files visible together; interrupted writes are not shown as history. Readings are ordered by their recorded time, with arrival time retained for late data and corrections. Re-importing the same input does not add the same data twice.",15f,explanation.body)

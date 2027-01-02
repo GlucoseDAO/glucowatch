@@ -26,7 +26,8 @@ import java.util.Locale
 
 /** What a report is to be made of, as chosen on [ReportScreen]. */
 internal data class ReportChoice(val dates: ExportDates, val content: ExportContent, val pdf: Boolean, val csv: Boolean,
-    val activities: Boolean, val download: Boolean, val refreshAll: Boolean)
+    val activities: Boolean, val download: Boolean, val refreshAll: Boolean,
+    /** The person left the download out: the finished report says so. */ val skipped: Boolean = false)
 
 /** The texts, buttons and frames that the report screens and the folder panel share. */
 internal open class PageViews(protected val activity: Activity) {
@@ -124,6 +125,9 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
     private val make = button("", true) { make() }
     /** What the button will do, before it is tapped: the days that are here, and what is fetched now. */
     private val plan = text("", 14f, Brand.TEXT).apply { setPadding(dp(4), dp(10), dp(4), 0); setLineSpacing(dp(2).toFloat(), 1f); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+    /** Only when every day is here and the download would look for changed notes alone (Livia, 2027-01-02). */
+    private val skip = link("Skip the Dexcom download: use the data I have  ›") { download = false; skipped = true; make() }
+    private var skipped = false
     private val offline = android.widget.CheckBox(activity).apply {
         textSize = 15f; setTextColor(Brand.TEXT); minHeight = dp(48); setOnCheckedChangeListener { _, on -> download = !on; render() }
     }
@@ -175,7 +179,7 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
         more.addView(link("Three months (90 days)") { start = end.minusDays(ExportWindow.MAX_DAYS - 1L); dated() })
         more.addView(files.others)
         body.addView(more)
-        foot.addView(make); if (!large) foot.addView(plan)
+        foot.addView(make); foot.addView(skip); if (!large) foot.addView(plan)
         dialog.setOnDismissListener { looking?.cancel(); files.stop() }
         // Also when the person comes back from a browser that saved a file meanwhile; never while the screen is not in front.
         body.viewTreeObserver.addOnWindowFocusChangeListener { if (it) files.find() }
@@ -229,6 +233,7 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
             !ready -> "Nothing stored for these days"
             else -> "Make ${known.size}-day report"
         }
+        skip.visibility = if (ready && !refreshAll && known != null && downloads.keys == setOf(ExportPortal.CLARITY) && DayCoverage.toDownload(known, content, given(known)).values.all { it.isEmpty() }) View.VISIBLE else View.GONE
         make.isEnabled = ready; make.alpha = if (ready) 1f else .5f
     }
 
@@ -244,7 +249,7 @@ internal class ReportScreen(activity: Activity, private val scope: CoroutineScop
         draft.edit().remove("anchor").remove("anchorKind").remove("start").remove("end").putInt("days", ExportDates(start, end).days).putString("content", content.name)
             .putBoolean("pdf", pdf).putBoolean("csv", csv).putBoolean("independentFormats", true).putBoolean("activities", activities).apply()
         dialog.dismiss()
-        onMake(ReportChoice(ExportDates(start, end), content, pdf, csv, activities, download && wanted().values.any { it.isNotEmpty() }, refreshAll))
+        onMake(ReportChoice(ExportDates(start, end), content, pdf, csv, activities, download && wanted().values.any { it.isNotEmpty() }, refreshAll, skipped))
     }
 
     private fun showCalendar() = StoredCalendar(activity, scope, stored, content, start, end, today).dialog.show()

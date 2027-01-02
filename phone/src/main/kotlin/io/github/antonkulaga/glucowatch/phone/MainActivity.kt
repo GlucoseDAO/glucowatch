@@ -778,6 +778,7 @@ open class MainActivity : Activity() {
             // The start of a device no longer cuts the dates: the calendar has shown what each day holds, and the report says what is missing.
             beginHistoryExport(ExportWindow(LatestDevice.MINIMED_PUMP, choice.dates.start, choice.dates.start, choice.dates.end, choice.dates.start, choice.content, allowIncomplete = true),
                 choice.pdf, includeActivities = choice.activities, csv = choice.csv, download = choice.download, refreshAll = choice.refreshAll)
+            if (choice.skipped) historyExport?.notes = "Dexcom download skipped: made from the data on this phone."
         }.show()
     }
 
