@@ -51,7 +51,7 @@ data class ChartHistory(val readings: List<GlucoseReading> = emptyList(), val tr
             val readings = mutableListOf<GlucoseReading>()
             // The same reading from two services is a few seconds apart.
             for (r in own) if (readings.isEmpty() || r.timeMillis - readings.last().timeMillis >= READING_NEAR_MS) readings += r
-            val told = ExportLog.withoutCachedTwins(rows).filter { it.kind == ExportRow.KIND_BOLUS || it.kind == ExportRow.KIND_MEAL }.sortedBy { it.timeMillis }.flatMap { row ->
+            val told = ExportLog.doses(rows).filter { it.kind == ExportRow.KIND_BOLUS || it.kind == ExportRow.KIND_MEAL }.sortedBy { it.timeMillis }.flatMap { row ->
                 val extended = row.deliveredExtendedU ?: 0.0
                 when {
                     row.kind == ExportRow.KIND_MEAL -> listOfNotNull(row.carbsG?.takeIf { it > 0 }?.let { Treatment(row.timeMillis, carbs = it) })

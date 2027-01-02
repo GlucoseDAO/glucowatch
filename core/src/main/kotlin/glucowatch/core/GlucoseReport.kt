@@ -112,6 +112,7 @@ data class GlucoseReport(
     val pumpRecord: List<LongRange>? = null,
     /** How many status rows of each kind [events] is without ([ReportRows]): the report counts them, and the CSV has them. */
     val leftOut: Map<String, Int> = emptyMap(),
+    val placed: List<FileClock.Placed> = emptyList(),
 ) {
     /** The event rows of each kind, those of [leftOut] with them. */
     val eventCounts: Map<String, Int> get() = events.groupingBy { it.kind }.eachCount().toMutableMap().also { all -> leftOut.forEach { (kind, n) -> all[kind] = (all[kind] ?: 0) + n } }

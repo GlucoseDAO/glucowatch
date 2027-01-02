@@ -84,8 +84,9 @@ internal class HistoryDayFile(private val context: Context, private val name: St
         val now = texts(having)
         if (now.rows.isEmpty() && now.left.isNotEmpty()) throw now.error ?: IOException("A stored day cannot be read")
         // Today's text changes with every fetch, and a copy of it would be made again each time.
-        if (having.isEmpty() && now.left.isEmpty() && copying.on && day < LocalDate.now(ZoneOffset.UTC).minusDays(1).toString()) copying.spend { make(now.rows, stamp) }
-        for (row in now.rows) if (!each(row)) return
+        val rows = if (having.isEmpty() && now.left.isEmpty() && copying.on && day < LocalDate.now(ZoneOffset.UTC).minusDays(1).toString())
+            copying.spend { tidy(now).also { make(it, stamp()) } } else now.rows
+        for (row in rows) if (!each(row)) return
     }
     fun all(): List<ExportRow> = ArrayList<ExportRow>().also { all -> read { all.add(it) } }
 
@@ -99,6 +100,24 @@ internal class HistoryDayFile(private val context: Context, private val name: St
         left.forEach { file -> AtomicFile(file).openRead().use { from -> aside(file).outputStream().use { to -> from.copyTo(to); to.fd.sync() } } }
         PrivateHistoryFile.write(base, ExportLog.encode(rows))
         told = null
+    }
+
+    /**
+     * Before a finished day gets its copy, the empty sensor places that old versions stored at every read go from its text ([glucowatch.core.EmptySlots]).
+     * It costs nothing of its own: the day is read anyway. The new text is read back before it takes the old one's place, and the log says how many rows went.
+     */
+    private fun tidy(now: Told): List<ExportRow> {
+        val rows = glucowatch.core.EmptySlots.thin(now.rows)
+        glucowatch.core.EmptySlots.keptFor(now.rows).takeIf { it.isNotEmpty() }?.let { ExportDiagnostics.event(context, "history_places_kept", stage = "$day ${it.joinToString(" ")}") }
+        if (rows.size == now.rows.size || texts.size > 1) return now.rows
+        return try {
+            val (back, whole) = ExportLog.decodeStored(ExportLog.encode(rows))
+            // Whatever the thinning did: every row that says anything more is still there, in its order.
+            val plain = glucowatch.core.EmptySlots::isPlain
+            if (now.rows.filterNot(plain) != back.filterNot(plain)) throw IOException("A row that is not an empty place would go")
+            if (!whole || back != rows) throw IOException("A day without its empty places is not what it was")
+            told = now; write(rows); HistoryCopies.note(context, day, "empty places removed", now.rows.size, rows.size, now.rows, rows); rows
+        } catch (e: IOException) { ExportDiagnostics.event(context, "history_tidy_failed", stage = day, error = e); now.rows }
     }
 
     private fun make(rows: List<ExportRow>, stamp: String) {

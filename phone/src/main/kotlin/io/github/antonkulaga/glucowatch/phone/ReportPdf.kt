@@ -250,7 +250,7 @@ object ReportPdf {
                 distribution(c, basalProfile, blueTop, if (sensor) 32f else 110f, ReportStyle.BASAL, model.programmedBasal, true)
             }
             if(pump) InsulinReferencePdf.overview(c, report.events, response, model.zone, from, until, if(sensor) 692f else 645f, if(sensor) 29f else 65f)
-            paragraph(c, 735f, "Coverage counts days with any data. Missing hours stay unavailable." + if (pump) " Insulin rectangles show min-max; black strokes mark medians." else " Glucose bars show the 15th-75th percentiles; the black line marks the mean.", 6.3f)
+            paragraph(c, 735f, glucowatch.core.FileClock.words(report.placed).let { w -> (if (w.size > 2) w.take(2) + "More on the day pages." else w).joinToString("") { "$it " } } + "Coverage counts days with any data. Missing hours stay unavailable." + if (pump) " Insulin rectangles show min-max; black strokes mark medians." else " Glucose bars show the 15th-75th percentiles; the black line marks the mean.", 6.3f)
         }
 
         fun verticalRange(c: Canvas, ranges: RangeCounts) {

@@ -12,6 +12,7 @@ class ExerciseHistoryStore(private val context: Context) {
     fun save(rows: List<ExportRow>, settings: PhoneSettings) = synchronized(lock) {
         check(accountKey(PhoneSettingsStore(context).load()) == accountKey(settings)) { "Source changed during import." }
         if (rows.isEmpty()) return@synchronized
+        PhoneZones.note(context)
         var changed = false
         val groups = rows.groupBy { java.time.Instant.ofEpochMilli(it.timeMillis).atZone(ZoneId.of("UTC")).toLocalDate() }
         val merged = context.getSharedPreferences(MERGED, Context.MODE_PRIVATE)
@@ -25,7 +26,7 @@ class ExerciseHistoryStore(private val context: Context) {
             val digest = Workout.digest(ExportLog.encode(values).toByteArray(Charsets.UTF_8))
             if (merged.getString(file.mark, null) == digest + "|" + file.bytes) return@forEach
             val previous = file.forWriting()
-            val combined = (values + previous).distinctRows().sortedBy { it.timeMillis }
+            val combined = glucowatch.core.EmptySlots.thin((values + previous).distinctRows().sortedBy { it.timeMillis })
             // An unchanged day was indexed when it was written; PhoneTracks.prepare indexes older files on reading.
             if (combined != previous) written += Triple(file, combined, digest) else marks.putString(file.mark, digest + "|" + file.bytes)
         }
