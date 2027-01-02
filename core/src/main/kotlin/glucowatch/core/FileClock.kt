@@ -64,9 +64,9 @@ object FileClock {
     }
     private fun span(minutes: Int) = when { minutes == 60 -> "1 hour"; minutes % 60 == 0 -> "${minutes / 60} hours"; minutes < 60 -> "$minutes minutes"; else -> "${minutes / 60} h ${minutes % 60} min" }
 
-    private val CLARITY = Regex("\"Timestamp \\([^\"]*\\)\":\"([^\"]+)\"")
-    private val DATE = Regex("\"Date\":\"([^\"]+)\"")
-    private val TIME = Regex("\"Time\":\"([^\"]+)\"")
+    private val CLARITY = Regex("\"Timestamp \\([^\"]*\\)\":\\s*\"([^\"]+)\"")
+    private val DATE = Regex("\"Date\":\\s*\"([^\"]+)\"")
+    private val TIME = Regex("\"Time\":\\s*\"([^\"]+)\"")
     private const val MINUTE = 60_000L
 
     /** The offset in minutes the row of a file was read in, or null for a row that is not from a file or whose file named its offset. */
