@@ -414,7 +414,7 @@ Livia's 0.1.53 export log (data/output/livia-logs/0.1.53, gitignored) shows two 
 00:39 RO while writing the CSV, and 00:43 RO during insulin analysis, both `OutOfMemoryError` at 253–254 of 256 MB.
 Each run still reports "checking rows: 287,553 rows, 22,891 of them pump status", so all rows are held at once, and
 memory is already 149–221 MB when the report starts, right after a Clarity import. The OOM fix in 0.1.53 did not hold
-on her data. Fix: keep peak memory bounded for 30 and 180 days of her size (rows streamed through the CSV, the PDF
+on her data. Fix: keep peak memory bounded for 30 and 90 days of her size (90 is the most the export screen allows, `ExportWindow`) (rows streamed through the CSV, the PDF
 and the insulin analysis), tested on a history of her size under a 256 MB heap before it is called fixed; then an
 urgent release.
 Also: leaving the screen stops the report (`stopped_screen_closed` at 00:37 RO; Livia, 658011396), because it runs
@@ -422,3 +422,12 @@ in the activity's coroutine in `MainActivity`. It must go on with the screen clo
 Why it is large (Livia, 658011993, "we had row by row editing"): `storedExportTables` reads the days one by one but
 gathers every row of the window into one table (`tables.rows`, `contextRows`), which the insulin analysis, the PDF and
 the CSV then each walk whole. The CSV is the only step already written day by day.
+
+## RM48 — A file saved through the manual picker survives the screen being recreated (2027-01-02, gluco-astra, 658050174)
+
+**State:** unattended (after RM47)
+**Owner:** builder
+When Downloads refuses a report file, the fallback picker (`REQUEST_EXPORT` in `MainActivity`) copies it in the
+activity's scope and clears `pendingExport` before the copy, so a screen recreated during that copy can lose the file.
+Done when a recreate during that copy, on the emulator, still ends with the file saved or offered again, as the
+automatic Downloads path already does after RM47.
