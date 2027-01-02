@@ -408,7 +408,7 @@ when sent, so the person can open them. CSV stays only for the person: the repor
 
 ## RM47 — The 30-day report still runs out of memory in 0.1.53 (2027-01-02, Livia's logs, 658010900)
 
-**State:** urgent. Candidate for astra ~02:15 RO on 2 Jan, tested on a history of her size under 256 MB; release about 30 min after astra's review (the builder, 658013213). Both stacks end in `WorkoutAnnotations.add` (MainActivity 1303, 1328); the 0.1.53 mapping is kept beside the release build on the lead's machine.
+**State:** built and astra-reviewed on `fix/report-memory`; 0.1.54 built, signed and tested on emulators (30 days: 56 MB at most; 90 days, 645,000 invented rows: about 100 MB under 256 MB, 95 MB under 192 MB), not published: waits for Livia's or Anton's word (the builder, 658057394, 658068144; ask 658013189). Her exact failure was not reproduced; her next export log counts rows by kind.
 **Owner:** builder
 Livia's 0.1.53 export log (data/output/livia-logs/0.1.53, gitignored) shows two failed 30-day reports on 2 Jan:
 00:39 RO while writing the CSV, and 00:43 RO during insulin analysis, both `OutOfMemoryError` at 253–254 of 256 MB.
@@ -431,3 +431,11 @@ When Downloads refuses a report file, the fallback picker (`REQUEST_EXPORT` in `
 activity's scope and clears `pendingExport` before the copy, so a screen recreated during that copy can lose the file.
 Done when a recreate during that copy, on the emulator, still ends with the file saved or offered again, as the
 automatic Downloads path already does after RM47.
+
+## RM49 — "Open CSV" on a phone with no spreadsheet app (2027-01-02, the builder, 658057394)
+
+**State:** unattended (after RM47)
+**Owner:** builder
+With no app that opens CSV, "Open CSV" hands the report's CSV back to GlucoPhone, which answers "Start an export
+before opening or sharing a portal CSV". The file is fine; 0.1.53 does the same. Done when, with no spreadsheet app,
+the button says plainly that no app can open the file and offers Share or Save instead, checked on the emulator.
