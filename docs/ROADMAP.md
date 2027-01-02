@@ -456,6 +456,6 @@ Then a release. This is not her data alone (Livia, 658270709: "a case that can r
 **Owner:** builder
 Each of her report runs logs "steps unread" with a `HealthConnectException` from `aggregateGroupByDuration`
 (`StepsSource.report`: 15-minute groups over the whole 30 days, about 2,880 groups in one request), while the home
-screen sometimes shows her steps. Find which Health Connect limit the request breaks (group count, range, or a
+screen shows her steps on the same phone (658270805: "Steps · 612", "436", "23" under the chart, with step bars; screenshots beside the report ones), so the permission works and the report's request is what fails. Find which Health Connect limit the request breaks (group count, range, or a
 permission for older data), read in pieces that fit, and say in the report when steps could not be read. Checked on
 the emulator with Health Connect and 30 and 90 days of invented steps.
