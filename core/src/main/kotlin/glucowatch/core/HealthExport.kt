@@ -377,7 +377,8 @@ object ExportLog {
         val incoming = fresh.filter { it.kind != ExportRow.KIND_DEVICE && it.timeMillis >= covered }
         // A temporary basal the source showed only while it ran, and what ended it, are not in its later answers: they stay (issue #41).
         val shown = old.filter { it.timeMillis >= covered && now - it.timeMillis <= retainMs }
-        return cap(kept + TempBasals.replaceDay(shown, incoming))
+        // The rows are capped by their length: empty sensor places would push real ones out.
+        return cap(EmptySlots.thin(kept + TempBasals.replaceDay(shown, incoming)))
     }
 
     /**

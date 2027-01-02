@@ -189,7 +189,7 @@ Numbers are rounded to 4 decimal places. Insulin pulses of 0.025 U survive that.
 
 | `kind` | What the row is | What to train on |
 |---|---|---|
-| `sensor_glucose` | One sensor point | `glucose_mgdl` when it is filled. When it is empty, `value` is the raw `sg` CareLink sent (0 is a gap, under 40 is not a glucose). Do not treat an empty glucose as 0 mg/dL. A pump without a Medtronic sensor sends a whole day of empty points with every read; from 0.1.54 one of them is kept for each read, and those stored earlier stay in the file |
+| `sensor_glucose` | One sensor point | `glucose_mgdl` when it is filled. When it is empty, `value` is the raw `sg` CareLink sent (0 is a gap, under 40 is not a glucose). Do not treat an empty glucose as 0 mg/dL. A pump without a Medtronic sensor sends a whole day of empty points with every read; from 0.1.54 one of them is kept for each read, and from 0.1.55 one for each hour and sensor state. Those stored earlier are thinned the same way when a finished day is read for a report. A point with any field beyond its time, the state and its place in the answer stays |
 | `bolus` | An insulin marker | `insulin_u` is delivered now-bolus plus delivered extended, the same total the chart shows. The programmed and delivered columns are the split. A row can exist with programmed units and no delivered units |
 | `meal` | Carbs | `carbs_g` |
 | `basal_delivery` | An `AUTO_BASAL_DELIVERY` pulse | `insulin_u` is the pulse, in units, already the amount delivered in that interval. Do not multiply it by hours |
