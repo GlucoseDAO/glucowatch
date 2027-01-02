@@ -497,6 +497,8 @@ Livia's points on the day pages of her 0.1.54 report (screenshots in data/output
 5. Meals take too much room: photos at half size, and the meal list in two columns.
 Pictures of the changed pages go to Livia before they are built (D28), made from her public Nocturne record or
 marked invented.
+Livia on the builder's pictures (658302417): drop the glucose and heart-rate charts from a day's second page, since
+the first page has them; keep the colour band, drawn as transparency only, not a doubled line.
 
 ## RM56 — A button to skip the Dexcom download before a report when the data is already there (2027-01-02, Livia, 658275795)
 
