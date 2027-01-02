@@ -428,7 +428,7 @@ the button says plainly that no app can open the file and offers Share or Save i
 
 ## RM50 — Stop storing empty CareLink sensor slots; the phone link ran out of memory in the background (2027-01-02, Livia's 0.1.54 logs, 658268616)
 
-**State:** unattended
+**State:** planned in v0.1.55: merged in 7529cbd1 (astra cleared 161ea595); space saved on a phone not yet measured
 **Owner:** builder
 Her first 0.1.54 report worked (12:35 RO, 30 days, PDF 6.5 MB, CSV 58 MB, at most 189 of 256 MB, while writing the CSV).
 Its new row count shows where the rows come from: of 288,626 rows, 233,213 are empty CareLink sensor-glucose slots,
@@ -440,7 +440,7 @@ mapping is kept beside that release's build on the lead's machine.
 
 ## RM51 — The report's glucose line zigzags: two sensor series drawn as one (2027-01-02, Livia, 658269136)
 
-**State:** urgent
+**State:** planned in v0.1.55: merged in e9260790 (astra cleared 9d32a57e); not yet checked on Livia's phone
 **Owner:** builder
 In her first 0.1.54 report (30 days, 3 Dec to 1 Jan) the glucose charts of some December days only (Livia, 658270258, 658270291: "not every line, only some from December"; daily, overlay, heart rate and meals pages) show a
 dense vertical zigzag, as if two glucose series a few mg/dL apart, at offset times, are joined into one line: a day
@@ -456,7 +456,7 @@ gluco-astra (658273309): the saved glucose rows keep the instant but not the pho
 
 ## RM52 — The report never has steps, though the home screen shows them (2027-01-02, Livia, 658270494)
 
-**State:** unattended (after RM51)
+**State:** planned in v0.1.55: merged in 1003fa2f (astra cleared 567d21b8); why her phone refused the month is still unknown
 **Owner:** builder
 Each of her report runs logs "steps unread" with a `HealthConnectException` from `aggregateGroupByDuration`
 (`StepsSource.report`: 15-minute groups over the whole 30 days, about 2,880 groups in one request), while the home
@@ -466,7 +466,7 @@ the emulator with Health Connect and 30 and 90 days of invented steps.
 
 ## RM53 — A bolus stored from the live reading and from a CareLink CSV is counted twice (2027-01-02, the builder, 658273083)
 
-**State:** urgent
+**State:** planned in v0.1.55: merged in 3ea88cc8 (astra cleared e15a7804)
 **Owner:** builder
 `BolusLedger.records` counts one dose twice when it arrives both live and from an imported CareLink CSV, even at the
 same second (2.8 U became 5.6 U in a core test). Totals, charts and the ISF/ICR estimates read that list, so anyone who
