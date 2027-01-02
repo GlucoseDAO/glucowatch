@@ -437,3 +437,15 @@ stored again at each CareLink read. Separately, on 0.1.53 at 05:05 RO the phone 
 `toLowerCase`. Fix: do not store a CareLink sensor slot with no glucose (or store it once), clean up the ones already
 stored without losing a real reading, and check the link's answer on a history of her size under 256 MB. The 0.1.53
 mapping is kept beside that release's build on the lead's machine.
+
+## RM51 — The report's glucose line zigzags: two sensor series drawn as one (2027-01-02, Livia, 658269136)
+
+**State:** urgent
+**Owner:** builder
+In her first 0.1.54 report (30 days, 3 Dec to 1 Jan) every glucose chart (daily, overlay, heart rate and meals) shows a
+dense vertical zigzag, as if two glucose series a few mg/dL apart, at offset times, are joined into one line: a day
+page says "677 sensor samples", more than twice one sensor's 288. Her screenshots are in
+data/output/livia-logs/0.1.54/report-screens (gitignored). Fix: one glucose line per source, or the primary source
+alone with the others left out of the line, as before the 0.1.54 memory change; checked by a capture of a report made
+from a history of her size with both Dexcom and CareLink sensor rows, compared with a 0.1.52 report of the same data.
+Then a release.
