@@ -79,9 +79,10 @@ internal object HistoryFormats {
             var g: GenericRecord? = null
             while (r.hasNext()) {
                 g = r.next(g); val x = g!!
-                fun s(k: String) = x.get(k)?.toString(); fun d(k: String) = x.get(k) as Double?
-                each(ExportRow(x.get("timeMillis") as Long, s("source")!!, s("kind")!!, x.get("glucoseMgdl") as Int?, s("trend"), s("sensorState"), d("insulinU"), s("insulinKind"), x.get("automatic") as Boolean?, s("activationType"), s("bolusType"),
-                    d("programmedFastU"), d("deliveredFastU"), d("programmedExtendedU"), d("deliveredExtendedU"), d("carbsG"), d("basalRateUPerH"), d("basalPercent"), d("durationMin"), x.get("percentOfProfile") as Boolean?, d("iobU"), d("value"), s("valueUnit"), s("markerType"), s("detail"), d("pumpIsfMgdlPerU"), d("pumpIcrGPerU"), s("bolusId")))
+                fun s(k: String) = x.get(k)?.toString()
+                fun d(k: String) = x.get(k) as? Double
+                each(ExportRow(x.get("timeMillis") as Long, s("source")!!, s("kind")!!, x.get("glucoseMgdl") as? Int, s("trend"), s("sensorState"), d("insulinU"), s("insulinKind"), x.get("automatic") as? Boolean, s("activationType"), s("bolusType"),
+                    d("programmedFastU"), d("deliveredFastU"), d("programmedExtendedU"), d("deliveredExtendedU"), d("carbsG"), d("basalRateUPerH"), d("basalPercent"), d("durationMin"), x.get("percentOfProfile") as? Boolean, d("iobU"), d("value"), s("valueUnit"), s("markerType"), s("detail"), d("pumpIsfMgdlPerU"), d("pumpIcrGPerU"), s("bolusId")))
             }
         }
     }
