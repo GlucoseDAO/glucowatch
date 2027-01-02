@@ -194,6 +194,11 @@ GlucoPhone keeps your data in two places:
 2. Tap **Check the files now**.
 3. Tap **Show the files, to delete them yourself**. A file with **✓ In the history** can go, and your charts and reports stay the same.
 
+When you tap **Delete**, the app compares the file again first: read that answer, and choose **Keep it** if anything
+is missing or uncertain, since the app still lets you delete a file it warns about. A file another app saved (a browser
+download) is deleted in Android's **Files** app, after the check; it may need folder access in **Files & storage**
+before it shows at all.
+
 | What you see | What it means | Delete it? |
 | --- | --- | --- |
 | ✓ In the history | The app has everything it reads from this file | Yes, see the warning below |
