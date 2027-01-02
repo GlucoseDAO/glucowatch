@@ -712,6 +712,12 @@ class PhoneRepository(context: Context) {
         rows
     }
 
+    /** [historyRows] with the rows of imported files at their real moment, for what is shown or counted without the track index. */
+    suspend fun placedRows(from:Long,until:Long,keep:(ExportRow)->Boolean={true}):List<ExportRow> {
+        val rows=historyRows(from-HistoryClock.DAY,until+HistoryClock.DAY,keep)
+        return withContext(Dispatchers.IO) {HistoryClock(appContext,from,until).place(rows).filter {it.timeMillis in from until until}}
+    }
+
     /** What the live cache holds for this time: read it before the stored days, as [historyRows] does. */
     internal fun liveRows(settings: PhoneSettings, from: Long, until: Long): List<ExportRow> = if (settings.source == LinkSource.DEMO) emptyList()
         else availableRows(state().copy(settings = settings)).filter { it.timeMillis in from until until }

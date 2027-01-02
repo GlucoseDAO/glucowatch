@@ -2841,7 +2841,7 @@ open class MainActivity : Activity() {
             val held = state.readings.filter { it.timeMillis in from..until }.map { MealPoint(it.timeMillis, it.mgdl.toDouble()) }
             // The history is read whatever the screen holds: a few held readings from before the meal do not
             // stand for the hours after it, and a pump's or Nightscout's meals of an older day are only there.
-            val rows = repository.historyRows(from, until + 1)
+            val rows = repository.placedRows(from, until + 1)
             val kept = rows.filter { it.kind == glucowatch.core.ExportRow.KIND_GLUCOSE }.mapNotNull { row -> row.glucoseMgdl?.let { MealPoint(row.timeMillis, it.toDouble()) } }
             val carried = fromSource + rows.filter { it.kind == glucowatch.core.ExportRow.KIND_MEAL && (it.carbsG ?: 0.0) > 0 }.map { it.timeMillis }
             return MealRises.of(time, (held + kept).distinctBy { it.timeMillis }, MealRises.otherMeals(time, logged, carried), now)
@@ -4064,10 +4064,12 @@ open class MainActivity : Activity() {
                     // What the person removed stays removed, and what they logged here is drawn from the log itself.
                     val owner = PhoneTracks(this@MainActivity).owner(state.settings)
                     val removed = PhoneTracks(this@MainActivity).store.refresh().tombstones.filter { it.owner == owner }
-                    glucowatch.core.ChartHistory.of(ExerciseHistoryStore(this@MainActivity).load(state.settings, now - PhoneRepository.HISTORY_HOURS * 3_600_000L, now + 1) { row ->
+                    val start = now - PhoneRepository.HISTORY_HOURS * 3_600_000L
+                    val kept = ExerciseHistoryStore(this@MainActivity).load(state.settings, start - HistoryClock.DAY, now + 1) { row ->
                         val signal = when (row.kind) { ExportRow.KIND_GLUCOSE -> "glucose"; ExportRow.KIND_BOLUS -> "bolus"; ExportRow.KIND_MEAL -> "carbs"; else -> null }
                         signal != null && row.source != "phone_log" && removed.none { it.hides(owner, signal, row.timeMillis) }
-                    })
+                    }
+                    glucowatch.core.ChartHistory.of(HistoryClock(this@MainActivity, start, now + 1).place(kept).filter { it.timeMillis in start..now })
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { android.util.Log.w("GlucoPhone", "The chart could not read the saved history: ${e.javaClass.simpleName}"); return@launch }
@@ -4331,7 +4333,7 @@ open class MainActivity : Activity() {
             val settings = PhoneSettingsStore(this@MainActivity).load()
             if (PhoneMeals.historyKey(this@MainActivity, settings) != key) return@launch
             val rows = runCatching {
-                repository.historyRows(now - glucowatch.core.LoggedCarbs.LOGGING_MINUTES * 60_000L, now + 1)
+                repository.placedRows(now - glucowatch.core.LoggedCarbs.LOGGING_MINUTES * 60_000L, now + 1)
                     .filter { it.kind == glucowatch.core.ExportRow.KIND_MEAL }
             }.getOrNull() ?: return@launch
             val current = repository.state()

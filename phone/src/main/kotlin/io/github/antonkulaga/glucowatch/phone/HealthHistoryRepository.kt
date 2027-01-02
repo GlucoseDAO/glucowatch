@@ -12,10 +12,12 @@ internal class HealthHistoryRepository(private val context:Context) {
         val settings=PhoneSettingsStore(context).load()
         val key=PhoneTracks(context).owner(settings)
         withContext(Dispatchers.IO){PhoneTracks(context).syncManual()}
-        val rows=PhoneRepository(context).historyRows(from,until,keep)
-        val manual=manualRows(from,until)
+        // A day more on both sides, for the rows of files that belong to another hour ([HistoryClock]).
+        val a=from-HistoryClock.DAY;val b=until+HistoryClock.DAY
+        val rows=PhoneRepository(context).historyRows(a,b,keep)
+        val manual=manualRows(a,b)
         check(account()==key){"Source changed while reading history."}
-        val result=PhoneTracks(context).healthRows(settings,rows+manual,from,until)
+        val result=HistoryClock(context,from,until).place(PhoneTracks(context).healthRows(settings,rows+manual,a,b)).filter {it.timeMillis in from until until}
         check(account()==key){"Source changed while reading history."}
         result
     }
@@ -26,13 +28,26 @@ internal class HealthHistoryRepository(private val context:Context) {
         }}}
 
     /** The rows of [rows], for a caller that reads them day by day: a month of them does not fit into the app's memory (Livia, 2026-12-31). */
-    inner class Days internal constructor(private val settings:PhoneSettings,private val key:String,private val live:List<ExportRow>,private val manual:List<ExportRow>) {
-        private val stored=ExerciseHistoryStore(context).Days(settings)
+    inner class Days internal constructor(private val settings:PhoneSettings,private val key:String,private val live:List<ExportRow>,private val manual:List<ExportRow>,private val clock:HistoryClock) {
+        private val history=ExerciseHistoryStore(context).Days(settings)
         private val tracks=PhoneTracks(context)
+        /** What was moved in the days read so far. */
+        val placed get()=clock.placed
+        /** The days beside the one that is read: the next is held whole, since it is read next, and of the one before only what can move or tells where to. */
+        private val beside=HashMap<Pair<Long,Long>,List<ExportRow>>()
+        private fun tells(row:ExportRow)=glucowatch.core.FileClock.readIn(row)!=null||row.kind==ExportRow.KIND_BOLUS||row.kind==ExportRow.KIND_GLUCOSE&&row.glucoseMgdl!=null
+        suspend fun read(from:Long,until:Long,extra:List<ExportRow> = emptyList()):List<ExportRow> {
+            val before=(from-HistoryClock.DAY) to from;val day=from to until;val after=until to until+HistoryClock.DAY
+            val a=beside[before]?:stored(before.first,before.second,extra).filter(::tells)
+            val rows=beside[day]?:stored(from,until,extra)
+            val b=beside[after]?:stored(after.first,after.second,extra)
+            beside.clear();beside[day]=rows.filter(::tells);beside[after]=b
+            return withContext(Dispatchers.IO) {clock.place(a.filter(::tells)+rows+b.filter(::tells)).filter {it.timeMillis in from until until}}
+        }
         /** [extra] are rows a person has just downloaded: they win over nothing and are added where they are missing. */
-        suspend fun read(from:Long,until:Long,extra:List<ExportRow> = emptyList()):List<ExportRow> = withContext(Dispatchers.IO) {
+        private suspend fun stored(from:Long,until:Long,extra:List<ExportRow>):List<ExportRow> = withContext(Dispatchers.IO) {
             fun List<ExportRow>.now()=filter {it.timeMillis in from until until}
-            val rows=tracks.healthRows(settings,ExportLog.prefer(stored.load(from,until),live.now())+manual.now(),from,until)
+            val rows=tracks.healthRows(settings,ExportLog.prefer(history.load(from,until),live.now())+manual.now(),from,until)
             val more=extra.now()
             val all=if(more.isEmpty())rows else tracks.healthRows(settings,rows+more,from,until)
             check(account()==key){"Source changed while reading history."}
@@ -42,7 +57,8 @@ internal class HealthHistoryRepository(private val context:Context) {
     suspend fun days(from:Long,until:Long):Days = withContext(Dispatchers.IO) {
         val settings=PhoneSettingsStore(context).load();val key=ExerciseHistoryStore(context).accountKey(settings)
         PhoneTracks(context).syncManual()
-        Days(settings,key,PhoneRepository(context).liveRows(settings,from,until),manualRows(from,until))
+        val a=from-HistoryClock.DAY;val b=until+HistoryClock.DAY
+        Days(settings,key,PhoneRepository(context).liveRows(settings,a,b),manualRows(a,b),HistoryClock(context,from,until))
     }
     /**
      * The ISF and ICR the Bolus Wizard recorded in this time, and nothing else of those days. Until 0.1.48 Analysis read every
