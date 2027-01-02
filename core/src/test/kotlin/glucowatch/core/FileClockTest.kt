@@ -1,0 +1,78 @@
+package glucowatch.core
+
+import glucowatch.core.FileClock.How
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import kotlin.math.sin
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** A file's local times at their real moment (Livia, 2027-01-02). All values are invented. */
+class FileClockTest {
+    private val berlin = ZoneId.of("Europe/Berlin"); private val bucharest = ZoneId.of("Europe/Bucharest")
+    private val day = LocalDate.of(2026, 12, 5); private val zero = day.atStartOfDay(berlin).toInstant().toEpochMilli()
+    private val nobody = PhoneClock(emptyList())
+    private fun mgdl(at: Long) = (150 + 60 * sin(at / 5_400_000.0) + 25 * sin(at / 1_700_000.0)).toInt()
+    /** What the sensor measured, each five minutes. */
+    private fun times(days: Int = 1) = (0 until 288 * days).map { zero + 7_000 + it * 300_000L }
+    private fun clarity(times: List<Long>, lived: (Long) -> ZoneId = { berlin }) = "Index,Timestamp (YYYY-MM-DDThh:mm:ss),Event Type,Glucose Value (mg/dL)\n" + times.withIndex().joinToString("\n") { (i, t) ->
+        "${i + 1},${LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(t), lived(t)).withNano(0).format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss"))},EGV,${mgdl(t)}" }
+    private fun read(text: String, zone: ZoneId) = HistoricalCsv.parse(text, ExportRow.SOURCE_DEXCOM_CLARITY, zone)
+    private fun live(times: List<Long>, late: Long = 4_000) = times.map { ExportRow(it + late, ExportRow.SOURCE_DEXCOM_NOTIFICATIONS, ExportRow.KIND_GLUCOSE, glucoseMgdl = mgdl(it)) }
+    private fun clock(vararg spans: Triple<Long, Long, Int>) = PhoneClock(spans.flatMap { (a, b, m) -> generateSequence(a) { it + 3_600_000 }.takeWhile { it <= b }.map { t -> t to m }.toList() })
+    private fun filed(r: FileClock.Result) = r.rows.filter { it.source == ExportRow.SOURCE_DEXCOM_CLARITY }
+
+    @Test fun theOffsetOfAStoredRowIsKnown() {
+        val text = clarity(times().take(3)); assertEquals(listOf(60), read(text, berlin).mapNotNull(FileClock::readIn).distinct()); assertEquals(listOf(120), read(text, bucharest).mapNotNull(FileClock::readIn).distinct())
+        assertEquals(listOf(-300), read(text, ZoneId.of("America/New_York")).mapNotNull(FileClock::readIn).distinct()); assertEquals(listOf(330), read(text, ZoneId.of("Asia/Kolkata")).mapNotNull(FileClock::readIn).distinct())
+        assertNull(FileClock.readIn(live(times()).first()))
+        assertNull(FileClock.readIn(read("Index,Timestamp (YYYY-MM-DDThh:mm:ss),Event Type,Glucose Value (mg/dL)\n1,2026-12-05T10:00:00+01:00,EGV,120", bucharest).single()))
+    }
+
+    @Test fun aFileImportedInBothCountriesIsOneLineAtItsRealTime() {
+        val text = clarity(times()); val stored = (read(text, berlin) + read(text, bucharest)).distinctRows(); assertEquals(576, stored.size)
+        for ((phone, others, how) in listOf(Triple(clock(Triple(zero - 86_400_000, zero + 2 * 86_400_000L, 60)), emptyList<ExportRow>(), How.RECORDED), Triple(nobody, live(times()), How.MATCHED))) {
+            val got = FileClock.place(stored + others, phone); assertEquals(times(), filed(got).map { it.timeMillis }); assertEquals(listOf(how), got.days.map { it.how }.distinct()); assertEquals(60, got.days.first().minutes)
+            // Once more, and with the file imported again elsewhere: the same.
+            assertEquals(got.rows, FileClock.place(got.rows, phone).rows); assertEquals(got.rows, FileClock.place((stored + read(text, ZoneId.of("America/New_York")) + others), phone).rows)
+        }
+    }
+
+    @Test fun oneImportInTheWrongCountryIsMovedToo() {
+        val got = FileClock.place(read(clarity(times()), bucharest), clock(Triple(zero - 86_400_000, zero + 2 * 86_400_000L, 60)))
+        assertEquals(times(), filed(got).map { it.timeMillis }); assertEquals(listOf(FileClock.Placed(ExportRow.SOURCE_DEXCOM_CLARITY, day, How.RECORDED, 60)), got.days)
+    }
+
+    @Test fun whereNothingIsKnownNothingMoves() {
+        val once = read(clarity(times()), bucharest); val got = FileClock.place(once, nobody); assertEquals(once, got.rows); assertTrue(got.days.isEmpty())
+        val text = clarity(times()); val twice = FileClock.place((read(text, berlin) + read(text, bucharest)).distinctRows(), nobody); assertEquals(576, twice.rows.size); assertEquals(listOf(How.UNCONFIRMED), twice.days.map { it.how })
+        // A flat line fits every offset.
+        val flat = once.map { it.copy(glucoseMgdl = 110) }; assertEquals(flat, FileClock.place(flat + live(times()).map { it.copy(glucoseMgdl = 110) }, nobody).rows.filter { it.source == ExportRow.SOURCE_DEXCOM_CLARITY })
+    }
+
+    @Test fun theDayOfTheJourneyHasTwoOffsets() {
+        val flight = zero + 12 * 3_600_000L; val zone = { t: Long -> if (t < flight) berlin else bucharest }
+        val got = FileClock.place(read(clarity(times(), zone), bucharest), clock(Triple(zero - 86_400_000, flight - 1, 60), Triple(flight, zero + 2 * 86_400_000L, 120)))
+        // The hour the clock jumped over does not exist, and around the jump the notes are an hour apart: those rows stay where they were read.
+        val right = filed(got).map { it.timeMillis }.toSet(); assertTrue(times().count { it in right } >= 288 - 13, "${times().count { it in right }}"); assertEquals(288, filed(got).size)
+    }
+
+    private fun pump(zone: ZoneId) = HistoricalCsv.parse("Index;Date;Time;Bolus Type;Bolus Volume Selected (U);Bolus Volume Delivered (U);Bolus Number\n" +
+        "1,0;2026/12/05;08:10:20;Normal;2,8;2,8;7\n2,0;2026/12/05;12:40:05;Normal;3,1;3,1;8\n3,0;2026/12/05;19:02:44;Normal;1,5;1,5;9\n", ExportRow.SOURCE_CARELINK, zone)
+    private fun liveDoses() = listOf("08:10:20" to 2.8, "12:40:05" to 3.1, "19:02:44" to 1.5).map { (t, u) -> ExportRow(LocalDateTime.parse("${day}T$t").toInstant(ZoneOffset.ofHours(1)).toEpochMilli(),
+        ExportRow.SOURCE_CARELINK, ExportRow.KIND_BOLUS, insulinU = u, insulinKind = "BOLUS", activationType = "MANUAL", bolusType = "FAST", programmedFastU = u, deliveredFastU = u) }
+    private fun units(rows: List<ExportRow>) = BolusLedger.records(rows).sumOf { it.insulinU ?: 0.0 }
+
+    @Test fun aPumpFileIsPlacedByItsDosesAndNotByThePhone() {
+        // Imported in Romania: an hour off, so no dose met its twin.
+        assertEquals(14.8, units(pump(bucharest) + liveDoses()), 0.001)
+        val elsewhere = clock(Triple(zero - 86_400_000, zero + 2 * 86_400_000L, 120))
+        val got = FileClock.place(pump(bucharest) + liveDoses(), elsewhere); assertEquals(7.4, units(got.rows), 0.001); assertEquals(listOf(How.MATCHED), got.days.map { it.how })
+        // Without live doses the phone's zone says nothing about the pump's clock.
+        assertEquals(pump(bucharest), FileClock.place(pump(bucharest), clock(Triple(zero - 86_400_000, zero + 2 * 86_400_000L, 60))).rows)
+    }
+}
