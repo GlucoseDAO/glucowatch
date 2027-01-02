@@ -451,6 +451,7 @@ from a history of her size with both Dexcom and CareLink sensor rows, compared w
 Then a release. This is not her data alone (Livia, 658270709: "a case that can recur"): anyone who imports a Clarity or CareLink file over collected readings gets overlapping sources, so the rule is general and tested on invented overlapping days.
 
 **2027-01-02, cause found:** one curve stored twice, one hour apart (the builder, 658271609): `HistoricalCsv.parse` reads Clarity (and CareLink) local times in the phone's zone at import. Livia was in Germany from 28 Nov to 13 Dec (658271957) and imported in Romania, so those days' Clarity rows landed an hour off the readings collected there in UTC. Older than 0.1.54. The fix must place an imported local time in the zone the person was in at that time (from the overlap with collected readings, or the file's own offsets), re-place the rows already stored without losing any, and the same for CareLink. The builder checks the 5 and 6 December bolus totals first, which look too high for their bars.
+Livia's spec (658272937): use the phone's own time-zone record for those days to place the imported times, and say in the report where it did, e.g. "3 to 13 Dec: the phone was on German time; imported times moved by 1 hour to match".
 
 ## RM52 — The report never has steps, though the home screen shows them (2027-01-02, Livia, 658270494)
 
