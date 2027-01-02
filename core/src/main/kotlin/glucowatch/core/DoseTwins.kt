@@ -32,9 +32,10 @@ internal object DoseTwins {
         // A file writes the order and the delivery as two rows of one number, and the live dose carries the time of the order.
         val orders = file.filter { it.insulinU == null && it.bolusId != null }.groupBy { it.bolusId }
         class Part(val row: ExportRow, val slow: Boolean, val units: Double) {
-            // Where the order is known it alone is the start: another dose may begin at the second this one ends (gluco-astra, 2027-01-02).
+            // Only an order is a start: another dose may begin at the second this one ends (gluco-astra, 2027-01-02). A row that names what was ordered is its own
+            // order, save for a slow part, which is written when it is over. Where the order lies before the rows given, nothing says when the dose began.
             val times = orders[row.bolusId].orEmpty().filter { BolusLedger.extended(it) == BolusLedger.extended(row) &&
-                row.timeMillis - it.timeMillis in 0..43_200_000L }.map { it.timeMillis }.ifEmpty { listOf(row.timeMillis) }
+                row.timeMillis - it.timeMillis in 0..43_200_000L }.map { it.timeMillis }.ifEmpty { if (!slow && row.programmedFastU != null) listOf(row.timeMillis) else emptyList() }
             fun away(time: Long) = times.minOf { abs(it - time) }
             var taken = row.paired
         }

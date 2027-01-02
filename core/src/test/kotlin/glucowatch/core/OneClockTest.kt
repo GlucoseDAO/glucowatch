@@ -57,6 +57,15 @@ class OneClockTest {
         near(7.5, units(dual + next)); near(7.5, twice(dual + next)); near(7.5, twice(dual + live("14:10:20", 2.0, 3.0, 60.0) + next)); near(7.5, twice(dual + live("14:10:20", 2.0, 1.2, 60.0) + next))
     }
 
+    /** The fifth: a report begins at midnight, and of a slow dose from before it the file has only the end (4 U of 5.5). */
+    @Test fun anEndWithoutItsOrderTakesNoDose() {
+        val order = HistoricalCsv.parse(head + "1,0;2026/12/04;23:10:20;Dual (square part);3,0;;1:00:00;7\n", ExportRow.SOURCE_CARELINK, berlin)
+        val end = file("00:10:20;Dual (square part);;3,0;1:00:00;7"); val next = live("00:10:21", 1.0, 1.5, 30.0)
+        for (rows in listOf(end + next, order + end + next)) { near(5.5, units(rows)); near(5.5, twice(rows)) }
+        // The same of a normal dose whose order is a row of its own.
+        val late = file("00:00:03;Normal;;1,0;;8"); near(2.0, units(late + live("00:00:03", 1.0)))
+    }
+
     /** Whatever comes together, no more than the live doses can be taken away, and only where a file has the same amount at the same moment. */
     @Test fun noMixOfImportsLosesADose() {
         val chance = java.util.Random(1)
