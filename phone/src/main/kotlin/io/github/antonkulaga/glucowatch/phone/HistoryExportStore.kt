@@ -58,14 +58,14 @@ class HistoryExportStore(context: Context) {
         sources.put(portal.name, entries); data.put("notes", notes)
         write(metadata, data.toString().toByteArray(Charsets.UTF_8))
     }
-    fun ranges(ranges:Map<ExportPortal,List<ExportDates>>) = synchronized(lock) {
+    fun ranges(ranges:Map<ExportPortal,List<ExportDates>>,notes:String?=null) = synchronized(lock) {
         val data=JSONObject(metadata.readText())
         require(sessionId!=null&&data.getString("id")==sessionId){"The export session changed."}
         val saved=JSONObject()
         ExportPortal.entries.forEach {portal->saved.put(portal.name,org.json.JSONArray().apply {
             ranges[portal].orEmpty().forEach {put(JSONObject().put("start",it.start.toString()).put("end",it.end.toString()))}
         })}
-        data.put("ranges",saved);write(metadata,data.toString().toByteArray(Charsets.UTF_8))
+        data.put("ranges",saved);notes?.let {data.put("notes",it)};write(metadata,data.toString().toByteArray(Charsets.UTF_8))
     }
     fun load(settings: PhoneSettings): Saved? = synchronized(lock) { runCatching {
         if (!metadata.isFile) return null

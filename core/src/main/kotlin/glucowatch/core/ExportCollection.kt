@@ -1,7 +1,7 @@
 package glucowatch.core
 
 /** Completed services stay completed across retries; pump glucose never substitutes for Clarity. */
-class ExportCollection(content: ExportContent, latest: LatestDevice, window: ExportWindow? = null,
+class ExportCollection(private val content: ExportContent, private val latest: LatestDevice, private val window: ExportWindow? = null,
                        private val requestedRanges: Map<ExportPortal,List<ExportDates>>? = null) {
     // CareLink accepts a month at a time. Use 30 inclusive days, even across calendar months.
     val ranges: Map<ExportPortal, List<ExportDates>> = requestedRanges ?: ExportPortal.entries.associateWith { portal ->
@@ -26,6 +26,9 @@ class ExportCollection(content: ExportContent, latest: LatestDevice, window: Exp
     val next: ExportPortal? get() = selectedPortals.firstOrNull { !contains(it) }
     val ready: Boolean get() = selectedPortals.all(::contains)
     fun contains(portal: ExportPortal) = collected(portal) == count(portal)
+    /** The same collection with nothing more asked of [portal]: what came from the others stays, and what they still owe too. */
+    fun without(portal: ExportPortal): ExportCollection = ExportCollection(content, latest, window, ranges + (portal to emptyList())).also { new ->
+        completed.forEach { (other, done) -> if (other != portal) done.forEach { new.accept(other, it) } } }
     /** A renamed duplicate cannot advance collection, nor can new events outside the target chunk. */
     fun validate(portal: ExportPortal, rows: List<ExportRow>, previous: List<ExportRow>, zone: java.time.ZoneId): Int {
         require(portal in portals) { "This source is not selected for export." }

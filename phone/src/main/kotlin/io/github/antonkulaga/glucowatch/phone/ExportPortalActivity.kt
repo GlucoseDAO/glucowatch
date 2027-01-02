@@ -105,6 +105,14 @@ open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
                     if (intent.getIntExtra("downloadCount", 1) > 1) "\nDownload ${intent.getIntExtra("downloadNumber", 1)} of ${intent.getIntExtra("downloadCount", 1)} for this source" else ""
                 textSize = 18f; setTextColor(Brand.TEXT); setTypeface(null, android.graphics.Typeface.BOLD); setPadding(20, 12, 20, 12)
             })
+            // Livia, 2027-01-02: where the page asks for the download, not before. Only when the phone has every day of it.
+            if (portal == ExportPortal.CLARITY && intent.getBooleanExtra(EXTRA_STORED, false)) addView(Button(this@ExportPortalActivity).apply {
+                text = "Use the data I have"; Brand.style(this, true); setTypeface(null, android.graphics.Typeface.BOLD); textSize = 16f
+                setOnClickListener {
+                    // A file on its way is not thrown away: it is saved, and this page closes by itself.
+                    if (!returned && !downloading && !finalizing) { returned = true; setResult(RESULT_STORED); finish() }
+                }
+            })
             addView(status)
             addView(LinearLayout(this@ExportPortalActivity).apply {
             addView(CheckBox(this@ExportPortalActivity).apply {
@@ -556,6 +564,9 @@ open class ExportPortalActivity : PhoneScreenActivity(PhoneDestination.EXPORT) {
 
     companion object {
         private const val REQUEST_CSV = 1
+        /** Given when every day of this download is on the phone; answered with [RESULT_STORED] when the person goes on without it. */
+        const val EXTRA_STORED = "stored"
+        const val RESULT_STORED = RESULT_FIRST_USER + 1
         private const val REQUEST_BROWSER = 2
         const val FILE_PREFIX = "portal-export-"
         fun validFileName(value: String) = value.matches(Regex("portal-export-[0-9a-fA-F-]{36}\\.csv"))

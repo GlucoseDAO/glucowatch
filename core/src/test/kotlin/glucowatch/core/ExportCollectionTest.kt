@@ -54,6 +54,17 @@ class ExportCollectionTest {
         collection.accept(ExportPortal.CLARITY)
         assertTrue(collection.ready); assertNull(collection.next)
     }
+    /** "Use the data I have" on Dexcom's page (Livia, 2027-01-02) leaves out Dexcom alone. */
+    @Test fun leavingOutOneSourceKeepsTheOther() {
+        val end = java.time.LocalDate.of(2026, 10, 20); val window = (ExportWindow.resolve(LatestDevice.MINIMED_PUMP, end.minusDays(100), end, 60, end) as ExportRequest.Ready).window
+        val all = ExportDates(end.minusDays(59), end); val pump = listOf(ExportDates(end.minusDays(29), end), ExportDates(end.minusDays(59), end.minusDays(30)))
+        val c = ExportCollection(window.content, window.device, window, mapOf(ExportPortal.CARELINK to pump, ExportPortal.CLARITY to listOf(all)))
+        c.accept(ExportPortal.CARELINK, 0); val left = c.without(ExportPortal.CLARITY)
+        assertEquals(ExportPortal.CARELINK, left.next); assertEquals(pump[1], left.target(ExportPortal.CARELINK)); assertEquals(1, left.collected(ExportPortal.CARELINK)); assertFalse(left.ready)
+        left.accept(ExportPortal.CARELINK, 1); assertTrue(left.ready); assertNull(left.next)
+        // The pump had all its days: nothing is left to ask for.
+        val only = ExportCollection(window.content, window.device, window, mapOf(ExportPortal.CARELINK to emptyList(), ExportPortal.CLARITY to listOf(all))).without(ExportPortal.CLARITY); assertTrue(only.ready); assertNull(only.next)
+    }
     @Test fun sourceIdentityAllowsOutOfOrderFilesAndRejectsUnselectedSources() {
         val collection = ExportCollection(ExportContent.SENSOR_AND_PUMP, LatestDevice.MINIMED_PUMP)
         collection.accept(ExportPortal.CLARITY)

@@ -295,6 +295,8 @@ open class MainActivity : Activity() {
         /** What became of the person's Dexcom notes, for the finished report. */
         var notes=""
         var missing: Map<ExportPortal, List<ExportDates>> = emptyMap()
+        /** Every day of the sensor is stored: Clarity is then read for changed notes alone, and can be left out. */
+        var sensorStored=false
     }
     private var historyExport: HistoryExport? = null
     private var restoringHistory = false
@@ -305,6 +307,7 @@ open class MainActivity : Activity() {
     private var failWriting: String? = null
     /** A portal's CSV that came back to a rebuilt app before its export was restored: imported then, not downloaded again. */
     private var queuedPortalFile: File? = null
+    private var queuedStoredDexcom = false
     private var historyInputPlan: HistoryExport? = null
     private var historyPortalSource: String? = null
     private var historyStatus: TextView? = null
@@ -602,9 +605,11 @@ open class MainActivity : Activity() {
                 if (isActive) {
                     queuedWorkoutReport?.let { id -> queuedWorkoutReport = null; beginWorkoutReport(id) }
                     val portalFile = queuedPortalFile; queuedPortalFile = null
+                    val leaveDexcom = queuedStoredDexcom; queuedStoredDexcom = false
                     if (portalFile != null && historyExport != null) importPortalFile(portalFile)
                     else if (portalFile != null) portalFile.delete()
                     else if (queuedHistoryUri != null) consumeSharedHistoryCsv()
+                    else if (leaveDexcom && historyExport != null) useStoredDexcom(historyExport!!)
                     else if (historyExport != null) continueHistoryDownload()
                 }
             }
@@ -778,7 +783,6 @@ open class MainActivity : Activity() {
             // The start of a device no longer cuts the dates: the calendar has shown what each day holds, and the report says what is missing.
             beginHistoryExport(ExportWindow(LatestDevice.MINIMED_PUMP, choice.dates.start, choice.dates.start, choice.dates.end, choice.dates.start, choice.content, allowIncomplete = true),
                 choice.pdf, includeActivities = choice.activities, csv = choice.csv, download = choice.download, refreshAll = choice.refreshAll)
-            if (choice.skipped) historyExport?.notes = "Dexcom download skipped: made from the data on this phone."
         }.show()
     }
 
@@ -880,6 +884,7 @@ open class MainActivity : Activity() {
                     if (portal == next) "" else " This page opens by itself when the pump is done.", if (portal == next) ReportProgress.State.NOW else ReportProgress.State.WAITING)
             }
         }
+        val skipped = if (plan.notes == DEXCOM_SKIPPED) listOf(ReportProgress.Step("Sensor, from Clarity", "Skipped: the report uses the data on this phone.", ReportProgress.State.DONE)) else emptyList()
         val files = ReportProgress.Step(if (plan.pdf && plan.csv) "PDF and CSV" else if (plan.pdf) "PDF" else "CSV",
             "Made from your stored data, ${DayWords.range(ExportDates(plan.window.start, plan.window.end))}.", if (steps.isEmpty() || next == null) ReportProgress.State.NOW else ReportProgress.State.WAITING)
         val stored = plan.hasStored || plan.downloaded.isNotEmpty()
@@ -900,7 +905,7 @@ open class MainActivity : Activity() {
             }
             add(Triple("Cancel", false) { cancelHistory() })
         }
-        page.show(steps + files, buttons)
+        page.show(steps + skipped + files, buttons)
     }
 
     /** What was downloaded is stored already, so a report started again goes on at the site that is still missing. */
@@ -947,6 +952,7 @@ open class MainActivity : Activity() {
             plan.hasStored=days.any {!it.empty(plan.window.content)};plan.storageChecked=true
             ExportDiagnostics.event(this,"stored_data_checked",stage="${days.count {it.missing(plan.window.content).isEmpty()}} of ${days.size} days complete")
             plan.missing=DayCoverage.toDownload(days,plan.window.content,storedDays.given(plan.settings,days),notes=plan.download==true)
+            plan.sensorStored=plan.hasStored&&DayCoverage.toDownload(days,plan.window.content,storedDays.given(plan.settings,days))[ExportPortal.CLARITY].isNullOrEmpty()
             historyStatus?.text=if(plan.downloadsChosen)"" else DayWords.made(days,plan.window.content)
             when {
                 plan.downloadsChosen->{watchExportDownloadFolder(plan);continueHistoryDownload()}
@@ -1092,12 +1098,23 @@ open class MainActivity : Activity() {
             .putExtra("portal", portal.name).putExtra("country", plan.settings.carelinkCountry)
             .putExtra("region", plan.settings.region.name).putExtra("start", target.start.toString())
             .putExtra("end", target.end.toString()).putExtra("downloadNumber", number).putExtra("downloadCount", plan.collection.count(portal))
+            .putExtra(ExportPortalActivity.EXTRA_STORED, plan.sensorStored)
         if (BuildConfig.DEBUG && intent.getBooleanExtra("exportPortalPreview", false))
             portalIntent.setClassName(this, "$packageName.ExportPortalPreviewActivity")
         if (BuildConfig.DEBUG && intent.getBooleanExtra("externalFixture", false)) {
             portalIntent.putExtra("externalFixture", true).putExtra("fixtureBase", intent.getStringExtra("fixtureBase"))
         }
         startActivityForResult(portalIntent, REQUEST_HISTORY_PORTAL + portal.ordinal * 100)
+    }
+
+    /** Dexcom's page was left with "Use the data I have": the export goes on with its next step, the pump's page if that is still due. */
+    private fun useStoredDexcom(plan: HistoryExport) {
+        if (!validPlan(plan)) { stopChanged(plan); return }
+        plan.collection = plan.collection.without(ExportPortal.CLARITY); plan.notes = DEXCOM_SKIPPED
+        // Kept with the export, so that the page is not opened again should Android close the app now.
+        runCatching { historyStore.ranges(plan.collection.ranges, plan.notes) }.onFailure { ExportDiagnostics.event(this, "dexcom_skip_not_kept", error = it) }
+        ExportDiagnostics.event(this, "dexcom_download_skipped", ExportPortal.CLARITY)
+        renderHistory(); continueHistoryDownload()
     }
 
     private fun validPlan(plan: HistoryExport): Boolean = historyExport === plan && sameSources(store.load(), plan.settings)
@@ -3871,9 +3888,14 @@ open class MainActivity : Activity() {
             REQUEST_WORKOUT -> if (resultCode == RESULT_OK) data?.let(::beginWorkoutReport)
             REQUEST_HISTORY_PORTAL, REQUEST_HISTORY_PORTAL + 100 -> {
                 val expectedPortal = ExportPortal.entries[(requestCode - REQUEST_HISTORY_PORTAL) / 100]
-                if (historyPortalSource != expectedPortal.source && resultCode != RESULT_OK) return
+                val stored = resultCode == ExportPortalActivity.RESULT_STORED && expectedPortal == ExportPortal.CLARITY
+                if (historyPortalSource != expectedPortal.source && resultCode != RESULT_OK && !stored) return
                 val plan = historyInputPlan
                 historyInputPlan = null; historyPortalSource = null
+                if (stored) {
+                    if (plan == null && restoringHistory) queuedStoredDexcom = true else (plan ?: historyExport)?.let(::useStoredDexcom)
+                    return
+                }
                 if (resultCode != RESULT_OK) {
                     historyStatus?.text = "${expectedPortal.label} was closed before its file came."
                     renderHistory(); return
@@ -4826,6 +4848,7 @@ open class MainActivity : Activity() {
         const val REQUEST_FOOD_PHOTO = 4
         const val REQUEST_CONFIG = 5
         const val REQUEST_EXPORT = 6
+        const val DEXCOM_SKIPPED = "Dexcom download skipped: made from the data on this phone."
         const val REQUEST_HISTORY_PORTAL = 8
         const val REQUEST_WORKOUT = 9
         const val REQUEST_MEAL_IMAGE = 41
