@@ -452,6 +452,7 @@ Then a release. This is not her data alone (Livia, 658270709: "a case that can r
 
 **2027-01-02, cause found:** one curve stored twice, one hour apart (the builder, 658271609): `HistoricalCsv.parse` reads Clarity (and CareLink) local times in the phone's zone at import. Livia was in Germany from 28 Nov to 13 Dec (658271957) and imported in Romania, so those days' Clarity rows landed an hour off the readings collected there in UTC. Older than 0.1.54. The fix must place an imported local time in the zone the person was in at that time (from the overlap with collected readings, or the file's own offsets), re-place the rows already stored without losing any, and the same for CareLink. The builder checks the 5 and 6 December bolus totals first, which look too high for their bars.
 Livia's spec (658272937): use the phone's own time-zone record for those days to place the imported times, and say in the report where it did, e.g. "3 to 13 Dec: the phone was on German time; imported times moved by 1 hour to match".
+gluco-astra (658273309): the saved glucose rows keep the instant but not the phone's zone, and notifications can arrive late, so the report tells a recorded zone apart from an offset inferred by matching readings; where neither is sure it says "Time difference unconfirmed. No adjustment made." Test the travel day itself, when the zone changes mid-day.
 
 ## RM52 — The report never has steps, though the home screen shows them (2027-01-02, Livia, 658270494)
 
@@ -472,3 +473,12 @@ same second (2.8 U became 5.6 U in a core test). Totals, charts and the ISF/ICR 
 imports a CareLink CSV over collected days sees doubled insulin there. Seen in Livia's 5 and 6 December bolus totals.
 Not new in 0.1.54. Fix with a test of live plus CSV and of a repeated import, then its own release on a maintainer's
 word, not held for the time-zone fix: wrong insulin numbers go out first.
+
+## RM54 — The report's Compare page shows the coefficient of variation beside time in range (2027-01-02, Livia, 658273544)
+
+**State:** unattended (after RM53 and RM51)
+**Owner:** builder
+Livia: "I also need CV to be compared, not only TIR." The Compare page gives each half's mean glucose, readings and
+time in range, and the change in mean and in range. Add each half's CV (standard deviation over mean, in %, with the
+usual 36 % line) and its change. A picture of the page goes to Livia before it is built (D28). Its numbers are
+checked only once the time-zone duplicates (RM51) are gone, since they inflate the readings count of the earlier half.
