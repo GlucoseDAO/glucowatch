@@ -482,3 +482,18 @@ Livia: "I also need CV to be compared, not only TIR." The Compare page gives eac
 time in range, and the change in mean and in range. Add each half's CV (standard deviation over mean, in %, with the
 usual 36 % line) and its change. A picture of the page goes to Livia before it is built (D28). Its numbers are
 checked only once the time-zone duplicates (RM51) are gone, since they inflate the readings count of the earlier half.
+
+## RM55 — Report day pages: the day on every page, a narrow heart-rate strip, meals in two columns (2027-01-02, Livia, 658275096)
+
+**State:** unattended (after RM53 and RM51)
+**Owner:** builder
+Livia's points on the day pages of her 0.1.54 report (screenshots in data/output/livia-logs/0.1.54/report-screens):
+1. Drop the "Daily" title; put on every page the day it is about.
+2. Each day already has a line colour and dash pattern in the overlay; use it on that day's pages too, as a faint
+   wide strip at the top that marks the page as that day's.
+3. The heart-rate chart is too tall: make it much narrower, drawn like the glucose chart it is paired with, and put it
+   as a narrow strip on the day's first page too.
+4. The glucose chart paired with heart rate clips at 300 mg/dL (1 Jan flattens at the top); it must not.
+5. Meals take too much room: photos at half size, and the meal list in two columns.
+Pictures of the changed pages go to Livia before they are built (D28), made from her public Nocturne record or
+marked invented.
