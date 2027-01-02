@@ -178,6 +178,42 @@ its host's server after **Start sharing**. See [solo and shared trials](trials.m
   Some manufacturers stop background services; see [known limits](phone-link.md#known-limits).
 - **Empty face:** install both the watch app and face, open the app once, then check complication providers.
 
+### How your data is stored, and which files you can delete
+
+GlucoPhone keeps your data in two places:
+
+- **The app's own history** is in its private storage. Charts, reports and analysis read it. It holds your glucose, insulin,
+  carbs, pump events and workouts, and what you logged by hand. You cannot see these files, and the app does not remove old days.
+- **Your downloaded files** are in **Downloads/GlucoPhone/Raw**: the CSV files from Dexcom Clarity and Medtronic CareLink, and
+  workouts from Strava. The app reads each file once and copies what it uses into its own history. After that, it does not need
+  the file to show your data.
+
+**When can I delete a downloaded file?** When the app says that everything it reads from the file is in the history:
+
+1. Open **About**, then **Files & storage**, then **What takes space, and which files can go**.
+2. Tap **Check the files now**.
+3. Tap **Show the files, to delete them yourself**. A file with **✓ In the history** can go, and your charts and reports stay the same.
+
+| What you see | What it means | Delete it? |
+| --- | --- | --- |
+| ✓ In the history | The app has everything it reads from this file | Yes, see the warning below |
+| ! Rows are not in the history, or Not in the app | Something is only in this file | No. Add the file first, then check again |
+| ? Not compared | The app could not tell, for example for a whole Strava archive (ZIP) | Keep it |
+| Not checked yet, or Your history changed since the check | There is no current answer | Check again first |
+
+**Keep a copy somewhere else before you delete.** The app's history is only on this phone, and Android does not back it up.
+Uninstalling GlucoPhone, clearing its storage or losing the phone removes it. Your downloaded files are then the way to get those
+days back, unless Dexcom, CareLink or Strava still has them. A file can also hold details that the app does not read.
+Meals and insulin you logged by hand are in none of these files.
+
+| Other files and buttons | What happens |
+| --- | --- |
+| Reports (PDF) and exported CSV files in **Downloads/GlucoPhone/Exports** | You can delete them at any time. The app can make them again while the history is there |
+| Android's **Clear cache** for GlucoPhone | Does not remove the history |
+| Android's **Clear storage** (or **Clear data**), or uninstalling | **Removes the whole history**, with your settings. Files in Downloads stay |
+
+The app never deletes a downloaded file by itself.
+
 ### The refresh logs on the watch and the phone
 
 From version 0.1.45 the watch keeps a log of its refreshes. It writes one line each time a refresh runs and adds no
