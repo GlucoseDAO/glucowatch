@@ -166,9 +166,15 @@ class ExerciseSmokeTest : Instrumentation() {
             check(history.load(settings,start+86_400_000,start+86_460_000).single().glucoseMgdl==125)
             val utcDay=java.time.Instant.ofEpochMilli(start).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()
             val historyFile=folder.resolve("exercise-history").listFiles()!!.first { it.name.contains(utcDay) }
-            check(historyFile.name.endsWith(".json.gz"))
-            val backup=File(historyFile.path+".bak");check(historyFile.renameTo(backup))
-            check(history.load(settings,start,start+600_000).size==2 && historyFile.exists() && !backup.exists())
+            check(historyFile.name.endsWith(".avro"))
+            // A day an older version left as text is moved, and one that cannot be read whole stays beside what is read of it.
+            val stored=history.load(settings,start,start+600_000);check(stored.size==2)
+            val base=File(historyFile.path.removeSuffix(".avro")+".json");val whole=HistoryDayFile(isolated,base.name.removeSuffix(".json")).rows()
+            check(historyFile.delete());PrivateHistoryFile.write(base,ExportLog.encode(whole))
+            check(history.load(settings,start,start+600_000)==stored && historyFile.isFile && !PrivateHistoryFile.exists(base))
+            PrivateHistoryFile.write(base,ExportLog.encode(whole).dropLast(3))
+            check(history.load(settings,start,start+600_000)==stored && PrivateHistoryFile.exists(base)){"A damaged text was dropped or took the place of the day"}
+            check(File(base.path+".gz").delete())
             val data = WorkoutComparisonRepository(isolated).load(entry.id, date)
             check(data.comparison.during.mean == 120.0 && data.comparison.during.readings.size == 1)
             check(data.comparison.during.bolus == null && data.comparison.during.basal.units == null)

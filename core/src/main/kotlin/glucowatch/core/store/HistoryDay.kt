@@ -63,13 +63,15 @@ object HistoryDay {
         writer.flush()
     }
 
-    /** Gives [each] row in turn until it answers false. Only one record's rows are held here. A damaged file throws. */
-    fun read(input: InputStream, each: (ExportRow) -> Boolean) {
+    /**
+     * Gives [each] row in turn until it answers false; with [having], only the records in which some row has one of these fields. Only one record's rows are held here. A damaged file throws.
+     */
+    fun read(input: InputStream, having: Set<String> = emptySet(), each: (ExportRow) -> Boolean) {
         // Of our own files nothing else can go wrong but their bytes.
-        try { rows(input, each) } catch (e: org.apache.avro.AvroRuntimeException) { throw IOException("The stored day cannot be read", e) }
+        try { rows(input, having, each) } catch (e: org.apache.avro.AvroRuntimeException) { throw IOException("The stored day cannot be read", e) }
     }
 
-    private fun rows(input: InputStream, each: (ExportRow) -> Boolean) {
+    private fun rows(input: InputStream, having: Set<String>, each: (ExportRow) -> Boolean) {
         DataFileStream(input, GenericDatumReader<GenericRecord>(null, SCHEMA)).use { stream ->
             if (stream.getMetaString(VERSION) == null) throw IOException("Not a stored day")
             // A day repeats the same few words: each is held once.
@@ -80,6 +82,7 @@ object HistoryDay {
                 val steps = record.get(0) as List<*>
                 val columns = FIELDS.indices.map { record.get(it + 1) as List<*> }
                 if (columns.any { it.isNotEmpty() && it.size != steps.size }) throw IOException("A column of the stored day is cut")
+                if (having.isNotEmpty() && having.all { columns[AT.getValue(it)].isEmpty() }) { for (step in steps) time += step as Long; continue }
                 for (n in steps.indices) {
                     time += steps[n] as Long
                     fun cell(name: String): Any? = columns[AT.getValue(name)].let { if (it.isEmpty()) null else it[n] }

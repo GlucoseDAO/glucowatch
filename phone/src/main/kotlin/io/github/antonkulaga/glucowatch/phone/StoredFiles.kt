@@ -139,7 +139,7 @@ internal class StoredFiles(private val context: Context) {
         private val workouts = WorkoutStore(context)
         private fun stored(day: LocalDate) = days.getOrPut(day) {
             val from = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-            history.load(settings, from, from + 86_400_000, listOf(ExportRow.SOURCE_CARELINK, ExportRow.SOURCE_DEXCOM_CLARITY)).mapTo(HashSet(), OriginalFile::key)
+            history.load(settings, from, from + 86_400_000).takeIf { day -> day.any { it.source == ExportRow.SOURCE_CARELINK || it.source == ExportRow.SOURCE_DEXCOM_CLARITY } }.orEmpty().mapTo(HashSet(), OriginalFile::key)
         }
         fun of(item: Item): Pair<Verdict, String> = try { if (item.name.endsWith(".csv", true)) table(item, order, ::stored) else workout(item, workouts) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }

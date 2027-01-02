@@ -43,6 +43,12 @@ class HistoryDayTest {
         assertEquals(3, seen)
     }
 
+    @Test fun rowsWithAFieldAreFoundWithoutTheRest() {
+        val day = List(1_600) { if (it == 1_200) full else bare.copy(timeMillis = bare.timeMillis + it) }; val found = ArrayList<ExportRow>()
+        HistoryDay.read(bytes(day).inputStream(), setOf("pumpIsfMgdlPerU")) { found.add(it) }
+        assertEquals(day.subList(1_000, 1_500), found)
+    }
+
     @Test fun onlyAWholeTextIsTakenOver() {
         val text = ExportLog.encode(listOf(bare, full))
         assertEquals(listOf(bare, full), ExportLog.decodeWhole(text)); assertEquals(emptyList(), ExportLog.decodeWhole("[]"))
