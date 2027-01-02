@@ -279,30 +279,57 @@ data class ExportRow(
 
         /** The rows of a plain list of objects, each parsed by itself; null when [text] is anything else, which [decodeTree] then judges whole. */
         private fun decodeEach(text: String): List<ExportRow>? {
-            val rows = ArrayList<ExportRow>(); val end = text.length
+            val rows = ArrayList<ExportRow>()
+            return rows.takeIf { eachObject(text) { row, _ -> fromJson(row)?.let { rows += it }; true } }
+        }
+
+        /** Gives [take] each object of a plain list, and how many names it has as written: the parser keeps one of two equal names. False when [text] is anything else, or when [take] says so. */
+        private fun eachObject(text: String, take: (JsonObject, Int) -> Boolean): Boolean {
+            val end = text.length
             fun skip(from: Int): Int { var i = from; while (i < end && (text[i] == ' ' || text[i] == '\n' || text[i] == '\r' || text[i] == '\t')) i++; return i }
             var at = skip(0)
-            if (at >= end || text[at] != '[') return null
+            if (at >= end || text[at] != '[') return false
             at = skip(at + 1)
-            if (at < end && text[at] == ']') return if (skip(at + 1) == end) rows else null
+            if (at < end && text[at] == ']') return skip(at + 1) == end
             while (at < end && text[at] == '{') {
-                val start = at; var depth = 0; var quoted = false
+                val start = at; var depth = 0; var quoted = false; var names = 0
                 while (at < end) {
                     val c = text[at++]
                     if (quoted) { if (c == '\\') at++ else if (c == '"') quoted = false }
                     else if (c == '"') quoted = true
                     else if (c == '{') depth++
+                    else if (c == ':' && depth == 1) names++
                     else if (c == '}' && --depth == 0) break
                 }
-                if (depth != 0 || quoted || at > end) return null
-                val row = runCatching { Json.parseToJsonElement(text.substring(start, at)) as? JsonObject }.getOrNull() ?: return null
-                fromJson(row)?.let { rows += it }
+                if (depth != 0 || quoted || at > end) return false
+                val row = runCatching { Json.parseToJsonElement(text.substring(start, at)) as? JsonObject }.getOrNull() ?: return false
+                if (!take(row, names)) return false
                 at = skip(at)
-                if (at < end && text[at] == ']') return if (skip(at + 1) == end) rows else null
-                if (at >= end || text[at] != ',') return null
+                if (at < end && text[at] == ']') return skip(at + 1) == end
+                if (at >= end || text[at] != ',') return false
                 at = skip(at + 1)
             }
-            return null
+            return false
+        }
+
+        /**
+         * The rows of a stored day, and whether they say everything the text does: not when it is damaged, or has a row or a field this version
+         * does not know. What can be read of such a text is still given. [decodeJson] gives an empty day for a damaged one.
+         */
+        internal fun decodeStored(text: String): Pair<List<ExportRow>, Boolean> {
+            val rows = ArrayList<ExportRow>(); var whole = true
+            val read = eachObject(text) { stored, names ->
+                val row = fromJson(stored); if (row != null) rows += row
+                if (row == null || names != stored.size || !same(row.toJson(), stored)) whole = false
+                true
+            }
+            return rows to (whole && read)
+        }
+
+        /** The same names with the same values. A number may be written in two ways, as 3 and 3.0, but never be rounded. */
+        private fun same(a: JsonObject, b: JsonObject) = a.size == b.size && a.all { (name, value) ->
+            val x = value as JsonPrimitive; val y = b[name] as? JsonPrimitive
+            y != null && x.isString == y.isString && (x.content == y.content || !x.isString && x.content.toBigDecimalOrNull()?.let { n -> y.content.toBigDecimalOrNull()?.compareTo(n) } == 0)
         }
 
         internal fun decodeTree(text: String): List<ExportRow> {
@@ -340,6 +367,9 @@ object ExportLog {
     fun encode(rows: List<ExportRow>): String = ExportRow.encodeJson(rows)
 
     fun decode(text: String): List<ExportRow> = ExportRow.decodeJson(text)
+
+    /** As [decode], but null unless the rows hold everything [text] does. */
+    fun decodeStored(text: String): Pair<List<ExportRow>, Boolean> = ExportRow.decodeStored(text)
 
     fun roll(old: List<ExportRow>, fresh: List<ExportRow>, now: Long, retainMs: Long): List<ExportRow> {
         val covered = now - SourceSync.DAY_MS
