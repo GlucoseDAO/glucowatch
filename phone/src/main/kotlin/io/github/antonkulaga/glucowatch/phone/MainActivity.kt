@@ -1344,14 +1344,15 @@ open class MainActivity : Activity() {
             ReportMaker.tell("Working out the insulin numbers…", readingShare)
             val prefix = if (BuildConfig.DEBUG && intent.getBooleanExtra("exportPortalPreview", false)) "synthetic-" else ""
             val baseName = prefix + ExportNames.report(plan.window.start, plan.window.end, plan.window.content, activities.size)
+            var stepsWords = ""
             val body = withContext(Dispatchers.IO) { ReportBody.of(plan.window.content) { FoodLog(this@MainActivity).reportBody(plan.window.start.atStartOfDay(tables.zone).toInstant().toEpochMilli(),
                 plan.window.end.plusDays(1).atStartOfDay(tables.zone).toInstant().toEpochMilli()) } }.let { held ->
-                // A report is made whether or not the steps can be read.
+                // A report is made whether or not the steps can be read, and says when they were not.
                 if (!plan.csv || !ReportBody.belongsIn(plan.window.content)) held else held.copy(body = held.body + try {
-                    stepsSource.report(plan.window.start.atStartOfDay(tables.zone).toInstant().toEpochMilli(), plan.window.end.plusDays(1).atStartOfDay(tables.zone).toInstant().toEpochMilli())
-                } catch (e: CancellationException) { throw e } catch (e: Exception) { ExportDiagnostics.event(this, "steps_unread", error = e); emptyList() })
+                    stepsSource.report(plan.window.start.atStartOfDay(tables.zone).toInstant().toEpochMilli(), plan.window.end.plusDays(1).atStartOfDay(tables.zone).toInstant().toEpochMilli()).also { stepsWords = it.words }.rows
+                } catch (e: CancellationException) { throw e } catch (e: Exception) { ExportDiagnostics.event(this, "steps_unread", error = e); stepsWords = "Steps could not be read."; emptyList() })
             }
-            val others = if (plan.csv) glucowatch.core.BodyRows.words(body.heart, body.body) else ""
+            val others = if (plan.csv) listOf(glucowatch.core.BodyRows.words(body.heart, body.body), stepsWords).filter { it.isNotEmpty() }.joinToString("\n") else ""
             ExportDiagnostics.event(this, "insulin_analysis")
             val record = DayCoverage.pumpRecord(contextRows, storedDays.files(plan.settings, ExportPortal.CARELINK), tables.pumpTimes)
             withContext(Dispatchers.Default) {
