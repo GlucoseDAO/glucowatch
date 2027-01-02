@@ -146,14 +146,15 @@ object PhoneFetchLog {
         } + listOfNotNull(carelinkLines(context).takeIf { it.isNotEmpty() }?.let { lines ->
             File(folder, CARELINK_FILE).apply { writeText((listOf(CareLinkLog.HEADER) + lines).joinToString("\n", postfix = "\n")) }
         }) + listOfNotNull(CrashLog.text(context, now)?.let { File(folder, CrashLog.FILE).apply { writeText(it) } }) +
-            listOfNotNull(ExportDiagnostics.text(context, now)?.let { File(folder, ExportDiagnostics.FILE).apply { writeText(it) } })
+            listOfNotNull(ExportDiagnostics.text(context, now)?.let { File(folder, ExportDiagnostics.FILE).apply { writeText(it) } }) +
+            listOfNotNull(HistoryCopies.text(context)?.let { File(folder, HistoryCopies.FILE).apply { writeText(it) } })
         if (files.isEmpty()) return null
         val uris = ArrayList(files.map { FileProvider.getUriForFile(context, "${context.packageName}.photos", it) })
         val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType(if (files.any { it.name.endsWith(".txt") }) "text/*" else "text/csv")
             .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
             .putExtra(Intent.EXTRA_SUBJECT, "GlucoWatch logs")
             .putExtra(Intent.EXTRA_TEXT, "GlucoWatch logs: " + files.joinToString(", ") { it.name } +
-                ". The last 7 days. GlucoPhone ${BuildConfig.VERSION_NAME}.")
+                ". The last 7 days" + (if (files.any { it.name == HistoryCopies.FILE }) ", ${HistoryCopies.FILE} goes back further" else "") + ". GlucoPhone ${BuildConfig.VERSION_NAME}.")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri(files.first().name, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
         return Intent.createChooser(send, "Share logs").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

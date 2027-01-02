@@ -51,7 +51,7 @@ internal class HealthHistoryRepository(private val context:Context) {
     suspend fun wizardSettings(from:Long,until:Long):Pair<String,List<ExportRow>> = withContext(Dispatchers.IO) {
         val settings=PhoneSettingsStore(context).load();val key=ExerciseHistoryStore(context).accountKey(settings)
         val removed=PhoneTracks(context).store.refresh().tombstones
-        val rows=ExerciseHistoryStore(context).load(settings,from,until,listOf("pumpIsfMgdlPerU","pumpIcrGPerU")) {
+        val rows=ExerciseHistoryStore(context).load(settings,from,until,setOf("pumpIsfMgdlPerU","pumpIcrGPerU")) {
             (it.pumpIsfMgdlPerU!=null||it.pumpIcrGPerU!=null)&&removed.none {t->t.hides(key,"",it.timeMillis)}
         }
         check(account()==key){"Source changed while reading history."}

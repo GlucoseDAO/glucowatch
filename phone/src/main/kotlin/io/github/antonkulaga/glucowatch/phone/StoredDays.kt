@@ -75,7 +75,7 @@ internal class StoredDays(private val context: Context) {
     /** The person's Dexcom notes in [file] against the stored ones; called before the file is added (D62). */
     fun compareNotes(settings: PhoneSettings, file: List<ExportRow>): ClarityNotes.Change {
         val span = DayCoverage.fileSpan(file) ?: return ClarityNotes.Change(emptyList(), emptyList())
-        return ClarityNotes.compare(ExerciseHistoryStore(context).load(settings, span.first, span.last + 1, listOf(ExportRow.SOURCE_DEXCOM_CLARITY), ClarityNotes::isNote), file)
+        return ClarityNotes.compare(ExerciseHistoryStore(context).load(settings, span.first, span.last + 1, keep = ClarityNotes::isNote), file)
     }
 
     /**
