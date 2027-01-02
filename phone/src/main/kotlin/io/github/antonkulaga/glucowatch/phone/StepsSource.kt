@@ -38,10 +38,10 @@ class StepsSource(private val context: Context) {
     suspend fun report(fromMillis: Long, untilMillis: Long): Report {
         val until = minOf(untilMillis, System.currentTimeMillis())
         var noted = 0
-        val read = StepPieces.read(fromMillis, until) { a, b ->
+        val read = StepPieces.read(fromMillis, until, java.time.ZoneId.systemDefault()) { a, b ->
             try { bins(a, b) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 val code = if (Build.VERSION.SDK_INT >= 34 && e is HealthConnectException) "Health Connect error ${e.errorCode}, " else ""
-                if (noted++ < 4) ExportDiagnostics.event(context, "steps_unread", stage = "$code${(b - a) / 86_400_000L} days", error = e)
+                if (noted++ < 4) ExportDiagnostics.event(context, "steps_unread", stage = "$code${(b - a) / 3_600_000L} hours", error = e)
                 null
             }
         }
