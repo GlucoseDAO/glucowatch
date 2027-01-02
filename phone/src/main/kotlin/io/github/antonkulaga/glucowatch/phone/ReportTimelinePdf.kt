@@ -40,7 +40,7 @@ internal class ReportTimelinePdf(val report: GlucoseReport, val generated: Long,
     private fun fmt(v: Double?, n: Int = 1) = v?.let { String.format(Locale.US, "%.${n}f", it) } ?: "--"
     private fun day(t: Long) = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
     private fun start(d: LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
-    private fun hour(t: Long) = Instant.ofEpochMilli(t).atZone(zone).let { it.hour + it.minute / 60.0 + it.second / 3600.0 }
+    private fun hour(t: Long) = DayClock.hour(t, zone)
     private fun x(h: Double) = left + width * h.toFloat() / 24f
     private fun timeX(t: Long, d: LocalDate) = if (t == start(d.plusDays(1))) right else x(hour(t))
     private fun labelTimes(c: Canvas, top: Float) { (0..24 step 3).forEach { h -> text(c, x(h.toDouble()) - 7, top, when (h) { 0, 24 -> "12am"; 12 -> "12pm"; else -> "${h % 12}" }, 6.5f) } }
@@ -162,7 +162,7 @@ internal class ReportTimelinePdf(val report: GlucoseReport, val generated: Long,
         val beats = sensor && heart.isNotEmpty()
         val height = (if (!pump) 400f else if (active) 110f else 150f) - (if (!beats) 0f else if (active && pump) 30f else 40f)
         if (sensor) glucose(c, listOf(d.date), 155f, height, false, logged)
-        if (beats) ReportHeartStrip.draw(c, heart, start(d.date), start(d.date.plusDays(1)), RectF(left, 155f + height + 31, right, 155f + height + 49))
+        if (beats) ReportHeartStrip.draw(c, heart, start(d.date), start(d.date.plusDays(1)), RectF(left, 155f + height + 31, right, 155f + height + 49)) { x(hour(it)) }
         if (pump) {
             val top = if (!sensor) 210f else if (active) 320f else 360f
             ReportInsulinPdf.draw(c, zone, start(d.date), start(d.date.plusDays(1)), top, if (active) 95f else 125f, report.events, timeline.estimate,workouts=workouts)
@@ -209,7 +209,7 @@ internal object ReportMealMarkers {
             val xx = x(meal.timeMillis).coerceIn(bounds.left + 3, bounds.right - 3)
             val nearest = glucose.minByOrNull { abs(it.timeMillis - meal.timeMillis) }?.takeIf { abs(it.timeMillis - meal.timeMillis) <= 900_000 }
             val yy = (nearest?.let { y(it.mgdl.toDouble()) } ?: (bounds.bottom - 8)).coerceIn(bounds.top + 10, bounds.bottom - 8)
-            val label = number(meal).let { if (it.isEmpty()) "" else it.joinToString(", ") + ". " } + if (meal.grams <= 0) "no carbs" else "${String.format(Locale.US, if (meal.grams % 1 == 0.0) "%.0f" else "%.1f", meal.grams)} g · ${meal.sourceLabel}"
+            val label = number(meal).let { if (it.isEmpty()) "" else it.joinToString(", ") + ". " } + if (meal.grams <= 0) "carbs not entered" else "${String.format(Locale.US, if (meal.grams % 1 == 0.0) "%.0f" else "%.1f", meal.grams)} g · ${meal.sourceLabel}"
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 6.5f; typeface = Typeface.create("sans-serif", Typeface.BOLD) }
             val w = p.measureText(label); val lx = (xx + 5).coerceIn(bounds.left, maxOf(bounds.left, bounds.right - w))
             val candidates = listOf(-10f, 13f, -22f, 25f, -34f, 37f).map { delta -> val base = (yy + delta).coerceIn(bounds.top + 8, bounds.bottom - 3); RectF(lx - 1, base - 7, lx + w + 1, base + 2) }

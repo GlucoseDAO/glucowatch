@@ -15,6 +15,11 @@ data class ReportMeal(val timeMillis: Long, val grams: Double, val sources: Set<
     }
 }
 
+/** The hour of its day a moment is drawn at, by the clock on the wall, for every curve of a page alike: noon is 12 also on a day of 23 or 25 hours. */
+object DayClock {
+    fun hour(time: Long, zone: java.time.ZoneId): Double = java.time.Instant.ofEpochMilli(time).atZone(zone).let { it.hour + it.minute / 60.0 + it.second / 3600.0 }
+}
+
 data class ReportInsulinHour(val hour: Int, val bolus: Double?, val basal: Double?, val scheduled: Double?)
 
 /** Same day/hour selection for glucose overlays and their two insulin panels. */
