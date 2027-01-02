@@ -2,7 +2,8 @@ package glucowatch.core
 
 /**
  * A long time of steps asked for in pieces. Health Connect refused a whole month of quarter hours on a real phone while Home's few hours were answered
- * (Livia's log, 2027-01-02), and one refusal cost the report all its steps. A week that is refused is asked for day by day, and only the days that are
+ * (Livia's log, 2027-01-02), and one refusal cost the report all its steps. On an emulator 52 days failed because the answer was too large for Android to
+ * hand over (TransactionTooLargeException, 559 KB), which is likely the reason there too, and over 5,000 quarter hours it refuses the question itself. A week that is refused is asked for day by day, and only the days that are
  * refused again are left to what the phone kept.
  */
 object StepPieces {
