@@ -59,10 +59,15 @@ class HistoryDayTest {
             assertEquals(if (whole) day else day.take(seen.size), seen, "byte $at")
         }
         for (size in good.indices step 7) assertFailsWith<IOException>("cut at $size") { rows(good.copyOf(size)) }
-        // A cut between two records leaves a file that looks whole: the number of rows tells.
-        val sync = good.copyOfRange(good.size - 16, good.size)
+    }
+
+    @Test fun aCutBetweenTwoBlocksIsNoticed() {
+        // Such a file looks whole to Avro, checksums and all: the number of rows tells.
+        val good = bytes(List(25_000) { full.copy(timeMillis = full.timeMillis + it, detail = "d$it") }); val sync = good.copyOfRange(good.size - 16, good.size)
         val ends = (0..good.size - 16).filter { at -> sync.indices.all { good[at + it] == sync[it] } }.map { it + 16 }
-        assertEquals(4, ends.size); ends.dropLast(1).forEach { end -> assertFailsWith<IOException> { rows(good.copyOf(end)) } }
+        // The first is the head's own, the last the end of the file.
+        assertTrue(ends.size > 3, "${ends.size}"); assertEquals(good.size, ends.last())
+        ends.dropLast(1).forEach { end -> assertFailsWith<IOException>("cut at $end") { rows(good.copyOf(end)) } }
     }
 
     @Test fun onlyAWholeTextIsTakenOver() {
@@ -72,6 +77,9 @@ class HistoryDayTest {
         // Cut, not a list, a row without a kind, a field this version does not know: what can be read is given, and it is not whole.
         val x = ExportRow(1, "x", "y")
         for ((bad, rows) in listOf(text.dropLast(5) to listOf(bare), "" to emptyList(), "{}" to emptyList(), """[{"timeMillis":1,"source":"x"},{"timeMillis":1,"source":"x","kind":"y"}]""" to listOf(x),
-            """[{"timeMillis":1,"source":"x","kind":"y","later":1}]""" to listOf(x))) assertEquals(rows to false, ExportLog.decodeStored(bad), bad)
+            """[{"timeMillis":1,"source":"x","kind":"y","later":1}]""" to listOf(x),
+            // One name twice, and a number that would be rounded.
+            """[{"timeMillis":1,"source":"x","kind":"y","glucoseMgdl":99,"glucoseMgdl":110}]""" to listOf(x.copy(glucoseMgdl = 110)),
+            """[{"timeMillis":1,"source":"x","kind":"y","carbsG":3.00000000000000001}]""" to listOf(x.copy(carbsG = 3.0)))) assertEquals(rows to false, ExportLog.decodeStored(bad), bad)
     }
 }

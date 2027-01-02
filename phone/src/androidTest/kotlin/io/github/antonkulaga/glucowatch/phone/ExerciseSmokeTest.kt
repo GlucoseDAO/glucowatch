@@ -92,6 +92,43 @@ class ExerciseSmokeTest : Instrumentation() {
             finish(Activity.RESULT_CANCELED, result)
         }
     }
+    /** What cannot be read of a stored day is never lost or taken for an empty day. [at] is a time on a day without rows. */
+    private fun verifyDamagedDays(context:android.content.Context,history:ExerciseHistoryStore,settings:PhoneSettings,at:Long) {
+        val folder=HistoryDayFile.folder(context);val day=java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+        fun row(minute:Int)=glucowatch.core.ExportRow(at+minute*60_000L,"dexcom_clarity",glucowatch.core.ExportRow.KIND_GLUCOSE,glucoseMgdl=100+minute)
+        fun read()=history.load(settings,at,at+600_000).toSet()
+        val stored=setOf(row(1),row(2));history.save(stored.toList(),settings);check(read()==stored){"The day was not stored"}
+        val avro=folder.listFiles()!!.single {it.name.endsWith("$day.avro")};val base=File(avro.path.removeSuffix(".avro")+".json");val gz=File(base.path+".gz")
+        fun kept(from:File)=folder.listFiles()!!.filter {it.name.startsWith(from.name+".kept")}
+        fun clear(from:File)=kept(from).forEach {check(it.delete()){"A kept file could not be removed"}}
+        val good=avro.readBytes();val bad=good.copyOf().also {it[it.size-20]=(it[it.size-20].toInt() xor 4).toByte()}
+        // An older version wrote a smaller text beside a damaged Avro day: neither replaces the other, and a save sets the damaged one aside.
+        avro.writeBytes(bad);PrivateHistoryFile.write(base,ExportLog.encode(listOf(row(7))))
+        repeat(2) {check(row(7) in read()){"The text beside a damaged day was not read"}}
+        check(avro.readBytes().contentEquals(bad)&&PrivateHistoryFile.exists(base)){"A reading replaced a damaged day or dropped the text"}
+        history.save(listOf(row(8)),settings)
+        check(kept(avro).single().readBytes().contentEquals(bad)){"A save lost the damaged original"}
+        check(read().containsAll(listOf(row(7),row(8)))){"A save lost readable rows"}
+        check(!PrivateHistoryFile.exists(base)&&kept(gz).isEmpty()){"A text read whole was not moved"};clear(avro)
+        // A damaged day with nothing readable is an error, never an empty day, and a save keeps what is new and the original.
+        avro.writeBytes(ByteArray(40));check(runCatching {read()}.isFailure){"An unreadable day passed for an empty one"}
+        check(runCatching {history.Days(settings).load(at,at+600_000)}.isFailure){"An unreadable day passed for an empty one in a report"}
+        history.save(listOf(row(8)),settings);check(read()==setOf(row(8))){"The new row was not saved over an unreadable day"}
+        check(kept(avro).single().length()==40L){"A save lost the unreadable original"};clear(avro)
+        // A text with a field this version does not know, beside a good day: its row is read, and the original outlives a save.
+        avro.writeBytes(good);val later=ExportLog.encode(listOf(row(9))).replace("}]",",\"later\":1}]");PrivateHistoryFile.write(base,later)
+        repeat(2) {check(read()==stored+row(9)){"The row of a text with an unknown field was not read"}}
+        check(avro.readBytes().contentEquals(good)&&PrivateHistoryFile.read(base)==later){"A reading changed a day it could not read whole"}
+        history.save(listOf(row(8)),settings)
+        check(glucowatch.core.CompressedText.decode(kept(gz).single().readBytes(),PrivateHistoryFile.MAX_BYTES)==later){"A save lost the text with an unknown field"}
+        check(read()==stored+row(8)+row(9)){"A save lost rows of a text with an unknown field"};clear(gz)
+        // The same reading in both, and only the text knows the trend: one reading, and the text stays as it was.
+        avro.writeBytes(good);val trend=ExportLog.encode(listOf(row(1).copy(trend="Flat")));PrivateHistoryFile.write(base,trend)
+        check(read()==stored){"One reading came twice"}
+        check(glucowatch.core.CompressedText.decode(kept(gz).single().readBytes(),PrivateHistoryFile.MAX_BYTES)==trend){"The text with a trend was lost"};clear(gz)
+        check(ExportDiagnostics.text(context).orEmpty().contains("history day incomplete")){"The log does not say that a day is incomplete"}
+        check(folder.listFiles()!!.filter {day.toString() in it.name}.all {it.delete()}){"The test day could not be removed"}
+    }
     private fun verifyWorkoutViewer() = kotlinx.coroutines.runBlocking {
         val folder = targetContext.cacheDir.resolve("workout-viewer-regression").apply { mkdirs() }
         val names = mutableSetOf<String>()
@@ -175,32 +212,7 @@ class ExerciseSmokeTest : Instrumentation() {
             PrivateHistoryFile.write(base,ExportLog.encode(whole).dropLast(3))
             check(history.load(settings,start,start+600_000)==stored && PrivateHistoryFile.exists(base)){"A damaged text was dropped or took the place of the day"}
             check(File(base.path+".gz").delete())
-            // An older version wrote a smaller text beside an Avro day that is damaged: both are read, neither replaces the other, and a save sets both aside.
-            val goodDay=historyFile.readBytes();val badDay=goodDay.copyOf().also {it[it.size-20]=(it[it.size-20].toInt() xor 4).toByte()}
-            fun kept(from:File)=folder.resolve("exercise-history").listFiles()!!.filter {it.name.startsWith(from.name+".kept")}
-            fun extra(minute:Int)=whole.first().copy(timeMillis=start+minute*60_000L,glucoseMgdl=101)
-            historyFile.writeBytes(badDay);PrivateHistoryFile.write(base,ExportLog.encode(listOf(extra(7))))
-            repeat(2) {check(extra(7) in history.load(settings,start,start+600_000)){"The text beside a damaged day was not read"}}
-            check(historyFile.readBytes().contentEquals(badDay)&&PrivateHistoryFile.exists(base)){"A reading replaced a damaged day or dropped the text"}
-            history.save(listOf(extra(8)),settings)
-            check(kept(historyFile).single().readBytes().contentEquals(badDay)){"A save lost the damaged original"}
-            check(history.load(settings,start,start+600_000).containsAll(listOf(extra(7),extra(8)))&&!PrivateHistoryFile.exists(base)&&kept(File(base.path+".gz")).isEmpty())
-            kept(historyFile).forEach {check(it.delete())}
-            // A damaged day with nothing readable is an error, never an empty day, and a save still keeps what is new and the original.
-            historyFile.writeBytes(ByteArray(40));check(runCatching {history.load(settings,start,start+600_000)}.isFailure){"An unreadable day passed for an empty one"}
-            check(runCatching {history.Days(settings).load(start,start+600_000)}.isFailure){"An unreadable day passed for an empty one in a report"}
-            history.save(listOf(extra(8)),settings);check(extra(8) in history.load(settings,start,start+600_000)&&kept(historyFile).single().length()==40L)
-            kept(historyFile).forEach {check(it.delete())}
-            // A text with a field this version does not know, beside a good day: its row is read, and the original outlives a save.
-            historyFile.writeBytes(goodDay);val later=ExportLog.encode(listOf(extra(9))).replace("}]",",\"later\":1}]")
-            PrivateHistoryFile.write(base,later)
-            repeat(2) {check(history.load(settings,start,start+600_000).toSet()==(stored+extra(9)).toSet()){"The row of a text with an unknown field was not read"}}
-            check(historyFile.readBytes().contentEquals(goodDay)&&PrivateHistoryFile.read(base)==later)
-            history.save(listOf(extra(8)),settings)
-            check(glucowatch.core.CompressedText.decode(kept(File(base.path+".gz")).single().readBytes(),PrivateHistoryFile.MAX_BYTES)==later){"A save lost the text with an unknown field"}
-            check(history.load(settings,start,start+600_000).toSet()==(stored+extra(8)+extra(9)).toSet())
-            check(ExportDiagnostics.text(isolated).orEmpty().contains("history day incomplete")){"The log does not say that a day is incomplete"}
-            kept(File(base.path+".gz")).forEach {check(it.delete())};historyFile.writeBytes(goodDay)
+            verifyDamagedDays(isolated,history,settings,start+3*86_400_000L)
             val data = WorkoutComparisonRepository(isolated).load(entry.id, date)
             check(data.comparison.during.mean == 120.0 && data.comparison.during.readings.size == 1)
             check(data.comparison.during.bolus == null && data.comparison.during.basal.units == null)

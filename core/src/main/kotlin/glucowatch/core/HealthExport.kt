@@ -278,11 +278,11 @@ data class ExportRow(
         /** The rows of a plain list of objects, each parsed by itself; null when [text] is anything else, which [decodeTree] then judges whole. */
         private fun decodeEach(text: String): List<ExportRow>? {
             val rows = ArrayList<ExportRow>()
-            return rows.takeIf { eachObject(text) { row -> fromJson(row)?.let { rows += it }; true } }
+            return rows.takeIf { eachObject(text) { row, _ -> fromJson(row)?.let { rows += it }; true } }
         }
 
-        /** Gives [take] each object of a plain list; false when [text] is anything else, or when [take] says so. */
-        private fun eachObject(text: String, take: (JsonObject) -> Boolean): Boolean {
+        /** Gives [take] each object of a plain list, and how many names it has as written: the parser keeps one of two equal names. False when [text] is anything else, or when [take] says so. */
+        private fun eachObject(text: String, take: (JsonObject, Int) -> Boolean): Boolean {
             val end = text.length
             fun skip(from: Int): Int { var i = from; while (i < end && (text[i] == ' ' || text[i] == '\n' || text[i] == '\r' || text[i] == '\t')) i++; return i }
             var at = skip(0)
@@ -290,17 +290,18 @@ data class ExportRow(
             at = skip(at + 1)
             if (at < end && text[at] == ']') return skip(at + 1) == end
             while (at < end && text[at] == '{') {
-                val start = at; var depth = 0; var quoted = false
+                val start = at; var depth = 0; var quoted = false; var names = 0
                 while (at < end) {
                     val c = text[at++]
                     if (quoted) { if (c == '\\') at++ else if (c == '"') quoted = false }
                     else if (c == '"') quoted = true
                     else if (c == '{') depth++
+                    else if (c == ':' && depth == 1) names++
                     else if (c == '}' && --depth == 0) break
                 }
                 if (depth != 0 || quoted || at > end) return false
                 val row = runCatching { Json.parseToJsonElement(text.substring(start, at)) as? JsonObject }.getOrNull() ?: return false
-                if (!take(row)) return false
+                if (!take(row, names)) return false
                 at = skip(at)
                 if (at < end && text[at] == ']') return skip(at + 1) == end
                 if (at >= end || text[at] != ',') return false
@@ -315,14 +316,18 @@ data class ExportRow(
          */
         internal fun decodeStored(text: String): Pair<List<ExportRow>, Boolean> {
             val rows = ArrayList<ExportRow>(); var whole = true
-            val read = eachObject(text) { stored -> val row = fromJson(stored); if (row != null) rows += row; if (row == null || !same(row.toJson(), stored)) whole = false; true }
+            val read = eachObject(text) { stored, names ->
+                val row = fromJson(stored); if (row != null) rows += row
+                if (row == null || names != stored.size || !same(row.toJson(), stored)) whole = false
+                true
+            }
             return rows to (whole && read)
         }
 
-        /** The same names with the same values. A number may be written in two ways, as 3 and 3.0. */
+        /** The same names with the same values. A number may be written in two ways, as 3 and 3.0, but never be rounded. */
         private fun same(a: JsonObject, b: JsonObject) = a.size == b.size && a.all { (name, value) ->
             val x = value as JsonPrimitive; val y = b[name] as? JsonPrimitive
-            y != null && x.isString == y.isString && (x.content == y.content || !x.isString && x.content.toDoubleOrNull().let { it != null && it == y.content.toDoubleOrNull() })
+            y != null && x.isString == y.isString && (x.content == y.content || !x.isString && x.content.toBigDecimalOrNull()?.let { n -> y.content.toBigDecimalOrNull()?.compareTo(n) } == 0)
         }
 
         internal fun decodeTree(text: String): List<ExportRow> {
