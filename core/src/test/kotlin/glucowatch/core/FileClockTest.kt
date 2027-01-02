@@ -61,6 +61,17 @@ class FileClockTest {
         val right = filed(got).map { it.timeMillis }.toSet(); assertTrue(times().count { it in right } >= 288 - 13, "${times().count { it in right }}"); assertEquals(288, filed(got).size)
     }
 
+    /** The emulator's trip left the hours before the flight an hour off and twice in the report. */
+    @Test fun theDayOfTheJourneyIsPlacedByTheReadings() {
+        for (hours in listOf(3, 11, 12, 20)) for ((a, b) in listOf(berlin to bucharest, bucharest to berlin)) for (notes in listOf(false, true)) {
+            val flight = zero + hours * 3_600_000L; val zone = { t: Long -> if (t < flight) a else b }; val all = times(); val text = clarity(all, zone); val o = { z: ZoneId -> if (z == berlin) 60 else 120 }
+            val phone = if (notes) PhoneClock(listOf(zero - 86_400_000L to o(a), flight - 4 * 3_600_000L to o(a), flight + 2 * 3_600_000L to o(b), zero + 2 * 86_400_000L to o(b))) else nobody
+            val got = filed(FileClock.place((read(text, berlin) + read(text, bucharest)).distinctRows() + live(all), phone)); val wrong = got.count { mgdl(it.timeMillis) != it.glucoseMgdl }
+            // Flying west an hour comes twice in the file, and nothing tells its two times apart but the values.
+            assertTrue(wrong <= if (a == berlin) 2 else 30, "$hours ${a.id} $notes: $wrong wrong"); assertTrue(got.size <= if (a == berlin) 290 else 320, "$hours ${a.id} $notes: ${got.size} rows")
+        }
+    }
+
     private fun pump(zone: ZoneId) = HistoricalCsv.parse("Index;Date;Time;Bolus Type;Bolus Volume Selected (U);Bolus Volume Delivered (U);Bolus Number\n" +
         "1,0;2026/12/05;08:10:20;Normal;2,8;2,8;7\n2,0;2026/12/05;12:40:05;Normal;3,1;3,1;8\n3,0;2026/12/05;19:02:44;Normal;1,5;1,5;9\n", ExportRow.SOURCE_CARELINK, zone)
     private fun liveDoses() = listOf("08:10:20" to 2.8, "12:40:05" to 3.1, "19:02:44" to 1.5).map { (t, u) -> ExportRow(LocalDateTime.parse("${day}T$t").toInstant(ZoneOffset.ofHours(1)).toEpochMilli(),
