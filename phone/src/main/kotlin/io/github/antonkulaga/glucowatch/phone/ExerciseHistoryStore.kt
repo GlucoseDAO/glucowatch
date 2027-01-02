@@ -47,9 +47,10 @@ class ExerciseHistoryStore(private val context: Context) {
     }
     /** Whether any stored day has a row of [source]: one look at the folder, newest day first, and no day is read after the first that has one. */
     fun holds(settings: PhoneSettings, source: String): Boolean = synchronized(lock) {
+        val moving = HistoryDayFile.Moving()
         daysOf(accountKey(settings)).asReversed().any { day ->
             var found = false
-            HistoryDayFile(context, "${accountKey(settings)}-$day").read { found = it.source == source; !found }
+            HistoryDayFile(context, "${accountKey(settings)}-$day", moving).read { found = it.source == source; !found }
             found
         }
     }
@@ -71,9 +72,9 @@ class ExerciseHistoryStore(private val context: Context) {
     internal fun loadOf(key: String, from: Long, until: Long, having: Set<String> = emptySet(), keep: (ExportRow) -> Boolean = { true }): List<ExportRow> = synchronized(lock) {
         // Date filenames allow years of history without reading unrelated days.
         fun day(time: Long) = java.time.Instant.ofEpochMilli(time).atZone(ZoneId.of("UTC")).toLocalDate()
-        val kept = ArrayList<ExportRow>()
+        val kept = ArrayList<ExportRow>(); val moving = HistoryDayFile.Moving()
         daysOf(key).filter { it in day(from)..day(until) }.forEach { day ->
-            HistoryDayFile(context, "$key-$day").read(having) { if (it.timeMillis in from until until && keep(it)) kept += it; true }
+            HistoryDayFile(context, "$key-$day", moving).read(having) { if (it.timeMillis in from until until && keep(it)) kept += it; true }
         }
         kept.distinctRows().sortedBy { it.timeMillis }
     }
@@ -82,12 +83,13 @@ class ExerciseHistoryStore(private val context: Context) {
      * It holds that one file's rows and nothing older.
      */
     inner class Days(private val settings: PhoneSettings) {
+        private val moving = HistoryDayFile.Moving()
         private var held: Pair<java.time.LocalDate, List<ExportRow>>? = null
         fun load(from: Long, until: Long): List<ExportRow> {
             fun day(time: Long) = java.time.Instant.ofEpochMilli(time).atZone(ZoneId.of("UTC")).toLocalDate()
             return generateSequence(day(from)) { it.plusDays(1) }.takeWhile { it <= day(until - 1) }.toList().flatMap { day ->
                 val rows = held?.takeIf { it.first == day }?.second ?: synchronized(lock) {
-                    HistoryDayFile(context, "${accountKey(settings)}-$day").rows()
+                    HistoryDayFile(context, "${accountKey(settings)}-$day", moving).rows()
                 }
                 held = day to rows
                 rows.filter { it.timeMillis in from until until }
