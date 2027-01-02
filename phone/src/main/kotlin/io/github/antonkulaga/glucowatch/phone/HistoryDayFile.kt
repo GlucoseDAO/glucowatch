@@ -19,8 +19,14 @@ import java.io.IOException
  * [ExerciseHistoryStore] holds its lock around every call.
  */
 internal class HistoryDayFile(private val context: Context, private val name: String, private val moving: Moving = Moving()) {
-    /** The time one reading may still spend on moving days; what is left moves with the next ones, never by a job of its own. */
-    class Moving(private val end: Long = SystemClock.elapsedRealtime() + 3_000) { val on get() = SystemClock.elapsedRealtime() < end }
+    /**
+     * The time one reading may still spend on moving days; what is left moves with the next ones, never by a job of its own. Only the moving counts:
+     * the days read on the way to a text would use the time up, and the last texts would never move.
+     */
+    class Moving(private var left: Long = 3_000) {
+        val on get() = left > 0
+        fun <T> spend(what: () -> T): T { val from = SystemClock.elapsedRealtime(); try { return what() } finally { left -= SystemClock.elapsedRealtime() - from } }
+    }
 
     private val folder = folder(context)
     private val text = File(folder, "$name.json")
@@ -90,11 +96,11 @@ internal class HistoryDayFile(private val context: Context, private val name: St
         if (all.isEmpty() && !whole && !writing) throw error ?: IOException("A stored day cannot be read")
         if (damage != null || !whole || writing || !moving.on) return all
         val time = texts.maxOf { it.lastModified() }; val was = if (avro.isFile) null else stateOf(texts)
-        try {
+        try { moving.spend {
             if (all != stored || !avro.isFile) { replace(all); avro.setLastModified(time) }
             if (was != null) context.getSharedPreferences(MOVED, Context.MODE_PRIVATE).edit().putString(name, stateOf(listOf(avro)) + was).apply()
             texts.forEach { if (covered) it.delete() else it.renameTo(aside(it)) }
-        } catch (e: IOException) { ExportDiagnostics.event(context, "history_day_stays_text", error = e) }
+        } } catch (e: IOException) { ExportDiagnostics.event(context, "history_day_stays_text", error = e) }
         return all
     }
 
