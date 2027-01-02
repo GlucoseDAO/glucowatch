@@ -420,7 +420,7 @@ automatic Downloads path already does after RM47.
 
 ## RM49 — "Open CSV" on a phone with no spreadsheet app (2027-01-02, the builder, 658057394)
 
-**State:** unattended (after RM47)
+**State:** unattended
 **Owner:** builder
 With no app that opens CSV, "Open CSV" hands the report's CSV back to GlucoPhone, which answers "Start an export
 before opening or sharing a portal CSV". The file is fine; 0.1.53 does the same. Done when, with no spreadsheet app,
