@@ -2100,3 +2100,22 @@ Nothing of mine is in review.
 - **Not checked:** a real phone or watch, battery, forecast accuracy, a real CareLink or Clarity account.
 - Next: the line "Added 3 files" stays after a later reading that found nothing (astra); the percentage after a break; `s_analysis` by day; worktrees `stream-report`,
   `earlier-days`, `whole-folder`, `rel52`, `rel53` and the branch `tmp/csv-compare` can go once the lead merged `release/0.1.53`.
+
+## 2027-01-02: 0.1.54 is ready and not published (waits for Livia's or Anton's word)
+
+- **The question** is Zulip 658013189, copied to human decisions as 658016115. No tag and no push of `release/0.1.54` or `fdroid` before the answer.
+- **The fix** is `fix/report-memory` at 1904825, reviewed by gluco-astra (658050174). Empty sensor places are left out of memory, stored days are read row by row, workouts are
+  written by day, and the report is made and saved outside the screen (`ReportMaker.kt`).
+- **Local state:** worktree `.worktrees/rel54`, branch `release/0.1.54` at a3b4ba3 (code 59); local `fdroid` at 1c2efb4. Signed files, `SHA256SUMS` and `NOTES.md` are in
+  `$DATA_ROOT/release-0.1.54/`. Signing matched the unsigned builds and `check_builds.py` passed (it needs `ANDROID_HOME`).
+- **To publish:** annotated tags `v0.1.54` on 1c2efb4 and `full-v0.1.54` on a3b4ba3, one atomic push of `fdroid`, `release/0.1.54` and both tags, `gh release create`, then a public
+  download compared with `SHA256SUMS`. Tell Livia, the lead and astra.
+- **Checked:** 1,208 core tests; eight emulator checks of the fix; the update from 0.1.53 (`upgrade54-report.py`, `upgrade54-folder.py`, `watch54.py`). A 90-day report of 645,000 rows
+  and 90 workouts was made at a 256 MB limit, about 100 MB at the logged steps. The same at 192 MB: job 7065993, still running when this was written.
+- **Livia's crash was not reproduced.** 0.1.53 made the same month at 256 MB; it ran out at 192 MB with heavy days and workouts, at another line. Why the phone already used 149 to
+  221 MB at the start is unknown. The export log now counts rows by kind and workouts: read it after the next report.
+- **Correction:** I had taken most rows for pump status. Most are empty sensor places that CareLink sends when the pump has no Medtronic sensor.
+- **Old fault, not fixed:** with no other app for CSV files, Open CSV comes back to GlucoPhone with "Start an export before opening or sharing a portal CSV" (`CsvImportActivity`). Told to the lead.
+- **New test scripts** in `$DATA_ROOT/jobs/export-fail/`: `s_memory.py` (screen rebuilt while a report is made), `s_save.py` (rebuilt after each saved file), `s_limit.py` (one report
+  under a memory limit, its variant in the file name).
+- **After the release:** the manual picker's copy when the screen is rebuilt, then history in Avro or TsFile (measure first).
