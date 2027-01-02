@@ -51,7 +51,7 @@ Blank calendar days mean no saved recording, rather than evidence of no exercise
 
 **Import historical glucose / pump CSV** accepts the existing English Clarity and CareLink
 formats, asking for day/month order when necessary. These account-bound rows persist in
-private `files/exercise-history/` as lossless gzip JSON by UTC day. CSV imports in the export
+private `files/exercise-history/` as one Avro file per UTC day (compressed JSON until 0.1.54). CSV imports in the export
 workflow retain the complete source history, including rows outside that report's dates.
 Legacy plain JSON migrates on read and atomic backups remain recoverable. Live
 cache data is joined when present; changing source/account hides history associated with
@@ -289,7 +289,7 @@ app. Exported PDFs retain their white paper background and dark glucose traces.
 ## Shared glucose and insulin history
 
 The phone's rolling live cache holds up to 14 days; provider access can supply less. Successful
-real-data collections now also merge into the existing `files/exercise-history/` daily gzip
+real-data collections now also merge into the existing `files/exercise-history/` daily
 archive, using the same source/account fingerprint and event deduplication as CSV imports.
 Existing cached observations are preserved before a fetch can trim them. No second chart
 database or persisted comparison cache is introduced. Unchanged days are not rewritten.

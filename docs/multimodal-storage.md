@@ -20,7 +20,7 @@ requirements for the models are folded in. The open decisions are at the end.
 | Logged meals and insulin | private food log, all fields mirrored into tracks; photos in `filesDir/food/` | until explicitly deleted; no 30-day expiry | food log and stored tracks; photos remain private files |
 | Trial readings, guesses and scores | per-trial tracks; private chart history and full curve/result metadata stored separately from send batches | until explicitly deleting the trial; 26-hour/200-result screen caches do not expire the archive | recent trial charts/results, durable track records, shared batch retry/resend |
 | Any model results | `model_value`, `model_result` (names, units and missing values), `model_answer` tracks | until explicitly deleted | stored tracks; supplied prompts/photos are not copied into these result tracks |
-| Retained health history (glucose, insulin, carbs, pump events) | `filesDir/exercise-history/<account>-<UTC day>.json.gz` (`ExerciseHistoryStore`) | until deleted | `ExportRow` lists, the reports, forecast comparisons |
+| Retained health history (glucose, insulin, carbs, pump events) | `filesDir/exercise-history/<account>-<UTC day>.avro` (`ExerciseHistoryStore`, `HistoryDayFile`; `.json.gz` until 0.1.54, see "The history's day files") | until deleted | `ExportRow` lists, the reports, forecast comparisons |
 | Workouts, with their heart rate, speed, elevation and distance | `filesDir/workouts/strava/`, native originals plus compressed JSON; body-owned tracks indexed on import or range read | retained | workout viewer/PDF and stored tracks |
 | Heart rate outside workouts | Health Connect pages retained as body-owned tracks (`HeartRateSource`, Android 14 and later, foreground permission) | retained after collection | heart-rate card and stored history |
 | Steps | read from Health Connect while Home is open (`StepsSource`, Android 14 and later, its own permission), summed per 15 minutes by Health Connect | not kept | Home's steps lane |
@@ -751,6 +751,21 @@ for deliberately absent optional codecs, and guards the two primitive array buil
 dense values. Optimized Android round trips are checked explicitly. Minification remains enabled.
 The 364 core tests pass, the watch debug build compiles, and the phone release build passes from
 inside its module directory, including R8 and release lint.
+
+## The history's day files (2027-01-02)
+
+The glucose and pump history stays one file per account and UTC day, outside the track store: a pump row has up to 28
+fields, and a track row has one value. `glucowatch.core.store.HistoryDay` is the format, an Avro file in which a record
+holds up to 500 rows, each field as a list of its own. A field that no row of the record has is an empty list.
+
+The day files of 0.1.54 and earlier are compressed JSON text. A day moves when it is read or written: the Avro file is
+written beside the text, read back and compared row by row, put in place, and only then the text is deleted. One
+reading moves days for about three seconds and reads the rest as text, so there is no job, timer or wake-up for it. A
+text that is damaged, or that holds a field the app does not know, is never deleted. An older version of the app does not
+see the days that have moved.
+
+Measured on an emulator with 284,000 invented rows in 30 days: the report took 55 s instead of 65 s, its CSV was the same
+byte for byte, and the files took the same space (2.1 MB). Moving a day took about one second.
 
 ## Decisions for the owner
 
