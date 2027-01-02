@@ -10,10 +10,8 @@ import kotlin.math.abs
  * equal doses a minute apart are two in both and stay two (gluco-astra, 2027-01-02). In doubt two rows are two doses.
  */
 internal object DoseTwins {
-    /** Both carry the pump's own seconds. */
+    /** Both carry the pump's own seconds. Anything wider took a real dose for a twin sooner or later (three cases of gluco-astra, 2027-01-02). */
     private const val SAME_MOMENT = 2_000L
-    /** Where a time was cut to the minute. Only for a dose the file must have, because it goes on after it. */
-    private const val NEAR = 60_000L
     private const val SAME = 0.011
 
     private fun dose(r: ExportRow) = r.source == ExportRow.SOURCE_CARELINK && r.kind == ExportRow.KIND_BOLUS
@@ -42,13 +40,10 @@ internal object DoseTwins {
         val parts = given.flatMap { r -> listOf(Part(r, false, fast(r)), Part(r, true, slow(r))).filter { it.units > 0 } }
         val at = java.util.TreeMap<Long, MutableList<Part>>()
         parts.forEach { part -> part.times.forEach { at.getOrPut(it) { ArrayList() }.add(part) } }
-        val fileEnds by lazy(LazyThreadSafetyMode.NONE) { rows.maxOf { r -> if (r.source == ExportRow.SOURCE_CARELINK && r.detail?.contains("\"Date\":") == true) r.timeMillis else Long.MIN_VALUE } }
         val gone = java.util.IdentityHashMap<ExportRow, ExportRow?>(); val fuller = java.util.IdentityHashMap<ExportRow, ExportRow>()
-        // The doses of the same moment first: none of them may lose its twin to a neighbour.
-        for (within in listOf(SAME_MOMENT, NEAR)) for (r in live) {
-            if (gone.containsKey(r)) continue
-            val near = at.subMap(r.timeMillis - within, true, r.timeMillis + within, true).values.flatten()
-            if (near.isEmpty() || within == NEAR && fileEnds <= r.timeMillis + NEAR) continue
+        for (r in live) {
+            val near = at.subMap(r.timeMillis - SAME_MOMENT, true, r.timeMillis + SAME_MOMENT, true).values.flatten()
+            if (near.isEmpty()) continue
             fun twin(isSlow: Boolean, units: Double): Part? = if (units <= 0) null else near.filter { !it.taken && it.slow == isSlow && (own(it.row) == null || own(r) == null || own(it.row) == own(r)) &&
                 // A live slow part may have been read while it ran: less than the file's whole, never more.
                 (abs(it.units - units) <= SAME || isSlow && units < it.units) }.minByOrNull { it.away(r.timeMillis) }
