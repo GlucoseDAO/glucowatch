@@ -442,7 +442,7 @@ mapping is kept beside that release's build on the lead's machine.
 
 **State:** urgent
 **Owner:** builder
-In her first 0.1.54 report (30 days, 3 Dec to 1 Jan) every glucose chart (daily, overlay, heart rate and meals) shows a
+In her first 0.1.54 report (30 days, 3 Dec to 1 Jan) the glucose charts of some December days only (Livia, 658270258, 658270291: "not every line, only some from December"; daily, overlay, heart rate and meals pages) show a
 dense vertical zigzag, as if two glucose series a few mg/dL apart, at offset times, are joined into one line: a day
 page says "677 sensor samples", more than twice one sensor's 288. Her screenshots are in
 data/output/livia-logs/0.1.54/report-screens (gitignored). Fix: one glucose line per source, or the primary source
