@@ -89,9 +89,10 @@ internal class HistoryDayFile(private val context: Context, private val name: St
         if (!whole || damage != null) incomplete(error ?: IOException("The text of a stored day could not be read whole"))
         if (all.isEmpty() && !whole && !writing) throw error ?: IOException("A stored day cannot be read")
         if (damage != null || !whole || writing || !moving.on) return all
-        val time = texts.maxOf { it.lastModified() }
+        val time = texts.maxOf { it.lastModified() }; val was = if (avro.isFile) null else stateOf(texts)
         try {
             if (all != stored || !avro.isFile) { replace(all); avro.setLastModified(time) }
+            if (was != null) context.getSharedPreferences(MOVED, Context.MODE_PRIVATE).edit().putString(name, stateOf(listOf(avro)) + was).apply()
             texts.forEach { if (covered) it.delete() else it.renameTo(aside(it)) }
         } catch (e: IOException) { ExportDiagnostics.event(context, "history_day_stays_text", error = e) }
         return all
@@ -114,6 +115,16 @@ internal class HistoryDayFile(private val context: Context, private val name: St
 
     companion object {
         fun folder(context: Context) = context.filesDir.resolve("exercise-history")
+        private const val MOVED = "history-moved"
+        private fun stateOf(files: List<File>) = files.sortedBy { it.name }.map { "${it.name.length} ${it.length()} ${it.lastModified()}" }.toString()
+        /**
+         * The names, sizes and times of a day's [files]: another value means that the day was written again. A move writes no new day, so a moved one
+         * keeps the value of its text: what was noted of it before, such as that an earlier account's days were added, still holds.
+         */
+        fun state(context: Context, name: String, files: List<File>): String {
+            val now = stateOf(files); val moved = context.getSharedPreferences(MOVED, Context.MODE_PRIVATE).getString(name, null)
+            return if (moved != null && moved.startsWith(now)) moved.removePrefix(now) else now
+        }
         private val TEXT = listOf("", ".bak", ".gz", ".gz.bak")
         private val FORMS = listOf(".avro") + TEXT.map { ".json$it" }
         /** `<key>-<day>` of a file that holds a stored day; null for any other. */

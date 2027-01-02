@@ -59,7 +59,7 @@ class ExerciseHistoryStore(private val context: Context) {
     internal fun stateOf(key: String): Map<String, String> = synchronized(lock) {
         val prefix = "$key-"
         folder.listFiles().orEmpty().filter { it.name.startsWith(prefix) && HistoryDayFile.nameOf(it) != null }.sortedBy { it.name }
-            .groupBy({ it.name.removePrefix(prefix).take(10) }) { "${it.name.length} ${it.length()} ${it.lastModified()}" }.mapValues { it.value.toString() }
+            .groupBy { it.name.removePrefix(prefix).take(10) }.mapValues { (day, files) -> HistoryDayFile.state(context, prefix + day, files) }
     }
     fun bytes(settings:PhoneSettings):Long = folder.listFiles().orEmpty().filter {it.name.startsWith(accountKey(settings)+"-")}.sumOf {it.length()}
     /**
