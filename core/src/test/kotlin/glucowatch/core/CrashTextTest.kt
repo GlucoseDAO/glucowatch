@@ -27,7 +27,10 @@ class CrashTextTest {
         assertFalse(row(ExportRow.KIND_SUSPEND, "{\"deliverySuspended\":\"false\"}").forAnalysis)
         assertEquals(true, row(ExportRow.KIND_SUSPEND).forAnalysis)
         assertEquals(true, row(ExportRow.KIND_SUSPEND, "{\"Suspend\":\"NORMAL_PUMPING\"}").forAnalysis)
-        listOf(ExportRow.KIND_GLUCOSE, ExportRow.KIND_BOLUS, ExportRow.KIND_MEAL, ExportRow.KIND_TEMP_BASAL, ExportRow.KIND_REPORTED_BASAL, "pump_disconnected", "pump_therapy_settings", ExportRow.KIND_OTHER)
+        // A sensor row is for an analysis when it has a value, and a value too low to be a reading is one; CareLink's empty places are not.
+        assertEquals(true, row(ExportRow.KIND_GLUCOSE).copy(glucoseMgdl = 110).forAnalysis); assertEquals(true, row(ExportRow.KIND_GLUCOSE).copy(value = 38.0).forAnalysis)
+        assertFalse(row(ExportRow.KIND_GLUCOSE).forAnalysis); assertFalse(row(ExportRow.KIND_GLUCOSE).copy(value = 0.0).forAnalysis)
+        listOf(ExportRow.KIND_BOLUS, ExportRow.KIND_MEAL, ExportRow.KIND_TEMP_BASAL, ExportRow.KIND_REPORTED_BASAL, "pump_disconnected", "pump_therapy_settings", ExportRow.KIND_OTHER)
             .forEach { assertEquals(true, row(it).forAnalysis, it) }
     }
 }

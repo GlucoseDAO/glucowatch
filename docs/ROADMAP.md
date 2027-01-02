@@ -12,17 +12,6 @@ Written on 2026-12-07 from the open issues and the documents, and shown to the o
 what landed on 2026-12-25 (the roadmap check). A
 maintainer may reorder, change or strike any item.
 
-## RM3 — The phone link tried on a real watch and phone
-
-**State:** waits until 2027-01-02: Livia's logs from days on 0.1.50. Her 0.1.48 logs to 2026-12-28 14:33, read on 2026-12-29: the watch reached the phone 130 times in 131 tries, but the phone's answer waited about 25 s on its forecast and carried none in 104 of 131 answers; 0.1.50 stops the wait
-**Owner:** a maintainer (the hardware), the lead (checklist and logs)
-
-`docs/phone-link.md` lists what only hardware shows: collection across real G6 app versions, with the
-screen off and under battery restrictions, and the Bluetooth relay between a physical watch and phone
-(one owner-reported check so far). The phone app's F-Droid request no longer waits for it: opened on the
-owner's word on 2026-12-10, [!61618](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/61618). The
-lead prepares the checklist and reads the logs; it cannot run the check.
-
 ## RM4 — Read glucose from the Dexcom G7 app's notification (issue #5)
 
 **State:** blocked: desk #151
@@ -322,7 +311,8 @@ face-based pulse model needs the face itself. The manifest gains an input kind `
 proposed:
 - `crop_px` (36), `rate_hz` (about 30) and `seconds` (about 30) from the front camera. The face crop is resized by
   area averaging to RGB floats in 0..1, and the last face box is kept when a frame finds none.
-- `time_step_tensor`: seconds since the previous frame, because phone frame rates wobble.
+- `time_step_tensor`: always 1/30 s. The model runs once per due tick of an even 30 Hz clock (`input.clock` in
+  `anymodel.json`): a slow camera's frame is run twice, a fast camera's is dropped (amended 2027-01-01, below).
 - `state`: outputs 1..n fed back as inputs 1..n on the next frame, starting from a file the manifest names
   (`state.json`). That file counts against the model's size limit like any other file.
 - Then a second, small ONNX file the manifest names turns the pulse series into heart rate and a quality score.
@@ -338,10 +328,14 @@ ME-rPPG with UltraFace RFB-320 as the ONNX face finder and the quality gate), it
 (glucosuite-ml's builder, 649570161). Its reference recording is still missing (`"reference": null`): glucosuite-ml
 is asking its members for a consenting selfie with a measured heart rate. The build can start without it, but the
 item is not done until it arrives.
+**2027-01-01:** the model now wants its frames on an even 30 Hz clock: run it once for every tick that is due, with
+a time step of 1/30, and hand 900 ticks in a row to `rppg_gate.onnx` unresampled. The rule is `input.clock` in
+`anymodel.json`. File names, tensors and the 0.7 cut are unchanged; the average miss falls from 8.5 to 6.7 bpm
+(glucosuite-ml's builder, 657864074).
 
 ## RM30 — CareLink treatments read right from a real MiniMed 780G
 
-**State:** waits until 2027-01-02: Livia checks on the analysis screen, on the next release, that her temporary basals and dual boluses show as she set them. The builder read her CareLink log to 2026-12-28 against the code on 2026-12-29: three temporary basals at 200 % and one dual bolus (about 32 min), all read right; nothing to fix
+**State:** after RM47: the analysis is saved only by a report that finishes, and on 0.1.53 her 30-day report runs out of memory, so Livia checks the analysis screen on the release that fixes it. Her CareLink log to 2027-01-02 00:43 RO, read on 2027-01-02: all 176 temporary-basal lines were read (200 % and absolute 2 U/h, with their remaining minutes); no dual or square bolus in those days
 **Owner:** builder (the reading), lead (reading the log with Livia)
 
 Livia, 2026-12-25: the temporary basal still did not reach the analysis after many releases, because every fix was
@@ -404,10 +398,36 @@ Livia's six points, in her words where they decide:
 
 ## RM45 — Internal data in Avro/TsFile, not text: the history and the logs (2026-12-31, Anton, 657024691, 657025371)
 
-**State:** after RM44.
+**State:** unattended (RM44 done in 58019fb, released in 0.1.53).
 **Owner:** builder
 Anton: "can we rewrite stuff to iot or avro formats and dispose shitty txt/csv?" The track store is already Avro and
 TsFile (docs/multimodal-storage.md). Still text: the glucose and pump history (one gzipped JSON file per day) and the
 logs (CSV). Move the history into the track store, measured first on a history of Livia's size (size on disk, time and
 peak memory for 30 and 180 days) and migrated losslessly; write the logs in Avro, with Share logs converting to CSV only
 when sent, so the person can open them. CSV stays only for the person: the report's CSV and the provider downloads read.
+
+## RM47 — The 30-day report still runs out of memory in 0.1.53 (2027-01-02, Livia's logs, 658010900)
+
+**State:** urgent. Candidate for astra ~02:15 RO on 2 Jan, tested on a history of her size under 256 MB; release about 30 min after astra's review (the builder, 658013213). Both stacks end in `WorkoutAnnotations.add` (MainActivity 1303, 1328); the 0.1.53 mapping is kept beside the release build on the lead's machine.
+**Owner:** builder
+Livia's 0.1.53 export log (data/output/livia-logs/0.1.53, gitignored) shows two failed 30-day reports on 2 Jan:
+00:39 RO while writing the CSV, and 00:43 RO during insulin analysis, both `OutOfMemoryError` at 253–254 of 256 MB.
+Each run still reports "checking rows: 287,553 rows, 22,891 of them pump status", so all rows are held at once, and
+memory is already 149–221 MB when the report starts, right after a Clarity import. The OOM fix in 0.1.53 did not hold
+on her data. Fix: keep peak memory bounded for 30 and 90 days of her size (90 is the most the export screen allows, `ExportWindow`) (rows streamed through the CSV, the PDF
+and the insulin analysis), tested on a history of her size under a 256 MB heap before it is called fixed; then an
+urgent release.
+Also: leaving the screen stops the report (`stopped_screen_closed` at 00:37 RO; Livia, 658011396), because it runs
+in the activity's coroutine in `MainActivity`. It must go on with the screen closed, as the trials do.
+Why it is large (Livia, 658011993, "we had row by row editing"): `storedExportTables` reads the days one by one but
+gathers every row of the window into one table (`tables.rows`, `contextRows`), which the insulin analysis, the PDF and
+the CSV then each walk whole. The CSV is the only step already written day by day.
+
+## RM48 — A file saved through the manual picker survives the screen being recreated (2027-01-02, gluco-astra, 658050174)
+
+**State:** unattended (after RM47)
+**Owner:** builder
+When Downloads refuses a report file, the fallback picker (`REQUEST_EXPORT` in `MainActivity`) copies it in the
+activity's scope and clears `pendingExport` before the copy, so a screen recreated during that copy can lose the file.
+Done when a recreate during that copy, on the emulator, still ends with the file saved or offered again, as the
+automatic Downloads path already does after RM47.

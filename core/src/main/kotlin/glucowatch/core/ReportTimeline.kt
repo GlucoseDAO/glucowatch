@@ -27,7 +27,7 @@ data class ReportDayTimeline(val date: LocalDate, val estimate: ReportBasalEstim
             val until = minOf(date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), generated)
             val rows = report.events.filter { it.source == ExportRow.SOURCE_CARELINK && it.kind !in
                 setOf(ExportRow.KIND_GLUCOSE, ExportRow.KIND_METER, ExportRow.KIND_CALIBRATION, ExportRow.KIND_DEVICE) }
-                .distinctBy { it.identity() }.sortedBy { it.timeMillis }
+                .distinctEvents().sortedBy { it.timeMillis }
             val estimate = ReportBasalEstimate.build(rows+report.events.filter { it.kind=="pump_disconnected" }, zone, from, maxOf(from + 1, until))
             val present = rows.any { it.timeMillis in from until until }
             val measured = rows.any { it.kind == ExportRow.KIND_BASAL_DELIVERY && it.insulinU != null }

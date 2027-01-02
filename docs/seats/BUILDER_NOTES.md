@@ -2086,3 +2086,17 @@ Nothing of mine is in review.
 - Small and open: several left-out groups carry the same words under More options; the percentage starts from 0 after a break; the
   other buttons of the About page are still flat grey; `s_analysis` one failure at night to be run again by day.
 - When landed: remove the worktrees `stream-report`, `earlier-days`, `whole-folder` and the local branch `tmp/csv-compare`.
+
+## State on 2027-01-01, 15:05 CET: 0.1.53 published
+
+- **0.1.53 (58) is out** since 15:02 CET ([release](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.53); public, Latest, 7 files, downloaded back with the
+  checksums as built), on Livia's word (657353651, again 657805133). `full-v0.1.53` on 38fbb94 (`release/0.1.53`; the lead is asked to take it into main), `v0.1.53` on the
+  F-Droid commit 1c2ce0b. Next version commit 58 to 59, "0.1.54".
+- Recipe as for 0.1.52, with `local-modules-map.sbatch` (keeps the mapping files beside the unsigned builds, for crash traces) and `jobs/sign-release-0.1.53.sh`. Update checks
+  in `$DATA_ROOT/jobs/export-fail/`: `upgrade53-folder.py`, `upgrade53-report.py` (side by side, 5 to 8 min) and `watch53.py`; `one.sh` starts one check on one node.
+- On the release commit's debug build, seven regression scripts passed with no failure: `s_whole`, `s_parent`, `s_storage`, `s_many`, `s_earlier`, `s_folder`, `s_report-screen`.
+  The scripts no longer look for the Export menu entry when Export is already open.
+- GitHub's "Release check" failed at first: Maven Central answered 403 to the runner. Started again; read its result.
+- **Not checked:** a real phone or watch, battery, forecast accuracy, a real CareLink or Clarity account.
+- Next: the line "Added 3 files" stays after a later reading that found nothing (astra); the percentage after a break; `s_analysis` by day; worktrees `stream-report`,
+  `earlier-days`, `whole-folder`, `rel52`, `rel53` and the branch `tmp/csv-compare` can go once the lead merged `release/0.1.53`.

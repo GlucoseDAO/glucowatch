@@ -6,7 +6,7 @@ object MergedHealthExport {
     fun rows(native: List<ExportRow>, glucose: List<GlucoseReading>, workouts: List<Workout>,from: Long,until: Long,
         record: List<LongRange> = DayCoverage.pumpRecord(native)): List<ExportRow> {
         val merged=(native.filter { it.timeMillis in from until until }+workouts.flatMap { it.exportRows(from,until) })
-            .distinctBy { it.source+it.identity() }
+            .distinctRows()
         return (merged+estimates(native,glucose,workouts,from,until,record)).sortedWith(ORDER)
     }
 

@@ -21,7 +21,7 @@ internal object ReportInsulinPdf {
         fun line(x1: Float,y1: Float,x2: Float,y2: Float,color: Int,width: Float=.5f) = c.drawLine(x1,y1,x2,y2,p(color).apply { strokeWidth=width })
         fun x(t: Long) = left + width*((t-from).toDouble()/(until-from)).toFloat()
         fun round(box: RectF,alpha: Int=64) { if(box.width()>0&&box.height()>0)c.drawRoundRect(box,min(2f,box.width()/2),2f,p(blue,alpha)) }
-        val pulses = rows.filter { it.kind==ExportRow.KIND_BASAL_DELIVERY&&it.insulinU!=null&&it.timeMillis in from until until }.distinctBy { it.identity() }
+        val pulses = rows.filter { it.kind==ExportRow.KIND_BASAL_DELIVERY&&it.insulinU!=null&&it.timeMillis in from until until }.distinctEvents()
         val measured = pulses.isNotEmpty()
         val blueMax = if(measured)max(.1,ceil(pulses.maxOf { it.insulinU!! }*10)/10) else ceil(max(2.5,estimate.intervals.maxOfOrNull { max(it.scheduledRate,it.programmedRate) }?:0.0)*2)/2
         fun by(v: Double)=bottom-(v/blueMax).toFloat()*height

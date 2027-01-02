@@ -100,7 +100,7 @@ object WorkoutAnnotations {
         }
     fun add(events: List<ExportRow>, workouts: List<Workout>) =
         (events+rows(workouts)+workouts.map { ExportRow(it.startMillis,"strava_fit","workout_start",durationMin=(it.endMillis-it.startMillis)/60_000.0,markerType=it.id,detail=it.sport) })
-            .distinctBy { it.source+it.identity() }.sortedBy { it.timeMillis }
+            .distinctRows().sortedBy { it.timeMillis }
     fun disconnected(rows: List<ExportRow>, from: Long, until: Long) = rows.filter { it.kind=="pump_disconnected"&&it.durationMin!=null }
         .any { it.timeMillis<until&&it.timeMillis+(it.durationMin!!*60_000).toLong()>from }
     fun context(events: List<ExportRow>, known: List<Workout>, selected: List<Workout>): List<ExportRow> {
@@ -108,6 +108,6 @@ object WorkoutAnnotations {
         val context=known.filter {it.id !in selectedIds}.map { ExportRow(it.startMillis,"activity_context","workout_start",
             durationMin=(it.endMillis-it.startMillis)/60_000.0,markerType=it.id,
             detail="${it.sport}: known archived activity used to exclude confounded response windows; detailed FIT stream not selected.") }
-        return (events+context+rows(known.filter {it.id !in selectedIds})).distinctBy {it.source+it.identity()}
+        return (events+context+rows(known.filter {it.id !in selectedIds})).distinctRows()
     }
 }

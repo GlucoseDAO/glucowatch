@@ -6,11 +6,11 @@
 | | |
 |---|---|
 | In use | 3.6.0, on main since the trial merge `74a92c7`, first released in [0.1.47](https://github.com/GlucoseDAO/glucowatch/releases/tag/v0.1.47) (2026-12-26) |
-| Where | `phone/build.gradle.kts` (`implementation`; line 122 at the `v0.1.52` tag), added in `fe62d1a` (2026-12-24) |
+| Where | `phone/build.gradle.kts` (`implementation`; line 122 at the `v0.1.53` tag), added in `fe62d1a` (2026-12-24) |
 | Decision | Anton approved ZXing over an encoder of our own, 2026-12-24 (Zulip 654511306), and confirmed it for main on 2026-12-25 |
 | Read mark | 3.6.0, opened at the version in use with no backlog (2026-12-24) |
 | Newest published | 3.6.0, 2026-12-19 (Maven Central, read 2026-12-26) |
-| Last checked | 2026-12-30, at the `v0.1.52` tag check (still 3.6.0) |
+| Last checked | 2027-01-01, at the `v0.1.53` tag check (still 3.6.0) |
 
 ## Upkeep (read 2026-12-24)
 
