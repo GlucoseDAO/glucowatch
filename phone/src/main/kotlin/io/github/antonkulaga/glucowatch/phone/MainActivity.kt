@@ -1261,11 +1261,11 @@ open class MainActivity : Activity() {
             if (ReportMaker.holds(session)) ExportDiagnostics.event(this, "report_went_on_without_its_screen")
             val files = ReportMaker.make(session, ::progress) { makeHistoryFiles(plan, useCache) }.getOrThrow()
             if (files == null) { ReportMaker.fetched(session); if (!validPlan(plan)) stopChanged(plan) else historyStatus?.text = "Downloads kept. Tap Make report to try again."; return }
-            if (!validPlan(plan)) { ReportMaker.fetched(session); stopChanged(plan); return }
+            // The accounts were the same when the files went to Downloads, and a file that is there is told.
+            if (files.saved.isEmpty() && !validPlan(plan)) { ReportMaker.fetched(session); stopChanged(plan); return }
             made = true
             pendingArtifacts.clear(); savedArtifacts.clear(); customSavedUris.clear()
-            // One of two may be saved already, when the screen closed between them.
-            pendingArtifacts.addAll(files.artifacts.filter { it.file.isFile }); pendingExportNote = files.note
+            savedArtifacts.addAll(files.saved); pendingArtifacts.addAll(files.refused); pendingExportNote = files.note
             saveNextArtifact()
             ReportMaker.fetched(session)
         } catch (e: CancellationException) { closing = true; ExportDiagnostics.event(this, "screen_closed_report_goes_on"); throw e }
@@ -1293,7 +1293,8 @@ open class MainActivity : Activity() {
         }
     }
 
-    private class MadeFiles(val artifacts: List<ExportArtifact>, val note: String)
+    /** What is in Downloads already, and what Downloads refused: for those the screen asks for a place. */
+    private class MadeFiles(val saved: List<Pair<android.net.Uri, ExportArtifact>>, val refused: List<ExportArtifact>, val note: String)
 
     /**
      * The files of [plan], or null when its accounts changed. Runs in [ReportMaker], so this screen may be closed before it ends: nothing here
@@ -1387,7 +1388,8 @@ open class MainActivity : Activity() {
                 failWriting = null; store.save(store.load().copy(carelinkUsername = name)); ExportDiagnostics.event(this, "write_failed_for_test"); throw java.io.IOException("Invented failure")
             }
             if (!validPlan(plan)) return null
-            return MadeFiles(artifacts, listOf(coverage, others).filter { it.isNotEmpty() }.joinToString("\n"))
+            val (saved, refused) = publish(artifacts)
+            return MadeFiles(saved, refused, listOf(coverage, others).filter { it.isNotEmpty() }.joinToString("\n"))
         } catch (e: CancellationException) { throw e }
         // Written here: the screen that asked may be gone.
         catch (e: Exception) { ExportDiagnostics.event(this, "failed", error = e); throw e }
@@ -1442,27 +1444,32 @@ open class MainActivity : Activity() {
             }.show()
     }
 
-    private suspend fun saveNextArtifact() {
-        while (pendingArtifacts.isNotEmpty()) {
-            val artifact = pendingArtifacts.first()
+    /** Puts each file into Downloads once, as part of the making: a screen built anew meanwhile neither copies one again nor loses its address. */
+    private suspend fun publish(artifacts: List<ExportArtifact>): Pair<List<Pair<android.net.Uri, ExportArtifact>>, List<ExportArtifact>> {
+        val saved = mutableListOf<Pair<android.net.Uri, ExportArtifact>>(); val refused = mutableListOf<ExportArtifact>()
+        for (artifact in artifacts) {
             ExportDiagnostics.event(this, "saving_${if (artifact.mime == "application/pdf") "pdf" else "csv"}", bytes = artifact.file.length())
-            val uri = try { withContext(Dispatchers.IO) {
+            try { withContext(Dispatchers.IO) {
                 // Development: a test sends the CSV to the save dialog, as a phone whose Downloads refuses it would.
                 if (BuildConfig.DEBUG && artifact.mime == "text/csv" && intent.getBooleanExtra("debugSaveDialog", false)) error("test")
-                ReportFiles.publishFile(this@MainActivity, artifact.name, artifact.mime, artifact.file, ReportFiles.exports(artifact.mime)).also { artifact.file.delete() }
+                saved += ReportFiles.publishFile(this@MainActivity, artifact.name, artifact.mime, artifact.file, ReportFiles.exports(artifact.mime)) to artifact
+                artifact.file.delete()
+                // Development: time for a test to close the screen between a file's saving and the word of it.
+                if (BuildConfig.DEBUG && intent.getBooleanExtra("debugSavePause", false)) delay(20_000)
             } } catch (error: CancellationException) { throw error }
-            catch (e: Exception) {
-                ExportDiagnostics.event(this, "downloads_refused_asking_where_to_save", error = e)
-                askWhereToSave(artifact)
-                return
-            }
-            pendingArtifacts.removeFirst(); savedArtifacts += uri to artifact
+            catch (e: Exception) { ExportDiagnostics.event(this, "downloads_refused_asking_where_to_save", error = e); refused += artifact }
         }
+        return saved to refused
+    }
+
+    /** Asks for a place for the next file that has none, or tells what is saved. */
+    private fun saveNextArtifact() {
+        pendingArtifacts.firstOrNull()?.let { askWhereToSave(it); return }
         ExportDiagnostics.event(this, "saved")
         // After a restart no export window is open to end the session as it closes.
         historyDialog?.dismiss() ?: historyStore.clear()
         exportOut.deleteRecursively()
-        val files = savedArtifacts.toList()
+        val files = savedArtifacts.sortedBy { (_, it) -> it.mime }
         val message = pendingExportNote + "\n\n" + files.joinToString("\n") { (uri, artifact) ->
             val name = ReportFiles.name(this, uri) ?: artifact.name
             if (uri in customSavedUris) "Selected location: $name"
