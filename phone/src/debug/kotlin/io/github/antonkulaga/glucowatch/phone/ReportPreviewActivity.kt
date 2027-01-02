@@ -31,6 +31,12 @@ class ReportPreviewActivity : Activity() {
                     runOnUiThread {label.text="Folder and response checks passed."}
                     return@Thread
                 }
+                if(intent.getBooleanExtra("pages",false)) {
+                    val sample=ReportSampleData.week(cacheDir.resolve("sample-photos").listFiles().orEmpty().sortedBy {it.name})
+                    cacheDir.resolve("pages.pdf").writeBytes(ReportPdf.render(sample.report,body=sample.body,mark="Not real data: invented"))
+                    runOnUiThread {label.text="Pages ready."}
+                    return@Thread
+                }
                 if(intent.getBooleanExtra("heart_food",false)) {
                     // One invented day with everything the report can hold; photos are pushed to the cache by the script.
                     val sample=ReportSampleData.build(cacheDir.resolve("sample-photos").listFiles().orEmpty().sortedBy {it.name})

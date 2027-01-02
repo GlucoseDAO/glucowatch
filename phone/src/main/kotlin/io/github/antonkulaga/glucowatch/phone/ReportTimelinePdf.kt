@@ -19,6 +19,14 @@ internal class ReportTimelinePdf(val report: GlucoseReport, val generated: Long,
     private val timelines by lazy { report.days.associate { it.date to ReportDayTimeline.build(report, it.date, generated) } }
     private val meals = ReportMeal.read(report.events)
     private val dayColors = listOf(Color.BLACK, 0xFF5E5E5E.toInt(), 0xFF2E6D28.toInt(), 0xFF8D7512.toInt(), 0xFF713B78.toInt(), 0xFFA44F27.toInt(), 0xFF497E93.toInt())
+    /** The place of a day in its week's overlay, which gives it a colour and a dash pattern. */
+    private fun place(date: LocalDate) = report.days.indexOfFirst { it.date == date }.coerceAtLeast(0) % 7
+    /** The top of each page of one day, in the day's own colour and dashes of the overlay. */
+    fun strip(c: Canvas, date: LocalDate) {
+        val i = place(date); c.drawRect(0f, 0f, ReportStyle.WIDTH.toFloat(), 13f, paint(dayColors[i], alpha = 48))
+        c.drawLine(0f, 6.5f, ReportStyle.WIDTH.toFloat(), 6.5f, paint(dayColors[i], alpha = 190).apply { style = Paint.Style.STROKE; strokeWidth = 2.2f
+            if (i > 0) pathEffect = DashPathEffect(floatArrayOf((2f + i) * 3, (1.5f + i % 2) * 3), 0f) })
+    }
     private val left = 60f; private val right = 490f; private val width = right - left
     private fun paint(color: Int = Color.BLACK, size: Float = 8f, bold: Boolean = false, alpha: Int = 255) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color; this.alpha = alpha; textSize = size; typeface = Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
@@ -139,7 +147,7 @@ internal class ReportTimelinePdf(val report: GlucoseReport, val generated: Long,
         if (ranges.all { it == null }) text(c, left + 8, top + height / 2, "Hourly data unavailable", color = ReportStyle.GREY)
     }
 
-    fun daily(c: Canvas, d: ReportDay) {
+    fun daily(c: Canvas, d: ReportDay, heart: List<HeartSample> = emptyList()) {
         val activities = ReportExercise.onDay(workouts, d.date, zone)
         val active = activities.isNotEmpty()
         val timeline = timelines.getValue(d.date)
@@ -148,7 +156,10 @@ internal class ReportTimelinePdf(val report: GlucoseReport, val generated: Long,
         val values = (if (sensor) listOf("Mean glucose" to "${fmt(d.mean, 0)} mg/dL", "In range" to "${fmt(d.inRangePercent)}%") else emptyList()) +
             (if (pump) listOf("Recorded bolus" to if (hasPump) "${fmt(d.bolusU, 2)} U" else "--") else emptyList()) + listOf("Logged food" to "${fmt(food.sumOf { it.grams }, 0)} g")
         values.forEachIndexed { i, (name, value) -> val xx = 22 + i * 568f / values.size; text(c, xx, 108f, name, 7f, bold = true); text(c, xx, 126f, value, 13f, bold = true) }
-        if (sensor) glucose(c, listOf(d.date), 155f, if (!pump) 400f else if (active) 110f else 150f, false)
+        val beats = sensor && heart.isNotEmpty()
+        val height = (if (!pump) 400f else if (active) 110f else 150f) - if (beats) 38f else 0f
+        if (sensor) glucose(c, listOf(d.date), 155f, height, false)
+        if (beats) ReportHeartStrip.draw(c, heart, start(d.date), start(d.date.plusDays(1)), RectF(left, 155f + height + 23, right, 155f + height + 43), false)
         if (pump) {
             val top = if (!sensor) 210f else if (active) 320f else 360f
             ReportInsulinPdf.draw(c, zone, start(d.date), start(d.date.plusDays(1)), top, if (active) 95f else 125f, report.events, timeline.estimate,workouts=workouts)

@@ -20,7 +20,7 @@ internal class ReportBodyPdf(private val report: GlucoseReport, private val body
     private val left = 60f; private val right = 560f
     private val clock = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
     // PdfDocument keeps every picture until the file is written: a long report prints them smaller.
-    private val pixels = if (report.days.size > 14) 220 else 480
+    private val pixels = if (report.days.size > 14) 160 else 300
     private val hearts by lazy { body.heart.groupBy { day(it.timeMillis) } }
     private val meals by lazy { body.meals.sortedBy { it.timeMillis }.groupBy { day(it.timeMillis) } }
     private val glucose by lazy { report.readings.groupBy { day(it.timeMillis) } }
@@ -31,15 +31,13 @@ internal class ReportBodyPdf(private val report: GlucoseReport, private val body
     private fun text(c: Canvas, x: Float, y: Float, s: String, size: Float = 8f, bold: Boolean = false, color: Int = Color.BLACK) = c.drawText(s, x, y, paint(color, size, bold))
     private fun amount(v: Double) = String.format(Locale.US, if (v % 1 == 0.0) "%.0f" else "%.1f", v)
 
+    fun heart(date: LocalDate): List<HeartSample> = hearts[date].orEmpty()
     fun of(date: LocalDate): List<(Canvas) -> Unit> {
         val heart = hearts[date].orEmpty(); val food = meals[date].orEmpty()
         if (heart.isEmpty() && food.isEmpty()) return emptyList()
-        val first = food.take(3); val rest = food.drop(3).chunked(6)
-        return listOf<(Canvas) -> Unit>({ c -> curves(c, date, heart, food); cards(c, 408f, first) }) + rest.map { chunk -> { c: Canvas -> cards(c, 120f, chunk) } }
+        val first = food.take(FIRST); val rest = food.drop(FIRST).chunked(NEXT)
+        return listOf<(Canvas) -> Unit>({ c -> curves(c, date, heart, food); cards(c, 322f, first) }) + rest.map { chunk -> { c: Canvas -> cards(c, 120f, chunk) } }
     }
-
-    /** A watch measures every minute or every ten: a gap is a wait over twice the day's usual one, and is left open. */
-    private fun spacing(heart: List<HeartSample>): Long = heart.zipWithNext { a, b -> b.timeMillis - a.timeMillis }.sorted().let { if (it.isEmpty()) 60_000L else it[it.size / 2] } * 2
 
     private fun curves(c: Canvas, date: LocalDate, heart: List<HeartSample>, food: List<ReportMealDetail>) {
         val from = date.atStartOfDay(zone).toInstant().toEpochMilli(); val until = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
@@ -57,34 +55,43 @@ internal class ReportBodyPdf(private val report: GlucoseReport, private val body
             if (points.isEmpty()) text(c, left + 8, top + height / 2, empty, color = ReportStyle.GREY)
             (0..24 step 3).forEach { h -> val t = from + (until - from) * h / 24; text(c, x(t) - 7, top + height + 11, if (h == 24) "24:00" else clock.format(Instant.ofEpochMilli(t)), 6.5f) }
         }
-        panel(125f, 100f, "Glucose", "mg/dL. Grey lines: meals logged on this phone, numbered as below", 40.0, 300.0, listOf(70, 180, 300), Color.BLACK,
+        // The sensor's whole scale, as on the day's first page: a day over 300 was cut flat (Livia, 2027-01-02).
+        panel(125f, 100f, "Glucose", "mg/dL. Grey lines: meals logged on this phone, numbered as below", 40.0, 400.0, listOf(70, 180, 300, 400), Color.BLACK,
             glucose[date].orEmpty().map { it.timeMillis to it.mgdl.toDouble() }, 900_000L, "No sensor readings on this day.")
-        food.forEachIndexed { i, m -> text(c, x(m.timeMillis) + 2, 132f, "${i + 1}", 7f, true) }
-        val values = heart.map { it.bpm }
-        val note = if (values.isEmpty()) "" else "beats per minute, averaged by the minute. Lowest ${values.min()}, average ${Math.round(values.average())}, highest ${values.max()}; measured in ${values.size} of ${(until - from) / 60_000} minutes"
-        val top = maxOf(160, ((values.maxOrNull() ?: 0) + 19) / 20 * 20)
-        panel(270f, 90f, "Heart rate", note, 40.0, top.toDouble(), listOf(40, 80, 120, top).distinct(), ReportStyle.HEART, heart.map { it.timeMillis to it.bpm.toDouble() }, spacing(heart), "No heart rate stored for this day.")
+        // Meals some minutes apart: each number below the one before, or they lie on each other.
+        var before = -99f; var step = 0
+        food.forEachIndexed { i, m -> val at = x(m.timeMillis); step = if (at - before < 12f) step + 1 else 0; before = at; text(c, at + 2, 132f + step % 6 * 8, "${i + 1}", 7f, true) }
+        ReportHeartStrip.draw(c, heart, from, until, RectF(left, 262f, right, 290f), true)
+        food.forEach { m -> c.drawLine(x(m.timeMillis), 262f, x(m.timeMillis), 290f, paint(ReportStyle.GREY).apply { strokeWidth = .7f }) }
     }
 
+    /** Two meals beside each other, read from left to right, each with a small photo. */
     private fun cards(c: Canvas, top: Float, food: List<ReportMealDetail>) {
-        food.forEachIndexed { row, meal ->
-            val y = top + row * 104f; val number = meals.getValue(day(meal.timeMillis)).indexOf(meal) + 1
-            c.drawLine(22f, y, 590f, y, paint(ReportStyle.GRID))
-            val box = RectF(22f, y + 8, 134f, y + 96)
+        food.forEachIndexed { place, meal ->
+            val x = if (place % 2 == 0) 22f else 312f; val y = top + place / 2 * ROW; val number = meals.getValue(day(meal.timeMillis)).indexOf(meal) + 1
+            c.drawLine(x, y, x + CARD, y, paint(ReportStyle.GRID))
+            val box = RectF(x, y + 6, x + 56f, y + 50)
             val picture = meal.photos.firstOrNull()?.let(::load)
-            if (picture == null) text(c, 50f, y + 54, "No photo", 8f, color = ReportStyle.GREY) else {
+            if (picture == null) text(c, x + 12, y + 30, "No photo", 7f, color = ReportStyle.GREY) else {
                 val scale = minOf(box.width() / picture.width, box.height() / picture.height); val w = picture.width * scale; val h = picture.height * scale
                 c.drawBitmap(picture, null, RectF(box.centerX() - w / 2, box.centerY() - h / 2, box.centerX() + w / 2, box.centerY() + h / 2), paint())
             }
-            fun fit(s: String, size: Float, bold: Boolean = false): String { val p = paint(size = size, bold = bold); return if (p.measureText(s) <= 440f) s else s.take(p.breakText(s, true, 430f, null)).trimEnd() + "…" }
-            var at = y + 20
-            text(c, 146f, at, fit("$number. ${clock.format(Instant.ofEpochMilli(meal.timeMillis))}  ${meal.name.ifEmpty { "Meal" }}", 10.5f, true), 10.5f, true); at += 17
-            text(c, 146f, at, if (meal.carbs > 0) "Carbohydrates ${amount(meal.carbs)} g: ${meal.origin.words}" else "No carbohydrates entered", 9.5f); at += 14
+            val from = x + 64; val wide = CARD - 64
+            /** [s] in at most [most] lines, the last one cut with an ellipsis. */
+            fun lines(s: String, size: Float, bold: Boolean, most: Int): List<String> { val p = paint(size = size, bold = bold); val out = ArrayList<String>(); var left = s
+                while (left.isNotEmpty() && out.size < most) { val n = p.breakText(left, true, wide, null)
+                    if (n >= left.length) { out += left; left = "" } else if (out.size == most - 1) { out += left.take(p.breakText(left, true, wide - p.measureText("…"), null)).trimEnd() + "…"; left = "" }
+                    else { val cut = left.lastIndexOf(' ', n).takeIf { it > 0 } ?: n; out += left.take(cut); left = left.drop(cut).trimStart() } }
+                return out }
+            var at = y + 14
+            fun say(s: String, size: Float, bold: Boolean = false, color: Int = Color.BLACK, most: Int = 1) = lines(s, size, bold, most).forEach { text(c, from, at, it, size, bold, color); at += size + 2.2f }
+            say("$number. ${clock.format(Instant.ofEpochMilli(meal.timeMillis))}  ${meal.name.ifEmpty { "Meal" }}", 8.5f, true, most = 2)
+            say(if (meal.carbs > 0) "Carbohydrates ${amount(meal.carbs)} g: ${meal.origin.words}" else "No carbohydrates entered", 7.5f)
             val parts = listOfNotNull(meal.fat?.let { "fat ${amount(it)} g" }, meal.protein?.let { "protein ${amount(it)} g" }, meal.kcal?.let { "energy ${amount(it)} kcal" }, meal.mass?.let { "weight ${amount(it)} g" })
-            if (parts.isNotEmpty()) { text(c, 146f, at, parts.joinToString(", ").replaceFirstChar { it.uppercase() }, 8.5f); at += 13 }
-            if (meal.estimate.isNotEmpty()) { text(c, 146f, at, fit("Models said: ${meal.estimate}", 7.5f), 7.5f, color = ReportStyle.GREY); at += 12 }
-            if (meal.note.isNotEmpty()) { text(c, 146f, at, fit("Note: ${meal.note}", 8f), 8f); at += 12 }
-            if (meal.photos.size > 1) text(c, 146f, at, "${meal.photos.size} photos on the phone, the first is shown", 7f, color = ReportStyle.GREY)
+            if (parts.isNotEmpty()) say(parts.joinToString(", ").replaceFirstChar { it.uppercase() }, 7f)
+            if (meal.estimate.isNotEmpty()) say("Models said: ${meal.estimate}", 6.5f, color = ReportStyle.GREY)
+            if (meal.note.isNotEmpty()) say("Note: ${meal.note}", 7f)
+            if (meal.photos.size > 1) say("${meal.photos.size} photos on the phone, the first is shown", 6.5f, color = ReportStyle.GREY)
         }
     }
 
@@ -96,4 +103,6 @@ internal class ReportBodyPdf(private val report: GlucoseReport, private val body
         val scale = pixels.toFloat() / maxOf(full.width, full.height)
         return if (scale >= 1f) full else Bitmap.createScaledBitmap(full, (full.width * scale).toInt().coerceAtLeast(1), (full.height * scale).toInt().coerceAtLeast(1), true)
     }
+
+    private companion object { const val CARD = 278f; const val ROW = 78f; const val FIRST = 10; const val NEXT = 16 }
 }

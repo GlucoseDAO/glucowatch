@@ -46,4 +46,18 @@ internal object ReportSampleData {
         val window = ExportWindow(LatestDevice.MINIMED_PUMP, day, day, day, day, allowIncomplete = true)
         return Sample(GlucoseReport.build(readings, treatments, "Dexcom Clarity", ZoneOffset.UTC, at(23, 59) + 59_000, window, rows), ReportBody(heart, meals))
     }
+
+    /** Eight such days, for the pages that need more than one: the last goes over 300 and has six meals, three of them within minutes. */
+    fun week(photos: List<File>): Sample {
+        val one = build(photos); val last = one.report.days.single().date; val long = 86_400_000L
+        val readings = (0..7).flatMap { d -> one.report.readings.map { it.copy(timeMillis = it.timeMillis - d * long, mgdl = if (d == 0) (112 + (it.mgdl - 112) * 2.9).toInt().coerceIn(45, 390) else (118 + (it.mgdl - 112) * (.5 + d * .12)).toInt()) } }.sortedBy { it.timeMillis }
+        val rows = (0..7).flatMap { d -> one.report.events.filter { it.kind != ExportRow.KIND_GLUCOSE }.map { it.copy(timeMillis = it.timeMillis - d * long, bolusId = it.bolusId?.let { id -> "$d$id" }) } } +
+            readings.map { ExportRow(it.timeMillis, ExportRow.SOURCE_DEXCOM_CLARITY, ExportRow.KIND_GLUCOSE, glucoseMgdl = it.mgdl) }
+        val lunch = one.body.meals.sortedBy { it.timeMillis }[2]
+        val meals = one.body.meals + lunch.copy(timeMillis = lunch.timeMillis + 6 * 60_000, name = "A long name of a meal as the photo model writes it, with sauce, bread and a salad 150 g") 
+        val zero = last.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
+        val window = ExportWindow(LatestDevice.MINIMED_PUMP, last.minusDays(7), last.minusDays(7), last, last, allowIncomplete = true)
+        val treatments = rows.filter { it.kind == ExportRow.KIND_BOLUS }.map { Treatment(it.timeMillis, insulin = it.insulinU ?: 0.0) }
+        return Sample(GlucoseReport.build(readings, treatments, "Dexcom Clarity", ZoneOffset.UTC, zero + long - 1000, window, rows.sortedBy { it.timeMillis }), ReportBody(one.body.heart, meals.sortedBy { it.timeMillis }))
+    }
 }

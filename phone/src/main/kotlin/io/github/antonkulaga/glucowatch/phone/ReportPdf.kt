@@ -86,7 +86,7 @@ object ReportPdf {
             }
             report.days.asReversed().forEachIndexed { n, day ->
                 pages += { onDay(n + 1, report.days.size); daily(it, day) }
-                pages += bodyPages.of(day.date).map { draw -> { c: Canvas -> title(c, DateTimeFormatter.ofPattern("EEEE d MMMM yyyy").format(day.date), "Heart rate and meals"); draw(c) } }
+                pages += bodyPages.of(day.date).map { draw -> { c: Canvas -> title(c, dayTitle(day.date), "Heart rate and meals"); timeline.strip(c, day.date); draw(c) } }
                 // Cross-midnight activities appear clipped after each affected day.
                 ReportExercise.onDay(workouts, day.date, model.zone).forEach { workout ->
                     pages += WorkoutReportPdf.pages(workout, report.readings, report.events, model.zone, zoneBoundaries,
@@ -364,9 +364,11 @@ object ReportPdf {
             title(c, "Overlay", "${days.first().date} - ${days.last().date}")
             timeline.overlay(c, days)
         }
+        fun dayTitle(day: LocalDate): String = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy").format(day)
         fun daily(c: Canvas, day: ReportDay) {
-            title(c, "Daily", day.label)
-            timeline.daily(c, day)
+            title(c, dayTitle(day.date))
+            timeline.strip(c, day.date)
+            timeline.daily(c, day, bodyPages.heart(day.date))
         }
 
         fun table(c: Canvas, top: Float, headers: List<String>, rows: List<List<String>>, widths: List<Float>, size: Float = 8f, x: Float = left, rowHeight: Float = 24f, singleLine: Boolean = false): Float {
@@ -418,6 +420,8 @@ object ReportPdf {
                     if (days.any { model.onlyBasalRates(start(it.date), start(it.date.plusDays(1))) }) " Where it has basal rates instead, basal can only be estimated from them." else "", 8.5f)
             paragraph(c, 670f, "* A basal plan is reconstructed rate x exact interval duration, including temporary settings and suspension. It is not measured delivery. Missing basal doses stay unavailable; rates are never added to recorded dose totals.", 8.5f)
         }
+        /** As on the Overview: the sample SD over the mean. Not known with fewer than two readings. */
+        fun cv(points: List<GlucoseReading>): Double? = points.takeIf { it.size > 1 }?.map { it.mgdl.toDouble() }?.let { v -> val mean = v.average(); 100 * kotlin.math.sqrt(v.sumOf { (it - mean) * (it - mean) } / (v.size - 1)) / mean }
         fun compare(c: Canvas) {
             title(c, "Compare", "How glucose changed within your selected interval")
             paragraph(c,105f,"The selected days are split into an earlier half and a later half. With an odd number of days, the earlier half has one extra day. This compares two parts of this export; it does not fetch a previous period.",8.5f)
@@ -431,7 +435,7 @@ object ReportPdf {
                 val ranges=points.fold(RangeCounts()) { a,p->a+RangeCounts.of(p.mgdl) }
                 val y=205f+i*215
                 text(c,left,y,"${if(i==0)"Earlier"else"Later"}: ${days.first().date} - ${days.last().date}",11f,true)
-                table(c,y+18,listOf("Mean glucose","Readings","In range"),listOf(listOf(if(points.isEmpty())"--"else"${fmt(points.map { it.mgdl }.average())} mg/dL","${points.size}","${pct(ranges.inRange,ranges.n)}%")),List(3){width/3},9f)
+                table(c,y+18,listOf("Mean glucose","In range","CV (steady: 36% or less)","Readings"),listOf(listOf(if(points.isEmpty())"--"else"${fmt(points.map { it.mgdl }.average())} mg/dL","${pct(ranges.inRange,ranges.n)}%",cv(points)?.let { "${fmt(it)}%" }?:"--","${points.size}")),List(4){width/4},9f)
                 var xx=left
                 listOf(ranges.veryLow,ranges.low,ranges.inRange,ranges.high,ranges.veryHigh).forEachIndexed { j,count->val w=width*count/ranges.n.coerceAtLeast(1);rect(c,RectF(xx,y+94,xx+w,y+114),legend[j].second);xx+=w }
                 text(c,left,y+131,listOf(ranges.veryLow,ranges.low,ranges.inRange,ranges.high,ranges.veryHigh).mapIndexed { j,n->"${legend[j].first.substringAfter(' ')} ${pct(n,ranges.n)}%" }.joinToString("   /   "),7.5f)
@@ -441,10 +445,11 @@ object ReportPdf {
                 val earlier=groups[0];val later=groups[1]
                 val meanChange=later.map { it.mgdl }.average()-earlier.map { it.mgdl }.average()
                 val tirChange=100.0*later.count { it.mgdl in 70..180 }/later.size-100.0*earlier.count { it.mgdl in 70..180 }/earlier.size
+                val cvs=groups.map(::cv);val cvChange=if(cvs.all { it!=null }) cvs[1]!!-cvs[0]!! else null
                 text(c,left,622f,"Later minus earlier",10f,true)
-                paragraph(c,633f,"Mean glucose: ${if(meanChange>=0)"+"else""}${fmt(meanChange)} mg/dL. In-range share: ${if(tirChange>=0)"+"else""}${fmt(tirChange)} percentage points.",9f)
+                paragraph(c,633f,"Mean glucose: ${if(meanChange>=0)"+"else""}${fmt(meanChange)} mg/dL. In-range share: ${if(tirChange>=0)"+"else""}${fmt(tirChange)} percentage points. CV: ${cvChange?.let { (if(it>=0)"+"else"")+fmt(it)+" percentage points" }?:"not known"}.",9f)
             }
-            paragraph(c,679f,"Means and percentages weight every sensor sample equally, not every day equally. Different sample counts and gaps can affect the comparison. These descriptive changes do not explain their cause.",8f,color=ReportStyle.GREY)
+            paragraph(c,679f,"CV, the coefficient of variation, is the standard deviation as a share of the mean: how much glucose swings, whatever its level. Means and percentages weight every sensor sample equally, not every day equally. Different sample counts and gaps can affect the comparison. These descriptive changes do not explain their cause.",8f,color=ReportStyle.GREY)
         }
         fun definitions(c: Canvas) {
             title(c, "Report definitions", "Data and drawing rules")
