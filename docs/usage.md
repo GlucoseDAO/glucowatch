@@ -178,6 +178,37 @@ its host's server after **Start sharing**. See [solo and shared trials](trials.m
   Some manufacturers stop background services; see [known limits](phone-link.md#known-limits).
 - **Empty face:** install both the watch app and face, open the app once, then check complication providers.
 
+### Where your data is kept, and what you can delete
+
+GlucoPhone keeps your data in two places.
+
+- **Inside the app** (its private storage): your glucose and pump history, one file per day, and
+  your workouts, meals, doses and heart rate. The charts, the analysis and every report are made
+  from this. An update keeps it. Uninstalling the app, or **Clear storage** in Android's app
+  settings, deletes it.
+- **In your Downloads folder**, under `Download/GlucoPhone`:
+  - `Raw/Dexcom`, `Raw/Medtronic` and `Raw/Strava` hold the **originals**: the Clarity and CareLink
+    CSVs and the Strava files the app downloaded or you added. The app reads them into its history.
+    It cannot download an original again once the service no longer offers it.
+  - Reports (PDF) and exported CSV files. The app can make these again at any time while the
+    history is there, so you can delete them freely.
+
+The app never deletes a file in `Download/GlucoPhone` by itself, and uninstalling leaves them there.
+
+**When you can delete an original.** Open **About → Files & storage**, tap **Check the files now**, then
+**Show the files, to delete them yourself**, and tap a file. The app compares it with your history
+and tells you:
+
+- *Everything the app reads from it is in your history*: you can delete it, and your charts,
+  analysis and reports stay the same. The file may hold columns the app does not read; keep it
+  if you want those for another program.
+- *It could not be compared with your history*, or *This workout is not in the app*: keep it.
+  What is only in that file would be gone.
+- *Your history changed since the check*: check again before deleting.
+
+A deleted file cannot be brought back. If you may ever reinstall the app or move to a new phone,
+keep the originals: after a reinstall, choosing the folder again in **Files & storage** reads them back into your history.
+
 ### The refresh logs on the watch and the phone
 
 From version 0.1.45 the watch keeps a log of its refreshes. It writes one line each time a refresh runs and adds no
