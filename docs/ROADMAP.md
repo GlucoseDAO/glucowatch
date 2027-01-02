@@ -408,7 +408,7 @@ when sent, so the person can open them. CSV stays only for the person: the repor
 
 ## RM47 — The 30-day report still runs out of memory in 0.1.53 (2027-01-02, Livia's logs, 658010900)
 
-**State:** built and astra-reviewed on `fix/report-memory`; 0.1.54 built, signed and tested on emulators (30 days: 56 MB at most; 90 days, 645,000 invented rows: about 100 MB under 256 MB, 95 MB under 192 MB), not published: waits for Livia's or Anton's word (the builder, 658057394, 658068144; ask 658013189). Her exact failure was not reproduced; her next export log counts rows by kind.
+**State:** planned in 0.1.54: built and astra-reviewed on `fix/report-memory`; 0.1.54 built, signed and tested on emulators (30 days: 56 MB at most; 90 days, 645,000 invented rows: about 100 MB under 256 MB, 95 MB under 192 MB), not published: waits for Livia's or Anton's word (the builder, 658057394, 658068144; ask 658013189). Her exact failure was not reproduced; her next export log counts rows by kind.
 **Owner:** builder
 Livia's 0.1.53 export log (data/output/livia-logs/0.1.53, gitignored) shows two failed 30-day reports on 2 Jan:
 00:39 RO while writing the CSV, and 00:43 RO during insulin analysis, both `OutOfMemoryError` at 253–254 of 256 MB.
@@ -425,7 +425,7 @@ the CSV then each walk whole. The CSV is the only step already written day by da
 
 ## RM48 — A file saved through the manual picker survives the screen being recreated (2027-01-02, gluco-astra, 658050174)
 
-**State:** merged in 0058f6b (astra cleared c9f6f87, 658097429); ships in the release after 0.1.54. Open CSV in these cases is not yet checked.
+**State:** planned in 0.1.55: merged in 0058f6b (astra cleared c9f6f87, 658097429); ships in the release after 0.1.54. Open CSV in these cases is not yet checked.
 **Owner:** builder
 When Downloads refuses a report file, the fallback picker (`REQUEST_EXPORT` in `MainActivity`) copies it in the
 activity's scope and clears `pendingExport` before the copy, so a screen recreated during that copy can lose the file.
