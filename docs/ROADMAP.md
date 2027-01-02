@@ -425,7 +425,7 @@ the CSV then each walk whole. The CSV is the only step already written day by da
 
 ## RM48 — A file saved through the manual picker survives the screen being recreated (2027-01-02, gluco-astra, 658050174)
 
-**State:** unattended (after RM47)
+**State:** merged in 0058f6b (astra cleared c9f6f87, 658097429); ships in the release after 0.1.54. Open CSV in these cases is not yet checked.
 **Owner:** builder
 When Downloads refuses a report file, the fallback picker (`REQUEST_EXPORT` in `MainActivity`) copies it in the
 activity's scope and clears `pendingExport` before the copy, so a screen recreated during that copy can lose the file.
