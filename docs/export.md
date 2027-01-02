@@ -247,7 +247,8 @@ The report follows the reference's categories without claiming to be an official
 - Daily and hourly statistics: ranges, counts, extrema, mean, sample SD, quartiles, IQR and CV. Empty buckets are shown as unavailable.
 - Pump by day: every requested day, paginated; delivered basal pulses remain distinct from rates and temporary settings.
 - Daily pages: each selected day has aligned glucose, bolus and basal graphs. Food logs from pump and sensor are annotated with circles, grams and source instead of event tables. Exercise days add an HR/GAP graph, grey interval shading and enlarged activity detail pages. CSV retains all event fields.
-- Heart rate and meals: after each day with either, heart rate under glucose on one clock, then every meal logged on this phone with its first photo and food details.
+- Day pages: the date is the title of each, and a see-through band on top has the colour and dashes of that day in the overlay. The first page has glucose up to 400 mg/dL with heart rate as a low strip under it. The next one has the meals logged on this phone, two beside each other, with the first photo and the food details; each has the number of its circle on the glucose chart.
+- Compare: mean glucose, time in range and CV of the earlier and the later half of the interval, and the change.
 - Event categories: counts for all supplied categories, including unfamiliar markers.
 
 Sensor-only PDFs omit pump sections; pump-only PDFs omit glucose sections. No category or setting is fabricated when a portal has not supplied it. Insulin averages use requested calendar days, including days with no recorded data. Zero recorded units does not confirm zero delivery. Sensor coverage uses the requested time span up to generation time, not only the first and last sample. All report dates use the requested range.

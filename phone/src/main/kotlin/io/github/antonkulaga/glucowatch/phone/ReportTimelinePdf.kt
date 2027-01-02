@@ -21,11 +21,10 @@ internal class ReportTimelinePdf(val report: GlucoseReport, val generated: Long,
     private val dayColors = listOf(Color.BLACK, 0xFF5E5E5E.toInt(), 0xFF2E6D28.toInt(), 0xFF8D7512.toInt(), 0xFF713B78.toInt(), 0xFFA44F27.toInt(), 0xFF497E93.toInt())
     /** The place of a day in its week's overlay, which gives it a colour and a dash pattern. */
     private fun place(date: LocalDate) = report.days.indexOfFirst { it.date == date }.coerceAtLeast(0) % 7
-    /** The top of each page of one day, in the day's own colour and dashes of the overlay. */
+    /** The top of each page of one day: one band, see-through, in the day's own colour and dashes of the overlay. */
     fun strip(c: Canvas, date: LocalDate) {
-        val i = place(date); c.drawRect(0f, 0f, ReportStyle.WIDTH.toFloat(), 13f, paint(dayColors[i], alpha = 48))
-        c.drawLine(0f, 6.5f, ReportStyle.WIDTH.toFloat(), 6.5f, paint(dayColors[i], alpha = 190).apply { style = Paint.Style.STROKE; strokeWidth = 2.2f
-            if (i > 0) pathEffect = DashPathEffect(floatArrayOf((2f + i) * 3, (1.5f + i % 2) * 3), 0f) })
+        val i = place(date); c.drawLine(0f, 6.5f, ReportStyle.WIDTH.toFloat(), 6.5f, paint(dayColors[i], alpha = 80).apply { style = Paint.Style.STROKE; strokeWidth = 13f
+            if (i > 0) pathEffect = DashPathEffect(floatArrayOf((2f + i) * 6, (1.5f + i % 2) * 4), 0f) })
     }
     private val left = 60f; private val right = 490f; private val width = right - left
     private fun paint(color: Int = Color.BLACK, size: Float = 8f, bold: Boolean = false, alpha: Int = 255) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -75,8 +74,8 @@ internal class ReportTimelinePdf(val report: GlucoseReport, val generated: Long,
         }
     }
 
-    private fun glucose(c: Canvas, dates: List<LocalDate>, top: Float, height: Float, overlay: Boolean) {
-        heading(c, top - 14, "Glucose", note = if (overlay) "One trace per day" else "Food circles label grams and source (P pump / S sensor / app: logged on this phone)")
+    private fun glucose(c: Canvas, dates: List<LocalDate>, top: Float, height: Float, overlay: Boolean, logged: List<ReportMealDetail> = emptyList()) {
+        heading(c, top - 14, "Glucose", note = if (overlay) "One trace per day" else if (logged.isNotEmpty()) "Food circles: number of the meal on the next page, grams and source (P pump / S sensor / app: logged on this phone)" else "Food circles label grams and source (P pump / S sensor / app: logged on this phone)")
         fun y(v: Double) = top + height - ((v - 40) / 360).coerceIn(0.0, 1.0).toFloat() * height
         shade(c, dates, top, height)
         (50..400 step 50).forEach { v -> line(c, left, y(v.toDouble()), right, y(v.toDouble())); text(c, right + 3, y(v.toDouble()) + 2, "$v", 6f, ReportStyle.GREY) }
@@ -88,7 +87,11 @@ internal class ReportTimelinePdf(val report: GlucoseReport, val generated: Long,
             val path = Path(); var previous: Long? = null
             points.forEach { r -> val xx = x(hour(r.timeMillis)); val yy = y(r.mgdl.toDouble()); if (previous == null || r.timeMillis - previous!! > 900_000) path.moveTo(xx, yy) else path.lineTo(xx, yy); previous = r.timeMillis }
             c.drawPath(path, paint(if (overlay) dayColors[i % 7] else Color.BLACK).apply { style = Paint.Style.STROKE; strokeWidth = .8f })
-            if (!overlay) ReportMealMarkers.draw(c, meals.filter { day(it.timeMillis) == date }, points, RectF(left, top, right, top + height), { x(hour(it)) }, ::y)
+            if (!overlay) {
+                // A meal logged without carbohydrates is on the next page too, so it has its place here.
+                val shown = meals.filter { day(it.timeMillis) == date }; val plain = logged.filter { m -> m.carbs <= 0 && shown.none { it.timeMillis == m.timeMillis } }.map { it.timeMillis }.distinct()
+                ReportMealMarkers.draw(c, (shown + plain.map { ReportMeal(it, 0.0, setOf(ReportBody.PHONE_LOG)) }).sortedBy { it.timeMillis }, points, RectF(left, top, right, top + height), { x(hour(it)) }, ::y) { meal -> ReportMealMarkers.numbers(meal, logged) }
+            }
             if (points.isEmpty() && !overlay) text(c, left + 8, top + 20, "No sensor samples for this day.", color = ReportStyle.GREY)
         }
         labelTimes(c, top + height + 16); text(c, right + 3, top + height + 11, "mg/dL", 6f, ReportStyle.GREY)
@@ -147,7 +150,7 @@ internal class ReportTimelinePdf(val report: GlucoseReport, val generated: Long,
         if (ranges.all { it == null }) text(c, left + 8, top + height / 2, "Hourly data unavailable", color = ReportStyle.GREY)
     }
 
-    fun daily(c: Canvas, d: ReportDay, heart: List<HeartSample> = emptyList()) {
+    fun daily(c: Canvas, d: ReportDay, heart: List<HeartSample> = emptyList(), logged: List<ReportMealDetail> = emptyList()) {
         val activities = ReportExercise.onDay(workouts, d.date, zone)
         val active = activities.isNotEmpty()
         val timeline = timelines.getValue(d.date)
@@ -158,8 +161,8 @@ internal class ReportTimelinePdf(val report: GlucoseReport, val generated: Long,
         values.forEachIndexed { i, (name, value) -> val xx = 22 + i * 568f / values.size; text(c, xx, 108f, name, 7f, bold = true); text(c, xx, 126f, value, 13f, bold = true) }
         val beats = sensor && heart.isNotEmpty()
         val height = (if (!pump) 400f else if (active) 110f else 150f) - (if (!beats) 0f else if (active && pump) 30f else 40f)
-        if (sensor) glucose(c, listOf(d.date), 155f, height, false)
-        if (beats) ReportHeartStrip.draw(c, heart, start(d.date), start(d.date.plusDays(1)), RectF(left, 155f + height + 31, right, 155f + height + 49), false)
+        if (sensor) glucose(c, listOf(d.date), 155f, height, false, logged)
+        if (beats) ReportHeartStrip.draw(c, heart, start(d.date), start(d.date.plusDays(1)), RectF(left, 155f + height + 31, right, 155f + height + 49))
         if (pump) {
             val top = if (!sensor) 210f else if (active) 320f else 360f
             ReportInsulinPdf.draw(c, zone, start(d.date), start(d.date.plusDays(1)), top, if (active) 95f else 125f, report.events, timeline.estimate,workouts=workouts)
@@ -195,14 +198,18 @@ internal class ReportTimelinePdf(val report: GlucoseReport, val generated: Long,
 
 /** Meal symbols are annotations, never a made-up glucose reading or an extra event chart. */
 internal object ReportMealMarkers {
+    /** Which meals of the day's list a circle stands for, counted from 1: those of its moment and grams. Circles of a pump or a sensor alone have none. */
+    fun numbers(meal: ReportMeal, logged: List<ReportMealDetail>): List<Int> = if (ReportBody.PHONE_LOG !in meal.sources) emptyList() else
+        logged.indices.filter { logged[it].timeMillis == meal.timeMillis && maxOf(logged[it].carbs, 0.0) == meal.grams }.map { it + 1 }
+
     fun draw(c: Canvas, meals: List<ReportMeal>, glucose: List<GlucoseReading>, bounds: RectF,
-             x: (Long) -> Float, y: (Double) -> Float) {
+             x: (Long) -> Float, y: (Double) -> Float, number: (ReportMeal) -> List<Int> = { emptyList() }) {
         val occupied = mutableListOf<RectF>()
         meals.forEach { meal ->
             val xx = x(meal.timeMillis).coerceIn(bounds.left + 3, bounds.right - 3)
             val nearest = glucose.minByOrNull { abs(it.timeMillis - meal.timeMillis) }?.takeIf { abs(it.timeMillis - meal.timeMillis) <= 900_000 }
             val yy = (nearest?.let { y(it.mgdl.toDouble()) } ?: (bounds.bottom - 8)).coerceIn(bounds.top + 10, bounds.bottom - 8)
-            val label = "${String.format(Locale.US, if (meal.grams % 1 == 0.0) "%.0f" else "%.1f", meal.grams)} g · ${meal.sourceLabel}"
+            val label = number(meal).let { if (it.isEmpty()) "" else it.joinToString(", ") + ". " } + if (meal.grams <= 0) "no carbs" else "${String.format(Locale.US, if (meal.grams % 1 == 0.0) "%.0f" else "%.1f", meal.grams)} g · ${meal.sourceLabel}"
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 6.5f; typeface = Typeface.create("sans-serif", Typeface.BOLD) }
             val w = p.measureText(label); val lx = (xx + 5).coerceIn(bounds.left, maxOf(bounds.left, bounds.right - w))
             val candidates = listOf(-10f, 13f, -22f, 25f, -34f, 37f).map { delta -> val base = (yy + delta).coerceIn(bounds.top + 8, bounds.bottom - 3); RectF(lx - 1, base - 7, lx + w + 1, base + 2) }

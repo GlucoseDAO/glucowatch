@@ -51,10 +51,14 @@ internal object ReportSampleData {
     fun week(photos: List<File>): Sample {
         val one = build(photos); val last = one.report.days.single().date; val long = 86_400_000L
         val readings = (0..7).flatMap { d -> one.report.readings.map { it.copy(timeMillis = it.timeMillis - d * long, mgdl = if (d == 0) (112 + (it.mgdl - 112) * 2.9).toInt().coerceIn(45, 390) else (118 + (it.mgdl - 112) * (.5 + d * .12)).toInt()) } }.sortedBy { it.timeMillis }
-        val rows = (0..7).flatMap { d -> one.report.events.filter { it.kind != ExportRow.KIND_GLUCOSE }.map { it.copy(timeMillis = it.timeMillis - d * long, bolusId = it.bolusId?.let { id -> "$d$id" }) } } +
+        val told = (0..7).flatMap { d -> one.report.events.filter { it.kind != ExportRow.KIND_GLUCOSE }.map { it.copy(timeMillis = it.timeMillis - d * long, bolusId = it.bolusId?.let { id -> "$d$id" }) } } +
             readings.map { ExportRow(it.timeMillis, ExportRow.SOURCE_DEXCOM_CLARITY, ExportRow.KIND_GLUCOSE, glucoseMgdl = it.mgdl) }
+        // A second lunch six minutes later, and a coffee without carbohydrates: in the list and in the chart's rows alike.
         val lunch = one.body.meals.sortedBy { it.timeMillis }[2]
-        val meals = one.body.meals + lunch.copy(timeMillis = lunch.timeMillis + 6 * 60_000, name = "A long name of a meal as the photo model writes it, with sauce, bread and a salad 150 g") 
+        val more = listOf(lunch.copy(timeMillis = lunch.timeMillis + 6 * 60_000, name = "A long name of a meal as the photo model writes it, with sauce, bread and a salad 150 g"),
+            lunch.copy(timeMillis = lunch.timeMillis + 100 * 60_000, carbs = 0.0, name = "Black coffee", fat = null, protein = null, kcal = null, mass = null, photos = emptyList(), estimate = "", note = ""))
+        val meals = one.body.meals + more + (1..7).flatMap { d -> one.body.meals.map { it.copy(timeMillis = it.timeMillis - d * long) } }
+        val rows = told.filter { it.kind != ExportRow.KIND_MEAL || it.source != ReportBody.PHONE_LOG } + meals.filter { it.carbs > 0 }.map { ExportRow(it.timeMillis, ReportBody.PHONE_LOG, ExportRow.KIND_MEAL, carbsG = it.carbs) }
         val zero = last.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
         val window = ExportWindow(LatestDevice.MINIMED_PUMP, last.minusDays(7), last.minusDays(7), last, last, allowIncomplete = true)
         val treatments = rows.filter { it.kind == ExportRow.KIND_BOLUS }.map { Treatment(it.timeMillis, insulin = it.insulinU ?: 0.0) }

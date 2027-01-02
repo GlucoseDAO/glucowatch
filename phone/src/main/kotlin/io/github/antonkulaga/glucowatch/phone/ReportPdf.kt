@@ -86,7 +86,7 @@ object ReportPdf {
             }
             report.days.asReversed().forEachIndexed { n, day ->
                 pages += { onDay(n + 1, report.days.size); daily(it, day) }
-                pages += bodyPages.of(day.date).map { draw -> { c: Canvas -> title(c, dayTitle(day.date), "Heart rate and meals"); timeline.strip(c, day.date); draw(c) } }
+                pages += bodyPages.of(day.date).map { draw -> { c: Canvas -> title(c, dayTitle(day.date), "Meals logged on this phone, numbered as on the glucose chart"); timeline.strip(c, day.date); draw(c) } }
                 // Cross-midnight activities appear clipped after each affected day.
                 ReportExercise.onDay(workouts, day.date, model.zone).forEach { workout ->
                     pages += WorkoutReportPdf.pages(workout, report.readings, report.events, model.zone, zoneBoundaries,
@@ -368,7 +368,7 @@ object ReportPdf {
         fun daily(c: Canvas, day: ReportDay) {
             title(c, dayTitle(day.date))
             timeline.strip(c, day.date)
-            timeline.daily(c, day, bodyPages.heart(day.date))
+            timeline.daily(c, day, bodyPages.heart(day.date), bodyPages.food(day.date))
         }
 
         fun table(c: Canvas, top: Float, headers: List<String>, rows: List<List<String>>, widths: List<Float>, size: Float = 8f, x: Float = left, rowHeight: Float = 24f, singleLine: Boolean = false): Float {
