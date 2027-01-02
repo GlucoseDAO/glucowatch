@@ -2143,3 +2143,32 @@ Nothing of mine is in review.
   `s_histbig.py`, `s_move.py` and `s_earlier-moved.py` belong to the dropped design. First build of the new design: jobs in `export-fail/hc1-list`.
 - **Then:** the other checks again (`s_folder`, `s_switch`, `s_whole`, `s_storage`, `s_restore`, `s_earlier.py`, the one for text), astra's review, the lead merges. After that the logs.
 - **Owed to Livia:** a picture of the Troubleshooting page with "How your data is stored, and which files you can delete", before it is built (658262945). The guide has the text (b63b834).
+
+## 2027-01-02, 15:00 CET: the 0.1.55 set (D66), each part on its own branch
+
+Livia decided one complete release (658275795, D66). It goes out only on a maintainer's word. Merges go through the lead after gluco-astra's review.
+
+| Part | Branch | State |
+|---|---|---|
+| History as Avro copies | `feat/history-avro` | On main (b4e9068) |
+| Insulin counted twice | `fix/one-clock` | Five review rounds, each a real dose lost. Rule now: same amount, within 2 s, and only against an order, never an end |
+| Time zone of imported files | `fix/phone-clock` (on one-clock) | Local only. Core passes; the emulator trip is being rerun for the day of travel |
+| Steps in the report | `fix/report-steps` | Pushed, review asked |
+| Empty CareLink sensor places | `fix/empty-slots` | Local only. One an hour stays; old ones go when a finished day is read |
+| Day pages, Compare page with CV | `feat/report-pages` | Draft for pictures. Livia judges first (D28) |
+| Skip the Dexcom download, which files can be deleted | `feat/skip-download` | Draft for pictures. Livia judges first (D28) |
+
+What was found:
+- **Zigzag.** A Dexcom file has local times and no zone, and it was read in the zone of the import. `FileClock` puts rows right at reading, after the track index
+  and the tombstones, by the phone's recorded offset or else the live readings. A pump's clock does not follow the phone, so its files are placed by doses alone.
+  `HistoryClock` connects it to the app; `PhoneZones` notes the offset at saves and on `TIMEZONE_CHANGED`, with no timer.
+- **Same readings three times.** Clarity, Share and the notification store one reading some seconds apart. `SensorReadings.once` counts it once in the report; the CSV keeps all.
+- **Steps.** With access granted through Health Connect's own screen (`pm grant` gives zero steps), 52 days at once failed with `TransactionTooLargeException`.
+  Likely the cause of Livia's refusal at 30 days, not confirmed.
+- **The mandatory Dexcom download** is the check for changed notes (`toDownload(notes = true)`), made even when every day is complete.
+- **Open:** the phone out of memory while answering the watch (0.1.53). The live cache is capped at 450,000 characters, so the empty places may not be the cause.
+
+Emulator scripts, in `$DATA_ROOT/jobs/export-fail/`: `s_dose`, `s_trip`, `s_steps` (needs the throwaway branch `tmp/steps-check`, never merged), `s_tidy`, `s_pages`, `s_skip`.
+Stored rows made by a script must be written without a space after the colon, as the app writes them: the first trip test passed without testing anything.
+
+Next: results, reviews, pictures to Livia, then the ETA she and the lead wait for. Later: logs to Avro. No real-phone check of any part yet.
