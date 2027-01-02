@@ -398,7 +398,7 @@ Livia's six points, in her words where they decide:
 
 ## RM45 — Internal data in Avro/TsFile, not text: the history and the logs (2026-12-31, Anton, 657024691, 657025371)
 
-**State:** planned in 0.1.55: history part merged in b4e9068 (astra cleared 2e7c897); the logs part is still to come
+**State:** planned in v0.1.55: history part merged in b4e9068 (astra cleared 2e7c897); the logs part is still to come
 **Owner:** builder
 Anton: "can we rewrite stuff to iot or avro formats and dispose shitty txt/csv?" The track store is already Avro and
 TsFile (docs/multimodal-storage.md). Still text: the glucose and pump history (one gzipped JSON file per day) and the
@@ -411,7 +411,7 @@ when sent, so the person can open them. CSV stays only for the person: the repor
 
 ## RM48 — A file saved through the manual picker survives the screen being recreated (2027-01-02, gluco-astra, 658050174)
 
-**State:** planned in 0.1.55: merged in 0058f6b (astra cleared c9f6f87, 658097429); ships in the release after 0.1.54. Open CSV in these cases is not yet checked.
+**State:** planned in v0.1.55: merged in 0058f6b (astra cleared c9f6f87, 658097429); ships in the release after 0.1.54. Open CSV in these cases is not yet checked.
 **Owner:** builder
 When Downloads refuses a report file, the fallback picker (`REQUEST_EXPORT` in `MainActivity`) copies it in the
 activity's scope and clears `pendingExport` before the copy, so a screen recreated during that copy can lose the file.
@@ -428,7 +428,7 @@ the button says plainly that no app can open the file and offers Share or Save i
 
 ## RM50 — Stop storing empty CareLink sensor slots; the phone link ran out of memory in the background (2027-01-02, Livia's 0.1.54 logs, 658268616)
 
-**State:** unattended
+**State:** planned in v0.1.55: merged in 7529cbd1 (astra cleared 161ea595); space saved on a phone not yet measured
 **Owner:** builder
 Her first 0.1.54 report worked (12:35 RO, 30 days, PDF 6.5 MB, CSV 58 MB, at most 189 of 256 MB, while writing the CSV).
 Its new row count shows where the rows come from: of 288,626 rows, 233,213 are empty CareLink sensor-glucose slots,
@@ -440,7 +440,7 @@ mapping is kept beside that release's build on the lead's machine.
 
 ## RM51 — The report's glucose line zigzags: two sensor series drawn as one (2027-01-02, Livia, 658269136)
 
-**State:** urgent
+**State:** planned in v0.1.55: merged in e9260790 (astra cleared 9d32a57e); not yet checked on Livia's phone
 **Owner:** builder
 In her first 0.1.54 report (30 days, 3 Dec to 1 Jan) the glucose charts of some December days only (Livia, 658270258, 658270291: "not every line, only some from December"; daily, overlay, heart rate and meals pages) show a
 dense vertical zigzag, as if two glucose series a few mg/dL apart, at offset times, are joined into one line: a day
@@ -456,7 +456,7 @@ gluco-astra (658273309): the saved glucose rows keep the instant but not the pho
 
 ## RM52 — The report never has steps, though the home screen shows them (2027-01-02, Livia, 658270494)
 
-**State:** unattended (after RM51)
+**State:** planned in v0.1.55: merged in 1003fa2f (astra cleared 567d21b8); why her phone refused the month is still unknown
 **Owner:** builder
 Each of her report runs logs "steps unread" with a `HealthConnectException` from `aggregateGroupByDuration`
 (`StepsSource.report`: 15-minute groups over the whole 30 days, about 2,880 groups in one request), while the home
@@ -466,7 +466,7 @@ the emulator with Health Connect and 30 and 90 days of invented steps.
 
 ## RM53 — A bolus stored from the live reading and from a CareLink CSV is counted twice (2027-01-02, the builder, 658273083)
 
-**State:** urgent
+**State:** planned in v0.1.55: merged in 3ea88cc8 (astra cleared e15a7804)
 **Owner:** builder
 `BolusLedger.records` counts one dose twice when it arrives both live and from an imported CareLink CSV, even at the
 same second (2.8 U became 5.6 U in a core test). Totals, charts and the ISF/ICR estimates read that list, so anyone who
@@ -497,6 +497,8 @@ Livia's points on the day pages of her 0.1.54 report (screenshots in data/output
 5. Meals take too much room: photos at half size, and the meal list in two columns.
 Pictures of the changed pages go to Livia before they are built (D28), made from her public Nocturne record or
 marked invented.
+Livia on the builder's pictures (658302417): drop the glucose and heart-rate charts from a day's second page, since
+the first page has them; keep the colour band, drawn as transparency only, not a doubled line.
 
 ## RM56 — A button to skip the Dexcom download before a report when the data is already there (2027-01-02, Livia, 658275795)
 
@@ -506,3 +508,5 @@ Making a report first requires downloading the selected sources ("Download the s
 even when the stored history already covers the window. Offer a way past it, folded away on the simple path (D28):
 when stored data covers the chosen days, a "Use the data I have" choice makes the report from storage, and the
 report's coverage line says the download was skipped. Picture to Livia first.
+Livia on where (658308083): the button sits on the download page itself; she taps export, the download page opens, and
+the button there jumps to the next step without downloading.

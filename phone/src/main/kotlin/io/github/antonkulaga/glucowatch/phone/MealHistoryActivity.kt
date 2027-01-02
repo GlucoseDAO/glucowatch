@@ -73,7 +73,7 @@ class MealHistoryActivity : PhoneScreenActivity(PhoneDestination.ABOUT) {
                 val settings = PhoneSettingsStore(this@MealHistoryActivity).load()
                 val repository = PhoneRepository(this@MealHistoryActivity)
                 val key = PhoneMeals.historyKey(this@MealHistoryActivity, settings)
-                val rows = repository.historyRows(from, now + 1)
+                val rows = repository.placedRows(from, now + 1)
                 val logged = withContext(Dispatchers.IO) { PhoneMeals.logged(FoodLog(this@MealHistoryActivity)) }
                 check(PhoneMeals.historyKey(this@MealHistoryActivity, PhoneSettingsStore(this@MealHistoryActivity).load()) == key) { "Source changed. Reopen meal history." }
                 entries = (logged + repository.meals(settings, rows, now)).filter { it.timeMillis >= from }

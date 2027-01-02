@@ -96,6 +96,13 @@ internal class PhoneTracks(private val context: Context) {
         }
     }
 
+    /** When heart rate was measured and the offset from UTC its record was written in, where Health Connect gave one. */
+    fun offsets(from:Long,until:Long):List<Pair<Long,Int>> {
+        val generation=store.refresh()
+        return generation.segments.filter {it.spec.owner==BODY&&it.spec.signal=="heartrate"&&it.spec.source.startsWith("health_connect:")}.map {it.spec.source}.distinct().flatMap {source->
+            StoreTracks(store,generation,setOf(BODY)).read("heartrate",from,until,source=source).rows.mapNotNull {row->row.offsetMinutes?.let {row.time to it}}}
+    }
+
     /** One Health Connect record's samples, as [heartRecords] takes them. */
     class HeartRecord(val source:String,val id:String,val rows:List<TrackRow>,val covered:List<Span>)
 

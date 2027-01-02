@@ -69,6 +69,16 @@ CSV glucose stays mg/dL. Meals logged on this phone, with their photos and notes
 
 Times in the CSV are corrected with the same whole-hour pump clock shift as the chart. `time_utc` is UTC. `time_local` is that instant in the phone's time zone at the moment of export. Join and sort on `time_millis` (Unix epoch milliseconds). Do not parse `time_local` as UTC.
 
+**Files from another time zone.** Clarity and CareLink files give local times and no time zone. From 0.1.55 the app works out their real time each time it reads them, and changes nothing it stored:
+
+- **Dexcom:** by the time zone the phone noted in those days, else by the same readings collected live. On the day of a journey each reading is compared on its own.
+- **CareLink:** only where at least three doses of a day are the same ones that were read live. A pump's clock does not follow the phone.
+- Between two matches that agree, the times between them are moved too: over at most 12 hours for Dexcom and two days for a pump. Before the first match and after the last one nothing moves.
+- The report says what was moved and by how much. Where nothing could be compared it says "time difference unconfirmed. No adjustment made."
+- Not solved: when you fly west, one hour comes twice in Dexcom's file, and some readings of that hour may stay unsure.
+
+One sensor reading often reaches the phone three ways: in the file, from Dexcom Share and from the notification, some seconds apart. The report counts it once. The CSV keeps every row.
+
 The file is UTF-8 with a byte-order mark, so Excel opens the encoding correctly. Decimals use a dot. A comma, quote, or line break inside a cell is quoted by the usual CSV rules, and quotes inside a cell are doubled. A cell that would otherwise start with `=`, `+`, `-`, or `@` is prefixed with an apostrophe so a spreadsheet does not treat it as a formula. An empty cell means the field does not apply. A `0` is a real zero.
 
 This is health data. A CareLink payload can include a pump serial number and the name on the account. Keep the file private. The PDF says the same. None of this is a medical device, and none of it is a Dexcom Clarity report: the arrangement is the familiar one, the numbers are computed here.
@@ -189,7 +199,7 @@ Numbers are rounded to 4 decimal places. Insulin pulses of 0.025 U survive that.
 
 | `kind` | What the row is | What to train on |
 |---|---|---|
-| `sensor_glucose` | One sensor point | `glucose_mgdl` when it is filled. When it is empty, `value` is the raw `sg` CareLink sent (0 is a gap, under 40 is not a glucose). Do not treat an empty glucose as 0 mg/dL. A pump without a Medtronic sensor sends a whole day of empty points with every read; from 0.1.54 one of them is kept for each read, and those stored earlier stay in the file |
+| `sensor_glucose` | One sensor point | `glucose_mgdl` when it is filled. When it is empty, `value` is the raw `sg` CareLink sent (0 is a gap, under 40 is not a glucose). Do not treat an empty glucose as 0 mg/dL. A pump without a Medtronic sensor sends a whole day of empty points with every read; from 0.1.54 one of them is kept for each read, and from 0.1.55 one for each hour and sensor state. Those stored earlier are thinned the same way when a finished day is read for a report. A point with any field beyond its time, the state and its place in the answer stays |
 | `bolus` | An insulin marker | `insulin_u` is delivered now-bolus plus delivered extended, the same total the chart shows. The programmed and delivered columns are the split. A row can exist with programmed units and no delivered units |
 | `meal` | Carbs | `carbs_g` |
 | `basal_delivery` | An `AUTO_BASAL_DELIVERY` pulse | `insulin_u` is the pulse, in units, already the amount delivered in that interval. Do not multiply it by hours |
@@ -212,7 +222,7 @@ Numbers are rounded to 4 decimal places. Insulin pulses of 0.025 U survive that.
 | `workout_start`, `workout_end` | Start and end of an imported workout | `duration_min`, `detail` |
 | `workout_heart_rate`, `workout_speed`, `workout_elevation`, `workout_distance` | Readings inside an imported workout | `value` with `value_unit` |
 | `workout_total_distance`, `workout_total_ascent`, `workout_moving_time`, `workout_mean_heart_rate`, `workout_max_heart_rate` | The workout file's own totals, at its end; only those the file has | `value` with `value_unit` |
-| `steps` | Steps in 15 minutes, from Health Connect, which counts a watch's and the phone's steps once; from an import when Health Connect gives none | `value`. Quarter hours without steps have no row |
+| `steps` | Steps in 15 minutes, from Health Connect, which counts a watch's and the phone's steps once; from an import when Health Connect gives none | `value`. Quarter hours without steps have no row. From 0.1.55 they are asked for a week at a time, and by the day where a week is refused; the finished report says for how many days Health Connect did not answer |
 | `hrv_rmssd` | Heart rate variability at night (RMSSD). From a health app as it wrote it, or, with the source `watch`, worked out for 3 minutes of the watch's heartbeats | `value` in ms. `duration_min` where the length is known. Do not mix sources: apps measure it differently |
 | `resting_heart_rate` | Resting heart rate, as a health app worked it out | `value` in bpm |
 | `pump_disconnected`, `pump_reconnected` | You said the pump was off while swimming; the times are the workout's | `duration_min` |
