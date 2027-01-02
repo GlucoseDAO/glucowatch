@@ -3895,6 +3895,8 @@ open class MainActivity : Activity() {
                     try {
                         withContext(Dispatchers.IO) {
                             contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } } ?: error("Could not write the file")
+                            // Development: time for a test to close the screen during the copy.
+                            if (BuildConfig.DEBUG && intent.getBooleanExtra("debugCopyPause", false)) delay(20_000)
                             file.delete()
                         }
                         val artifact = pendingArtifacts.removeFirst()
