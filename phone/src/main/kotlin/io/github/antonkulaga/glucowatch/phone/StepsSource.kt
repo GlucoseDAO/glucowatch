@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.OutcomeReceiver
 import glucowatch.core.MyViewSeries
 import glucowatch.core.StepBin
+import glucowatch.core.StepPieces
 import java.time.Duration
 import java.time.Instant
 import kotlin.coroutines.resume
@@ -31,26 +32,30 @@ class StepsSource(private val context: Context) {
     fun permitted() = Build.VERSION.SDK_INT >= 34 &&
         context.checkSelfPermission(HealthPermissions.READ_STEPS) == PackageManager.PERMISSION_GRANTED
 
-    /** The steps of a report's days, a month at a time (Health Connect gives at most 5,000 quarter hours at once); what an import kept when it has none. */
-    suspend fun report(fromMillis: Long, untilMillis: Long): List<glucowatch.core.ExportRow> {
-        val read = ArrayList<StepBin>(); var at = fromMillis
+    class Report(val rows: List<glucowatch.core.ExportRow>, /** What was not answered, for the person; empty when all was. */ val words: String)
+
+    /** The steps of a report's days, a week at a time ([StepPieces]), and for the days Health Connect refused or has none of, what an import kept. */
+    suspend fun report(fromMillis: Long, untilMillis: Long): Report {
         val until = minOf(untilMillis, System.currentTimeMillis())
-        while (at < until) {
-            val to = minOf(at + 30L * 86_400_000L, until)
-            // A refusal is noted with its number, and the steps that were kept are still used (Livia's log, 2027-01-02).
-            try { read += bins(at, to) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
-                val code = if (Build.VERSION.SDK_INT >= 34 && e is HealthConnectException) "Health Connect error ${e.errorCode}" else null
-                ExportDiagnostics.event(context, "steps_unread", stage = code, error = e)
+        var noted = 0
+        val read = StepPieces.read(fromMillis, until) { a, b ->
+            try { bins(a, b) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                val code = if (Build.VERSION.SDK_INT >= 34 && e is HealthConnectException) "Health Connect error ${e.errorCode}, " else ""
+                if (noted++ < 4) ExportDiagnostics.event(context, "steps_unread", stage = "$code${(b - a) / 86_400_000L} days", error = e)
+                null
             }
-            at = to
         }
-        if (read.isNotEmpty()) return glucowatch.core.BodyRows.steps(read.distinctBy { it.startMillis })
-        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val tracks = PhoneTracks(context); val settings = PhoneSettingsStore(context).load(); val source = tracks.source(settings, fromMillis, untilMillis)
-            tracks.sourcesOf(settings, "steps").flatMap { src ->
-                glucowatch.core.BodyRows.steps(MyViewSeries.stepBins(source.read("steps", fromMillis, untilMillis, source = src).rows.mapNotNull { r ->
-                    r.value?.let { glucowatch.core.StepInterval(r.time, r.end ?: r.time, it) } }, fromMillis, untilMillis), src)
-            }
+        val live = glucowatch.core.BodyRows.steps(read.bins)
+        if (read.refused.isEmpty() && live.isNotEmpty()) return Report(live, "")
+        val kept = kept(fromMillis, untilMillis).filter { row -> live.isEmpty() || read.refused.any { row.timeMillis in it } }
+        return Report((live + kept).sortedBy { it.timeMillis }, StepPieces.words(read.refused, kept.isNotEmpty()))
+    }
+
+    private suspend fun kept(fromMillis: Long, untilMillis: Long) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val tracks = PhoneTracks(context); val settings = PhoneSettingsStore(context).load(); val source = tracks.source(settings, fromMillis, untilMillis)
+        tracks.sourcesOf(settings, "steps").flatMap { src ->
+            glucowatch.core.BodyRows.steps(MyViewSeries.stepBins(source.read("steps", fromMillis, untilMillis, source = src).rows.mapNotNull { r ->
+                r.value?.let { glucowatch.core.StepInterval(r.time, r.end ?: r.time, it) } }, fromMillis, untilMillis), src)
         }
     }
 
