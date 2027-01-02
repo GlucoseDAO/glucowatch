@@ -117,10 +117,11 @@ internal class HistoryDayFile(private val context: Context, private val name: St
     /** Once for each copy, in a later run of the app than the one that made it: both forms are read and compared, and the log says what was found. */
     private fun compare(stamp: String): List<ExportRow> {
         val now = texts(); val back = ArrayList<ExportRow>()
+        // A text that became unreadable says nothing about its copy: the copy stays, and nothing is made of what is left of the text (gluco-astra, 2027-01-02).
+        if (now.left.isNotEmpty()) { if (now.rows.isEmpty()) throw now.error ?: IOException("A stored day cannot be read"); return now.rows }
         val error = try { if (copy.inputStream().use { file -> HistoryDay.read(file, of = stamp) { back.add(it) } }) null else return now.rows.also { make(it, stamp) } } catch (e: IOException) { e }
         HistoryCopies.note(context, day, if (error == null) "copy checked" else "copy damaged", now.rows.size, back.size, now.rows, back)
         if (error == null && back == now.rows) HistoryCopies.checked(context, name, stamp) else copy.delete()
-        if (now.rows.isEmpty() && now.left.isNotEmpty()) throw now.error ?: IOException("A stored day cannot be read")
         return now.rows
     }
 
@@ -146,6 +147,8 @@ internal object HistoryCopies {
     private val told = HashSet<String>()
 
     private fun file(context: Context) = File(PhoneFetchLog.folder(context), FILE)
+    /** As after a new start of the app, for the tests. */
+    @Synchronized internal fun restarted() = made.clear()
     @Synchronized fun made(name: String) { made.add(name) }
     @Synchronized fun unchecked(context: Context, name: String, stamp: String) = name !in made && prefs(context).getString(name, null) != stamp
     fun checked(context: Context, name: String, stamp: String) = prefs(context).edit().putString(name, stamp).apply()

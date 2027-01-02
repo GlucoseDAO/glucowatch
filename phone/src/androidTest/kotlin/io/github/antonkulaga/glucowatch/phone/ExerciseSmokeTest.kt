@@ -119,6 +119,10 @@ class ExerciseSmokeTest : Instrumentation() {
         // A damaged, cut or lost copy changes nothing.
         check(copy.isFile){"No copy was made again"};val good=copy.readBytes();val all=read()
         for(bad in listOf(good.copyOf().also {it[it.size-20]=(it[it.size-20].toInt() xor 4).toByte()},good.copyOf(good.size/2),ByteArray(0))) {copy.writeBytes(bad);check(read()==all&&read()==all){"A damaged copy changed the day"}}
+        // After a restart a good copy is compared once more. A text cut meanwhile is an error, and the copy outlives it.
+        val sound=gz.readBytes();val before=copy.readBytes();HistoryCopies.restarted()
+        for(bad in listOf("[".toByteArray(),ByteArray(0),sound.copyOf(sound.size/2))) {gz.writeBytes(bad);check(runCatching {read()}.isFailure){"A cut text passed for a day"};check(copy.readBytes().contentEquals(before)){"A cut text changed the copy"}}
+        gz.writeBytes(sound);check(read()==all){"The day is not back with its text"}
         check(copy.delete());check(read()==all){"A lost copy changed the day"}
         // Two texts of one day with different rows, as gluco-astra found: both are read, and a save keeps both.
         fun plain(rows:List<glucowatch.core.ExportRow>)=base.writeText(ExportLog.encode(rows))
