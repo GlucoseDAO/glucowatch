@@ -33,7 +33,7 @@ class EmptySlotsTest {
         val kept = EmptySlots.thin(listOf(slot(0), slot(1)) + more); assertEquals(listOf(slot(0)) + more, kept); assertEquals(setOf("quality", "timeChange"), EmptySlots.keptFor(kept))
         // As CareLink's answer is read: the state again, one place with a quality, a value.
         val told = Json.parseToJsonElement("""{"sgs":[{"sg":0,"timestamp":"2026-01-01T00:00:00Z","sensorState":"NO_DATA_FROM_PUMP","version":1,"timeChange":false},{"sg":0,"timestamp":"2026-01-01T00:05:00Z","sensorState":"NO_DATA_FROM_PUMP","quality":"B"},{"sg":0,"timestamp":"2026-01-01T00:07:00Z","sensorState":"NO_DATA_FROM_PUMP","version":1,"timeChange":false},{"sg":120,"timestamp":"2026-01-01T00:10:00Z"}]}""") as JsonObject
-        val rows = CareLinkRows.build(told, 0, java.time.Instant.parse("2026-01-02T00:00:00Z").toEpochMilli()).filter { it.markerType == "SG" }.sortedBy { it.timeMillis }; assertEquals(4, rows.size)
+        val rows = CareLinkClient.parse(told, java.time.Instant.parse("2026-01-01T01:00:00Z").toEpochMilli()).exportRows.filter { it.markerType == "SG" }.sortedBy { it.timeMillis }; assertEquals(4, rows.size)
         assertEquals(listOf(rows[0], rows[1], rows[3]), EmptySlots.thin(rows))
     }
     @Test fun anotherStateIsSaid() {
