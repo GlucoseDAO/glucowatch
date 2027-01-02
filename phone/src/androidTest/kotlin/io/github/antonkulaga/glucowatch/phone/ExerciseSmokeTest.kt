@@ -92,42 +92,56 @@ class ExerciseSmokeTest : Instrumentation() {
             finish(Activity.RESULT_CANCELED, result)
         }
     }
-    /** What cannot be read of a stored day is never lost or taken for an empty day. [at] is a time on a day without rows. */
-    private fun verifyDamagedDays(context:android.content.Context,history:ExerciseHistoryStore,settings:PhoneSettings,at:Long) {
-        val folder=HistoryDayFile.folder(context);val day=java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+    /** The text of a stored day is the record and its copy never more than that; what cannot be read of a text is never lost. [at] is a time on a past day without rows. */
+    private fun verifyStoredDays(context:android.content.Context,history:ExerciseHistoryStore,settings:PhoneSettings,at:Long) {
+        val folder=context.filesDir.resolve("exercise-history");val day=java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneOffset.UTC).toLocalDate()
         fun row(minute:Int)=glucowatch.core.ExportRow(at+minute*60_000L,"dexcom_clarity",glucowatch.core.ExportRow.KIND_GLUCOSE,glucoseMgdl=100+minute)
         fun read()=history.load(settings,at,at+600_000).toSet()
-        val stored=setOf(row(1),row(2));history.save(stored.toList(),settings);check(read()==stored){"The day was not stored"}
-        val avro=folder.listFiles()!!.single {it.name.endsWith("$day.avro")};val base=File(avro.path.removeSuffix(".avro")+".json");val gz=File(base.path+".gz")
+        val stored=setOf(row(1),row(2));history.save(stored.toList(),settings)
+        val gz=folder.listFiles()!!.single {it.name.endsWith("$day.json.gz")};val base=File(gz.path.removeSuffix(".gz"));val copy=File(HistoryDayFile.folder(context),base.name.removeSuffix(".json")+".avro")
+        // These two are how 0.1.53 and 0.1.54 read and write a day.
+        fun oldRead()=PrivateHistoryFile.read(base)?.let(ExportLog::decode).orEmpty().toSet()
+        fun oldWrite(rows:Collection<glucowatch.core.ExportRow>)=PrivateHistoryFile.write(base,ExportLog.encode(rows.sortedBy {it.timeMillis}))
         fun kept(from:File)=folder.listFiles()!!.filter {it.name.startsWith(from.name+".kept")}
         fun clear(from:File)=kept(from).forEach {check(it.delete()){"A kept file could not be removed"}}
-        val good=avro.readBytes();val bad=good.copyOf().also {it[it.size-20]=(it[it.size-20].toInt() xor 4).toByte()}
-        // An older version wrote a smaller text beside a damaged Avro day: neither replaces the other, and a save sets the damaged one aside.
-        avro.writeBytes(bad);PrivateHistoryFile.write(base,ExportLog.encode(listOf(row(7))))
-        repeat(2) {check(row(7) in read()){"The text beside a damaged day was not read"}}
-        check(avro.readBytes().contentEquals(bad)&&PrivateHistoryFile.exists(base)){"A reading replaced a damaged day or dropped the text"}
-        history.save(listOf(row(8)),settings)
-        check(kept(avro).single().readBytes().contentEquals(bad)){"A save lost the damaged original"}
-        check(read().containsAll(listOf(row(7),row(8)))){"A save lost readable rows"}
-        check(!PrivateHistoryFile.exists(base)&&kept(gz).isEmpty()){"A text read whole was not moved"};clear(avro)
-        // A damaged day with nothing readable is an error, never an empty day, and a save keeps what is new and the original.
-        avro.writeBytes(ByteArray(40));check(runCatching {read()}.isFailure){"An unreadable day passed for an empty one"}
+        val text=gz.readBytes();check(read()==stored&&copy.isFile){"A finished day got no copy"}
+        check(gz.readBytes().contentEquals(text)){"Reading changed the text"};check(read()==stored){"The copy gives other rows"}
+        // A reading added to an old day: the text has it, so an older version sees it, and the copy of before is not used.
+        history.save(listOf(row(3)),settings);check(oldRead()==stored+row(3)){"An older version does not see a new reading of an old day"}
+        check(read()==stored+row(3)&&read()==stored+row(3)){"A copy of an older text was used"}
+        // A whole new day.
+        val next=at+86_400_000L;val other=row(4).copy(timeMillis=next);history.save(listOf(other),settings)
+        val nextBase=File(base.path.replace("$day","${day.plusDays(1)}"))
+        check(PrivateHistoryFile.read(nextBase)?.let(ExportLog::decode)==listOf(other)){"An older version does not see a new day"}
+        check(history.load(settings,next,next+1)==listOf(other)){"A new day is not read"}
+        // An older version writes the day, then this one is installed again.
+        oldWrite(stored+row(3)+row(5));check(read()==stored+row(3)+row(5)){"What an older version wrote is not seen"}
+        // A damaged, cut or lost copy changes nothing.
+        check(copy.isFile){"No copy was made again"};val good=copy.readBytes();val all=read()
+        for(bad in listOf(good.copyOf().also {it[it.size-20]=(it[it.size-20].toInt() xor 4).toByte()},good.copyOf(good.size/2),ByteArray(0))) {copy.writeBytes(bad);check(read()==all&&read()==all){"A damaged copy changed the day"}}
+        check(copy.delete());check(read()==all){"A lost copy changed the day"}
+        // Two texts of one day with different rows, as gluco-astra found: both are read, and a save keeps both.
+        fun plain(rows:List<glucowatch.core.ExportRow>)=base.writeText(ExportLog.encode(rows))
+        plain(listOf(row(6)));check(read()==all+row(6)&&read()==all+row(6)){"The row of the second text was not read"};check(base.isFile){"Reading removed a text"}
+        history.save(listOf(row(7)),settings);check(read()==all+row(6)+row(7)&&oldRead()==all+row(6)+row(7)){"A save lost the row of the second text"}
+        // The same reading in both, and only the plain text knows the trend: one reading, and the text that says more is set aside by a save.
+        val trend=listOf(row(1).copy(trend="Flat"));plain(trend);check(read()==all+row(6)+row(7)){"One reading came twice"}
+        history.save(listOf(row(8)),settings);check(ExportLog.decode(kept(base).single().readText())==trend){"The text with a trend was lost"};clear(base)
+        // A text with a field this version does not know: its rows are read, and the original outlives a save.
+        val later=ExportLog.encode(listOf(row(1),row(9))).replace("}]",",\"later\":1}]");PrivateHistoryFile.write(base,later)
+        check(read()==setOf(row(1),row(9))&&PrivateHistoryFile.read(base)==later){"A text with an unknown field was not read or was changed"}
+        history.save(listOf(row(8)),settings);check(read()==setOf(row(1),row(8),row(9))){"A save lost rows of a text with an unknown field"}
+        check(glucowatch.core.CompressedText.decode(kept(gz).single().readBytes(),PrivateHistoryFile.MAX_BYTES)==later){"A save lost the text with an unknown field"};clear(gz)
+        // A text of which nothing can be read is an error, never an empty day, and a save keeps what is new and the original.
+        gz.writeBytes(ByteArray(40){31});check(runCatching {read()}.isFailure){"An unreadable day passed for an empty one"}
         check(runCatching {history.Days(settings).load(at,at+600_000)}.isFailure){"An unreadable day passed for an empty one in a report"}
-        history.save(listOf(row(8)),settings);check(read()==setOf(row(8))){"The new row was not saved over an unreadable day"}
-        check(kept(avro).single().length()==40L){"A save lost the unreadable original"};clear(avro)
-        // A text with a field this version does not know, beside a good day: its row is read, and the original outlives a save.
-        avro.writeBytes(good);val later=ExportLog.encode(listOf(row(9))).replace("}]",",\"later\":1}]");PrivateHistoryFile.write(base,later)
-        repeat(2) {check(read()==stored+row(9)){"The row of a text with an unknown field was not read"}}
-        check(avro.readBytes().contentEquals(good)&&PrivateHistoryFile.read(base)==later){"A reading changed a day it could not read whole"}
-        history.save(listOf(row(8)),settings)
-        check(glucowatch.core.CompressedText.decode(kept(gz).single().readBytes(),PrivateHistoryFile.MAX_BYTES)==later){"A save lost the text with an unknown field"}
-        check(read()==stored+row(8)+row(9)){"A save lost rows of a text with an unknown field"};clear(gz)
-        // The same reading in both, and only the text knows the trend: one reading, and the text stays as it was.
-        avro.writeBytes(good);val trend=ExportLog.encode(listOf(row(1).copy(trend="Flat")));PrivateHistoryFile.write(base,trend)
-        check(read()==stored){"One reading came twice"}
-        check(glucowatch.core.CompressedText.decode(kept(gz).single().readBytes(),PrivateHistoryFile.MAX_BYTES)==trend){"The text with a trend was lost"};clear(gz)
+        history.save(listOf(row(8)),settings);check(read()==setOf(row(8))&&kept(gz).single().length()==40L){"A save lost the unreadable original"};clear(gz)
+        val log=HistoryCopies.text(context).orEmpty();check("$day,copy made,2,2,0,0" in log&&"$day,two texts,4,1,sensor_glucose:4,sensor_glucose:1" in log){"The log of the copies is not as expected: $log"}
         check(ExportDiagnostics.text(context).orEmpty().contains("history day incomplete")){"The log does not say that a day is incomplete"}
-        check(folder.listFiles()!!.filter {day.toString() in it.name}.all {it.delete()}){"The test day could not be removed"}
+        // Today's text changes all the time and gets no copy.
+        val now=row(1).copy(timeMillis=System.currentTimeMillis());history.save(listOf(now),settings);history.load(settings,now.timeMillis,now.timeMillis+1)
+        val today=java.time.LocalDate.now(java.time.ZoneOffset.UTC);check(HistoryDayFile.folder(context).listFiles().orEmpty().none {"$today" in it.name}){"Today got a copy"}
+        for(d in listOf(day,day.plusDays(1),today)) check((folder.listFiles()!!+HistoryDayFile.folder(context).listFiles()!!).filter {"$d" in it.name}.all {it.delete()}){"The test days could not be removed"}
     }
     private fun verifyWorkoutViewer() = kotlinx.coroutines.runBlocking {
         val folder = targetContext.cacheDir.resolve("workout-viewer-regression").apply { mkdirs() }
@@ -136,6 +150,7 @@ class ExerciseSmokeTest : Instrumentation() {
         val isolated = object : android.content.ContextWrapper(targetContext) {
             override fun getApplicationContext(): android.content.Context = this
             override fun getFilesDir() = folder
+            override fun getCacheDir() = folder.resolve("cache").apply { mkdirs() }
             override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
                 names += name
                 return super.getSharedPreferences("workout-viewer-test-$name", mode)
@@ -203,16 +218,10 @@ class ExerciseSmokeTest : Instrumentation() {
             check(history.load(settings,start+86_400_000,start+86_460_000).single().glucoseMgdl==125)
             val utcDay=java.time.Instant.ofEpochMilli(start).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()
             val historyFile=folder.resolve("exercise-history").listFiles()!!.first { it.name.contains(utcDay) }
-            check(historyFile.name.endsWith(".avro"))
-            // A day an older version left as text is moved, and one that cannot be read whole stays beside what is read of it.
-            val stored=history.load(settings,start,start+600_000);check(stored.size==2)
-            val base=File(historyFile.path.removeSuffix(".avro")+".json");val dayName=base.name.removeSuffix(".json");val whole=HistoryDayFile(isolated,dayName).all()
-            check(historyFile.delete());PrivateHistoryFile.write(base,ExportLog.encode(whole))
-            check(history.load(settings,start,start+600_000)==stored && historyFile.isFile && !PrivateHistoryFile.exists(base))
-            PrivateHistoryFile.write(base,ExportLog.encode(whole).dropLast(3))
-            check(history.load(settings,start,start+600_000)==stored && PrivateHistoryFile.exists(base)){"A damaged text was dropped or took the place of the day"}
-            check(File(base.path+".gz").delete())
-            verifyDamagedDays(isolated,history,settings,start+3*86_400_000L)
+            check(historyFile.name.endsWith(".json.gz"))
+            val backup=File(historyFile.path+".bak");check(historyFile.renameTo(backup))
+            check(history.load(settings,start,start+600_000).size==2 && historyFile.exists() && !backup.exists())
+            verifyStoredDays(isolated,history,settings,start+3*86_400_000L)
             val data = WorkoutComparisonRepository(isolated).load(entry.id, date)
             check(data.comparison.during.mean == 120.0 && data.comparison.during.readings.size == 1)
             check(data.comparison.during.bolus == null && data.comparison.during.basal.units == null)

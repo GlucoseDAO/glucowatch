@@ -26,6 +26,7 @@ object HistoryDay {
     private const val CHUNK = 500
     private const val VERSION = "glucowatch.history"
     private const val ROWS = "glucowatch.rows"
+    private const val OF = "glucowatch.of"
     private const val CHECK = "check"
 
     private class Field(val name: String, val type: String, val of: (ExportRow) -> Any?)
@@ -51,9 +52,9 @@ object HistoryDay {
             } + """,{"name":"$CHECK","type":"long"}]}""",
     )
 
-    /** Writes [rows] in their order and closes nothing of the caller's. [ExportRow.meal] is never stored. */
-    fun write(rows: List<ExportRow>, out: OutputStream) {
-        val writer = DataFileWriter(GenericDatumWriter<GenericRecord>(SCHEMA)).setCodec(CodecFactory.deflateCodec(6)).setMeta(VERSION, 1L).setMeta(ROWS, rows.size.toLong())
+    /** Writes [rows] in their order, made [of] what the caller names, and closes nothing of the caller's. [ExportRow.meal] is never stored. */
+    fun write(rows: List<ExportRow>, out: OutputStream, of: String = "") {
+        val writer = DataFileWriter(GenericDatumWriter<GenericRecord>(SCHEMA)).setCodec(CodecFactory.deflateCodec(6)).setMeta(VERSION, 1L).setMeta(ROWS, rows.size.toLong()).setMeta(OF, of)
         writer.create(SCHEMA, out)
         var last = 0L
         for (start in rows.indices step CHUNK) {
@@ -100,17 +101,17 @@ object HistoryDay {
     /**
      * Gives [each] row in turn until it answers false; with [having], only the records in which some row has one of these fields. Only one
      * record's rows are held here. A damaged file throws an [IOException], after the rows of the records before the damage were given.
+     * False, and no row, when the file was not made [of] what the caller names.
      */
-    fun read(input: InputStream, having: Set<String> = emptySet(), each: (ExportRow) -> Boolean) {
-        rows(input, having, each)
-    }
+    fun read(input: InputStream, having: Set<String> = emptySet(), of: String? = null, each: (ExportRow) -> Boolean): Boolean = rows(input, having, of, each)
 
     /** Changed bytes make the decoder fail in many ways: each of them means that the file is damaged. */
     private inline fun <T> decoding(what: () -> T): T = try { what() } catch (e: RuntimeException) { throw IOException("The stored day cannot be read", e) }
 
-    private fun rows(input: InputStream, having: Set<String>, each: (ExportRow) -> Boolean) {
+    private fun rows(input: InputStream, having: Set<String>, of: String?, each: (ExportRow) -> Boolean): Boolean {
         decoding { DataFileStream(input, GenericDatumReader<GenericRecord>(null, SCHEMA)) }.use { stream ->
             if (stream.getMetaString(VERSION) == null) throw IOException("Not a stored day")
+            if (of != null && stream.getMetaString(OF) != of) return false
             val all = decoding { stream.getMetaLong(ROWS) }; var seen = 0L
             // A day repeats the same few words: each is held once.
             val words = HashMap<String, String>()
@@ -162,17 +163,11 @@ object HistoryDay {
                         pumpIcrGPerU = number("pumpIcrGPerU"),
                         bolusId = text("bolusId"),
                     )
-                    if (!each(row)) return
+                    if (!each(row)) return true
                 }
             }
             if (seen != all) throw IOException("The stored day has $seen of its $all rows")
         }
-    }
-
-    /** Whether [input] holds exactly [rows], in their order. */
-    fun holds(rows: List<ExportRow>, input: InputStream): Boolean {
-        var n = 0
-        read(input) { row -> (n < rows.size && rows[n] == row).also { same -> if (same) n++ else n = -1 } }
-        return n == rows.size
+        return true
     }
 }

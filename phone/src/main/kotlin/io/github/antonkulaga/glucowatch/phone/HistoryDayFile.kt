@@ -2,138 +2,168 @@ package io.github.antonkulaga.glucowatch.phone
 
 import android.content.Context
 import android.os.SystemClock
+import android.util.AtomicFile
+import glucowatch.core.CompressedText
 import glucowatch.core.ExportLog
 import glucowatch.core.ExportRow
 import glucowatch.core.distinctRows
 import glucowatch.core.store.HistoryDay
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 /**
- * One UTC day of the stored history: `<base>.avro` ([HistoryDay]). Until 0.1.54 it was compressed JSON text, which is moved the first time the day
- * is read or written: the Avro file is written and read back, and the text goes only when every row of it is there. A
- * file that is damaged, or says more than this version can read, is never deleted or written over: it is set aside as `<file>.kept<n>`.
+ * One UTC day of the stored history. Its text, `<name>.json.gz`, is the record: every version of the app writes and reads it, and a version that is
+ * installed back sees everything (Livia, 2027-01-02). A finished day also gets a copy in the cache folder as Avro ([HistoryDay]), which reads faster.
+ * The copy names the text it was made of: once the text is another one, or the copy is damaged or gone, the text is read and the copy made again.
  *
- * A day of Livia's size takes about a second on an emulator, so one reading moves days for [Moving] at most and reads the others as text.
- * [ExerciseHistoryStore] holds its lock around every call.
+ * A text that cannot be read whole is never lost: a save sets it aside as `<file>.kept<n>`. [ExerciseHistoryStore] holds its lock around every call.
  */
-internal class HistoryDayFile(private val context: Context, private val name: String, private val moving: Moving = Moving()) {
-    /**
-     * The time one reading may still spend on moving days; what is left moves with the next ones, never by a job of its own. Only the moving counts:
-     * the days read on the way to a text would use the time up, and the last texts would never move.
-     */
-    class Moving(private var left: Long = 3_000) {
+internal class HistoryDayFile(private val context: Context, private val name: String, private val copying: Copying = Copying()) {
+    /** The time one reading may still spend on making and checking copies; the other days get theirs with the next readings, never by a job of its own. */
+    class Copying(private var left: Long = 3_000) {
         val on get() = left > 0
         fun <T> spend(what: () -> T): T { val from = SystemClock.elapsedRealtime(); try { return what() } finally { left -= SystemClock.elapsedRealtime() - from } }
     }
 
-    private val folder = folder(context)
-    private val text = File(folder, "$name.json")
-    private val avro = File(folder, "$name.avro")
-    private val texts get() = TEXT.map { File(text.path + it) }.filter { it.isFile }
+    private val base = File(context.filesDir.resolve("exercise-history"), "$name.json")
+    private val copy = File(folder(context), "$name.avro")
+    private val day = name.takeLast(10)
+    /** The compressed text and the plain one of the first versions. Both are there when a save was cut off. */
+    private val texts get() = listOf(File(base.path + ".gz"), base).filter { it.isFile || File(it.path + ".bak").isFile }
 
-    /** The name the merged days are noted under, whatever the form of the file. */
-    val mark = "$name.json"
-    /** The bytes on disk in any of the forms: another number means that the day was written again. */
-    val bytes get() = avro.length() + texts.sumOf { it.length() }
+    /** The name the merged days are noted under. */
+    val mark: String get() = base.name
+    /** The bytes of the text on disk: another number means that the day was written again. */
+    val bytes get() = listOf("", ".bak", ".gz", ".gz.bak").sumOf { File(base.path + it).length() }
 
-    /** The files of this day that hold something [rows] does not, as they were [forWriting] read them; null before. */
-    private var unread: List<File>? = null
+    /** [rows] of the texts; [left] are those that say something the rows do not, because they are damaged or hold what this version does not know. */
+    private class Told(val rows: List<ExportRow>, val left: List<File>, val error: Exception?)
+    private var told: Told? = null
+
+    private fun text(file: File) = CompressedText.decode(AtomicFile(file).openRead().use { glucowatch.core.StravaArchive.bounded(it, PrivateHistoryFile.MAX_BYTES + 65536) }, PrivateHistoryFile.MAX_BYTES)
+
+    private fun texts(having: Set<String> = emptySet()): Told {
+        var error: Exception? = null
+        val each = texts.map { file ->
+            val text = try { text(file) } catch (e: Exception) { error = e; null }
+            // Half a year is asked for two fields: a text that names neither has no such row.
+            if (text != null && having.isNotEmpty() && having.none { it in text }) Triple(file, emptyList<ExportRow>(), true)
+            else { val (rows, whole) = text?.let(ExportLog::decodeStored) ?: (emptyList<ExportRow>() to false); Triple(file, rows, whole) }
+        }
+        val rows = each.singleOrNull()?.second ?: each.flatMap { it.second }.distinctRows().sortedBy { it.timeMillis }
+        // Of two rows of one event that differ in a detail only the first stays: then the other text says something the rows do not.
+        val all by lazy { rows.toHashSet() }
+        val left = each.filter { (_, own, whole) -> !whole || each.size > 1 && !all.containsAll(own) }.map { it.first }
+        if (each.size > 1) HistoryCopies.note(context, day, "two texts", each[0].second.size, each[1].second.size, each[0].second, each[1].second)
+        if (left.isNotEmpty()) ExportDiagnostics.event(context, "history_day_incomplete", stage = day, error = error ?: IOException("A stored day could not be read whole"))
+        return Told(rows, left, error)
+    }
+
+    /** Which text a copy was made of: its form, size, time and last bytes, which in a compressed file are the checksum of its words. */
+    private fun stamp() = texts.joinToString { file ->
+        val end = runCatching { RandomAccessFile(file, "r").use { f -> ByteArray(minOf(8, f.length().toInt())).also { f.seek(f.length() - it.size); f.readFully(it) } } }.getOrDefault(ByteArray(0))
+        "${file.name.length} ${file.length()} ${file.lastModified()} ${end.joinToString("") { "%02x".format(it) }}"
+    }
 
     /**
      * Gives [each] stored row until it answers false; [having] as in [HistoryDay.read]. Of a damaged day it gives what can be read, and the export
-     * log says so. A damaged day of which nothing can be read throws: it is never a day without rows.
+     * log says so. A day of which nothing can be read throws: it is never a day without rows. Should a copy turn out damaged on the way, the rows
+     * it gave come once more with the text: a caller takes each event once anyway.
      */
     fun read(having: Set<String> = emptySet(), each: (ExportRow) -> Boolean) {
-        if (texts.isNotEmpty()) { for (row in both(having)) if (!each(row)) return; return }
-        if (!avro.isFile) return
-        var given = false
-        try { avro.inputStream().use { file -> HistoryDay.read(file, having) { given = true; each(it) } } }
-        catch (e: IOException) { incomplete(e); if (!given) throw e }
+        if (texts.isEmpty()) return
+        val stamp = stamp()
+        if (copy.isFile) {
+            if (having.isEmpty() && copying.on && HistoryCopies.unchecked(context, name, stamp)) { copying.spend { compare(stamp) }.forEach { if (!each(it)) return }; return }
+            try { if (copy.inputStream().use { HistoryDay.read(it, having, stamp, each) }) return }
+            catch (e: IOException) { copy.delete(); ExportDiagnostics.event(context, "history_copy_damaged", stage = day, error = e) }
+        }
+        val now = texts(having)
+        if (now.rows.isEmpty() && now.left.isNotEmpty()) throw now.error ?: IOException("A stored day cannot be read")
+        // Today's text changes with every fetch, and a copy of it would be made again each time.
+        if (having.isEmpty() && now.left.isEmpty() && copying.on && day < LocalDate.now(ZoneOffset.UTC).minusDays(1).toString()) copying.spend { make(now.rows, stamp) }
+        for (row in now.rows) if (!each(row)) return
     }
-
     fun all(): List<ExportRow> = ArrayList<ExportRow>().also { all -> read { all.add(it) } }
 
-    /** Every row that can be read, none when nothing can: for a day that is written again. [write] then knows which files were not read whole. */
-    fun forWriting(): List<ExportRow> {
-        if (texts.isNotEmpty()) return both(emptySet(), writing = true)
-        val rows = ArrayList<ExportRow>(); unread = emptyList()
-        if (avro.isFile) readAvro(rows)?.let { unread = listOf(avro); incomplete(it) }
-        return rows
-    }
+    /** Every row of the texts that can be read, none when nothing can: for a day that is written again. [write] then knows which texts to set aside. */
+    fun forWriting(): List<ExportRow> = (if (texts.isEmpty()) Told(emptyList(), emptyList(), null) else texts()).also { told = it }.rows
 
-    /** Replaces the day with [rows], those of [forWriting] among them. Readers see the old file or the new one, whole; a file not read whole is set aside first. */
+    /** Replaces the day with [rows], those of [forWriting] among them. Readers see the old text or the new one, whole. */
     fun write(rows: List<ExportRow>) {
-        val left = unread ?: run { forWriting(); unread!! }
+        val left = (told ?: run { forWriting(); told!! }).left
         // A copy, so that the day is in its place all the time.
-        if (avro in left) avro.inputStream().use { from -> FileOutputStream(aside(avro)).use { to -> from.copyTo(to); to.fd.sync() } }
-        replace(rows)
-        texts.forEach { if (it in left) it.renameTo(aside(it)) else it.delete() }
-        unread = null
+        left.forEach { file -> AtomicFile(file).openRead().use { from -> aside(file).outputStream().use { to -> from.copyTo(to); to.fd.sync() } } }
+        PrivateHistoryFile.write(base, ExportLog.encode(rows))
+        told = null
     }
 
-    /** What the Avro file gives; the error that ended it when it is damaged. */
-    private fun readAvro(into: MutableList<ExportRow>): IOException? =
-        try { avro.inputStream().use { file -> HistoryDay.read(file) { into.add(it) } }; null } catch (e: IOException) { e }
-
-    /**
-     * The rows of a day that has a text, alone or beside an Avro file: both are there when the move was cut off, or after an older version of the app
-     * wrote the day once more. The day is moved when every file was read whole and nothing in the text is missing from the rows.
-     */
-    private fun both(having: Set<String>, writing: Boolean = false): List<ExportRow> {
-        val stored = ArrayList<ExportRow>(); val damage = if (avro.isFile) readAvro(stored) else null
-        var error: Exception? = damage
-        val json = try { PrivateHistoryFile.read(text) } catch (e: Exception) { error = e; null }
-        // Half a year is asked for two fields: a text that names neither has no such row.
-        if (!avro.isFile && json != null && having.isNotEmpty() && having.none { it in json }) return emptyList()
-        val (told, whole) = json?.let(ExportLog::decodeStored) ?: (emptyList<ExportRow>() to false)
-        val all = if (stored.isEmpty()) told else (stored + told).distinctRows().sortedBy { it.timeMillis }
-        // Two rows of one event can differ in a detail, and only the first stays: then the text has something the rows do not.
-        val covered = whole && (stored.isEmpty() || all.toHashSet().containsAll(told))
-        unread = listOfNotNull(avro.takeIf { damage != null }) + if (covered) emptyList() else texts
-        if (!whole || damage != null) incomplete(error ?: IOException("The text of a stored day could not be read whole"))
-        if (all.isEmpty() && !whole && !writing) throw error ?: IOException("A stored day cannot be read")
-        if (damage != null || !whole || writing || !moving.on) return all
-        val time = texts.maxOf { it.lastModified() }; val was = if (avro.isFile) null else stateOf(texts)
-        try { moving.spend {
-            if (all != stored || !avro.isFile) { replace(all); avro.setLastModified(time) }
-            if (was != null) context.getSharedPreferences(MOVED, Context.MODE_PRIVATE).edit().putString(name, stateOf(listOf(avro)) + was).apply()
-            texts.forEach { if (covered) it.delete() else it.renameTo(aside(it)) }
-        } } catch (e: IOException) { ExportDiagnostics.event(context, "history_day_stays_text", error = e) }
-        return all
+    private fun make(rows: List<ExportRow>, stamp: String) {
+        val fresh = File(copy.path + ".new")
+        try {
+            copy.parentFile?.mkdirs()
+            fresh.outputStream().use { HistoryDay.write(rows, it, stamp) }
+            val back = ArrayList<ExportRow>(); fresh.inputStream().use { file -> HistoryDay.read(file) { back.add(it) } }
+            HistoryCopies.note(context, day, "copy made", rows.size, back.size, rows, back)
+            if (back != rows) throw IOException("The copy of a stored day is not what was written")
+            if (!fresh.renameTo(copy)) throw IOException("The copy of a stored day could not be put in place")
+            HistoryCopies.made(name)
+        } catch (e: IOException) { ExportDiagnostics.event(context, "history_copy_failed", stage = day, error = e) } finally { fresh.delete() }
     }
 
-    private fun incomplete(error: Exception) = ExportDiagnostics.event(context, "history_day_incomplete", stage = name.takeLast(10), error = error)
+    /** Once for each copy, in a later run of the app than the one that made it: both forms are read and compared, and the log says what was found. */
+    private fun compare(stamp: String): List<ExportRow> {
+        val now = texts(); val back = ArrayList<ExportRow>()
+        val error = try { if (copy.inputStream().use { file -> HistoryDay.read(file, of = stamp) { back.add(it) } }) null else return now.rows.also { make(it, stamp) } } catch (e: IOException) { e }
+        HistoryCopies.note(context, day, if (error == null) "copy checked" else "copy damaged", now.rows.size, back.size, now.rows, back)
+        if (error == null && back == now.rows) HistoryCopies.checked(context, name, stamp) else copy.delete()
+        if (now.rows.isEmpty() && now.left.isNotEmpty()) throw now.error ?: IOException("A stored day cannot be read")
+        return now.rows
+    }
 
     /** A name beside [file] that no file has: what is set aside is never written over, never read as a day and never deleted. */
     private fun aside(file: File): File = generateSequence(1) { it + 1 }.map { File("${file.path}.kept$it") }.first { !it.exists() }
 
-    private fun replace(rows: List<ExportRow>) {
-        folder.mkdirs()
-        val fresh = File(avro.path + ".new")
-        try {
-            FileOutputStream(fresh).use { out -> HistoryDay.write(rows, out); out.fd.sync() }
-            if (!fresh.inputStream().use { HistoryDay.holds(rows, it) }) throw IOException("The stored day did not come back as it was written")
-            if (!fresh.renameTo(avro)) throw IOException("The stored day could not be put in place")
-        } finally { fresh.delete() }
-    }
-
     companion object {
-        fun folder(context: Context) = context.filesDir.resolve("exercise-history")
-        private const val MOVED = "history-moved"
-        private fun stateOf(files: List<File>) = files.sortedBy { it.name }.map { "${it.name.length} ${it.length()} ${it.lastModified()}" }.toString()
-        /**
-         * The names, sizes and times of a day's [files]: another value means that the day was written again. A move writes no new day, so a moved one
-         * keeps the value of its text: what was noted of it before, such as that an earlier account's days were added, still holds.
-         */
-        fun state(context: Context, name: String, files: List<File>): String {
-            val now = stateOf(files); val moved = context.getSharedPreferences(MOVED, Context.MODE_PRIVATE).getString(name, null)
-            return if (moved != null && moved.startsWith(now)) moved.removePrefix(now) else now
-        }
-        private val TEXT = listOf("", ".bak", ".gz", ".gz.bak")
-        private val FORMS = listOf(".avro") + TEXT.map { ".json$it" }
-        /** `<key>-<day>` of a file that holds a stored day; null for any other. */
-        fun nameOf(file: File): String? = FORMS.sortedByDescending { it.length }.firstOrNull { file.name.endsWith(it) }?.let { file.name.removeSuffix(it) }
+        /** In the cache: Android may clear it when space is short, and the next readings make the copies again. */
+        fun folder(context: Context) = context.cacheDir.resolve("history-days")
     }
+}
+
+/**
+ * Whether the texts of the stored days and their copies agree, one line for each comparison (Livia, 2027-01-02: "add a log to see how it behaves on
+ * real phone"). Rows are counted by kind; no reading, dose or account is in it. Share logs sends it.
+ */
+internal object HistoryCopies {
+    const val FILE = "history-copies.csv"
+    private const val HEADER = "time,day,what,rows_in_text,rows_in_copy,only_in_text,only_in_copy"
+    private const val MAX_BYTES = 256 * 1024
+    private const val CHECKED = "history-copies"
+    private val made = HashSet<String>()
+    private val told = HashSet<String>()
+
+    private fun file(context: Context) = File(PhoneFetchLog.folder(context), FILE)
+    @Synchronized fun made(name: String) { made.add(name) }
+    @Synchronized fun unchecked(context: Context, name: String, stamp: String) = name !in made && prefs(context).getString(name, null) != stamp
+    fun checked(context: Context, name: String, stamp: String) = prefs(context).edit().putString(name, stamp).apply()
+    private fun prefs(context: Context) = context.getSharedPreferences(CHECKED, Context.MODE_PRIVATE)
+
+    /** For "two texts" the two numbers are those of the compressed and of the plain text. */
+    @Synchronized
+    fun note(context: Context, day: String, what: String, text: Int, copy: Int, a: List<ExportRow>, b: List<ExportRow>) {
+        // A day with two texts that differ is read as such each time: said once in a run of the app.
+        if (what == "two texts" && !told.add("$day $text $copy")) return
+        runCatching {
+            fun only(from: List<ExportRow>, other: List<ExportRow>): String { val there = other.toHashSet(); return from.filter { it !in there }.groupingBy { it.kind }.eachCount().entries.joinToString(" ") { "${it.key}:${it.value}" }.ifEmpty { "0" } }
+            val (x, y) = if (a == b) "0" to "0" else only(a, b) to only(b, a)
+            val file = file(context)
+            if (file.length() > MAX_BYTES) file.writeText(HEADER + "\n" + file.readText().takeLast(MAX_BYTES / 2).substringAfter('\n'))
+            if (!file.isFile) file.writeText(HEADER + "\n")
+            file.appendText("${glucowatch.core.FetchLogText.format(System.currentTimeMillis())},$day,$what,$text,$copy,$x,$y\n")
+        }
+    }
+    fun text(context: Context): String? = file(context).takeIf { it.isFile }?.readText()
 }

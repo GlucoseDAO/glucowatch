@@ -76,7 +76,7 @@ internal class StoredFiles(private val context: Context) {
     fun space(): Space {
         fun size(file: File): Long = if (file.isDirectory) file.listFiles().orEmpty().sumOf(::size) else file.length()
         val photos = size(context.filesDir.resolve("food"))
-        val history = listOf("exercise-history", "tracks", "workouts").sumOf { size(context.filesDir.resolve(it)) }
+        val history = listOf("exercise-history", "tracks", "workouts").sumOf { size(context.filesDir.resolve(it)) } + size(HistoryDayFile.folder(context))
         val all = listOf("files", "cache", "databases", "shared_prefs", "no_backup").sumOf { size(context.dataDir.resolve(it)) }
         return Space(photos, history, (all - photos - history).coerceAtLeast(0))
     }

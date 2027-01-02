@@ -22,12 +22,13 @@ class HistoryDayTest {
         assertEquals(listOf("meal"), ExportRow::class.java.declaredFields.filter { f -> !java.lang.reflect.Modifier.isStatic(f.modifiers) && run { f.isAccessible = true; f.get(full) == null } }.map { it.name })
         // Times need not grow, and one day is longer than one record.
         val all = (0 until 1_700).map { i -> if (i % 7 == 0) full.copy(timeMillis = full.timeMillis - i * 1000L, detail = "d$i") else bare.copy(timeMillis = bare.timeMillis + i, glucoseMgdl = if (i < 900) null else i) }
-        for (some in listOf(all, listOf(bare), listOf(full), emptyList())) { assertEquals(some, rows(bytes(some))); assertTrue(HistoryDay.holds(some, bytes(some).inputStream())) }
+        for (some in listOf(all, listOf(bare), listOf(full), emptyList())) assertEquals(some, rows(bytes(some)))
     }
 
-    @Test fun anotherDayIsNotTheSame() {
-        val day = listOf(bare, full)
-        for (other in listOf(listOf(bare), day + bare, day.reversed(), listOf(bare, full.copy(iobU = 2.2)), emptyList())) assertFalse(HistoryDay.holds(day, bytes(other).inputStream()), "$other")
+    @Test fun aCopyOfAnotherTextGivesNoRow() {
+        val file = ByteArrayOutputStream().also { HistoryDay.write(listOf(bare, full), it, "text 1") }.toByteArray(); val seen = ArrayList<ExportRow>()
+        assertFalse(HistoryDay.read(file.inputStream(), of = "text 2") { seen.add(it) }); assertEquals(emptyList(), seen)
+        assertTrue(HistoryDay.read(file.inputStream(), of = "text 1") { seen.add(it) }); assertEquals(listOf(bare, full), seen)
     }
 
     @Test fun aDamagedDayIsNeverAnEmptyOne() {
