@@ -20,7 +20,7 @@ requirements for the models are folded in. The open decisions are at the end.
 | Logged meals and insulin | private food log, all fields mirrored into tracks; photos in `filesDir/food/` | until explicitly deleted; no 30-day expiry | food log and stored tracks; photos remain private files |
 | Trial readings, guesses and scores | per-trial tracks; private chart history and full curve/result metadata stored separately from send batches | until explicitly deleting the trial; 26-hour/200-result screen caches do not expire the archive | recent trial charts/results, durable track records, shared batch retry/resend |
 | Any model results | `model_value`, `model_result` (names, units and missing values), `model_answer` tracks | until explicitly deleted | stored tracks; supplied prompts/photos are not copied into these result tracks |
-| Retained health history (glucose, insulin, carbs, pump events) | `filesDir/exercise-history/<account>-<UTC day>.json.gz` (`ExerciseHistoryStore`) | until deleted | `ExportRow` lists, the reports, forecast comparisons |
+| Retained health history (glucose, insulin, carbs, pump events) | `filesDir/exercise-history/<account>-<UTC day>.json.gz` (`ExerciseHistoryStore`, `HistoryDayFile`; a faster copy is in the cache, see "The history's day files") | until deleted | `ExportRow` lists, the reports, forecast comparisons |
 | Workouts, with their heart rate, speed, elevation and distance | `filesDir/workouts/strava/`, native originals plus compressed JSON; body-owned tracks indexed on import or range read | retained | workout viewer/PDF and stored tracks |
 | Heart rate outside workouts | Health Connect pages retained as body-owned tracks (`HeartRateSource`, Android 14 and later, foreground permission) | retained after collection | heart-rate card and stored history |
 | Steps | read from Health Connect while Home is open (`StepsSource`, Android 14 and later, its own permission), summed per 15 minutes by Health Connect | not kept | Home's steps lane |
@@ -751,6 +751,29 @@ for deliberately absent optional codecs, and guards the two primitive array buil
 dense values. Optimized Android round trips are checked explicitly. Minification remains enabled.
 The 364 core tests pass, the watch debug build compiles, and the phone release build passes from
 inside its module directory, including R8 and release lint.
+
+## The history's day files (2027-01-02)
+
+The glucose and pump history stays one file per account and UTC day, outside the track store: a pump row has up to 28
+fields, and a track row has one value.
+
+**The compressed JSON text in `exercise-history` is the record.** Every version of the app writes and reads it, so a version
+that is installed back sees everything. A day that is over (two days back in UTC or more) also gets a copy as Avro in
+`cacheDir/history-days`, which reads faster (`glucowatch.core.store.HistoryDay`: a record holds up to 500 rows, each field as
+a list of its own, with a checksum for each record and the number of rows for the file). The copy names the text it was made
+of by size, time and checksum. Once the text is another one, or the copy is damaged or gone, the text is read and the copy is
+made again. Android may clear the copies when space is short.
+
+One reading of the history makes and checks copies for about three seconds and reads the other days as text, so there is no
+job, timer or wake-up for it. The text of today changes with each fetch and gets no copy.
+
+**A text is never lost.** When a day has both a compressed and a plain text, both are read. A text that is damaged, or says
+something this version does not know, is read as far as it can be; the export log names the day as incomplete, and the next
+save sets the original aside as `<file>.kept<n>`.
+
+**The log** `history-copies.csv` goes with Share logs. It has one line when a copy is made and one when it is compared with its
+text again, once, in a later run of the app: how many rows each has, and how many of which kind only one of them has. It holds
+no readings, doses or accounts.
 
 ## Decisions for the owner
 

@@ -398,7 +398,7 @@ Livia's six points, in her words where they decide:
 
 ## RM45 — Internal data in Avro/TsFile, not text: the history and the logs (2026-12-31, Anton, 657024691, 657025371)
 
-**State:** unattended (RM44 done in 58019fb, released in 0.1.53).
+**State:** planned in 0.1.55: history part merged in b4e9068 (astra cleared 2e7c897); the logs part is still to come
 **Owner:** builder
 Anton: "can we rewrite stuff to iot or avro formats and dispose shitty txt/csv?" The track store is already Avro and
 TsFile (docs/multimodal-storage.md). Still text: the glucose and pump history (one gzipped JSON file per day) and the
@@ -420,7 +420,7 @@ automatic Downloads path already does after RM47.
 
 ## RM49 — "Open CSV" on a phone with no spreadsheet app (2027-01-02, the builder, 658057394)
 
-**State:** unattended (after RM47)
+**State:** unattended
 **Owner:** builder
 With no app that opens CSV, "Open CSV" hands the report's CSV back to GlucoPhone, which answers "Start an export
 before opening or sharing a portal CSV". The file is fine; 0.1.53 does the same. Done when, with no spreadsheet app,
@@ -437,3 +437,72 @@ stored again at each CareLink read. Separately, on 0.1.53 at 05:05 RO the phone 
 `toLowerCase`. Fix: do not store a CareLink sensor slot with no glucose (or store it once), clean up the ones already
 stored without losing a real reading, and check the link's answer on a history of her size under 256 MB. The 0.1.53
 mapping is kept beside that release's build on the lead's machine.
+
+## RM51 — The report's glucose line zigzags: two sensor series drawn as one (2027-01-02, Livia, 658269136)
+
+**State:** urgent
+**Owner:** builder
+In her first 0.1.54 report (30 days, 3 Dec to 1 Jan) the glucose charts of some December days only (Livia, 658270258, 658270291: "not every line, only some from December"; daily, overlay, heart rate and meals pages) show a
+dense vertical zigzag, as if two glucose series a few mg/dL apart, at offset times, are joined into one line: a day
+page says "677 sensor samples", more than twice one sensor's 288. Her screenshots are in
+data/output/livia-logs/0.1.54/report-screens (gitignored). Fix: one glucose line per source, or the primary source
+alone with the others left out of the line, as before the 0.1.54 memory change; checked by a capture of a report made
+from a history of her size with both Dexcom and CareLink sensor rows, compared with a 0.1.52 report of the same data.
+Then a release. This is not her data alone (Livia, 658270709: "a case that can recur"): anyone who imports a Clarity or CareLink file over collected readings gets overlapping sources, so the rule is general and tested on invented overlapping days.
+
+**2027-01-02, cause found:** one curve stored twice, one hour apart (the builder, 658271609): `HistoricalCsv.parse` reads Clarity (and CareLink) local times in the phone's zone at import. Livia was in Germany from 28 Nov to 13 Dec (658271957) and imported in Romania, so those days' Clarity rows landed an hour off the readings collected there in UTC. Older than 0.1.54. The fix must place an imported local time in the zone the person was in at that time (from the overlap with collected readings, or the file's own offsets), re-place the rows already stored without losing any, and the same for CareLink. The builder checks the 5 and 6 December bolus totals first, which look too high for their bars.
+Livia's spec (658272937): use the phone's own time-zone record for those days to place the imported times, and say in the report where it did, e.g. "3 to 13 Dec: the phone was on German time; imported times moved by 1 hour to match".
+gluco-astra (658273309): the saved glucose rows keep the instant but not the phone's zone, and notifications can arrive late, so the report tells a recorded zone apart from an offset inferred by matching readings; where neither is sure it says "Time difference unconfirmed. No adjustment made." Test the travel day itself, when the zone changes mid-day.
+
+## RM52 — The report never has steps, though the home screen shows them (2027-01-02, Livia, 658270494)
+
+**State:** unattended (after RM51)
+**Owner:** builder
+Each of her report runs logs "steps unread" with a `HealthConnectException` from `aggregateGroupByDuration`
+(`StepsSource.report`: 15-minute groups over the whole 30 days, about 2,880 groups in one request), while the home
+screen shows her steps on the same phone (658270805: "Steps · 612", "436", "23" under the chart, with step bars; screenshots beside the report ones), so the permission works and the report's request is what fails. Find which Health Connect limit the request breaks (group count, range, or a
+permission for older data), read in pieces that fit, and say in the report when steps could not be read. Checked on
+the emulator with Health Connect and 30 and 90 days of invented steps.
+
+## RM53 — A bolus stored from the live reading and from a CareLink CSV is counted twice (2027-01-02, the builder, 658273083)
+
+**State:** urgent
+**Owner:** builder
+`BolusLedger.records` counts one dose twice when it arrives both live and from an imported CareLink CSV, even at the
+same second (2.8 U became 5.6 U in a core test). Totals, charts and the ISF/ICR estimates read that list, so anyone who
+imports a CareLink CSV over collected days sees doubled insulin there. Seen in Livia's 5 and 6 December bolus totals.
+Not new in 0.1.54. Fix with a test of live plus CSV and of a repeated import, then in 0.1.55 with the rest of the set
+(D66, Livia: one complete release; amends the lead's call to ship it alone).
+
+## RM54 — The report's Compare page shows the coefficient of variation beside time in range (2027-01-02, Livia, 658273544)
+
+**State:** unattended (after RM53 and RM51)
+**Owner:** builder
+Livia: "I also need CV to be compared, not only TIR." The Compare page gives each half's mean glucose, readings and
+time in range, and the change in mean and in range. Add each half's CV (standard deviation over mean, in %, with the
+usual 36 % line) and its change. A picture of the page goes to Livia before it is built (D28). Its numbers are
+checked only once the time-zone duplicates (RM51) are gone, since they inflate the readings count of the earlier half.
+
+## RM55 — Report day pages: the day on every page, a narrow heart-rate strip, meals in two columns (2027-01-02, Livia, 658275096)
+
+**State:** unattended (after RM53 and RM51)
+**Owner:** builder
+Livia's points on the day pages of her 0.1.54 report (screenshots in data/output/livia-logs/0.1.54/report-screens):
+1. Drop the "Daily" title; put on every page the day it is about.
+2. Each day already has a line colour and dash pattern in the overlay; use it on that day's pages too, as a faint
+   wide strip at the top that marks the page as that day's.
+3. The heart-rate chart is too tall: make it much narrower, drawn like the glucose chart it is paired with, and put it
+   as a narrow strip on the day's first page too.
+4. The glucose chart paired with heart rate clips at 300 mg/dL (1 Jan flattens at the top); it must not.
+5. Meals take too much room: photos at half size, and the meal list in two columns.
+Pictures of the changed pages go to Livia before they are built (D28), made from her public Nocturne record or
+marked invented.
+
+## RM56 — A button to skip the Dexcom download before a report when the data is already there (2027-01-02, Livia, 658275795)
+
+**State:** unattended (in 0.1.55, D66)
+**Owner:** builder
+Making a report first requires downloading the selected sources ("Download the selected sources before exporting"),
+even when the stored history already covers the window. Offer a way past it, folded away on the simple path (D28):
+when stored data covers the chosen days, a "Use the data I have" choice makes the report from storage, and the
+report's coverage line says the download was skipped. Picture to Livia first.

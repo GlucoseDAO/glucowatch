@@ -827,3 +827,12 @@ replace an earlier one.
 shit." The folder granted is Downloads/GlucoPhone/Raw, nothing above it.
 Livia (657043529): Files & storage also gets "import all unused files": one button that adds every file in the folder
 whose data is not yet in the history. Workouts and Export do not have it.
+
+## D66 — The next release carries the whole set, Avro included (2027-01-02)
+
+Livia, after the report findings of 2 January: "So you have your tasks. Do them including the Avro so we can release a
+new complete version." The next release (0.1.55) waits for the insulin fix (RM53), the time-zone fix for imported
+files (RM51), the report's steps (RM52), the history as Avro with the text days kept (RM45), the manual picker fix
+already on main (RM48), the empty CareLink sensor slots (RM50), CV on the Compare page (RM54), the day pages (RM55)
+and the skip for the Dexcom download (RM56), each reviewed by gluco-astra. The lead had proposed shipping the insulin
+fix alone first, so that doubled insulin stopped sooner; this decision amends that (RM53's "its own release").
