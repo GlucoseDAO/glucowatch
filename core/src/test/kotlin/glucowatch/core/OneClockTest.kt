@@ -20,8 +20,6 @@ class OneClockTest {
     @Test fun aDoseReadLiveAndFromAFileIsOneDose() {
         val filed = file("14:10:20;Normal;2,8;2,8;;7")
         for (rows in listOf(filed + live("14:10:20", 2.8), listOf(live("14:10:20", 2.8)) + filed)) near(2.8, units(rows))
-        // A time cut to the minute, in a file that goes on.
-        near(5.8, units(file("14:10:20;Normal;2,8;2,8;;7", "18:00:00;Normal;3,0;3,0;;8") + live("14:10:00", 2.8)))
         val one = ExportLog.doses(filed + live("14:10:20", 2.8)).single { (it.insulinU ?: 0.0) > 0 }
         assertEquals("7", one.bolusId); assertEquals(false, one.automatic)
         // Importing the file once more changes nothing.
@@ -44,6 +42,24 @@ class OneClockTest {
         // The file goes on, so it must have both: the second has no twin in it and stays.
         val on = listOf(live("14:10:20", 1.0), live("14:11:00", 1.0)) + file("14:10:20;Normal;1,0;1,0;;7", "18:00:00;Normal;3,0;3,0;;8"); near(5.0, units(on)); near(5.0, twice(on))
         near(5.0, twice(file("14:10:20;Dual (normal part);2,0;2,0;;7", "14:10:20;Dual (square part);3,0;;1:00:00;7", "15:10:20;Dual (square part);;3,0;1:00:00;7") + live("14:10:20", 2.0, 3.0, 60.0)))
+    }
+
+    /** The third case of gluco-astra: a later file said nothing of the live dose, and yet it went (4 U of 5). */
+    @Test fun aLaterFileTakesNoRealDose() {
+        val before = file("14:10:20;Normal;1,0;1,0;;7") + live("14:11:05", 1.0); near(2.0, units(before))
+        val after = before + file("18:00:00;Normal;3,0;3,0;;8"); near(5.0, units(after)); near(5.0, twice(after))
+    }
+
+    /** Whatever comes together, no more than the live doses can be taken away, and only where a file has the same amount at the same moment. */
+    @Test fun noMixOfImportsLosesADose() {
+        val chance = java.util.Random(1)
+        repeat(400) {
+            val doses = List(1 + chance.nextInt(6)) { Triple(chance.nextInt(40) * 7, (1 + chance.nextInt(3)) * 0.5, chance.nextInt(3)) }.distinctBy { it.first }
+            val at0 = at("14:00:00")
+            fun clock(s: Int) = "14:%02d:%02d".format(s / 60, s % 60)
+            val rows = doses.withIndex().flatMap { (i, d) -> val (s, u, where) = d; (if (where != 1) listOf(live(clock(s), u)) else emptyList()) + (if (where != 0) file("${clock(s)};Normal;$u;$u;;${i + 1}") else emptyList()) }.shuffled(chance)
+            near(doses.sumOf { it.second }, units(rows)); near(doses.sumOf { it.second }, twice(rows)); assertTrue(rows.all { it.timeMillis >= at0 })
+        }
     }
 
     @Test fun anAutomaticDoseIsNotAManualOne() {
