@@ -212,7 +212,7 @@ Numbers are rounded to 4 decimal places. Insulin pulses of 0.025 U survive that.
 | `workout_start`, `workout_end` | Start and end of an imported workout | `duration_min`, `detail` |
 | `workout_heart_rate`, `workout_speed`, `workout_elevation`, `workout_distance` | Readings inside an imported workout | `value` with `value_unit` |
 | `workout_total_distance`, `workout_total_ascent`, `workout_moving_time`, `workout_mean_heart_rate`, `workout_max_heart_rate` | The workout file's own totals, at its end; only those the file has | `value` with `value_unit` |
-| `steps` | Steps in 15 minutes, from Health Connect, which counts a watch's and the phone's steps once; from an import when Health Connect gives none | `value`. Quarter hours without steps have no row |
+| `steps` | Steps in 15 minutes, from Health Connect, which counts a watch's and the phone's steps once; from an import when Health Connect gives none | `value`. Quarter hours without steps have no row. From 0.1.55 they are asked for a week at a time, and by the day where a week is refused; the finished report says for how many days Health Connect did not answer |
 | `hrv_rmssd` | Heart rate variability at night (RMSSD). From a health app as it wrote it, or, with the source `watch`, worked out for 3 minutes of the watch's heartbeats | `value` in ms. `duration_min` where the length is known. Do not mix sources: apps measure it differently |
 | `resting_heart_rate` | Resting heart rate, as a health app worked it out | `value` in bpm |
 | `pump_disconnected`, `pump_reconnected` | You said the pump was off while swimming; the times are the workout's | `duration_min` |
