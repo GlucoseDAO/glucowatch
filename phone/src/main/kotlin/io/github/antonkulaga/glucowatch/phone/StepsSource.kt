@@ -35,7 +35,15 @@ class StepsSource(private val context: Context) {
     suspend fun report(fromMillis: Long, untilMillis: Long): List<glucowatch.core.ExportRow> {
         val read = ArrayList<StepBin>(); var at = fromMillis
         val until = minOf(untilMillis, System.currentTimeMillis())
-        while (at < until) { val to = minOf(at + 30L * 86_400_000L, until); read += bins(at, to); at = to }
+        while (at < until) {
+            val to = minOf(at + 30L * 86_400_000L, until)
+            // A refusal is noted with its number, and the steps that were kept are still used (Livia's log, 2027-01-02).
+            try { read += bins(at, to) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                val code = if (Build.VERSION.SDK_INT >= 34 && e is HealthConnectException) "Health Connect error ${e.errorCode}" else null
+                ExportDiagnostics.event(context, "steps_unread", stage = code, error = e)
+            }
+            at = to
+        }
         if (read.isNotEmpty()) return glucowatch.core.BodyRows.steps(read.distinctBy { it.startMillis })
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val tracks = PhoneTracks(context); val settings = PhoneSettingsStore(context).load(); val source = tracks.source(settings, fromMillis, untilMillis)
