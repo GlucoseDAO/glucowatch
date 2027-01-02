@@ -68,25 +68,33 @@ object HistoryDay {
         writer.flush()
     }
 
+    /** CRC-32 of what is put in. On Android each update is a call out of the runtime: the bytes are gathered first. */
+    private class Sum {
+        private val crc = java.util.zip.CRC32(); private val held = ByteArray(8_192); private var n = 0
+        fun byte(value: Int) { if (n == held.size) flush(); held[n++] = value.toByte() }
+        fun number(value: Long) { var left = value; repeat(8) { byte(left.toInt()); left = left ushr 8 } }
+        fun word(text: String) { number(text.length.toLong()); for (c in text) { byte(c.code); byte(c.code shr 8) } }
+        private fun flush() { crc.update(held, 0, n); n = 0 }
+        fun value(): Long { flush(); return crc.value }
+    }
+
     /** Of the times and of each column that has a value, by name: a column this version adds later is empty in an older file and changes nothing. */
     private fun sum(record: GenericRecord): Long {
-        val crc = java.util.zip.CRC32()
-        fun number(n: Long) { for (shift in 0..56 step 8) crc.update((n ushr shift).toInt() and 0xff) }
-        fun word(text: String) { val bytes = text.toByteArray(Charsets.UTF_8); number(bytes.size.toLong()); crc.update(bytes, 0, bytes.size) }
+        val sum = Sum()
         fun column(name: String, values: List<*>) {
-            word(name); number(values.size.toLong())
+            sum.word(name); sum.number(values.size.toLong())
             for (value in values) when (value) {
-                null -> crc.update(0)
-                is Boolean -> crc.update(if (value) 2 else 1)
-                is Int -> { crc.update(3); number(value.toLong()) }
-                is Long -> { crc.update(4); number(value) }
-                is Double -> { crc.update(5); number(value.toRawBits()) }
-                else -> { crc.update(6); word(value.toString()) }
+                null -> sum.byte(0)
+                is Boolean -> sum.byte(if (value) 2 else 1)
+                is Int -> { sum.byte(3); sum.number(value.toLong()) }
+                is Long -> { sum.byte(4); sum.number(value) }
+                is Double -> { sum.byte(5); sum.number(value.toRawBits()) }
+                else -> { sum.byte(6); sum.word(value.toString()) }
             }
         }
         column("timeStep", record.get(0) as List<*>)
         FIELDS.forEachIndexed { i, field -> (record.get(i + 1) as List<*>).let { if (it.isNotEmpty()) column(field.name, it) } }
-        return crc.value
+        return sum.value()
     }
 
     /**
