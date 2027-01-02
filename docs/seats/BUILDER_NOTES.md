@@ -2119,3 +2119,15 @@ Nothing of mine is in review.
 - **New test scripts** in `$DATA_ROOT/jobs/export-fail/`: `s_memory.py` (screen rebuilt while a report is made), `s_save.py` (rebuilt after each saved file), `s_limit.py` (one report
   under a memory limit, its variant in the file name).
 - **After the release:** the manual picker's copy when the screen is rebuilt, then history in Avro or TsFile (measure first).
+
+## 2027-01-02, morning: history as Avro is in review; 0.1.54 still waits
+
+- **0.1.54:** unchanged and not published; the steps are in the entry above. The 90-day report at 192 MB was made (95 MB logged). An older fault is in its known problems: with both files refused by
+  Downloads and a second save dialog that does not open, the saved PDF could be deleted. Fixed on `main` by `fix/manual-save` (0058f6b), for the next version.
+- **History as Avro:** branch `feat/history-avro`, worktree `.worktrees/history-day`, waits for gluco-astra's review. Format `core/.../store/HistoryDay.kt`, files and move `phone/.../HistoryDayFile.kt`,
+  design and numbers in `docs/multimodal-storage.md`. An older app does not see moved days: for the release notes.
+- **The measurement** is `measure/history-avro` (worktree `.worktrees/history-avro`): row by row Avro was worse than text in space and memory, columns with shared words better.
+- **Test scripts** in `$DATA_ROOT/jobs/export-fail/`: `s_place.py` (files placed by hand), `s_history.py` and `s_histbig.py` (old build `ms2`, then the new one over it, CSVs compared),
+  `s_move.py` (time of the move), `s_instrument.py` (androidTest, modes `workout-viewer` and `track-storage`), `s_earlier-avro.py` with `avro_rows.py` (reads a day file in Python).
+- **Next:** the logs in Avro, CSV only when shared, on a branch of their own (the lead, 658105883). Writers: `PhoneFetchLog`, `ExportDiagnostics`, `CrashLog` on the phone, `FetchLog` on the watch.
+  The watch's log is also copied by `scripts/watch_diagnose.py`, which then has to read the new form.
