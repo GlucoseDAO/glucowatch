@@ -156,6 +156,7 @@ internal class ReportTimelinePdf(val report: GlucoseReport, val generated: Long,
         }
         if (active) exercise(c, d.date, activities, if (pump && sensor) 615f else 610f, if (pump && sensor) 65f else 80f)
         text(c, 22f, 720f, if (activities.any {it.pumpDisconnected}) "Swim pump disconnection is user-reported; FIT session bounds approximate timing. Raw pump events are retained." else if (active) "Grey shows recorded elevation within exercise intervals; activity details follow this day." else "Grey areas mark imported exercise when available. Food circles show grams; P = pump, S = sensor, app = logged on this phone.", 6.7f)
+        glucowatch.core.FileClock.words(report.placed.filter { it.day == d.date }).takeIf { it.isNotEmpty() }?.let { text(c, 22f, 707f, it.joinToString(" ") { w -> w.substringAfter(": ").replaceFirstChar(Char::uppercase) }, 6.7f, ReportStyle.GREY) }
         text(c, 22f, 733f, "${d.readings} sensor samples. Only basal drawing snaps to five minutes. Full native events remain in CSV; no event table is printed.", 6.7f, ReportStyle.GREY)
     }
 

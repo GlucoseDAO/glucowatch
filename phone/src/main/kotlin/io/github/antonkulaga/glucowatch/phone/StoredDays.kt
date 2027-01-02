@@ -28,7 +28,7 @@ internal class StoredDays(private val context: Context) {
         val until = last.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() + DayCoverage.PUMP_SILENCE_MS
         fun wanted(row: ExportRow) = DayCoverage.counts(row) &&
             removed.none { it.hides(owner, if (row.kind == ExportRow.KIND_GLUCOSE) "glucose" else "bolus", row.timeMillis) }
-        val rows = PhoneRepository(context).historyRows(from, until, ::wanted) + extra.filter { it.timeMillis in from until until && wanted(it) }
+        val rows = PhoneRepository(context).placedRows(from, until, ::wanted) + extra.filter { it.timeMillis in from until until && wanted(it) }
         withContext(Dispatchers.Default) { DayCoverage.of(rows, first, last, zone, files(settings, ExportPortal.CARELINK)) }
     }
 

@@ -12,6 +12,7 @@ class ExerciseHistoryStore(private val context: Context) {
     fun save(rows: List<ExportRow>, settings: PhoneSettings) = synchronized(lock) {
         check(accountKey(PhoneSettingsStore(context).load()) == accountKey(settings)) { "Source changed during import." }
         if (rows.isEmpty()) return@synchronized
+        PhoneZones.note(context)
         var changed = false
         val groups = rows.groupBy { java.time.Instant.ofEpochMilli(it.timeMillis).atZone(ZoneId.of("UTC")).toLocalDate() }
         val merged = context.getSharedPreferences(MERGED, Context.MODE_PRIVATE)

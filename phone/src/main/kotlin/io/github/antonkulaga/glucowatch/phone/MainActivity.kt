@@ -913,6 +913,7 @@ open class MainActivity : Activity() {
     /** The stored rows of an export, one day at a time, each as the files show it. */
     private inner class ExportDays(private val content:glucowatch.core.ExportContent,private val zone:java.time.ZoneId,private val days:HealthHistoryRepository.Days,
         private val extra:List<ExportRow>,private val gone:Set<String>,private val checked:LocalDate) {
+        val placed get()=days.placed
         suspend fun rows(day:LocalDate):List<ExportRow> = withContext(Dispatchers.Default) {
             val rows=days.read(day.atStartOfDay(zone).toInstant().toEpochMilli(),day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(),extra)
             // A note Clarity no longer has stays in the report, and says so.
@@ -933,7 +934,7 @@ open class MainActivity : Activity() {
         repeat(all) {i->onDay(i+1,all);val day=days.rows(window.start.plusDays(i.toLong()));withContext(Dispatchers.Default){kept.add(day)}}
         return withContext(Dispatchers.Default) {
             val (pump,rest)=kept.rows.partition {it.source==ExportRow.SOURCE_CARELINK}
-            PhoneExport.empty(zone).withHistory(rest,pump).within(window).select(window.content).copy(leftOut=kept.leftOut,kinds=kept.told(),pumpTimes=if(window.content.pump)kept.pumpTimes else LongArray(0))
+            PhoneExport.empty(zone).withHistory(rest,pump).within(window).select(window.content).copy(leftOut=kept.leftOut,kinds=kept.told(),placed=days.placed.filter {it.day in window.start..window.end},pumpTimes=if(window.content.pump)kept.pumpTimes else LongArray(0))
         } to days
     }
 
@@ -1328,7 +1329,8 @@ open class MainActivity : Activity() {
             val knownActivities = if(!plan.includeActivities) emptyList() else if(plan.eventWorkoutIds.isEmpty()) activities else withContext(Dispatchers.IO) { workoutStore.inWindow(plan.window,tables.zone) }
             val contextRows=WorkoutAnnotations.context(tables.rows,knownActivities,activities)
             val coverage = DayWords.made(storedDays.load(plan.window.start, plan.window.end), plan.window.content) + (if (plan.notes.isEmpty()) "" else "\n${plan.notes}") +
-                if (plan.includeActivities || activities.isNotEmpty()) "\nWorkouts from Strava and other imports: ${activities.size}." else ""
+                (if (plan.includeActivities || activities.isNotEmpty()) "\nWorkouts from Strava and other imports: ${activities.size}." else "") +
+                glucowatch.core.FileClock.words(tables.placed).joinToString("") { "\n" + it.replaceFirstChar(Char::uppercase) }
             if (!plan.window.allowIncomplete && !isDestroyed && tables.hasGaps(plan.window)) {
                 ExportDiagnostics.event(this, "coverage_incomplete")
                 val approved = suspendCancellableCoroutine<Boolean> { continuation ->
@@ -2842,7 +2844,7 @@ open class MainActivity : Activity() {
             val held = state.readings.filter { it.timeMillis in from..until }.map { MealPoint(it.timeMillis, it.mgdl.toDouble()) }
             // The history is read whatever the screen holds: a few held readings from before the meal do not
             // stand for the hours after it, and a pump's or Nightscout's meals of an older day are only there.
-            val rows = repository.historyRows(from, until + 1)
+            val rows = repository.placedRows(from, until + 1)
             val kept = rows.filter { it.kind == glucowatch.core.ExportRow.KIND_GLUCOSE }.mapNotNull { row -> row.glucoseMgdl?.let { MealPoint(row.timeMillis, it.toDouble()) } }
             val carried = fromSource + rows.filter { it.kind == glucowatch.core.ExportRow.KIND_MEAL && (it.carbsG ?: 0.0) > 0 }.map { it.timeMillis }
             return MealRises.of(time, (held + kept).distinctBy { it.timeMillis }, MealRises.otherMeals(time, logged, carried), now)
@@ -4065,10 +4067,12 @@ open class MainActivity : Activity() {
                     // What the person removed stays removed, and what they logged here is drawn from the log itself.
                     val owner = PhoneTracks(this@MainActivity).owner(state.settings)
                     val removed = PhoneTracks(this@MainActivity).store.refresh().tombstones.filter { it.owner == owner }
-                    glucowatch.core.ChartHistory.of(ExerciseHistoryStore(this@MainActivity).load(state.settings, now - PhoneRepository.HISTORY_HOURS * 3_600_000L, now + 1) { row ->
+                    val start = now - PhoneRepository.HISTORY_HOURS * 3_600_000L
+                    val kept = ExerciseHistoryStore(this@MainActivity).load(state.settings, start - HistoryClock.DAY, now + 1) { row ->
                         val signal = when (row.kind) { ExportRow.KIND_GLUCOSE -> "glucose"; ExportRow.KIND_BOLUS -> "bolus"; ExportRow.KIND_MEAL -> "carbs"; else -> null }
                         signal != null && row.source != "phone_log" && removed.none { it.hides(owner, signal, row.timeMillis) }
-                    })
+                    }
+                    glucowatch.core.ChartHistory.of(HistoryClock(this@MainActivity, start, now + 1).place(kept).filter { it.timeMillis in start..now })
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { android.util.Log.w("GlucoPhone", "The chart could not read the saved history: ${e.javaClass.simpleName}"); return@launch }
@@ -4332,7 +4336,7 @@ open class MainActivity : Activity() {
             val settings = PhoneSettingsStore(this@MainActivity).load()
             if (PhoneMeals.historyKey(this@MainActivity, settings) != key) return@launch
             val rows = runCatching {
-                repository.historyRows(now - glucowatch.core.LoggedCarbs.LOGGING_MINUTES * 60_000L, now + 1)
+                repository.placedRows(now - glucowatch.core.LoggedCarbs.LOGGING_MINUTES * 60_000L, now + 1)
                     .filter { it.kind == glucowatch.core.ExportRow.KIND_MEAL }
             }.getOrNull() ?: return@launch
             val current = repository.state()

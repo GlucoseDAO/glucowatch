@@ -712,6 +712,12 @@ class PhoneRepository(context: Context) {
         rows
     }
 
+    /** [historyRows] with the rows of imported files at their real moment, for what is shown or counted without the track index. */
+    suspend fun placedRows(from:Long,until:Long,keep:(ExportRow)->Boolean={true}):List<ExportRow> {
+        val rows=historyRows(from-HistoryClock.DAY,until+HistoryClock.DAY,keep)
+        return withContext(Dispatchers.IO) {HistoryClock(appContext,from,until).place(rows).filter {it.timeMillis in from until until}}
+    }
+
     /** What the live cache holds for this time: read it before the stored days, as [historyRows] does. */
     internal fun liveRows(settings: PhoneSettings, from: Long, until: Long): List<ExportRow> = if (settings.source == LinkSource.DEMO) emptyList()
         else availableRows(state().copy(settings = settings)).filter { it.timeMillis in from until until }
@@ -797,6 +803,8 @@ data class PhoneExport(
     val hasDexcom: Boolean,
     /** The status rows of each kind that the lists above are without ([glucowatch.core.ReportRows]). */
     val leftOut: Map<String, Int> = emptyMap(),
+    /** The days whose imported times were put right ([glucowatch.core.FileClock]). */
+    val placed: List<glucowatch.core.FileClock.Placed> = emptyList(),
     /** How many rows of each kind were read, for the export log ([glucowatch.core.ReportRows.told]). */
     val kinds: String = "",
     /** When those of them that show contact with the pump were written ([glucowatch.core.ReportRows.pumpTimes]). */
@@ -809,7 +817,7 @@ data class PhoneExport(
     val rows get() = (carelinkRows + dexcomRows).sortedBy { it.timeMillis }
 
     fun report(window: ExportWindow): GlucoseReport = GlucoseReport.build(glucose, pump, glucoseSource, zone,
-        window = window, events = rows).copy(leftOut = leftOut)
+        window = window, events = rows).copy(leftOut = leftOut, placed = placed)
 
     fun select(content: glucowatch.core.ExportContent): PhoneExport {
         return copy(
@@ -823,8 +831,7 @@ data class PhoneExport(
     fun withHistory(dexcom: List<ExportRow>?, carelink: List<ExportRow>?): PhoneExport {
         val care = glucowatch.core.ExportLog.doses(carelink ?: carelinkRows)
         val dex = dexcom ?: dexcomRows
-        val dexReadings = dex.sortedBy {when(it.source){ExportRow.SOURCE_DEXCOM_CLARITY->0;ExportRow.SOURCE_DEXCOM_SHARE->1;else->2}}
-            .mapNotNull(ExportRow::toReading).distinctBy {it.timeMillis}.sortedBy {it.timeMillis}
+        val dexReadings = glucowatch.core.SensorReadings.once(dex)
         val readings = dexReadings.ifEmpty { care.mapNotNull(ExportRow::toReading) }
         val treatments = if (carelink == null && dexcom == null) pump else (care+dex).flatMap { row ->
             if (row.kind == ExportRow.KIND_BOLUS && (row.deliveredExtendedU ?: 0.0) > 0) return@flatMap glucowatch.core.ExtendedBolus.parts(row.timeMillis,
