@@ -406,6 +406,8 @@ logs (CSV). Move the history into the track store, measured first on a history o
 peak memory for 30 and 180 days) and migrated losslessly; write the logs in Avro, with Share logs converting to CSV only
 when sent, so the person can open them. CSV stays only for the person: the report's CSV and the provider downloads read.
 
+**2027-01-02, measured** (the builder, 658105691; branch `measure/history-avro`; 180 days, 1.7 million invented rows, on the cluster): compressed JSON 11.8 MB, 5.3 s, 48 MB heap; column-per-field Avro with repeated words kept once 11.9 MB, 2.6 s, 32 MB; every row round-tripped. **Lead's call:** the history stays one file per day, in that column layout, not in the track store (a pump row has up to 28 fields, the track store one value per row). Moved a day at a time: write, read back, compare every row, then remove the text file; a day that differs keeps its text; old text files stay readable. The logs part of this item is still to come.
+
 ## RM47 — The 30-day report still runs out of memory in 0.1.53 (2027-01-02, Livia's logs, 658010900)
 
 **State:** planned in 0.1.54: built and astra-reviewed on `fix/report-memory`; 0.1.54 built, signed and tested on emulators (30 days: 56 MB at most; 90 days, 645,000 invented rows: about 100 MB under 256 MB, 95 MB under 192 MB), not published: waits for Livia's or Anton's word (the builder, 658057394, 658068144; ask 658013189). Her exact failure was not reproduced; her next export log counts rows by kind.
