@@ -106,7 +106,10 @@ object FileClock {
             if (by != 0 || how == How.UNCONFIRMED && was.size > 1) told += Placed(source, day, how!!, by)
         }
         val placed = rows.mapIndexed { i, row -> if (offsets[i] == Int.MIN_VALUE) row else { val now = readIn(row)!!; if (now == offsets[i]) row else row.copy(timeMillis = row.timeMillis + (now - offsets[i]) * MINUTE) } }
-        return Result(placed.distinctRows().sortedBy { it.timeMillis }, told)
+        // Two copies of one line of a file are one row. Two lines never are, though one may have come to lie on the other on the day of a journey.
+        val local = arrayOfNulls<Long>(rows.size); filed.forEach { local[it.index] = it.local }
+        val seen = HashSet<String>()
+        return Result(placed.filterIndexed { i, row -> local[i]?.let { seen.add("${row.source}|$it|${row.identity()}") } ?: true }.sortedBy { it.timeMillis }, told)
     }
 
     /** The one offset at which the file's values lie on the live ones, or null when too few do or a second offset fits nearly as well. */
