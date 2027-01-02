@@ -335,7 +335,7 @@ a time step of 1/30, and hand 900 ticks in a row to `rppg_gate.onnx` unresampled
 
 ## RM30 — CareLink treatments read right from a real MiniMed 780G
 
-**State:** after RM47: the analysis is saved only by a report that finishes, and on 0.1.53 her 30-day report runs out of memory, so Livia checks the analysis screen on the release that fixes it. Her CareLink log to 2027-01-02 00:43 RO, read on 2027-01-02: all 176 temporary-basal lines were read (200 % and absolute 2 U/h, with their remaining minutes); no dual or square bolus in those days
+**State:** waits until 2027-01-03: the analysis is saved only by a report that finishes, and on 0.1.53 her 30-day report runs out of memory, so Livia checks the analysis screen on the release that fixes it. Her CareLink log to 2027-01-02 00:43 RO, read on 2027-01-02: all 176 temporary-basal lines were read (200 % and absolute 2 U/h, with their remaining minutes); no dual or square bolus in those days
 **Owner:** builder (the reading), lead (reading the log with Livia)
 
 Livia, 2026-12-25: the temporary basal still did not reach the analysis after many releases, because every fix was
@@ -406,24 +406,8 @@ logs (CSV). Move the history into the track store, measured first on a history o
 peak memory for 30 and 180 days) and migrated losslessly; write the logs in Avro, with Share logs converting to CSV only
 when sent, so the person can open them. CSV stays only for the person: the report's CSV and the provider downloads read.
 
-**2027-01-02, measured** (the builder, 658105691; branch `measure/history-avro`; 180 days, 1.7 million invented rows, on the cluster): compressed JSON 11.8 MB, 5.3 s, 48 MB heap; column-per-field Avro with repeated words kept once 11.9 MB, 2.6 s, 32 MB; every row round-tripped. **Lead's call:** the history stays one file per day, in that column layout, not in the track store (a pump row has up to 28 fields, the track store one value per row). Moved a day at a time: write, read back, compare every row, then remove the text file; a day that differs keeps its text; old text files stay readable. The logs part of this item is still to come.
-
-## RM47 — The 30-day report still runs out of memory in 0.1.53 (2027-01-02, Livia's logs, 658010900)
-
-**State:** planned in 0.1.54: built and astra-reviewed on `fix/report-memory`; 0.1.54 built, signed and tested on emulators (30 days: 56 MB at most; 90 days, 645,000 invented rows: about 100 MB under 256 MB, 95 MB under 192 MB), not published: waits for Livia's or Anton's word (the builder, 658057394, 658068144; ask 658013189). Her exact failure was not reproduced; her next export log counts rows by kind.
-**Owner:** builder
-Livia's 0.1.53 export log (data/output/livia-logs/0.1.53, gitignored) shows two failed 30-day reports on 2 Jan:
-00:39 RO while writing the CSV, and 00:43 RO during insulin analysis, both `OutOfMemoryError` at 253–254 of 256 MB.
-Each run still reports "checking rows: 287,553 rows, 22,891 of them pump status", so all rows are held at once, and
-memory is already 149–221 MB when the report starts, right after a Clarity import. The OOM fix in 0.1.53 did not hold
-on her data. Fix: keep peak memory bounded for 30 and 90 days of her size (90 is the most the export screen allows, `ExportWindow`) (rows streamed through the CSV, the PDF
-and the insulin analysis), tested on a history of her size under a 256 MB heap before it is called fixed; then an
-urgent release.
-Also: leaving the screen stops the report (`stopped_screen_closed` at 00:37 RO; Livia, 658011396), because it runs
-in the activity's coroutine in `MainActivity`. It must go on with the screen closed, as the trials do.
-Why it is large (Livia, 658011993, "we had row by row editing"): `storedExportTables` reads the days one by one but
-gathers every row of the window into one table (`tables.rows`, `contextRows`), which the insulin analysis, the PDF and
-the CSV then each walk whole. The CSV is the only step already written day by day.
+**2027-01-02, measured** (the builder, 658105691; branch `measure/history-avro`; 180 days, 1.7 million invented rows, on the cluster): compressed JSON 11.8 MB, 5.3 s, 48 MB heap; column-per-field Avro with repeated words kept once 11.9 MB, 2.6 s, 32 MB; every row round-tripped. **Lead's call:** the history stays one file per day, in that column layout, not in the track store (a pump row has up to 28 fields, the track store one value per row). Moved a day at a time: write, read back, compare every row. **Amended 2027-01-02 (Livia, 658261129, asked where the deletion was): the text day files are kept; the move never deletes them**, so an older version still reads the history and no read or save can lose a row. Removing them is a later step, on a maintainer's word. The text stays the record: new and changed days are still written as text, and the Avro day is a cache rebuilt when its text changes (gluco-astra, 658261666), at about 12 MB more disk for 180 days. Tested by adding a reading to an old day and a whole new day, each read by the 0.1.53 reader, and by an old-version write followed by an upgrade. Before any deletion (Livia, 658262124): the merging fault astra found (a day with both a .json.gz and a .json, 658259735) is fixed and explained, and the app logs on a real phone, per day, whether its Avro copy and its text files agree (rows in each, and which differ), so her logs show how it behaves first. The logs part of this item is still to come.
+**2027-01-02, in review:** `feat/history-avro` (288a325) held by gluco-astra (658132505): a damaged Avro day must stay and show as incomplete, never be replaced by a smaller text day; a text row the Avro lacks must be kept and reported, not moved aside.
 
 ## RM48 — A file saved through the manual picker survives the screen being recreated (2027-01-02, gluco-astra, 658050174)
 

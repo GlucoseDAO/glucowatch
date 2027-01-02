@@ -1,0 +1,1 @@
+Long reports use much less memory. You can leave the screen while a report is made: it goes on, a silent notice says so, and the result waits for you in the app. The CSV still holds every stored row. The export log now counts what a report was made from, to help find problems.
