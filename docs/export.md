@@ -69,6 +69,16 @@ CSV glucose stays mg/dL. Meals logged on this phone, with their photos and notes
 
 Times in the CSV are corrected with the same whole-hour pump clock shift as the chart. `time_utc` is UTC. `time_local` is that instant in the phone's time zone at the moment of export. Join and sort on `time_millis` (Unix epoch milliseconds). Do not parse `time_local` as UTC.
 
+**Files from another time zone.** Clarity and CareLink files give local times and no time zone. From 0.1.55 the app works out their real time each time it reads them, and changes nothing it stored:
+
+- **Dexcom:** by the time zone the phone noted in those days, else by the same readings collected live. On the day of a journey each reading is compared on its own.
+- **CareLink:** only where at least three doses of a day are the same ones that were read live. A pump's clock does not follow the phone.
+- Between two matches that agree, the times between them are moved too: over at most 12 hours for Dexcom and two days for a pump. Before the first match and after the last one nothing moves.
+- The report says what was moved and by how much. Where nothing could be compared it says "time difference unconfirmed. No adjustment made."
+- Not solved: when you fly west, one hour comes twice in Dexcom's file, and some readings of that hour may stay unsure.
+
+One sensor reading often reaches the phone three ways: in the file, from Dexcom Share and from the notification, some seconds apart. The report counts it once. The CSV keeps every row.
+
 The file is UTF-8 with a byte-order mark, so Excel opens the encoding correctly. Decimals use a dot. A comma, quote, or line break inside a cell is quoted by the usual CSV rules, and quotes inside a cell are doubled. A cell that would otherwise start with `=`, `+`, `-`, or `@` is prefixed with an apostrophe so a spreadsheet does not treat it as a formula. An empty cell means the field does not apply. A `0` is a real zero.
 
 This is health data. A CareLink payload can include a pump serial number and the name on the account. Keep the file private. The PDF says the same. None of this is a medical device, and none of it is a Dexcom Clarity report: the arrangement is the familiar one, the numbers are computed here.
