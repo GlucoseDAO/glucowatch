@@ -21,7 +21,7 @@ class HistoryFormatMeasure {
         fun say(s: String) = println(s)
         for (days in listOf(30, 180)) {
             val root = File(out, "days$days").apply { deleteRecursively(); mkdirs() }
-            var rows = 0L; val took = LongArray(2)
+            var rows = 0L; val took = LongArray(HistoryFormats.names.size)
             for (d in 0 until days) {
                 val day = HistoryFormats.day(d); rows += day.size
                 // Once unmeasured first, for a warm runtime.
@@ -56,13 +56,28 @@ object HistoryFormatRead {
 }
 
 internal object HistoryFormats {
-    val names = listOf("json.gz", "avro")
+    val names = listOf("json.gz", "avro", "avro-shared", "avro-columns")
     private val text = listOf("source", "kind", "trend", "sensorState", "insulinKind", "activationType", "bolusType", "valueUnit", "markerType", "detail", "bolusId")
     private val numbers = listOf("insulinU", "programmedFastU", "deliveredFastU", "programmedExtendedU", "deliveredExtendedU", "carbsG", "basalRateUPerH", "basalPercent", "durationMin", "iobU", "value", "pumpIsfMgdlPerU", "pumpIcrGPerU")
     private val schema: Schema = Schema.Parser().parse("""{"type":"record","name":"HistoryRow","fields":[{"name":"timeMillis","type":"long"},{"name":"glucoseMgdl","type":["null","int"]},{"name":"automatic","type":["null","boolean"]},{"name":"percentOfProfile","type":["null","boolean"]},""" +
         text.joinToString(",") { """{"name":"$it","type":["null",{"type":"string","avro.java.string":"String"}]}""" } + "," + numbers.joinToString(",") { """{"name":"$it","type":["null","double"]}""" } + "]}")
 
+    /** One record holds [CHUNK] rows, each field as a list of its own, times as steps from the row before. */
+    private const val CHUNK = 500
+    private val columns: Schema = Schema.Parser().parse("""{"type":"record","name":"HistoryChunk","fields":[{"name":"timeMillis","type":{"type":"array","items":"long"}},""" + schema.fields.drop(1).joinToString(",") { """{"name":"${it.name()}","type":{"type":"array","items":${it.schema()}}}""" } + "]}")
+    private fun cells(r: ExportRow): List<Any?> = listOf(r.glucoseMgdl, r.automatic, r.percentOfProfile, r.source, r.kind, r.trend, r.sensorState, r.insulinKind, r.activationType, r.bolusType, r.valueUnit, r.markerType, r.detail, r.bolusId,
+        r.insulinU, r.programmedFastU, r.deliveredFastU, r.programmedExtendedU, r.deliveredExtendedU, r.carbsG, r.basalRateUPerH, r.basalPercent, r.durationMin, r.iobU, r.value, r.pumpIsfMgdlPerU, r.pumpIcrGPerU)
+    /** Equal texts become one object: kept rows repeat the same few words. */
+    private val words = HashMap<String, String>()
+    private fun share(s: String?) = if (s == null) null else { if (words.size > 2_000) words.clear(); words.getOrPut(s) { s } }
+    private fun row(time: Long, c: (Int) -> Any?): ExportRow { fun s(i: Int) = share(c(i)?.toString()); fun d(i: Int) = c(i) as? Double
+        return ExportRow(time, s(3)!!, s(4)!!, c(0) as? Int, s(5), s(6), d(14), s(7), c(1) as? Boolean, s(8), s(9), d(15), d(16), d(17), d(18), d(19), d(20), d(21), d(22), c(2) as? Boolean, d(23), d(24), s(10), s(11), s(12), d(25), d(26), s(13)) }
+
     fun write(format: String, file: File, rows: List<ExportRow>) {
+        if (format == "avro-columns") { DataFileWriter(GenericDatumWriter<GenericRecord>(columns)).use { w ->
+            w.setCodec(CodecFactory.deflateCodec(6)); w.create(columns, file); var last = 0L
+            for (part in rows.chunked(CHUNK)) { val all = part.map(::cells); w.append(GenericData.Record(columns).apply { put(0, part.map { r -> (r.timeMillis - last).also { last = r.timeMillis } }); for (i in all[0].indices) put(i + 1, all.map { it[i] }) }) }
+        }; return }
         if (format == "json.gz") { file.writeBytes(CompressedText.encode(ExportLog.encode(rows))); return }
         DataFileWriter(GenericDatumWriter<GenericRecord>(schema)).use { w ->
             w.setCodec(CodecFactory.deflateCodec(6)); w.create(schema, file)
@@ -75,6 +90,10 @@ internal object HistoryFormats {
     }
     fun read(format: String, file: File, each: (ExportRow) -> Unit) {
         if (format == "json.gz") { ExportLog.decode(CompressedText.decode(file.readBytes(), 64 * 1024 * 1024)).forEach(each); return }
+        if (format == "avro-columns") { DataFileReader(file, GenericDatumReader<GenericRecord>(columns)).use { r -> var t = 0L
+            while (r.hasNext()) { val g = r.next(); val at = g.get(0) as List<*>; val c = (1 until columns.fields.size).map { g.get(it) as List<*> }; for (n in at.indices) { t += at[n] as Long; each(row(t) { c[it][n] }) } } }; return }
+        if (format == "avro-shared") { DataFileReader(file, GenericDatumReader<GenericRecord>(schema)).use { r -> var g: GenericRecord? = null
+            while (r.hasNext()) { g = r.next(g); val x = g!!; each(row(x.get(0) as Long) { x.get(it + 1) }) } }; return }
         DataFileReader(file, GenericDatumReader<GenericRecord>(schema)).use { r ->
             var g: GenericRecord? = null
             while (r.hasNext()) {
