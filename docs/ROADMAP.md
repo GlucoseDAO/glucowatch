@@ -398,7 +398,7 @@ Livia's six points, in her words where they decide:
 
 ## RM45 — Internal data in Avro/TsFile, not text: the history and the logs (2026-12-31, Anton, 657024691, 657025371)
 
-**State:** unattended (RM44 done in 58019fb, released in 0.1.53).
+**State:** planned in 0.1.55: history part merged in b4e9068 (astra cleared 2e7c897); the logs part is still to come
 **Owner:** builder
 Anton: "can we rewrite stuff to iot or avro formats and dispose shitty txt/csv?" The track store is already Avro and
 TsFile (docs/multimodal-storage.md). Still text: the glucose and pump history (one gzipped JSON file per day) and the
