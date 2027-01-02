@@ -2131,3 +2131,15 @@ Nothing of mine is in review.
   `s_move.py` (time of the move), `s_instrument.py` (androidTest, modes `workout-viewer` and `track-storage`), `s_earlier-avro.py` with `avro_rows.py` (reads a day file in Python).
 - **Next:** the logs in Avro, CSV only when shared, on a branch of their own (the lead, 658105883). Writers: `PhoneFetchLog`, `ExportDiagnostics`, `CrashLog` on the phone, `FetchLog` on the watch.
   The watch's log is also copied by `scripts/watch_diagnose.py`, which then has to read the new form.
+
+## 2027-01-02, noon: 0.1.54 is public; Avro is now only a copy
+
+- **0.1.54 published** 12:27 Romania time on Livia's word (658261129: "You can release 54 without the avro or the file picker fix"). Public downloads match; GitHub's release check
+  53284478210 ended. Livia was asked to make the 30-day report again and send the logs. The file-picker fix is on `main` for 0.1.55.
+- **Avro redesigned** on `feat/history-avro` (`.worktrees/history-day`), replacing the entry above: the text day stays the record and is always written, no text is deleted, the Avro day is a
+  copy in `cacheDir/history-days` tied to its text by size, time and checksum (lead 658261359, 658261953). `HistoryCopies` writes `history-copies.csv` for Share logs (Livia 658262124).
+  Both texts of a day are read when there are two (gluco-astra 658259735). Design: `docs/multimodal-storage.md`.
+- **Tests:** `s_copies.py` (old build, new, copies, damaged copy, cleared cache, old build again), `s_instrument.py` (`verifyStoredDays`, with the three cases of gluco-astra).
+  `s_histbig.py`, `s_move.py` and `s_earlier-moved.py` belong to the dropped design. First build of the new design: jobs in `export-fail/hc1-list`.
+- **Then:** the other checks again (`s_folder`, `s_switch`, `s_whole`, `s_storage`, `s_restore`, `s_earlier.py`, the one for text), astra's review, the lead merges. After that the logs.
+- **Owed to Livia:** a picture of the Troubleshooting page with "How your data is stored, and which files you can delete", before it is built (658262945). The guide has the text (b63b834).
