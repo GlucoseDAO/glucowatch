@@ -425,3 +425,15 @@ automatic Downloads path already does after RM47.
 With no app that opens CSV, "Open CSV" hands the report's CSV back to GlucoPhone, which answers "Start an export
 before opening or sharing a portal CSV". The file is fine; 0.1.53 does the same. Done when, with no spreadsheet app,
 the button says plainly that no app can open the file and offers Share or Save instead, checked on the emulator.
+
+## RM50 — Stop storing empty CareLink sensor slots; the phone link ran out of memory in the background (2027-01-02, Livia's 0.1.54 logs, 658268616)
+
+**State:** unattended
+**Owner:** builder
+Her first 0.1.54 report worked (12:35 RO, 30 days, PDF 6.5 MB, CSV 58 MB, at most 189 of 256 MB, while writing the CSV).
+Its new row count shows where the rows come from: of 288,626 rows, 233,213 are empty CareLink sensor-glucose slots,
+stored again at each CareLink read. Separately, on 0.1.53 at 05:05 RO the phone ran out of memory in the background
+(255 of 256 MB) while answering the watch: `LinkService` → `PhoneLinkServer` → `PhoneRepository`, ending in a
+`toLowerCase`. Fix: do not store a CareLink sensor slot with no glucose (or store it once), clean up the ones already
+stored without losing a real reading, and check the link's answer on a history of her size under 256 MB. The 0.1.53
+mapping is kept beside that release's build on the lead's machine.
