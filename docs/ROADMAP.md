@@ -471,8 +471,8 @@ the emulator with Health Connect and 30 and 90 days of invented steps.
 `BolusLedger.records` counts one dose twice when it arrives both live and from an imported CareLink CSV, even at the
 same second (2.8 U became 5.6 U in a core test). Totals, charts and the ISF/ICR estimates read that list, so anyone who
 imports a CareLink CSV over collected days sees doubled insulin there. Seen in Livia's 5 and 6 December bolus totals.
-Not new in 0.1.54. Fix with a test of live plus CSV and of a repeated import, then its own release on a maintainer's
-word, not held for the time-zone fix: wrong insulin numbers go out first.
+Not new in 0.1.54. Fix with a test of live plus CSV and of a repeated import, then in 0.1.55 with the rest of the set
+(D66, Livia: one complete release; amends the lead's call to ship it alone).
 
 ## RM54 — The report's Compare page shows the coefficient of variation beside time in range (2027-01-02, Livia, 658273544)
 
@@ -497,3 +497,12 @@ Livia's points on the day pages of her 0.1.54 report (screenshots in data/output
 5. Meals take too much room: photos at half size, and the meal list in two columns.
 Pictures of the changed pages go to Livia before they are built (D28), made from her public Nocturne record or
 marked invented.
+
+## RM56 — A button to skip the Dexcom download before a report when the data is already there (2027-01-02, Livia, 658275795)
+
+**State:** unattended (in 0.1.55, D66)
+**Owner:** builder
+Making a report first requires downloading the selected sources ("Download the selected sources before exporting"),
+even when the stored history already covers the window. Offer a way past it, folded away on the simple path (D28):
+when stored data covers the chosen days, a "Use the data I have" choice makes the report from storage, and the
+report's coverage line says the download was skipped. Picture to Livia first.
