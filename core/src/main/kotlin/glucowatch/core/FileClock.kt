@@ -93,7 +93,7 @@ object FileClock {
             val (source, day) = key; val dexcom = source == ExportRow.SOURCE_DEXCOM_CLARITY
             val was = all.map { it.readIn }.toSet()
             val matched by lazy(LazyThreadSafetyMode.NONE) { if (dexcom) match(all.mapNotNull { f -> f.row.toReading()?.let { f.local to it.mgdl.toDouble() } }.distinct(), readings.mapValuesTo(java.util.TreeMap()) { it.value.toDouble() }, 150_000L, 2.0, 24, 0.8)
-                else match(all.filter { it.row.kind == ExportRow.KIND_BOLUS && (it.row.insulinU ?: 0.0) > 0 }.map { it.local to it.row.insulinU!! }.distinct(), doses, 2_000L, 0.011, 2, 0.6) }
+                else match(all.filter { it.row.kind == ExportRow.KIND_BOLUS && (it.row.insulinU ?: 0.0) > 0 }.map { it.local to it.row.insulinU!! }.distinct(), doses, 2_000L, 0.011, 3, 0.6) }
             var how: How? = null; val moved = HashMap<Int, Int>()
             all.forEach { f ->
                 val recorded = if (dexcom) phone.offsetOf(f.local) else null
