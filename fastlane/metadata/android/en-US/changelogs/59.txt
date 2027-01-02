@@ -1,0 +1,1 @@
+The changes in this version are in the phone app. The watch app and the watch face have no changes of their own.
