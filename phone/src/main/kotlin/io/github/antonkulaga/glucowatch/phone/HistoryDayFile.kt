@@ -108,9 +108,13 @@ internal class HistoryDayFile(private val context: Context, private val name: St
      */
     private fun tidy(now: Told): List<ExportRow> {
         val rows = glucowatch.core.EmptySlots.thin(now.rows)
+        glucowatch.core.EmptySlots.keptFor(now.rows).takeIf { it.isNotEmpty() }?.let { ExportDiagnostics.event(context, "history_places_kept", stage = "$day ${it.joinToString(" ")}") }
         if (rows.size == now.rows.size || texts.size > 1) return now.rows
         return try {
             val (back, whole) = ExportLog.decodeStored(ExportLog.encode(rows))
+            // Whatever the thinning did: every row that says anything more is still there, in its order.
+            val plain = glucowatch.core.EmptySlots::isPlain
+            if (now.rows.filterNot(plain) != back.filterNot(plain)) throw IOException("A row that is not an empty place would go")
             if (!whole || back != rows) throw IOException("A day without its empty places is not what it was")
             told = now; write(rows); HistoryCopies.note(context, day, "empty places removed", now.rows.size, rows.size, now.rows, rows); rows
         } catch (e: IOException) { ExportDiagnostics.event(context, "history_tidy_failed", stage = day, error = e); now.rows }
