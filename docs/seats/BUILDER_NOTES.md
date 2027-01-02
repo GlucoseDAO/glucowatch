@@ -2151,12 +2151,9 @@ Livia decided one complete release (658275795, D66). It goes out only on a maint
 | Part | Branch | State |
 |---|---|---|
 | History as Avro copies | `feat/history-avro` | On main (b4e9068) |
-| Insulin counted twice | `fix/one-clock` | Five review rounds, each a real dose lost. Rule now: same amount, within 2 s, and only against an order, never an end |
-| Time zone of imported files | `fix/phone-clock` (on one-clock) | Local only. Core passes; the emulator trip is being rerun for the day of travel |
-| Steps in the report | `fix/report-steps` | Pushed, review asked |
-| Empty CareLink sensor places | `fix/empty-slots` | Local only. One an hour stays; old ones go when a finished day is read |
-| Day pages, Compare page with CV | `feat/report-pages` | Draft for pictures. Livia judges first (D28) |
-| Skip the Dexcom download, which files can be deleted | `feat/skip-download` | Draft for pictures. Livia judges first (D28) |
+| Insulin, time zone of imported files, steps, empty CareLink places | `fix/one-clock`, `fix/phone-clock`, `fix/report-steps`, `fix/empty-slots` | On main (e9260790), cleared by gluco-astra |
+| Day pages, Compare page with CV | `feat/report-pages` (325649a9, main merged in) | Cleared by gluco-astra (658328010). Waits for Livia's yes on the pictures (658308889), then the lead merges |
+| "Use the data I have" on the Dexcom download page, "Which files can I delete?" | `feat/skip-download` (dc8d8cad, main merged in) | Cleared by gluco-astra (658328010). Waits for Livia's yes on the picture (658314669), then the lead merges |
 
 What was found:
 - **Zigzag.** A Dexcom file has local times and no zone, and it was read in the zone of the import. `FileClock` puts rows right at reading, after the track index
@@ -2166,9 +2163,18 @@ What was found:
 - **Steps.** With access granted through Health Connect's own screen (`pm grant` gives zero steps), 52 days at once failed with `TransactionTooLargeException`.
   Likely the cause of Livia's refusal at 30 days, not confirmed.
 - **The mandatory Dexcom download** is the check for changed notes (`toDownload(notes = true)`), made even when every day is complete.
-- **Open:** the phone out of memory while answering the watch (0.1.53). The live cache is capped at 450,000 characters, so the empty places may not be the cause.
+- **The skip button** is offered only when every sensor day is complete (`DayCoverage.sensorWhole`). An empty download list is no proof: a day with a gap inside a whole file is
+  not asked for again. The choice is kept in `HistoryExportStore`, so it survives the app being ended behind the page.
+- **Out of memory while answering the watch (0.1.53):** by reading, not measured. `PhoneRepository.snapshot` reads only the two-week live cache, never the stored days, so it is
+  likely where memory ran out and not what filled it: Livia's log has 252 of 256 MB in use as the report began. 0.1.54 reads the days in pieces. Her next log, or a run of a watch
+  sync during a report under 256 MB (the debug link on TCP, `files/link-tcp-port`), would settle it.
 
 Emulator scripts, in `$DATA_ROOT/jobs/export-fail/`: `s_dose`, `s_trip`, `s_steps` (needs the throwaway branch `tmp/steps-check`, never merged), `s_tidy`, `s_pages`, `s_skip`.
 Stored rows made by a script must be written without a space after the colon, as the app writes them: the first trip test passed without testing anything.
 
-Next: results, reviews, pictures to Livia, then the ETA she and the lead wait for. Later: logs to Avro. No real-phone check of any part yet.
+Next: Livia's answer on the pictures, the lead's merge, then the release on a maintainer's word. Later: logs to Avro. No real-phone check of any part yet.
+
+**iPhone (Anton, at the terminal, 2027-01-02; nothing decided or started).** They asked about a Kotlin Multiplatform target. Said: possible after 0.1.55, on its own branch, in a shared module with the
+iPhone target off by default so F-Droid's build stays as it is; 96 of the 180 files in `core` use Java directly, Avro and TsFile are Java only, and the screens are Android views. Anton does not want
+Dexcom Share there; an iPhone app cannot read another app's notifications, so live glucose would come from Nightscout or from the sensor over Bluetooth. Open: who has an iPhone and a live Dexcom,
+and whether to start the trial. The TestFlight limits given were from memory.
