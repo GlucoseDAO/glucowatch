@@ -50,6 +50,13 @@ class OneClockTest {
         val after = before + file("18:00:00;Normal;3,0;3,0;;8"); near(5.0, units(after)); near(5.0, twice(after))
     }
 
+    /** The fourth: a dual dose begun as another's slow part ends lost its own slow part (6 U of 7.5). */
+    @Test fun aDoseBegunAsAnotherEndsIsItsOwn() {
+        val dual = file("14:10:20;Dual (normal part);2,0;2,0;;7", "14:10:20;Dual (square part);3,0;;1:00:00;7", "15:10:20;Dual (square part);;3,0;1:00:00;7")
+        val next = live("15:10:21", 1.0, 1.5, 30.0); near(5.0, units(dual)); near(2.5, units(listOf(next)))
+        near(7.5, units(dual + next)); near(7.5, twice(dual + next)); near(7.5, twice(dual + live("14:10:20", 2.0, 3.0, 60.0) + next)); near(7.5, twice(dual + live("14:10:20", 2.0, 1.2, 60.0) + next))
+    }
+
     /** Whatever comes together, no more than the live doses can be taken away, and only where a file has the same amount at the same moment. */
     @Test fun noMixOfImportsLosesADose() {
         val chance = java.util.Random(1)
