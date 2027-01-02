@@ -99,7 +99,7 @@ internal object ReviewedReportPdf {
 
         fun summary(readings: List<GlucoseReading>,rows: List<ExportRow>,from: Long,until: Long,activities: List<Workout>,active: Boolean): ReportBasalEstimate {
             val values=readings.filter { it.timeMillis in from until until }.map { it.mgdl.toDouble() }
-            val selected=rows.filter { it.timeMillis in from until until }.distinctBy { it.identity() }
+            val selected=rows.filter { it.timeMillis in from until until }.distinctEvents()
             section(98f,"Glucose");text(22f,119f,"Average glucose",10f,true)
             text(22f,163f,fmt(values.takeIf { it.isNotEmpty() }?.average(),0),48f,true);text(117f,161f,"mg/dL",9f)
             text(22f,194f,"Standard deviation",9f,true)

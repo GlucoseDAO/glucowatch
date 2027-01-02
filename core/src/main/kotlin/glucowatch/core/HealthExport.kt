@@ -59,10 +59,17 @@ data class ExportRow(
 
     /** A row an insulin analysis can use: not a pump's status, which CareLink repeats at every refresh, some hundred times a day. */
     val forAnalysis: Boolean get() = when (kind) {
+        KIND_GLUCOSE -> !isEmptySlot
         KIND_IOB, KIND_DEVICE, KIND_LIMIT, KIND_NOTIFICATION, KIND_ALGORITHM, KIND_BANNER -> false
         KIND_SUSPEND -> isSuspend || isResume
         else -> true
     }
+
+    /**
+     * A sensor place without a value. CareLink fills its 24 hours with them for a pump without a Medtronic sensor, and counts their times from the
+     * moment of the read, so every read has new ones: some 280 at once on Livia's phone (2027-01-02). A value under 40 is not empty.
+     */
+    val isEmptySlot: Boolean get() = kind == KIND_GLUCOSE && glucoseMgdl == null && (value == null || value == 0.0)
 
     /** The moment delivery went on after a suspend: a CareLink CSV's own state, or a live answer that says so after one. */
     val isResume: Boolean get() = kind == KIND_SUSPEND && detail?.contains(RESUMED) == true
@@ -230,13 +237,14 @@ data class ExportRow(
             val kind = obj.text("kind") ?: return null
             return ExportRow(
                 timeMillis = time,
-                source = source,
-                kind = kind,
+                // The same few words in every row: one copy of each, not one a row.
+                source = source.intern(),
+                kind = kind.intern(),
                 glucoseMgdl = obj.int("glucoseMgdl"),
-                trend = obj.text("trend"),
-                sensorState = obj.text("sensorState"),
+                trend = obj.text("trend")?.intern(),
+                sensorState = obj.text("sensorState")?.intern(),
                 insulinU = obj.double("insulinU"),
-                insulinKind = obj.text("insulinKind"),
+                insulinKind = obj.text("insulinKind")?.intern(),
                 automatic = obj.bool("automatic"),
                 activationType = obj.text("activationType"),
                 bolusType = obj.text("bolusType"),
@@ -251,7 +259,7 @@ data class ExportRow(
                 percentOfProfile = obj.bool("percentOfProfile"),
                 iobU = obj.double("iobU"),
                 value = obj.double("value"),
-                valueUnit = obj.text("valueUnit"),
+                valueUnit = obj.text("valueUnit")?.intern(),
                 markerType = obj.text("markerType"),
                 detail = obj.text("detail"),
                 pumpIsfMgdlPerU = obj.double("pumpIsfMgdlPerU"),
@@ -260,13 +268,67 @@ data class ExportRow(
             )
         }
 
-        internal fun encodeJson(rows: List<ExportRow>): String = JsonArray(rows.map { it.toJson() }).toString()
+        // Row by row, both ways: a stored day can hold some 50,000 rows, and a tree of all of them takes several times the memory of the rows.
+        internal fun encodeJson(rows: List<ExportRow>): String = StringBuilder("[").also { out ->
+            rows.forEachIndexed { i, row -> if (i > 0) out.append(','); out.append(row.toJson().toString()) }
+        }.append(']').toString()
 
-        internal fun decodeJson(text: String): List<ExportRow> {
+        internal fun decodeJson(text: String): List<ExportRow> = decodeEach(text) ?: decodeTree(text)
+
+        /** The rows of a plain list of objects, each parsed by itself; null when [text] is anything else, which [decodeTree] then judges whole. */
+        private fun decodeEach(text: String): List<ExportRow>? {
+            val rows = ArrayList<ExportRow>(); val end = text.length
+            fun skip(from: Int): Int { var i = from; while (i < end && (text[i] == ' ' || text[i] == '\n' || text[i] == '\r' || text[i] == '\t')) i++; return i }
+            var at = skip(0)
+            if (at >= end || text[at] != '[') return null
+            at = skip(at + 1)
+            if (at < end && text[at] == ']') return if (skip(at + 1) == end) rows else null
+            while (at < end && text[at] == '{') {
+                val start = at; var depth = 0; var quoted = false
+                while (at < end) {
+                    val c = text[at++]
+                    if (quoted) { if (c == '\\') at++ else if (c == '"') quoted = false }
+                    else if (c == '"') quoted = true
+                    else if (c == '{') depth++
+                    else if (c == '}' && --depth == 0) break
+                }
+                if (depth != 0 || quoted || at > end) return null
+                val row = runCatching { Json.parseToJsonElement(text.substring(start, at)) as? JsonObject }.getOrNull() ?: return null
+                fromJson(row)?.let { rows += it }
+                at = skip(at)
+                if (at < end && text[at] == ']') return if (skip(at + 1) == end) rows else null
+                if (at >= end || text[at] != ',') return null
+                at = skip(at + 1)
+            }
+            return null
+        }
+
+        internal fun decodeTree(text: String): List<ExportRow> {
             val array = runCatching { Json.parseToJsonElement(text) as? JsonArray }.getOrNull() ?: return emptyList()
             return array.mapNotNull { (it as? JsonObject)?.let(::fromJson) }
         }
     }
+}
+
+/** Each event once, the first of equal ones, as `distinctBy { it.source + it.identity() }` gives them. */
+fun List<ExportRow>.distinctRows(): List<ExportRow> = distinctIn { it.source + it.identity() }
+
+/** The same whatever the source: `distinctBy { it.identity() }`. */
+fun List<ExportRow>.distinctEvents(): List<ExportRow> = distinctIn(ExportRow::identity)
+
+/**
+ * Two rows can only be equal when their times are, and most times come once: only the others get a text to compare. A text for each of 264,000
+ * rows at once is what ended Livia's report (2027-01-02).
+ */
+private inline fun List<ExportRow>.distinctIn(key: (ExportRow) -> String): List<ExportRow> {
+    val times = LongArray(size); var n = 0
+    for (row in this) times[n++] = row.timeMillis
+    times.sort()
+    var twice = 0
+    for (i in 1 until n) if (times[i] == times[i - 1] && (twice == 0 || times[twice - 1] != times[i])) times[twice++] = times[i]
+    if (twice == 0) return toList()
+    val seen = HashSet<String>()
+    return filter { java.util.Arrays.binarySearch(times, 0, twice, it.timeMillis) < 0 || seen.add(key(it)) }
 }
 
 /** The phone's rolling CareLink log: the last day is replaced on each fetch, older rows stay. */
@@ -420,7 +482,10 @@ internal object CareLinkRows {
         uploadedAt: Long?,
     ): List<ExportRow> {
         val rows = mutableListOf<ExportRow>()
-        (patient["sgs"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>().forEach { sg ->
+        val slots = (patient["sgs"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+        // Without a single value they say one thing 288 times: there is no reading. The newest says it, with its state.
+        val told = if (slots.any { (it.double("sg") ?: 0.0) != 0.0 }) slots else listOfNotNull(slots.maxByOrNull { it.at(shiftMillis, "timestamp", "datetime") ?: 0L })
+        told.forEach { sg ->
             val time = sg.at(shiftMillis, "timestamp", "datetime") ?: return@forEach
             if (time > now + FUTURE_SLACK_MS) return@forEach
             val raw = sg.double("sg")

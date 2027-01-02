@@ -9,11 +9,11 @@ object BolusLedger {
     fun allRecords(rows: List<ExportRow>): List<ExportRow> = (records(rows) + rows.filter {
         it.source != ExportRow.SOURCE_CARELINK && it.kind == ExportRow.KIND_BOLUS &&
             it.insulinU?.let { units -> units.isFinite() && units >= 0 } == true
-    }).distinctBy { it.identity() }.sortedBy { it.timeMillis }
+    }).distinctEvents().sortedBy { it.timeMillis }
     fun extended(r: ExportRow) = r.programmedExtendedU!=null || r.deliveredExtendedU!=null ||
         r.bolusType?.let { it.contains("square",true)||it.contains("extended",true) }==true
     fun records(rows: List<ExportRow>): List<ExportRow> {
-        val native=ExportLog.withoutCachedTwins(rows).filter { it.source==ExportRow.SOURCE_CARELINK&&it.kind==ExportRow.KIND_BOLUS }.distinctBy { it.identity() }.sortedBy { it.timeMillis }
+        val native=ExportLog.withoutCachedTwins(rows).filter { it.source==ExportRow.SOURCE_CARELINK&&it.kind==ExportRow.KIND_BOLUS }.distinctEvents().sortedBy { it.timeMillis }
         val used=mutableSetOf<ExportRow>()
         val delivered=native.filter { it.insulinU!=null }.map { d->
             val request=if(d.bolusId==null)null else native.lastOrNull { p->p.insulinU==null&&p !in used&&p.bolusId==d.bolusId&&

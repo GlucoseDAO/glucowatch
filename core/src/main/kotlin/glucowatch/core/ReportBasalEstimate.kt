@@ -16,7 +16,7 @@ data class ReportBasalEstimate(val intervals: List<ReportBasalInterval>, val ass
         fun build(rows: List<ExportRow>, zone: ZoneId, from: Long, until: Long): ReportBasalEstimate {
             require(until > from) { "Choose a non-empty basal estimate interval." }
             val result = mutableListOf<ReportBasalInterval>(); val notes = linkedSetOf<String>()
-            val sorted = rows.distinctBy { it.identity() }.sortedBy { it.timeMillis }
+            val sorted = rows.distinctEvents().sortedBy { it.timeMillis }
             fun date(time: Long) = Instant.ofEpochMilli(time).atZone(zone).toLocalDate()
             fun state(row: ExportRow): String? = if(row.kind != ExportRow.KIND_SUSPEND) null else runCatching {
                 ((Json.parseToJsonElement(row.detail ?: "{}") as? JsonObject)?.get("Suspend") as? JsonPrimitive)?.content

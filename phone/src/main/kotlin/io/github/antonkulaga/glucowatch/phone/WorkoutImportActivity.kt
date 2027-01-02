@@ -113,7 +113,7 @@ class WorkoutImportActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
         button("Choose downloaded FIT files") { pending.edit().putBoolean("report", false).apply(); chooseFit() }
         if (FolderImport.supported) allowed = text("").also(::showAllowed)
         button("Stop waiting for workout") {
-            pending.edit().remove("since").remove("report").apply(); watch?.cancel(); ExportDownloadService.stop(this)
+            pending.edit().remove("since").remove("report").apply(); watch?.cancel(); ExportDownloadService.stop(this, ExportDownloadService.WORKOUT)
             status.text = "Import cancelled. Downloaded files are kept."
         }
     }
@@ -219,7 +219,7 @@ class WorkoutImportActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
         if (watch?.isActive == true || folder.tree() == null || busy) return
         val since = pending.getLong("since", 0)
         if (since <= 0 || System.currentTimeMillis() - since > 86_400_000) return
-        runCatching { ExportDownloadService.start(this, workout = true) }
+        runCatching { ExportDownloadService.start(this, ExportDownloadService.WORKOUT) }
         watch = scope.launch {
             val seen = mutableMapOf<String, Long>()
             val rejected = mutableSetOf<String>()
@@ -249,7 +249,7 @@ class WorkoutImportActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { status.text = "Collection stopped. Choose downloaded FIT to continue." }
-            finally { ExportDownloadService.stop(this@WorkoutImportActivity) }
+            finally { ExportDownloadService.stop(this@WorkoutImportActivity, ExportDownloadService.WORKOUT) }
         }
     }
     private fun import(uri: Uri) {
@@ -274,7 +274,7 @@ class WorkoutImportActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
         val (entry, fresh) = result
         val generate = pending.getBoolean("report", false)
         pending.edit().remove("since").remove("report").apply()
-        ExportDownloadService.stop(this)
+        ExportDownloadService.stop(this, ExportDownloadService.WORKOUT)
         if (generate) { report(entry.id); return }
         render()
         status.text = (if (fresh) "Workout imported" else "Already imported") + ": ${entry.file}." +
@@ -345,7 +345,7 @@ class WorkoutImportActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
                     catch (failure: Exception) { failures += "File ${index + 1}: ${failure.message ?: "Could not import FIT"}" }
                 }
                 val generate = pending.getBoolean("report", false)
-                pending.edit().remove("since").remove("report").apply(); ExportDownloadService.stop(this@WorkoutImportActivity)
+                pending.edit().remove("since").remove("report").apply(); ExportDownloadService.stop(this@WorkoutImportActivity, ExportDownloadService.WORKOUT)
                 val ids = entries.map { it.id }.distinct()
                 if (!generate) {
                     status.text = "${ids.size} activities saved; ${failures.size} files could not be imported. Open Viewer or Generate & export from Workouts."
@@ -372,7 +372,7 @@ class WorkoutImportActivity : PhoneScreenActivity(PhoneDestination.WORKOUTS) {
             importSelection(uris.distinct()); return
         }
     }
-    override fun onDestroy() { watch?.cancel(); scope.cancel(); ExportDownloadService.stop(this); super.onDestroy() }
+    override fun onDestroy() { watch?.cancel(); scope.cancel(); ExportDownloadService.stop(this, ExportDownloadService.WORKOUT); super.onDestroy() }
     companion object {
         const val ACTION_REPORT = "io.github.antonkulaga.glucowatch.phone.WORKOUT_REPORT"
         private const val FIT = 1

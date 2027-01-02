@@ -59,7 +59,7 @@ data class ReportInsulinTotal(val bolus: Double, val basal: Double?, val estimat
     companion object {
         fun build(rows: List<ExportRow>, zone: ZoneId, from: Long, until: Long): ReportInsulinTotal {
             require(until > from)
-            val native = rows.distinctBy { it.source + it.identity() }
+            val native = rows.distinctRows()
             val pump = native.filter { it.source == ExportRow.SOURCE_CARELINK }
             val bolus = BolusLedger.unitsBetween(BolusLedger.records(pump), from, until)
             val pulses = pump.filter { it.kind == ExportRow.KIND_BASAL_DELIVERY && it.timeMillis in from until until && it.insulinU != null }

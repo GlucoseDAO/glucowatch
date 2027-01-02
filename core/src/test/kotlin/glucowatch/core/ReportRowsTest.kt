@@ -25,6 +25,8 @@ class ReportRowsTest {
             add(care(t + 7_000, ExportRow.KIND_ALGORITHM).copy(markerType = "THERAPY_ALGORITHM", detail = """{"autoModeReadinessState":"NO_ACTION_REQUIRED"}"""))
             add(care(t + 7_000, ExportRow.KIND_IOB).copy(iobU = random.nextInt(40) / 10.0, markerType = "ACTIVE_INSULIN"))
             add(care(t + 7_000, ExportRow.KIND_NOTIFICATION).copy(value = t % 97.0, detail = """{"messageId":"BC_${t % 13}"}"""))
+            // The empty sensor places of a pump without a Medtronic sensor, at new times with every read.
+            repeat(12) { add(care(t + 11_000 + it * 20_000, ExportRow.KIND_GLUCOSE).copy(value = 0.0, valueUnit = "mg/dL", sensorState = "NO_DATA_FROM_PUMP", markerType = "SG")) }
             add(ExportRow(t + 9_000, "nightscout", ExportRow.KIND_IOB, iobU = 1.0))
         }
         days.forEach { d ->
@@ -51,10 +53,40 @@ class ReportRowsTest {
 
     @Test fun fewRowsStayAndNoneIsUncounted() {
         assertEquals(rows.size, kept.seen); assertEquals(rows.size, kept.rows.size + kept.leftOut.values.sum())
-        assertTrue(kept.rows.size < rows.size / 4, "${kept.rows.size} of ${rows.size}")
+        assertEquals(5 * 2, kept.rows.count { it.isEmptySlot }, "the first and the last of each day")
+        assertTrue("carelink sensor_glucose empty ${rows.count { it.isEmptySlot }}" in kept.told(), kept.told())
+        assertTrue(kept.rows.size < rows.size / 8, "${kept.rows.size} of ${rows.size}")
         // No dose, reading, setting, alarm or line of a file is ever among those left out.
         val held = kept.rows.toSet(); assertTrue(rows.filter { !ReportRows.isStatus(it) }.all { it in held })
         assertTrue(rows.filter { it.forAnalysis }.all { it in held })
+    }
+
+    /** What is not empty: a reading, and a value too low to be one. */
+    @Test fun aSensorValueIsNeverLeftOut() {
+        val low = care(from + 50_000, ExportRow.KIND_GLUCOSE).copy(value = 38.0, sensorState = "x"); val read = care(from + 60_000, ExportRow.KIND_GLUCOSE).copy(glucoseMgdl = 110)
+        val empty = (0..9).map { care(from + it * 10_000, ExportRow.KIND_GLUCOSE).copy(value = 0.0) }
+        val few = ReportRows(zone).apply { add(empty + low + read) }
+        assertTrue(low in few.rows && read in few.rows); assertEquals(8, few.leftOut.getValue(ExportRow.KIND_GLUCOSE))
+    }
+
+    /** Row by row reads what the whole tree read, and anything unusual is judged by the tree. */
+    @Test fun aDayReadsTheSameRowByRow() {
+        val odd = care(from, ExportRow.KIND_OTHER).copy(detail = """{"a":"} ] , \\\" [{","n":[1,{"b":"\\u00e9"}]}""", markerType = "é\n\t\"}")
+        val text = ExportLog.encode(rows + odd)
+        assertEquals(rows + odd, ExportLog.decode(text)); assertEquals(ExportRow.decodeTree(text), ExportLog.decode(text))
+        assertEquals(text, kotlinx.serialization.json.Json.parseToJsonElement(text).toString(), "the text is the plain list it was")
+        assertEquals("[]", ExportLog.encode(emptyList()))
+        val one = ExportLog.encode(listOf(odd)); val body = one.substring(1, one.length - 1)
+        listOf("", "[]", " [ ] ", "[", "null", "{}", "[$body", "[$body,", "[$body,]", "[$body]x", "[$body $body]", "[$body,null,$body]", "[1,$body]", " [\n$body ,\r\n$body\t] ", "[{}]", "[{\"kind\":1}]",
+            body, text.dropLast(9), "[{\"a\":\"\\", "[[$body]]").forEach { assertEquals(ExportRow.decodeTree(it), ExportLog.decode(it), it.take(40)) }
+    }
+
+    @Test fun eachEventOnceIsWhatTheTextsSaid() {
+        val random = Random(3)
+        val many = List(3_000) { care(from + random.nextInt(400) * 1_000L, if (random.nextBoolean()) ExportRow.KIND_BOLUS else ExportRow.KIND_IOB)
+            .copy(source = listOf("carelink", "nightscout").random(random), insulinU = random.nextInt(3).toDouble(), iobU = random.nextInt(3).toDouble()) }
+        assertEquals(many.distinctBy { it.source + it.identity() }, many.distinctRows()); assertEquals(many.distinctBy { it.identity() }, many.distinctEvents())
+        assertTrue(many.distinctRows().size < many.size); assertEquals(rows, rows.distinctRows()); assertEquals(emptyList(), emptyList<ExportRow>().distinctRows())
     }
 
     @Test fun theReportSaysTheSame() {
@@ -90,6 +122,9 @@ class ReportRowsTest {
     @Test fun theFileWrittenDayByDayIsTheSameBytes() {
         val swim = Workout("w", "swim", "Swim", at(end, "10:00"), at(end, "10:40"), null, null, null, null, null, samples = emptyList(), pumpDisconnected = true)
         val known = swim.copy(id = "k", startMillis = at(start, "23:40"), endMillis = at(start.plusDays(1), "00:30"), sport = "run", pumpDisconnected = false)
+        // Over midnight.
+        val run = known.copy(id = "r", startMillis = at(start.plusDays(1), "23:50"), endMillis = at(start.plusDays(2), "00:10"), distanceM = 3_000.0,
+            samples = (0..1200).map { WorkoutSample(at(start.plusDays(1), "23:50") + it * 1_000L, 120 + it % 9, 2.5, 10.0, it * 2.5) })
         val body = ReportBody(heart = (from until until step 600_000).map { HeartSample(it, 60 + (it / 600_000 % 40).toInt()) },
             meals = listOf(ReportMealDetail(at(start, "19:00"), 30.0, MealOrigin.TYPED, "soup"), ReportMealDetail(at(end, "20:00"), 0.0, MealOrigin.TYPED, "tea")),
             // A night's first value may lie on the evening before the first day.
@@ -97,13 +132,13 @@ class ReportRowsTest {
         val record = listOf(from..until)
         val whole = java.io.File.createTempFile("whole", ".csv"); val parts = java.io.File.createTempFile("parts", ".csv")
         try {
-            ExportCsv.writeFile(body.mealRows(MergedHealthExport.rows(WorkoutAnnotations.context(rows, listOf(known, swim), listOf(swim)), glucose, listOf(swim), from, until, record)), zone, whole, body.heart)
+            ExportCsv.writeFile(body.mealRows(MergedHealthExport.rows(WorkoutAnnotations.context(rows, listOf(known, swim, run), listOf(swim, run)), glucose, listOf(swim, run), from, until, record)), zone, whole, body.heart)
             val told = mutableListOf<Int>()
-            ReportCsv(zone, start, end, body, WorkoutAnnotations.context(emptyList(), listOf(known, swim), listOf(swim)), swim.exportRows(from, until),
-                MergedHealthExport.estimates(WorkoutAnnotations.context(kept.rows, listOf(known, swim), listOf(swim)), glucose, listOf(swim), from, until, record))
+            ReportCsv(zone, start, end, body, WorkoutAnnotations.context(emptyList(), listOf(known, swim, run), listOf(swim, run)), listOf(swim, run),
+                MergedHealthExport.estimates(WorkoutAnnotations.context(kept.rows, listOf(known, swim, run), listOf(swim, run)), glucose, listOf(swim, run), from, until, record))
                 .write(parts, { i, n -> assertEquals(5, n); told += i }) { day(it) }
             assertEquals((1..5).toList(), told)
-            assertTrue(whole.readText().contains("response_model"), "the estimates are in the file")
+            assertEquals(1201, whole.readText().lines().count { "workout_heart_rate" in it }); assertTrue(whole.readText().contains("response_model"), "the estimates are in the file")
             assertContentEquals(whole.readBytes(), parts.readBytes())
         } finally { whole.delete(); parts.delete() }
     }

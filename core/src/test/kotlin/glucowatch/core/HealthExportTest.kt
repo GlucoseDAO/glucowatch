@@ -38,6 +38,17 @@ class HealthExportTest {
     """.trimIndent()) as JsonObject
 
     @Test
+    fun `a pump without a sensor leaves one empty place for an answer, not a day of them`() {
+        fun answer(shift: Int, value: Int = 0) = Json.parseToJsonElement((0..287).joinToString(",", """{"sgs":[""", """],"basal":{"basalRate":0.8}}""") {
+            """{"sg":${if (it == 100) value else 0},"timestamp":"${java.time.Instant.parse("2026-01-01T00:00:00Z").plusSeconds(it * 300L + shift)}","sensorState":"NO_DATA_FROM_PUMP"}""" }) as JsonObject
+        fun places(a: JsonObject) = CareLinkClient.parse(a, now).exportRows.filter { it.kind == ExportRow.KIND_GLUCOSE }
+        val one = places(answer(0)).single(); assertTrue(one.isEmptySlot); assertEquals("NO_DATA_FROM_PUMP", one.sensorState)
+        assertEquals(now - 5 * 60_000L, one.timeMillis, "the newest")
+        // With one value the gaps around it mean something, and all stay.
+        assertEquals(288, places(answer(0, 120)).size); assertEquals(288, places(answer(0, 38)).size)
+    }
+
+    @Test
     fun `carelink rows keep every extracted field and the same clock as the chart`() {
         val data = CareLinkClient.parse(patient(), now)
         val rows = data.exportRows

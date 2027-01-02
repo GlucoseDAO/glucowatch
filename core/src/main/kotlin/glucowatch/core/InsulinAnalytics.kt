@@ -24,7 +24,7 @@ object InsulinAnalytics {
         val first=times.min()-DAY;val last=times.max()
         val pump = rows.filter { it.source == ExportRow.SOURCE_CARELINK && it.timeMillis in (first-DAY)..(last+DAY) &&
             it.kind in setOf(ExportRow.KIND_REPORTED_BASAL,ExportRow.KIND_TEMP_BASAL,ExportRow.KIND_SUSPEND,
-                ExportRow.KIND_BASAL_DELIVERY,ExportRow.KIND_BOLUS,ExportRow.KIND_IOB,"pump_therapy_settings") }.distinctBy { it.identity() }
+                ExportRow.KIND_BASAL_DELIVERY,ExportRow.KIND_BOLUS,ExportRow.KIND_IOB,"pump_therapy_settings") }.distinctEvents()
         val bolusRecords=BolusLedger.records(pump)
         val estimate=ReportBasalEstimate.build(pump+rows.filter { it.kind=="pump_disconnected" },zone,first,last)
         val meals=ReportMeal.read(rows)

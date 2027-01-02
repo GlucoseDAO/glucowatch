@@ -277,7 +277,7 @@ internal class PhoneTracks(private val context: Context) {
             }
         }
         val result=order.filter {it.live}.map {it.row}
-        return result.distinctBy {it.source+it.identity()}.sortedBy {it.timeMillis}
+        return result.distinctRows().sortedBy {it.timeMillis}
     }
 
     /**

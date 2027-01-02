@@ -1,5 +1,6 @@
 package io.github.antonkulaga.glucowatch.phone
 
+import glucowatch.core.distinctRows
 import android.content.Context
 import android.content.SharedPreferences
 import android.security.NetworkSecurityPolicy
@@ -667,7 +668,7 @@ class PhoneRepository(context: Context) {
                 CacheFormat.decodeTreatments(source.get(SourceSync.TREATMENTS).orEmpty()),
                 CacheFormat.decodeLoop(source.get(SourceSync.LOOP).orEmpty())).map {it.copy(source="nightscout")}
         }
-        return rows.distinctBy {it.source+it.identity()}.sortedBy {it.timeMillis}
+        return rows.distinctRows().sortedBy {it.timeMillis}
     }
     /** Retain successful live observations before the rolling cache expires. No network or demo ingestion. */
     fun archiveAvailable(state:PhoneState=state()) {
@@ -796,6 +797,8 @@ data class PhoneExport(
     val hasDexcom: Boolean,
     /** The status rows of each kind that the lists above are without ([glucowatch.core.ReportRows]). */
     val leftOut: Map<String, Int> = emptyMap(),
+    /** How many rows of each kind were read, for the export log ([glucowatch.core.ReportRows.told]). */
+    val kinds: String = "",
     /** When those of them that show contact with the pump were written ([glucowatch.core.ReportRows.pumpTimes]). */
     val pumpTimes: LongArray = LongArray(0),
 ) {

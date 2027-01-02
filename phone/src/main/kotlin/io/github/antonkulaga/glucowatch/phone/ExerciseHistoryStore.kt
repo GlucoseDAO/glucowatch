@@ -26,7 +26,7 @@ class ExerciseHistoryStore(private val context: Context) {
             val digest = Workout.digest(ExportLog.encode(values).toByteArray(Charsets.UTF_8))
             if (merged.getString(file.name, null) == digest + "|" + stored(file)) return@forEach
             val previous = PrivateHistoryFile.read(file)?.let(ExportLog::decode).orEmpty()
-            val combined = (values + previous).distinctBy { it.source + it.identity() }.sortedBy { it.timeMillis }
+            val combined = (values + previous).distinctRows().sortedBy { it.timeMillis }
             // An unchanged day was indexed when it was written; PhoneTracks.prepare indexes older files on reading.
             if (combined != previous) written += Triple(file, combined, digest) else marks.putString(file.name, digest + "|" + stored(file))
         }
@@ -83,7 +83,7 @@ class ExerciseHistoryStore(private val context: Context) {
             
             .flatMap { file -> PrivateHistoryFile.read(file)?.takeIf { text -> words.isEmpty() || words.any(text::contains) }
                 ?.let(ExportLog::decode).orEmpty().filter { it.timeMillis in from until until && keep(it) } }
-            .distinctBy { it.source + it.identity() }.sortedBy { it.timeMillis }
+            .distinctRows().sortedBy { it.timeMillis }
     }
     /**
      * The same rows for a caller that goes through the days one after another: the file two neighbouring local days share is decoded once.
@@ -99,7 +99,7 @@ class ExerciseHistoryStore(private val context: Context) {
                 }
                 held = day to rows
                 rows.filter { it.timeMillis in from until until }
-            }.distinctBy { it.source + it.identity() }.sortedBy { it.timeMillis }
+            }.distinctRows().sortedBy { it.timeMillis }
         }
     }
     /** The bytes on disk for [base] in any of the forms PrivateHistoryFile keeps it. */

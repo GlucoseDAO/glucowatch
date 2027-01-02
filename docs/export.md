@@ -45,7 +45,7 @@ The check compares every day that both have, and one day that contradicts is eno
 
 ## Historical downloads
 
-The days to download are joined into the longest stretches a site gives at once: 30 days for CareLink, 90 for Clarity, newest first. CareLink comes first. When a page has given its file it closes, the file is added to the stored data, and the next page opens by itself. A page you close is where **Continue** starts again; what came before it is kept and not asked for twice, also when Android closed the app behind the page. A file that holds none of the days asked for is refused with the reason. After the last file the PDF and CSV are made, and the result says which days are still not complete and names the sensor gaps. A save that fails keeps the collected data, so it can be tried again.
+The days to download are joined into the longest stretches a site gives at once: 30 days for CareLink, 90 for Clarity, newest first. CareLink comes first. When a page has given its file it closes, the file is added to the stored data, and the next page opens by itself. A page you close is where **Continue** starts again; what came before it is kept and not asked for twice, also when Android closed the app behind the page. A file that holds none of the days asked for is refused with the reason. After the last file the PDF and CSV are made, and the result says which days are still not complete and names the sensor gaps. A save that fails keeps the collected data, so it can be tried again. You can leave the screen while the files are made: a notice says so, the work goes on, and the result waits for you in GlucoPhone. Only when Android ends the whole app does the report have to be made again, from the **Make report** button.
 
 - **Target interval:** before each external site opens, a prompt shows the exact inclusive dates and offers Copy dates. The app portal screen keeps the interval pinned above changing status text. Users still select those dates on the provider site.
 - **Sign-in and dates:** you press sign in, solve any captcha and choose the dates on the provider's site yourself.
@@ -189,7 +189,7 @@ Numbers are rounded to 4 decimal places. Insulin pulses of 0.025 U survive that.
 
 | `kind` | What the row is | What to train on |
 |---|---|---|
-| `sensor_glucose` | One sensor point | `glucose_mgdl` when it is filled. When it is empty, `value` is the raw `sg` CareLink sent (0 is a gap, under 40 is not a glucose). Do not treat an empty glucose as 0 mg/dL |
+| `sensor_glucose` | One sensor point | `glucose_mgdl` when it is filled. When it is empty, `value` is the raw `sg` CareLink sent (0 is a gap, under 40 is not a glucose). Do not treat an empty glucose as 0 mg/dL. A pump without a Medtronic sensor sends a whole day of empty points with every read; from 0.1.54 one of them is kept for each read, and those stored earlier stay in the file |
 | `bolus` | An insulin marker | `insulin_u` is delivered now-bolus plus delivered extended, the same total the chart shows. The programmed and delivered columns are the split. A row can exist with programmed units and no delivered units |
 | `meal` | Carbs | `carbs_g` |
 | `basal_delivery` | An `AUTO_BASAL_DELIVERY` pulse | `insulin_u` is the pulse, in units, already the amount delivered in that interval. Do not multiply it by hours |

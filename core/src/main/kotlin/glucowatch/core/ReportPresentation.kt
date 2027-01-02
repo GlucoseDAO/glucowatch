@@ -96,7 +96,7 @@ class ReportPresentation private constructor(
             fun minute(time: Long) = Instant.ofEpochMilli(time).atZone(zone).let { it.hour * 60 + it.minute }
             val pump = report.events.filter { it.source == ExportRow.SOURCE_CARELINK && it.kind !in sensorKinds &&
                 it.kind != ExportRow.KIND_DEVICE && detail(it, "Event Marker") !in setOf("Start of the day", "End of the day") }
-                .distinctBy { it.identity() }.sortedBy { it.timeMillis }
+                .distinctEvents().sortedBy { it.timeMillis }
             val sensorDays = report.readings.map { day(it.timeMillis) }.toSet()
             val pumpDays = pump.map { day(it.timeMillis) }.toSet()
             val coverage = ReportCoverage(sensorDays.size, pumpDays.size, (sensorDays intersect pumpDays).size,

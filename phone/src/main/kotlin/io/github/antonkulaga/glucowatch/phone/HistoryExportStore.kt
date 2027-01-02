@@ -16,6 +16,8 @@ class HistoryExportStore(context: Context) {
         val ranges:Map<ExportPortal,List<ExportDates>>?=null, val notes: String = "")
     private val folder = context.filesDir.resolve("pending-history-export")
     private var sessionId: String? = null
+    /** The export begun or restored here; null without one. */
+    val session: String? get() = sessionId
     private val metadata get() = folder.resolve("session.json")
     private val preferences = context.getSharedPreferences("export-date-format", Context.MODE_PRIVATE)
     private fun account(settings: PhoneSettings) = DebugDefaults.fingerprint(
