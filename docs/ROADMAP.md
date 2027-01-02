@@ -448,4 +448,14 @@ page says "677 sensor samples", more than twice one sensor's 288. Her screenshot
 data/output/livia-logs/0.1.54/report-screens (gitignored). Fix: one glucose line per source, or the primary source
 alone with the others left out of the line, as before the 0.1.54 memory change; checked by a capture of a report made
 from a history of her size with both Dexcom and CareLink sensor rows, compared with a 0.1.52 report of the same data.
-Then a release.
+Then a release. This is not her data alone (Livia, 658270709: "a case that can recur"): anyone who imports a Clarity or CareLink file over collected readings gets overlapping sources, so the rule is general and tested on invented overlapping days.
+
+## RM52 — The report never has steps, though the home screen shows them (2027-01-02, Livia, 658270494)
+
+**State:** unattended (after RM51)
+**Owner:** builder
+Each of her report runs logs "steps unread" with a `HealthConnectException` from `aggregateGroupByDuration`
+(`StepsSource.report`: 15-minute groups over the whole 30 days, about 2,880 groups in one request), while the home
+screen sometimes shows her steps. Find which Health Connect limit the request breaks (group count, range, or a
+permission for older data), read in pieces that fit, and say in the report when steps could not be read. Checked on
+the emulator with Health Connect and 30 and 90 days of invented steps.
