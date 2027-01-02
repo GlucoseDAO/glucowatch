@@ -19,7 +19,7 @@ internal object DoseTwins {
     private fun filed(r: ExportRow) = r.bolusId != null || r.detail?.let { "\"Bolus Volume" in it } == true
     /** Whether the pump gave it by itself, where the row says so: a file does in its "Bolus Source". */
     private fun own(r: ExportRow): Boolean? = r.automatic ?: r.detail?.let { SOURCE.find(it) }?.groupValues?.get(1)?.takeIf { it.isNotBlank() }?.contains("AUTO", true)
-    private val SOURCE = Regex("\"Bolus Source\":\"([^\"]*)\"")
+    private val SOURCE = Regex("\"Bolus Source\":\\s*\"([^\"]*)\"")
     private fun slow(r: ExportRow) = r.deliveredExtendedU ?: 0.0
     private fun fast(r: ExportRow) = r.deliveredFastU ?: ((r.insulinU ?: 0.0) - slow(r)).coerceAtLeast(0.0)
 
@@ -32,8 +32,9 @@ internal object DoseTwins {
         // A file writes the order and the delivery as two rows of one number, and the live dose carries the time of the order.
         val orders = file.filter { it.insulinU == null && it.bolusId != null }.groupBy { it.bolusId }
         class Part(val row: ExportRow, val slow: Boolean, val units: Double) {
-            val times = listOf(row.timeMillis) + orders[row.bolusId].orEmpty().filter { BolusLedger.extended(it) == BolusLedger.extended(row) &&
-                row.timeMillis - it.timeMillis in 0..43_200_000L }.map { it.timeMillis }
+            // Where the order is known it alone is the start: another dose may begin at the second this one ends (gluco-astra, 2027-01-02).
+            val times = orders[row.bolusId].orEmpty().filter { BolusLedger.extended(it) == BolusLedger.extended(row) &&
+                row.timeMillis - it.timeMillis in 0..43_200_000L }.map { it.timeMillis }.ifEmpty { listOf(row.timeMillis) }
             fun away(time: Long) = times.minOf { abs(it - time) }
             var taken = row.paired
         }
