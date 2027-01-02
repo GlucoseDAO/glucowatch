@@ -504,6 +504,7 @@ open class MainActivity : Activity() {
             queuedHistoryUri = intent.data; queuedFromSite = BuildConfig.DEBUG && intent.getBooleanExtra(CsvImportActivity.FROM_SITE, false)
             setIntent(Intent(intent).setAction(Intent.ACTION_MAIN).setData(null))
         }
+        ReportMaker.saved?.let(::showSaved)
         restoreHistoryExport()
         if (intent.action == WorkoutImportActivity.ACTION_REPORT) {
             queuedWorkoutReport = Intent(intent)
@@ -1467,13 +1468,18 @@ open class MainActivity : Activity() {
             if (uri in customSavedUris) "Selected location: $name"
             else "Downloads/${ReportFiles.exports(artifact.mime)}/$name"
         }
-        val choices = files.map { (_, artifact) -> "Open ${if (artifact.mime == "application/pdf") "PDF" else "CSV"}" }.toTypedArray()
+        showSaved(ReportMaker.Saved(message, files.map { (uri, artifact) -> uri to artifact.mime }))
+        savedArtifacts.clear(); customSavedUris.clear(); pendingExportNote = ""
+    }
+    /** Until the person closes it: a report may be ready while another app is in front, and Android may build this screen anew before it is seen. */
+    private fun showSaved(saved: ReportMaker.Saved) {
+        ReportMaker.saved = saved
         ReportProgress(this).apply {
-            heading.text = "Report saved"; status.text = message
-            show(emptyList(), files.mapIndexed { i, (uri, artifact) -> Triple(choices[i], i == 0) { openExport(uri, artifact.mime) } } + Triple("Done", false) { dialog.dismiss() })
+            heading.text = "Report saved"; status.text = saved.message
+            show(emptyList(), saved.files.mapIndexed { i, (uri, mime) -> Triple("Open ${if (mime == "application/pdf") "PDF" else "CSV"}", i == 0) { openExport(uri, mime) } } + Triple("Done", false) { dialog.dismiss() })
+            dialog.setOnDismissListener { if (!isDestroyed && !isChangingConfigurations && ReportMaker.saved === saved) ReportMaker.saved = null }
             dialog.show()
         }
-        savedArtifacts.clear(); customSavedUris.clear(); pendingExportNote = ""
     }
     private fun openExport(uri: android.net.Uri, mime: String) {
         if (mime == "application/pdf") {
