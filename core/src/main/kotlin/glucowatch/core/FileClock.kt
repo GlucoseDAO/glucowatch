@@ -41,11 +41,13 @@ class PhoneClock(at: Collection<Pair<Long, Int>>) {
  * both (Livia, 2027-01-02). Nothing stored is changed: a row keeps the file's own words, and from them its moment is worked out each time it is read.
  *
  * Dexcom's times follow the phone, so the phone's recorded offset decides ([How.RECORDED]), else the same readings collected live ([How.MATCHED]).
- * A pump has a clock of its own that does not follow the phone: there only the same doses read live decide. Where neither says anything the rows stay.
+ * A pump has a clock of its own that does not follow the phone: there only the same doses read live decide. What matched says nothing of the hours after
+ * it (gluco-astra, 2027-01-02): an offset found so holds between two matches that agree, and outside them, as where nothing is known, the rows stay and
+ * the report says so.
  */
 object FileClock {
     enum class How { RECORDED, MATCHED, UNCONFIRMED }
-    /** What was done with one local day of one source; [minutes] is how far its rows were moved, later being more; [some]: other rows of that day stayed where they were. */
+    /** What was done with one local day of one source; [minutes] is how far its rows were moved, later being more; [some]: this is so for a part of the day only, and nothing is known of some other rows or, for an unconfirmed day, the others were right. */
     data class Placed(val source: String, val day: LocalDate, val how: How, val minutes: Int, val some: Boolean = false)
     class Result(val rows: List<ExportRow>, val days: List<Placed>)
 
@@ -58,9 +60,9 @@ object FileClock {
         days.sortedWith(compareBy({ it.source }, { it.day })).forEach { d -> val run = runs.lastOrNull()
             if (run != null && run.last().let { it.source == d.source && it.how == d.how && it.minutes == d.minutes && it.some == d.some && it.day.plusDays(1) == d.day }) run += d else runs += mutableListOf(d) }
         return runs.map { run -> val d = run.first(); val name = if (d.source == ExportRow.SOURCE_CARELINK) "CareLink" else "Dexcom"
-            "${DayWords.range(ExportDates(d.day, run.last().day), locale)}: " + if (d.how == How.UNCONFIRMED) "imported $name files, time difference unconfirmed. No adjustment made."
+            "${DayWords.range(ExportDates(d.day, run.last().day), locale)}: " + if (d.how == How.UNCONFIRMED) "imported $name files, time difference unconfirmed${if (d.some) " for a part of the day" else ""}. No adjustment made."
             else "imported $name times moved ${span(abs(d.minutes))} ${if (d.minutes > 0) "later" else "earlier"}, " + when { d.how == How.RECORDED -> "to the time zone the phone was on."
-                d.source == ExportRow.SOURCE_CARELINK -> "to match the doses read live."; else -> "to match the readings collected live." } + if (d.some) " Some times are unconfirmed and were not moved." else "" }
+                d.source == ExportRow.SOURCE_CARELINK -> "to match the doses read live."; else -> "to match the readings collected live." } + if (d.some && d.how != How.UNCONFIRMED) " Some times are unconfirmed and were not moved." else "" }
     }
     private fun span(minutes: Int) = when { minutes == 60 -> "1 hour"; minutes % 60 == 0 -> "${minutes / 60} hours"; minutes < 60 -> "$minutes minutes"; else -> "${minutes / 60} h ${minutes % 60} min" }
 
@@ -104,22 +106,34 @@ object FileClock {
         } }
         val offsets = IntArray(rows.size) { Int.MIN_VALUE }; val told = ArrayList<Placed>()
         fun dayOf(local: Long) = Instant.ofEpochMilli(local).atOffset(ZoneOffset.UTC).toLocalDate()
-        filed.groupBy { it.row.source to dayOf(it.local) }.toSortedMap(compareBy({ it.first }, { it.second })).forEach { (key, all) ->
-            val (source, day) = key; val dexcom = source == ExportRow.SOURCE_DEXCOM_CLARITY
-            val was = all.map { it.readIn }.toSet()
-            val matched by lazy(LazyThreadSafetyMode.NONE) { if (dexcom) along(all.mapNotNull { f -> f.row.toReading()?.let { f.local to it.mgdl.toDouble() } }.distinct().sortedBy { it.first }, readings.mapValuesTo(java.util.TreeMap()) { it.value.toDouble() })
-                else match(all.filter { it.row.kind == ExportRow.KIND_BOLUS && (it.row.insulinU ?: 0.0) > 0 }.map { it.local to it.row.insulinU!! }.distinct(), doses, 2_000L, 0.011, 3, 0.6).let { one -> { _: Long -> one } } }
-            var how: How? = null; var unsure = 0; val moved = HashMap<Int, Int>()
-            all.forEach { f ->
-                val recorded = if (dexcom) phone.offsetOf(f.local) else null
-                val to = recorded ?: matched(f.local)
-                if (to == null) unsure++ else { offsets[f.index] = to; if (how == null || how == How.RECORDED && recorded == null) how = if (recorded != null) How.RECORDED else How.MATCHED
-                    moved.merge(f.readIn - to, 1, Int::plus) }
+        for (source in listOf(ExportRow.SOURCE_CARELINK, ExportRow.SOURCE_DEXCOM_CLARITY)) {
+            val own = filed.filter { it.row.source == source }; if (own.isEmpty()) continue
+            val dexcom = source == ExportRow.SOURCE_DEXCOM_CLARITY; val days = own.groupBy { dayOf(it.local) }.toSortedMap()
+            val recorded = HashMap<Long, Int?>(); if (dexcom) own.forEach { f -> recorded.getOrPut(f.local) { phone.offsetOf(f.local) } }
+            val known = Known(if (dexcom) 12 * 3_600_000L else 2 * 86_400_000L)
+            if (own.any { recorded[it.local] == null }) {
+                val live = if (dexcom) readings.mapValuesTo(java.util.TreeMap()) { it.value.toDouble() } else doses
+                days.values.forEach { all ->
+                    if (dexcom) along(all.mapNotNull { f -> f.row.toReading()?.let { f.local to it.mgdl.toDouble() } }.distinct().sortedBy { it.first }, live, known)
+                    else { val given = all.filter { it.row.kind == ExportRow.KIND_BOLUS && (it.row.insulinU ?: 0.0) > 0 }.map { it.local to it.row.insulinU!! }.distinct()
+                        match(given, live, MOMENT, DOSE, 3, 0.6)?.let { one -> given.forEach { if (fits(it, one, live, MOMENT, DOSE) == true) known.add(it.first, one) } } }
+                }
+                recorded.forEach { (local, offset) -> if (offset != null) known.add(local, offset) }
             }
-            val by = moved.filterKeys { it != 0 }.maxByOrNull { it.value }?.key ?: 0
-            if (by == 0 && unsure > 0) how = How.UNCONFIRMED
-            // Days on which everything was right, and days nobody can say anything about that came once, are not worth a word.
-            if (by != 0 || how == How.UNCONFIRMED && was.size > 1) told += Placed(source, day, how!!, by, by != 0 && unsure > 0)
+            // The order of a dose and its end are two rows of one number: they go together.
+            val dose = own.filter { it.row.bolusId != null }.groupBy { it.row.bolusId }
+            fun matched(f: Filed): Int? = known.at(f.local) ?: if (f.row.bolusId == null) null else
+                dose.getValue(f.row.bolusId).filter { abs(it.local - f.local) <= 12 * 3_600_000L }.mapNotNull { known.at(it.local) }.distinct().singleOrNull()
+            days.forEach { (day, all) ->
+                var unsure = 0; var byPhone = true; val moved = HashMap<Int, Int>()
+                all.forEach { f ->
+                    val noted = recorded[f.local]; val to = noted ?: matched(f)
+                    if (to == null) unsure++ else { offsets[f.index] = to; if (noted == null) byPhone = false; moved.merge(f.readIn - to, 1, Int::plus) }
+                }
+                val by = moved.filterKeys { it != 0 }.maxByOrNull { it.value }?.key ?: 0
+                // A day on which everything was right is not worth a word; one nobody can say anything about is, also when its file came once.
+                if (by != 0 || unsure > 0) told += Placed(source, day, if (by == 0) How.UNCONFIRMED else if (byPhone) How.RECORDED else How.MATCHED, by, unsure > 0 && moved.isNotEmpty())
+            }
         }
         val placed = rows.mapIndexed { i, row -> if (offsets[i] == Int.MIN_VALUE) row else { val now = readIn(row)!!; if (now == offsets[i]) row else row.copy(timeMillis = row.timeMillis + (now - offsets[i]) * MINUTE) } }
         // Two copies of one line of a file are one row. Two lines never are, though one may have come to lie on the other on the day of a journey.
@@ -130,29 +144,41 @@ object FileClock {
 
     private const val NEAR = 150_000L
     private const val SAME = 2.0
+    private const val MOMENT = 2_000L
+    private const val DOSE = 0.011
+
+    /** What is known of the offset at some local times, and between two of them that agree and lie no more than [gap] apart. */
+    private class Known(private val gap: Long) {
+        private val at = java.util.TreeMap<Long, Int>(); private val torn = HashSet<Long>()
+        /** A local time that came twice, in two offsets, tells nothing. */
+        fun add(local: Long, offset: Int) { if (local in torn) return; val had = at.put(local, offset); if (had != null && had != offset) { at.remove(local); torn += local } }
+        fun at(local: Long): Int? { if (local in torn) return null
+            val a = at.floorEntry(local) ?: return null; val b = at.ceilingEntry(local) ?: return null
+            return a.value.takeIf { it == b.value && b.key - a.key <= gap } }
+    }
+
+    /** Whether a live value beside this one at [offset] is the same; null when there is none beside it. */
+    private fun fits(line: Pair<Long, Double>, offset: Int, live: java.util.TreeMap<Long, Double>, near: Long, same: Double): Boolean? {
+        val at = line.first - offset * MINUTE; return live.subMap(at - near, true, at + near, true).values.takeIf { it.isNotEmpty() }?.any { abs(it - line.second) <= same } }
 
     /**
-     * The offset of each local time of one day of [file], in order. Mostly it is one for the whole day. On the day of a journey it changes: the offsets
-     * that fit some three hours of it are the ones to choose from, and each reading takes the one its neighbours fit best, a tie going with the reading before.
+     * Notes in [known] the offset of each reading of one day of [file], in order, that lies on a live one. Mostly it is one for the whole day. On the day of
+     * a journey it changes: the offsets that fit some three hours of it are the ones to choose from, and each reading takes the one its neighbours fit best.
      */
-    private fun along(file: List<Pair<Long, Double>>, live: java.util.TreeMap<Long, Double>): (Long) -> Int? {
-        fun fits(line: Pair<Long, Double>, offset: Int): Boolean? = live.subMap(line.first - offset * MINUTE - NEAR, true, line.first - offset * MINUTE + NEAR, true).values.takeIf { it.isNotEmpty() }?.any { abs(it - line.second) <= SAME }
+    private fun along(file: List<Pair<Long, Double>>, live: java.util.TreeMap<Long, Double>, known: Known) {
+        fun fits(line: Pair<Long, Double>, offset: Int) = fits(line, offset, live, NEAR, SAME)
         val whole = match(file, live, NEAR, SAME, 24, 0.8)
-        if (whole != null && file.count { fits(it, whole) == false } <= 2) return { whole }
-        val parts = file.groupBy { Math.floorDiv(it.first, 3 * 3_600_000L) }.values.mapNotNull { match(it, live, NEAR, SAME, 12, 0.8) }.distinct()
-        val choice = (parts + listOfNotNull(whole)).distinct()
-        if (choice.size < 2) return { choice.singleOrNull() }
-        val found = arrayOfNulls<Int>(file.size)
+        if (whole != null && file.count { fits(it, whole) == false } <= 2) { file.forEach { if (fits(it, whole) == true) known.add(it.first, whole) }; return }
+        val choice = (file.groupBy { Math.floorDiv(it.first, 3 * 3_600_000L) }.values.mapNotNull { match(it, live, NEAR, SAME, 12, 0.8) } + listOfNotNull(whole)).distinct()
+        if (choice.isEmpty()) return
+        var before: Int? = null
         file.indices.forEach { i ->
             val near = file.subList(maxOf(0, i - 4), minOf(file.size, i + 5)); val hits = choice.associateWith { o -> near.count { fits(it, o) == true } }
-            val most = hits.values.max(); val best = hits.filterValues { it == most }.keys; val before = if (i > 0) found[i - 1] else null
-            found[i] = if (most * 2 <= near.size) null else best.singleOrNull() ?: before?.takeIf { it in best } ?: best.filter { fits(file[i], it) == true }.singleOrNull()
+            val most = hits.values.max(); val best = hits.filterValues { it == most }.keys
+            val found = if (most * 2 <= near.size) null else best.singleOrNull() ?: before?.takeIf { it in best } ?: best.filter { fits(file[i], it) == true }.singleOrNull()
+            if (found != null && fits(file[i], found) == true) known.add(file[i].first, found)
+            before = found
         }
-        // Where nothing was collected live, between two readings of one offset it was that one.
-        var last: Int? = null
-        file.indices.forEach { i -> if (found[i] != null) last = found[i] else { val next = (i + 1 until file.size).firstOrNull { found[it] != null }; if (last != null && next != null && found[next] == last) found[i] = last } }
-        val at = HashMap<Long, Int?>(); file.forEachIndexed { i, (local, _) -> at[local] = if (local in at && at[local] != found[i]) null else found[i] }
-        return { at[it] }
     }
 
     /** The one offset at which the file's values lie on the live ones, or null when too few do or a second offset fits nearly as well. */

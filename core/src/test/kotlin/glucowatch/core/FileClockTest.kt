@@ -48,10 +48,24 @@ class FileClockTest {
     }
 
     @Test fun whereNothingIsKnownNothingMoves() {
-        val once = read(clarity(times()), bucharest); val got = FileClock.place(once, nobody); assertEquals(once, got.rows); assertTrue(got.days.isEmpty())
+        val once = read(clarity(times()), bucharest); val got = FileClock.place(once, nobody); assertEquals(once, got.rows); assertEquals(listOf("5 Dec: imported Dexcom files, time difference unconfirmed. No adjustment made."), FileClock.words(got.days, java.util.Locale.ENGLISH))
         val text = clarity(times()); val twice = FileClock.place((read(text, berlin) + read(text, bucharest)).distinctRows(), nobody); assertEquals((read(text, berlin) + read(text, bucharest)).distinctRows().size, twice.rows.size); assertEquals(listOf(How.UNCONFIRMED), twice.days.map { it.how })
         // A flat line fits every offset.
         val flat = once.map { it.copy(glucoseMgdl = 110) }; assertEquals(flat, FileClock.place(flat + live(times()).map { it.copy(glucoseMgdl = 110) }, nobody).rows.filter { it.source == ExportRow.SOURCE_DEXCOM_CLARITY })
+    }
+
+    /** gluco-astra, 2027-01-02: what matched in the morning moved an afternoon that was right. */
+    @Test fun aMatchSaysNothingOfTheHoursAfterIt() {
+        val morning = times().take(36); val later = times().drop(180).take(36); val zone = { t: Long -> if (t <= morning.last()) berlin else bucharest }
+        val got = FileClock.place(read(clarity(morning + later, zone), bucharest) + live(morning), nobody)
+        assertEquals(morning + later, filed(got).map { it.timeMillis }); assertEquals(listOf(FileClock.Placed(ExportRow.SOURCE_DEXCOM_CLARITY, day, How.MATCHED, 60, true)), got.days)
+        // Between two matches that agree the gap is filled, a night long and no longer.
+        val two = times(2); for ((gap, sure) in listOf(100 to true, 160 to false)) { val told = two.take(150) + two.drop(150 + gap)
+            val r = FileClock.place(read(clarity(two), bucharest) + live(told), nobody); assertEquals(sure, filed(r).map { it.timeMillis } == two, "$gap"); assertEquals(!sure, r.days.any { it.some }, "$gap") }
+        // Everything right, and nothing known of the evening.
+        val right = FileClock.place(read(clarity(times()), berlin) + live(times().take(200)), nobody); assertEquals(times(), filed(right).map { it.timeMillis })
+        assertEquals(listOf("5 Dec: imported Dexcom files, time difference unconfirmed for a part of the day. No adjustment made."), FileClock.words(right.days, java.util.Locale.ENGLISH))
+        assertTrue(FileClock.place(read(clarity(times()), berlin) + live(times()), nobody).days.isEmpty())
     }
 
     @Test fun theDayOfTheJourneyHasTwoOffsets() {
@@ -85,6 +99,15 @@ class FileClockTest {
         val got = FileClock.place(pump(bucharest) + liveDoses(), elsewhere); assertEquals(7.4, units(got.rows), 0.001); assertEquals(listOf(How.MATCHED), got.days.map { it.how })
         // Without live doses the phone's zone says nothing about the pump's clock.
         assertEquals(pump(bucharest), FileClock.place(pump(bucharest), clock(Triple(zero - 86_400_000, zero + 2 * 86_400_000L, 60))).rows)
+    }
+
+    @Test fun aPumpFileIsPlacedOnlyBetweenItsMatches() {
+        val head = "Index;Date;Time;Bolus Type;Bolus Volume Selected (U);Bolus Volume Delivered (U);Bolus Number;Programmed Bolus Duration (h:mm:ss)\n"
+        fun more(zone: ZoneId) = HistoricalCsv.parse(head + "1,0;2026/12/05;08:10:20;Normal;2,8;2,8;7;\n2,0;2026/12/05;12:40:05;Normal;3,1;3,1;8;\n3,0;2026/12/05;19:02:44;Normal;1,5;1,5;9;\n4,0;2026/12/05;23:10:00;Normal;2,2;2,2;10;\n", ExportRow.SOURCE_CARELINK, zone)
+        fun at(rows: List<ExportRow>, id: String) = rows.filter { it.bolusId != null && it.detail?.contains(id) == true }.map { it.timeMillis }.toSet()
+        val got = FileClock.place(more(bucharest) + liveDoses(), nobody)
+        assertEquals(at(more(berlin), "19:02:44"), at(got.rows, "19:02:44")); assertEquals(at(more(bucharest), "23:10:00"), at(got.rows, "23:10:00")); assertEquals(listOf(true), got.days.map { it.some })
+        assertEquals(listOf("5 Dec: imported CareLink files, time difference unconfirmed. No adjustment made."), FileClock.words(FileClock.place(more(bucharest), nobody).days, java.util.Locale.ENGLISH))
     }
 
     @Test fun theReportSaysWhatWasMoved() {
