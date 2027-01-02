@@ -157,9 +157,9 @@ internal class ReportTimelinePdf(val report: GlucoseReport, val generated: Long,
             (if (pump) listOf("Recorded bolus" to if (hasPump) "${fmt(d.bolusU, 2)} U" else "--") else emptyList()) + listOf("Logged food" to "${fmt(food.sumOf { it.grams }, 0)} g")
         values.forEachIndexed { i, (name, value) -> val xx = 22 + i * 568f / values.size; text(c, xx, 108f, name, 7f, bold = true); text(c, xx, 126f, value, 13f, bold = true) }
         val beats = sensor && heart.isNotEmpty()
-        val height = (if (!pump) 400f else if (active) 110f else 150f) - if (beats) 38f else 0f
+        val height = (if (!pump) 400f else if (active) 110f else 150f) - (if (!beats) 0f else if (active && pump) 30f else 40f)
         if (sensor) glucose(c, listOf(d.date), 155f, height, false)
-        if (beats) ReportHeartStrip.draw(c, heart, start(d.date), start(d.date.plusDays(1)), RectF(left, 155f + height + 23, right, 155f + height + 43), false)
+        if (beats) ReportHeartStrip.draw(c, heart, start(d.date), start(d.date.plusDays(1)), RectF(left, 155f + height + 31, right, 155f + height + 49), false)
         if (pump) {
             val top = if (!sensor) 210f else if (active) 320f else 360f
             ReportInsulinPdf.draw(c, zone, start(d.date), start(d.date.plusDays(1)), top, if (active) 95f else 125f, report.events, timeline.estimate,workouts=workouts)
