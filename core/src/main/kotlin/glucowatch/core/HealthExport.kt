@@ -50,6 +50,8 @@ data class ExportRow(
     val bolusId: String? = null,
     /** Only while a file is made: what the phone's food log knows of this meal. Never stored with the row. */
     val meal: ReportMealDetail? = null,
+    /** Only while totals are worked out: this dose of a file has met its live twin ([DoseTwins]). Never stored with the row. */
+    val paired: Boolean = false,
 ) {
     /**
      * A row that says insulin delivery was stopped. Until 0.1.47 a MiniMed 720G's marker with `deliverySuspended=false`
@@ -359,8 +361,11 @@ object ExportLog {
         val told = rows.filter { pump(it) && raw(it) }.mapTo(HashSet()) { it.timeMillis }
         // A pump's row without any of those fields looks like the cache's: the same amount at the same moment is one dose.
         val seen = HashSet<Triple<Long, Double?, Double?>>()
-        return DoseTwins.without(rows.filter { !pump(it) || raw(it) || (it.timeMillis !in told && seen.add(Triple(it.timeMillis, it.insulinU, it.deliveredExtendedU))) })
+        return rows.filter { !pump(it) || raw(it) || (it.timeMillis !in told && seen.add(Triple(it.timeMillis, it.insulinU, it.deliveredExtendedU))) }
     }
+
+    /** [rows] for totals, charts and estimates: each dose once. A file that is written shows [withoutCachedTwins], so that both records of a dose can be seen. */
+    fun doses(rows: List<ExportRow>): List<ExportRow> = DoseTwins.without(withoutCachedTwins(rows))
 
     /** [primary] wins when a row was stored both from the raw payload and from the chart cache. */
     fun prefer(primary: List<ExportRow>, extra: List<ExportRow>): List<ExportRow> {

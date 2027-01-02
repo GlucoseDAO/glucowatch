@@ -19,7 +19,9 @@ class OneClockTest {
 
     @Test fun aDoseReadLiveAndFromAFileIsOneDose() {
         val filed = file("14:10:20;Normal;2,8;2,8;;7")
-        for (clock in listOf("14:10:20", "14:10:00", "14:11:05")) for (rows in listOf(filed + live(clock, 2.8), listOf(live(clock, 2.8)) + filed)) near(2.8, units(rows))
+        for (rows in listOf(filed + live("14:10:20", 2.8), listOf(live("14:10:20", 2.8)) + filed)) near(2.8, units(rows))
+        // A time cut to the minute, in a file that goes on.
+        near(5.8, units(file("14:10:20;Normal;2,8;2,8;;7", "18:00:00;Normal;3,0;3,0;;8") + live("14:10:00", 2.8)))
         val one = ExportLog.withoutCachedTwins(filed + live("14:10:20", 2.8)).single { (it.insulinU ?: 0.0) > 0 }
         assertEquals("7", one.bolusId); assertEquals(false, one.automatic)
         // Importing the file once more changes nothing.
@@ -34,6 +36,23 @@ class OneClockTest {
         near(2.0, units(listOf(live("14:10:20", 1.0)) + file("14:20:20;Normal;1,0;1,0;;7")))
     }
 
+    private fun twice(rows: List<ExportRow>) = units(ExportLog.doses(ExportLog.doses(rows)))
+
+    /** Both found by gluco-astra on 2027-01-02: each gave 1 U of 2. */
+    @Test fun aSecondPassTakesNoRealDose() {
+        for (later in listOf("14:11:00", "14:10:21")) { val rows = listOf(live("14:10:20", 1.0), live(later, 1.0)) + file("14:10:20;Normal;1,0;1,0;;7"); near(2.0, units(rows)); near(2.0, twice(rows)) }
+        // The file goes on, so it must have both: the second has no twin in it and stays.
+        val on = listOf(live("14:10:20", 1.0), live("14:11:00", 1.0)) + file("14:10:20;Normal;1,0;1,0;;7", "18:00:00;Normal;3,0;3,0;;8"); near(5.0, units(on)); near(5.0, twice(on))
+        near(5.0, twice(file("14:10:20;Dual (normal part);2,0;2,0;;7", "15:10:20;Dual (square part);;3,0;1:00:00;7") + live("14:10:20", 2.0, 3.0, 60.0)))
+    }
+
+    @Test fun anAutomaticDoseIsNotAManualOne() {
+        val auto = live("14:11:00", 1.0).copy(automatic = true, activationType = "AUTOCORRECTION")
+        for (clock in listOf("14:11:00", "14:10:20")) { val manual = file("$clock;Normal;1,0;1,0;;7").map { it.copy(automatic = false, activationType = "MANUAL") }; near(2.0, units(manual + auto)); near(2.0, twice(manual + auto)) }
+        val told = HistoricalCsv.parse(head.trim() + ";Bolus Source\n1,0;2026/12/05;14:11:00;Normal;1,0;1,0;;7;BOLUS_WIZARD\n", ExportRow.SOURCE_CARELINK, berlin)
+        near(2.0, units(told + auto)); near(1.0, units(told + live("14:11:00", 1.0)))
+    }
+
     @Test fun aDualBolusIsPairedPartByPart() {
         // The order at 14:10, the slow part written when it ended.
         val filed = file("14:10:20;Dual (normal part);2,0;2,0;;7", "14:10:20;Dual (square part);3,0;;1:00:00;7", "15:10:20;Dual (square part);;3,0;1:00:00;7")
@@ -46,6 +65,6 @@ class OneClockTest {
 
     @Test fun theStoredRowsStay() {
         val rows = file("14:10:20;Normal;2,8;2,8;;7") + live("14:10:20", 2.8)
-        assertEquals(rows.size, rows.distinctRows().size); assertTrue(ExportLog.decode(ExportLog.encode(rows)).size == rows.size)
+        assertEquals(rows, ExportLog.withoutCachedTwins(rows)); assertEquals(rows.size, rows.distinctRows().size); assertTrue(ExportLog.decode(ExportLog.encode(rows)).size == rows.size)
     }
 }
