@@ -398,7 +398,7 @@ Livia's six points, in her words where they decide:
 
 ## RM45 — Internal data in Avro/TsFile, not text: the history and the logs (2026-12-31, Anton, 657024691, 657025371)
 
-**State:** planned in 0.1.55: history part merged in b4e9068 (astra cleared 2e7c897); the logs part is still to come
+**State:** planned in v0.1.55: history part merged in b4e9068 (astra cleared 2e7c897); the logs part is still to come
 **Owner:** builder
 Anton: "can we rewrite stuff to iot or avro formats and dispose shitty txt/csv?" The track store is already Avro and
 TsFile (docs/multimodal-storage.md). Still text: the glucose and pump history (one gzipped JSON file per day) and the
@@ -411,7 +411,7 @@ when sent, so the person can open them. CSV stays only for the person: the repor
 
 ## RM48 — A file saved through the manual picker survives the screen being recreated (2027-01-02, gluco-astra, 658050174)
 
-**State:** planned in 0.1.55: merged in 0058f6b (astra cleared c9f6f87, 658097429); ships in the release after 0.1.54. Open CSV in these cases is not yet checked.
+**State:** planned in v0.1.55: merged in 0058f6b (astra cleared c9f6f87, 658097429); ships in the release after 0.1.54. Open CSV in these cases is not yet checked.
 **Owner:** builder
 When Downloads refuses a report file, the fallback picker (`REQUEST_EXPORT` in `MainActivity`) copies it in the
 activity's scope and clears `pendingExport` before the copy, so a screen recreated during that copy can lose the file.
