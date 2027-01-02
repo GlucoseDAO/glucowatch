@@ -70,7 +70,9 @@ internal object HistoryFormats {
     /** Equal texts become one object: kept rows repeat the same few words. */
     private val words = HashMap<String, String>()
     private fun share(s: String?) = if (s == null) null else { if (words.size > 2_000) words.clear(); words.getOrPut(s) { s } }
-    private fun row(time: Long, c: (Int) -> Any?): ExportRow { fun s(i: Int) = share(c(i)?.toString()); fun d(i: Int) = c(i) as? Double
+    private fun row(time: Long, c: (Int) -> Any?): ExportRow {
+        fun s(i: Int) = share(c(i)?.toString())
+        fun d(i: Int) = c(i) as? Double
         return ExportRow(time, s(3)!!, s(4)!!, c(0) as? Int, s(5), s(6), d(14), s(7), c(1) as? Boolean, s(8), s(9), d(15), d(16), d(17), d(18), d(19), d(20), d(21), d(22), c(2) as? Boolean, d(23), d(24), s(10), s(11), s(12), d(25), d(26), s(13)) }
 
     fun write(format: String, file: File, rows: List<ExportRow>) {
