@@ -462,3 +462,13 @@ Each of her report runs logs "steps unread" with a `HealthConnectException` from
 screen shows her steps on the same phone (658270805: "Steps · 612", "436", "23" under the chart, with step bars; screenshots beside the report ones), so the permission works and the report's request is what fails. Find which Health Connect limit the request breaks (group count, range, or a
 permission for older data), read in pieces that fit, and say in the report when steps could not be read. Checked on
 the emulator with Health Connect and 30 and 90 days of invented steps.
+
+## RM53 — A bolus stored from the live reading and from a CareLink CSV is counted twice (2027-01-02, the builder, 658273083)
+
+**State:** urgent
+**Owner:** builder
+`BolusLedger.records` counts one dose twice when it arrives both live and from an imported CareLink CSV, even at the
+same second (2.8 U became 5.6 U in a core test). Totals, charts and the ISF/ICR estimates read that list, so anyone who
+imports a CareLink CSV over collected days sees doubled insulin there. Seen in Livia's 5 and 6 December bolus totals.
+Not new in 0.1.54. Fix with a test of live plus CSV and of a repeated import, then its own release on a maintainer's
+word, not held for the time-zone fix: wrong insulin numbers go out first.
